@@ -4,10 +4,11 @@
 //   ⚠️ 앱 만료일은 회원 동기화(sync-members-to-app, 3시간마다)가 브로제이·CRM 값으로 다시 맞춘다.
 //      그래서 홀딩을 승인하면 브로제이에도 같은 일수로 홀딩을 등록해야 연장이 유지된다(승인 직후 안내).
 // 양도·환불 승인은 기록만 처리되며 실제 정산/이전은 관장이 오프라인으로 진행.
-// 부상·질병 홀딩: 첨부된 병원 서류를 '서류 보기'로 확인 → 승인/반려하면 서류는 바로 삭제(건강정보 최소 보관).
+// 서류 홀딩(부상·질병 = 병원 서류 · 회사 출장 = 출장 서류 · 2026-11-30): 첨부 서류를 '서류 보기'로 확인 → 승인/반려하면 서류는 바로 삭제(최소 보관).
+//   횟수 제한 없음 · 한 번에 7~30일(DB membership_requests_hold_days_chk) — 일반 홀딩 횟수와 따로 센다.
 //   삭제가 실패한 서류는 인박스를 열 때마다 다시 지운다(mark_hold_doc_deleted 가 실제 삭제를 확인해 기록).
 import { useState, useEffect, useCallback } from "react";
-import { Pause, ArrowLeftRight, RotateCcw, Check, X, Stethoscope, FileText } from "lucide-react";
+import { Pause, ArrowLeftRight, RotateCcw, Check, X, Stethoscope, FileText, Briefcase } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { isManagerRole } from "@/lib/rankLabels";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,6 +39,8 @@ interface MemberCtx {
   regDays: number;
   medCount: number;
   medDays: number;
+  tripCount: number;
+  tripDays: number;
 }
 
 interface DocView {
@@ -48,6 +51,10 @@ interface DocView {
 const fmt = (d: string) => new Date(d).toLocaleDateString("ko-KR");
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 const isMedical = (r: PReq) => r.type === "hold" && r.hold_kind === "medical";
+const isTrip = (r: PReq) => r.type === "hold" && r.hold_kind === "business_trip";
+/** 서류를 첨부하는 홀딩 — 부상·질병 · 회사 출장 */
+const isDocHold = (r: PReq) => isMedical(r) || isTrip(r);
+const DOC_KINDS = ["medical", "business_trip"];
 const todayKst = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
 const MembershipRequestsInbox = () => {
@@ -82,7 +89,7 @@ const MembershipRequestsInbox = () => {
           .in("user_id", ids),
       ]);
       const next: Record<string, MemberCtx> = {};
-      for (const id of ids) next[id] = { end: null, regCount: 0, regDays: 0, medCount: 0, medDays: 0 };
+      for (const id of ids) next[id] = { end: null, regCount: 0, regDays: 0, medCount: 0, medDays: 0, tripCount: 0, tripDays: 0 };
       for (const p of (profRes.data as { user_id: string; membership_end: string | null }[]) || []) {
         if (next[p.user_id]) next[p.user_id].end = p.membership_end;
       }
@@ -92,6 +99,9 @@ const MembershipRequestsInbox = () => {
         if (h.hold_kind === "medical") {
           c.medCount += 1;
           c.medDays += h.hold_days || 0;
+        } else if (h.hold_kind === "business_trip") {
+          c.tripCount += 1;
+          c.tripDays += h.hold_days || 0;
         } else {
           c.regCount += 1;
           c.regDays += h.hold_days || 0;
@@ -102,11 +112,11 @@ const MembershipRequestsInbox = () => {
       setCtx({});
     }
 
-    // 처리가 끝났는데 아직 지워지지 않은 병원 서류 — 열 때마다 다시 지운다(내 권한 범위, 한 번에 20건)
+    // 처리가 끝났는데 아직 지워지지 않은 첨부 서류(부상·질병 · 출장) — 열 때마다 다시 지운다(내 권한 범위, 한 번에 20건)
     const { data: left } = await (supabase as any)
       .from("membership_requests")
       .select("id, doc_path")
-      .eq("hold_kind", "medical")
+      .in("hold_kind", DOC_KINDS)
       .neq("status", "pending")
       .is("doc_deleted_at", null)
       .not("doc_path", "is", null)
@@ -150,9 +160,9 @@ const MembershipRequestsInbox = () => {
     }
     // 처리는 끝났다 — 아래 서류 삭제가 실패해도 목록에서는 뺀다(다음에 열 때 다시 지움)
     let note = "";
-    if (isMedical(r) && r.doc_path) {
+    if (isDocHold(r) && r.doc_path) {
       const purged = (await purgeHoldDoc(r.id, r.doc_path)) || (await purgeHoldDoc(r.id, r.doc_path));
-      note = purged ? " · 병원 서류는 삭제했습니다" : " · 서류 삭제는 다음에 다시 시도합니다";
+      note = purged ? " · 첨부 서류는 삭제했습니다" : " · 서류 삭제는 다음에 다시 시도합니다";
     }
     toast.success((approve ? "승인 처리했습니다" : "반려했습니다") + note);
     if (approve && r.type === "hold") {
@@ -170,6 +180,12 @@ const MembershipRequestsInbox = () => {
       return (
         <>
           <Stethoscope className="h-3 w-3" /> 부상·질병 홀딩 {r.hold_days ?? "-"}일
+        </>
+      );
+    if (isTrip(r))
+      return (
+        <>
+          <Briefcase className="h-3 w-3" /> 출장 홀딩 {r.hold_days ?? "-"}일
         </>
       );
     if (r.type === "hold")
@@ -221,21 +237,24 @@ const MembershipRequestsInbox = () => {
               {c && (
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   만료일 {c.end ?? "-"}
-                  {expired && <span className="ml-1 font-bold text-destructive">(만료)</span>} · 지난 일반 홀딩 {c.regCount}회·{c.regDays}일 · 부상·질병 {c.medCount}회·{c.medDays}일
+                  {expired && <span className="ml-1 font-bold text-destructive">(만료)</span>} · 지난 일반 홀딩 {c.regCount}회·{c.regDays}일 · 부상·질병 {c.medCount}회·{c.medDays}일 · 출장 {c.tripCount}회·{c.tripDays}일
                 </p>
               )}
 
-              {/* 부상·질병 홀딩: 병원 서류 확인 */}
-              {isMedical(r) && (
+              {/* 서류 홀딩(부상·질병 · 출장): 첨부 서류 확인 */}
+              {isDocHold(r) && (
                 <div className="mt-1.5 flex items-center gap-2">
                   <button
                     onClick={() => viewDoc(r)}
                     disabled={!r.doc_path || docBusy === r.id}
                     className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-bold text-foreground transition-all active:scale-95 disabled:opacity-50"
                   >
-                    <FileText className="h-3.5 w-3.5" /> {docBusy === r.id ? "여는 중..." : "병원 서류 보기"}
+                    <FileText className="h-3.5 w-3.5" />{" "}
+                    {docBusy === r.id ? "여는 중..." : isTrip(r) ? "출장 서류 보기" : "병원 서류 보기"}
                   </button>
-                  <span className="text-[11px] text-muted-foreground">진단 기간과 신청 일수를 확인하세요</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {isTrip(r) ? "출장 기간" : "진단 기간"}과 신청 일수를 확인하세요
+                  </span>
                 </div>
               )}
 
@@ -282,7 +301,7 @@ const MembershipRequestsInbox = () => {
         })}
       </div>
       <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-        홀딩을 승인하면 앱 만료일이 바로 늘어나고, <b className="text-foreground">브로제이에도 같은 일수로 홀딩을 등록</b>해야 연장이 유지됩니다(등록하지 않으면 다음 회원 동기화 때 원래 날짜로 돌아갑니다). 부상·질병 홀딩은 일반 홀딩 횟수와 별도이며, 승인·반려하면 첨부 서류는 바로 삭제됩니다. 양도·환불 승인은 신청 기록만 처리되며, 실제 정산·명의 이전은 별도로 진행하세요.
+        홀딩을 승인하면 앱 만료일이 바로 늘어나고, <b className="text-foreground">브로제이에도 같은 일수로 홀딩을 등록</b>해야 연장이 유지됩니다(등록하지 않으면 다음 회원 동기화 때 원래 날짜로 돌아갑니다). 부상·질병 · 출장 홀딩은 일반 홀딩 횟수와 별도(횟수 제한 없음 · 한 번에 7~30일)이며, 승인·반려하면 첨부 서류는 바로 삭제됩니다. 양도·환불 승인은 신청 기록만 처리되며, 실제 정산·명의 이전은 별도로 진행하세요.
       </p>
 
       {/* 병원 서류 보기 */}
@@ -290,7 +309,7 @@ const MembershipRequestsInbox = () => {
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 px-4" onClick={() => setDoc(null)}>
           <div className="w-full max-w-md rounded-2xl bg-card p-4" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
-              <h4 className="text-sm font-bold text-foreground">병원 서류</h4>
+              <h4 className="text-sm font-bold text-foreground">첨부 서류</h4>
               <button
                 onClick={() => setDoc(null)}
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted active:scale-95"

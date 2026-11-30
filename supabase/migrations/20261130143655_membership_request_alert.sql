@@ -6,7 +6,8 @@
 --   · RLS 'admin view requests'(admin · super_admin) · 'branch manager view requests'(is_same_branch — 같은 지점 branch_manager · super_admin)
 --   · process_membership_request 도 같은 사람만 처리한다 → 코치는 받지 않는다(notify_approval_request 는 코치까지 보내서 따로 만든다)
 --   · 신청한 본인은 빼고, 같은 사람에게 같은 제목은 2분 안에 한 번만
--- 본문: 종류 · 일수 · 받는 분 · 예상 환불액만. 사유와 병원 서류 내용은 넣지 않는다(건강정보 — 서류는 관리자 화면 「서류 보기」에서만).
+-- 본문: 종류 · 일수 · 받는 분 · 예상 환불액만. 사유와 첨부 서류 내용은 넣지 않는다(건강정보 — 서류는 관리자 화면 「서류 보기」에서만).
+-- 종류: 일반 · 부상·질병(medical) · 회사 출장(business_trip · 같은 날 20261130*_hold_doc_kinds.sql 에서 추가) · 양도 · 환불
 -- 링크: /manager?focus=membership → 관리자 홈이 「수강권 홀딩·양도·환불 신청」 칸으로 내려 준다(BranchManagerHome).
 -- 휴대폰 알림: notifications 에 넣으면 notifications_push_after_insert 가 push-send 로 보낸다(집중 시간은 _ops_focus_quiet 가 조용히).
 -- 알림이 실패해도 회원 신청은 절대 막지 않는다(예외는 삼킨다).
@@ -38,6 +39,10 @@ begin
     v_title := '⏸ 부상·질병 홀딩 신청 · ' || v_name;
     v_body := '부상·질병 홀딩 ' || coalesce(new.hold_days::text || '일', '')
            || ' · 병원 서류를 보고 승인해 주세요. 승인하면 브로제이에도 같은 일수를 넣어 주세요';
+  elsif new.type = 'hold' and new.hold_kind = 'business_trip' then
+    v_title := '⏸ 출장 홀딩 신청 · ' || v_name;
+    v_body := '출장 홀딩 ' || coalesce(new.hold_days::text || '일', '')
+           || ' · 출장 서류를 보고 승인해 주세요. 승인하면 브로제이에도 같은 일수를 넣어 주세요';
   elsif new.type = 'hold' then
     v_title := '⏸ 홀딩 신청 · ' || v_name;
     v_body := '홀딩 ' || coalesce(new.hold_days::text || '일', '')

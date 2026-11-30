@@ -18,6 +18,16 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261130-doc-hold",
+    date: "2026-11-30",
+    title: "회사 출장도 서류로 홀딩할 수 있어요",
+    lines: [
+      "부상·질병은 진단서, 회사 출장은 출장 서류를 첨부하면 횟수 제한 없이 홀딩해요",
+      "한 번에 7일부터 30일까지 · 관장님이 서류를 확인한 뒤 승인해요",
+    ],
+    link: { to: "/membership", label: "수강권 보기" },
+  },
+  {
     id: "20261130-membership-alert",
     date: "2026-11-30",
     title: "수강권 홀딩 · 양도 · 환불 신청 알림",
