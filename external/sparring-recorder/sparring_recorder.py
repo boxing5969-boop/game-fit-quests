@@ -360,6 +360,31 @@ def camera_input(cfg: dict) -> list[str]:
     return a + ["-i", cam or "/dev/video0"]
 
 
+def apply_camera_settings(cfg: dict) -> None:
+    """camera_settings.json 의 controls(줌 · 초점 · 화이트밸런스 · 깜빡임 …)를 녹화 전에 카메라에 다시 넣는다.
+    웹캠은 뽑았다 꽂거나 노트북을 다시 켜면 기본값으로 돌아가기 때문(윈도우 · camera_ctl.ps1 · 2026-11-30)."""
+    path, ctl = HERE / "camera_settings.json", HERE / "camera_ctl.ps1"
+    if platform.system() != "Windows" or not path.exists() or not ctl.exists() or not cfg.get("camera"):
+        return
+    try:
+        controls = [c for c in json.loads(path.read_text(encoding="utf-8")).get("controls", []) if c]
+    except ValueError:
+        print("[알림] camera_settings.json 을 읽지 못해 카메라 설정은 그대로 둡니다.")
+        return
+    if not controls:
+        return
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ctl), "set",
+                            ";".join(controls), cfg["camera"]], capture_output=True, text=True, timeout=90)
+        bad = [ln for ln in (r.stdout or "").splitlines() if ln.startswith("set ") and not ln.endswith("hr 0x0")]
+        if r.returncode != 0 or bad:
+            print(f"[알림] 카메라 설정 일부가 안 들어갔어요: {(bad or [r.stdout.strip()[:200]])[0]}")
+        else:
+            print(f"■ 카메라 설정 다시 넣음 ({len(controls)}개: {', '.join(c.split('=')[0].split(':')[1] for c in controls)})")
+    except (subprocess.SubprocessError, OSError) as e:
+        print(f"[알림] 카메라 설정을 넣지 못했어요: {e}")
+
+
 def record_args(cfg: dict, enc: str, seconds: float | None = None) -> list[str]:
     """녹화 명령 — 조각을 쓸 폴더를 cwd 로 주고 돌린다(SEG_PATTERN 참고)."""
     q = str(cfg["quality"])
@@ -385,6 +410,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     if free_gb < 20:
         print(f"[알림] 남은 디스크 {free_gb:.0f}GB — 하루 5시간이면 약 10GB를 써요.")
     enc = pick_encoder(cfg)
+    apply_camera_settings(cfg)
     print(f"■ 녹화 시작 — {cfg['video_size']} {cfg['framerate']}fps · 소리 없음 · {enc} · {cfg['segment_minutes']}분 조각 → {raw}")
     print("  끝내려면 이 창에서 Ctrl+C (조각은 그대로 남아요)")
     try:
@@ -400,6 +426,7 @@ def cmd_test_camera(args: argparse.Namespace) -> int:
     test_dir = HERE / "camera_test"
     test_dir.mkdir(exist_ok=True)
     enc = pick_encoder(cfg)
+    apply_camera_settings(cfg)
     print(f"■ 카메라 5초 시험 ({enc}) …")
     r = subprocess.run(record_args(cfg, enc, 5), cwd=test_dir)
     files = sorted(test_dir.glob("*.ts"))

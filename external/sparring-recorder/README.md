@@ -66,11 +66,19 @@ python selftest.py                        카메라 없이 설치 점검(시험 
 - 인코더: NVIDIA → 인텔 → AMD 하드웨어 인코더를 먼저 쓰고, 없으면 libx264 veryfast(CRF 23).
 - 문 열 때 저절로 녹화: 작업 스케줄러 → 기본 작업 만들기 → 「로그온할 때」 → `2_record.bat`.
 
+## 카메라 설정 — 줌 · 초점 · 색 · 깜빡임 (윈도우)
+
+- `camera_settings.json` 의 `controls` 를 녹화 · 카메라 시험을 시작할 때마다 카메라에 다시 넣습니다(웹캠은 뽑았다 꽂거나 노트북을 다시 켜면 기본값으로 돌아감).
+  예: `{"controls": ["pa:WhiteBalance=manual:4500", "cc:Focus=manual:7", "pa:PowerlineFrequency=manual:2", "cc:Zoom=manual:0"]}`
+- 지금 값 보기: `powershell -ExecutionPolicy Bypass -File camera_ctl.ps1 dump` → 화면과 `camera_ctl.log`
+- 바꿀 수 있는 것(카메라가 지원하는 만큼): `cc` 줌 · 상하좌우(줌했을 때) · 회전(90도 단위) · 노출 · 초점 / `pa` 밝기 · 대비 · 채도 · 선명도 · 화이트밸런스 · 역광 보정 · 게인 · 깜빡임(0 끔 · 1 50Hz · 2 60Hz · 3 자동). 값 뒤에 `auto` 를 쓰면 자동.
+- 줌은 디지털(화질이 줄어듦) — 링이 화면을 꽉 채우면 0(가장 넓게)으로 두고, 각도는 카메라를 숙여서 맞춥니다.
+
 ## 설치한 노트북
 
 | 지점 | 날짜 | 노트북 | 프로그램 · 영상 위치 | 메모 |
 |---|---|---|---|---|
-| 선릉역점 | 2026-11-26 | 대표님 노트북(삼성 960QFG · i7-1360P · 램 16GB) · 인텔 QSV | `바탕 화면\앱 자료\153-ring-recorder` · 영상 `C:\153ring\raw` `out` | 남은 디스크 약 106GB → 원본 3일 보관(`keep_raw_days: 3`) · 1080p60 녹화 = CPU 약 6% · 충전기 꽂아 두기 · 카메라 오면 `1_setup.bat` |
+| 선릉역점 | 2026-11-26 | 대표님 노트북(삼성 960QFG · i7-1360P · 램 16GB) · 인텔 QSV | `바탕 화면\앱 자료\153-ring-recorder` · 영상 `C:\153ring\raw` `out` | 남은 디스크 약 106GB → 원본 3일 보관(`keep_raw_days: 3`) · 1080p60 녹화 = CPU 약 6% · 충전기 꽂아 두기 · 11-30 카메라 OBSBOT Meet SE(MJPEG 1080p 최대 100fps) · 1080p60 끊김 없음 · 8Mbps = 시간당 3.6GB · 화이트밸런스 4500K(청록빛 줄임) · 초점 7 고정 · 깜빡임 60Hz · 줌 0 |
 
 ## 열쇠
 
