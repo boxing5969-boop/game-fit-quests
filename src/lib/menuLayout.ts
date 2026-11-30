@@ -222,6 +222,7 @@ export function menuCatalog(): { list: MenuCatalogItem[]; map: Map<string, MenuC
   const map = new Map<string, MenuCatalogItem>();
   const featureByRoute = new Map<string, (typeof FEATURES)[number]>();
   for (const fe of FEATURES) {
+    if (fe.superAdminOnly) continue; // 전체관리자 전용 검색 항목은 바로가기 목록에 넣지 않는다(키오스크 키 — 2026-11-30)
     if (fe.action.kind === "route" && !featureByRoute.has(fe.action.to)) featureByRoute.set(fe.action.to, fe);
   }
   const extraById = new Map(SHORTCUT_EXTRAS.map((e) => [e.id, e]));
@@ -248,6 +249,7 @@ export function menuCatalog(): { list: MenuCatalogItem[]; map: Map<string, MenuC
   for (const ex of SHORTCUT_EXTRAS) if (!map.has(ex.id)) map.set(ex.id, ex);
   for (const fe of FEATURES) {
     if (fe.action.kind !== "route") continue; // 창 열기 · 앱 밖 페이지는 칸으로 두지 않는다
+    if (fe.superAdminOnly) continue;
     const id = fe.action.to;
     if (map.has(id)) continue;
     map.set(id, {

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
@@ -17,11 +17,27 @@ import { fetchAllRows, inChunks } from "@/lib/supabasePaging";
 import { toast } from "sonner";
 
 type AdminTab = "overview" | "branches" | "transfers" | "broadcast" | "at_risk" | "settings" | "registrations" | "goods" | "market" | "kiosk_keys";
+const ADMIN_TABS: readonly AdminTab[] = ["overview", "branches", "transfers", "broadcast", "at_risk", "settings", "registrations", "goods", "market", "kiosk_keys"];
+/** 전체관리자에게만 있는 탭 */
+const SUPER_ONLY_TABS: readonly AdminTab[] = ["registrations", "kiosk_keys"];
+/** /admin?tab=kiosk_keys — 검색에서 바로 그 탭으로 (2026-11-30) */
+const tabFromQuery = (v: string | null): AdminTab =>
+  v && (ADMIN_TABS as readonly string[]).includes(v) ? (v as AdminTab) : "overview";
 
 const SuperAdminDashboard = () => {
   const navigate = useNavigate();
   const { role } = useAuth();
-  const [tab, setTab] = useState<AdminTab>("overview");
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<AdminTab>(() => tabFromQuery(searchParams.get("tab")));
+  // 화면이 열린 채로 검색에서 다른 탭을 고르면 그 탭으로
+  const queryTab = searchParams.get("tab");
+  useEffect(() => {
+    if (queryTab) setTab(tabFromQuery(queryTab));
+  }, [queryTab]);
+  // 전체관리자 전용 탭 주소를 다른 계정이 열면 개요로
+  useEffect(() => {
+    if (role && role !== "super_admin" && SUPER_ONLY_TABS.includes(tab)) setTab("overview");
+  }, [role, tab]);
 
   // React Rules-of-Hooks: useQuery 는 조건부 early-return 이후에 호출되면
   // 렌더마다 hook 개수가 달라져 크래시 위험. `enabled` 로만 페치를 차단하고

@@ -163,6 +163,19 @@ describe("누가 볼 수 있나", () => {
     expect(visibleFor(coach, { staff: false, diet: true, dm: true })).toBe(false);
     expect(visibleFor(coach, { staff: true, diet: false, dm: true })).toBe(true);
   });
+  it("키오스크 키는 전체관리자에게만 — 코치 · 관리자에게도 숨김", () => {
+    const kiosk = FEATURES.find((e) => e.id === "f:kiosk-keys")!;
+    expect(kiosk.action).toEqual({ kind: "route", to: "/admin?tab=kiosk_keys" });
+    expect(visibleFor(kiosk, { staff: false, diet: false, dm: true })).toBe(false);
+    expect(visibleFor(kiosk, { staff: true, diet: false, dm: true })).toBe(false);
+    expect(visibleFor(kiosk, { staff: true, diet: false, dm: true, superAdmin: true })).toBe(true);
+    const asOwner = FEATURES.filter((e) => visibleFor(e, { staff: true, diet: false, dm: true, superAdmin: true }));
+    const asAdmin = FEATURES.filter((e) => visibleFor(e, { staff: true, diet: false, dm: true }));
+    for (const q of ["키오스크", "얼굴 출석", "패드", "ㅋㅇㅅㅋ"]) {
+      expect(searchEntries(asOwner, q)[0]?.entry.id).toBe("f:kiosk-keys");
+      expect(searchEntries(asAdmin, q).map((h) => h.entry.id)).not.toContain("f:kiosk-keys");
+    }
+  });
   it("다이어트·메시지는 켜진 회원에게만", () => {
     expect(visibleFor(diet, { staff: false, diet: false, dm: true })).toBe(false);
     expect(visibleFor(dm, { staff: false, diet: false, dm: false })).toBe(false);

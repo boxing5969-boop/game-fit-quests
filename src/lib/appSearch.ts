@@ -4,7 +4,7 @@
  * 예) "타이틀매치미션" → 레벨 10 타이틀매치 영상이 맨 위, 누르면 바로 재생.
  *
  * 찾는 범위
- *   · feature — 앱 기능 바로가기 (아래 FEATURES, 동의어 포함 · 지도진 전용은 staffOnly)
+ *   · feature — 앱 기능 바로가기 (아래 FEATURES, 동의어 포함 · 지도진 전용은 staffOnly · 전체관리자 전용은 superAdminOnly)
  *   · video   — 153 레벨·워밍업 영상 (missions + mission_videos). 레벨 10 = 타이틀매치
  *   · lesson  — 일차별 수업 매뉴얼 (level_lesson_days)
  *
@@ -43,6 +43,8 @@ export interface SearchEntry {
   action: SearchAction;
   /** 지도진(코치·지점장·관리자)에게만 */
   staffOnly?: boolean;
+  /** 전체관리자(대표님 계정 · super_admin)에게만 — 바로가기 목록에도 넣지 않는다 */
+  superAdminOnly?: boolean;
   /** 이 조건이 켜진 회원에게만 — market: 우리 지점 153 마켓이 켜져 있다 */
   requires?: "diet" | "dm" | "market";
   /** 같은 점수면 앞에 — 자주 찾는 것 */
@@ -204,10 +206,13 @@ export interface SearchViewer {
   dm: boolean;
   /** 우리 지점 153 마켓이 켜져 있다 — 안 넘기면 꺼진 것으로 */
   market?: boolean;
+  /** 전체관리자(super_admin) — 안 넘기면 아닌 것으로 */
+  superAdmin?: boolean;
 }
 
 export const visibleFor = (e: SearchEntry, v: SearchViewer): boolean =>
   (!e.staffOnly || v.staff) &&
+  (!e.superAdminOnly || v.superAdmin === true) &&
   (e.requires !== "diet" || v.diet) &&
   (e.requires !== "dm" || v.dm) &&
   (e.requires !== "market" || v.market === true);
@@ -375,6 +380,10 @@ export const FEATURES: readonly SearchEntry[] = [
     ["관리자", "관리", "지점 관리", "매니저"], { staffOnly: true }),
   f("live-board", "라이브보드 · TV", "지점 TV 화면 고르기", "play", go("/manager/live-board"),
     ["tv", "티비", "사이니지", "라이브보드", "전광판"], { staffOnly: true }),
+  // 전체관리자 「키오스크 키」 칸 — 대표님 계정에서만 찾힌다 (2026-11-30 대표님 「여기서도 검색 가능하게 해줘 내아이디로 했을때」)
+  f("kiosk-keys", "키오스크 키 · 얼굴 출석", "전체 관리 — 지점별 키 보기 · 복사 · 새로 발급", "idcard", go("/admin?tab=kiosk_keys"),
+    ["키오스크", "키오스크 키", "얼굴 출석", "얼굴 인식", "안면 인식", "패드", "태블릿", "출석 키", "키 발급", "키 확인", "kiosk"],
+    { staffOnly: true, superAdminOnly: true }),
   // 옛 「루틴 만들기」는 접음(2026-11-14) — 코치님 내 수업 = 전략 회의 「153 콘텐츠 카드」의 내 수업 칸 · 회원님이 보여 준 수업
   f("routine-builder", "내 수업 · 회원님이 보여준 수업", "153 콘텐츠 카드로 짠 수업 · 코치 한마디", "clipboard", go("/office?tab=strategy&s=video&shelf=mine"),
     ["루틴 만들기", "루틴 빌더", "수업 만들기", "내 수업", "회원 수업", "보여준 수업", "한마디"], { staffOnly: true }),
