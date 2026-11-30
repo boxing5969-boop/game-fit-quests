@@ -13,6 +13,9 @@
 //   신규인데 다음주부터 하고싶은 사람도 있으니까") — 수강권 결제 확인 창 맨 위 「언제부터 다닐까요?」(PassStartPicker).
 //   기본은 이어서(남아 있으면 끝난 다음 날 · 없으면 오늘) · 30일 안에서 고른다. 수강권은 늘 장바구니(body.cart)로 보내고
 //   고른 날은 cart.start_date — 서버(payssam-create-bill)가 다시 검사하고 결제가 끝나면 DB apply_payment_order 가 그날부터 반영한다.
+// 2026-11-30 수험생 할인 (대표님: "수험표 업로드후 1개월은 10% 할인 3개월은 +1개월 할인 + 글러브 붕대 무료증정 … 결제할수있도록") —
+//   행사 상품(promo)은 일반 탭 목록에서 빼고 수강권 탭 위 「수험생 할인」 칸(components/membership/ExamPromoCard)에서만 보인다.
+//   결제는 같은 확인 창 · 같은 결제 함수 — 증정품(gift_value)은 환불 표에서 뺀다. 받을 수 있나는 서버(payment_orders 트리거)가 다시 본다.
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { CreditCard, Plus, Pencil, Trash2, X, Settings, ChevronDown } from "lucide-react";
@@ -30,6 +33,8 @@ import OfflinePayCard from "@/components/membership/OfflinePayCard";
 import MileagePayBox from "@/components/membership/MileagePayBox";
 import RentalAddOns from "@/components/membership/RentalAddOns";
 import PassStartPicker from "@/components/membership/PassStartPicker";
+import ExamPromoCard from "@/components/membership/ExamPromoCard";
+import { EXAM_GIFT_TEXT, isPromoProduct, manwon } from "@/lib/examPromo";
 import { clampMileageUse, maxMileageUse } from "@/lib/mileagePay";
 import {
   MAX_RENTAL_MONTHS,
@@ -60,6 +65,10 @@ interface Product {
   duration_days: number;
   sort_order: number;
   is_active: boolean;
+  /** 할인 행사 상품(promo_campaigns.key) — 일반 목록에서 빠지고 행사 칸에서만 (2026-11-30 수험생 할인) */
+  promo?: string | null;
+  /** 증정품 값 — 환불할 때 뺀다 */
+  gift_value?: number | null;
 }
 
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -194,7 +203,7 @@ const MembershipProducts = () => {
   useEffect(() => {
     const q = new URLSearchParams(location.search);
     const cat = q.get("cat");
-    if (!cat && q.get("buy") !== "1") return;
+    if (!cat && q.get("buy") !== "1" && q.get("exam") !== "1") return;
     if (cat && CATS.some((c) => c.key === cat)) setActiveCatKey(cat);
     const t = setTimeout(() => rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
     return () => clearTimeout(t);
@@ -440,7 +449,10 @@ const MembershipProducts = () => {
   // ── 회원 화면(가격표·결제) — 회원/관장/마스터 모두 동일하게 노출 ──
   //    스태프는 아래에서 관리 패널을 함께 보되, 이 미리보기는 회원이 실제로
   //    보는 것과 동일하도록 활성 상품만(비활성 제외) 기준으로 렌더한다.
-  const memberBase = isStaff ? products.filter((p) => p.is_active) : products;
+  const memberAll = isStaff ? products.filter((p) => p.is_active) : products;
+  // 행사 상품(수험생 할인)은 일반 탭에서 빼고 수강권 탭 위 행사 칸에서만 (2026-11-30)
+  const memberBase = memberAll.filter((p) => !isPromoProduct(p));
+  const examAutoOpen = new URLSearchParams(location.search).get("exam") === "1";
   // 데스크 결제 지점(칠금점) — 결제선생 결제를 열지 않는다
   const offlinePay = isOfflinePayBranch(branch);
   const memberView = (() => {
@@ -479,6 +491,22 @@ const MembershipProducts = () => {
             </button>
           ))}
         </div>
+
+        {/* 수험생 할인 (수강권 탭 · 열린 행사 · 행사 지점 회원) — 2026-11-30 */}
+        {isMembership && (
+          <ExamPromoCard
+            className="mb-3"
+            products={memberAll}
+            branch={branch}
+            isStaff={isStaff}
+            pass={cat?.key === "m3" ? "주3회" : "주5회"}
+            autoOpen={examAutoOpen}
+            onBuy={(id) => {
+              const p = memberAll.find((x) => x.id === id);
+              if (p) askConfirm(p);
+            }}
+          />
+        )}
 
         {/* 이용 안내 (수강권 탭) */}
         {isMembership && (
@@ -603,8 +631,10 @@ const MembershipProducts = () => {
           const months = memMonths;
           const off = p?.normal_price && p.normal_price > p.price ? Math.round((1 - p.price / p.normal_price) * 100) : 0;
           const discountAmt = isMem && p?.normal_price && p.normal_price > p.price ? p.normal_price - p.price : 0;
+          // 행사 상품(수험생 할인) — 증정품 값은 환불할 때 뺀다
+          const promoGift = isMem && p?.promo ? Math.max(0, p.gift_value ?? 0) : 0;
           const rows = isMem && p
-            ? SIM_MONTHS.filter((m) => m * 30 < p.duration_days).map((m) => ({ m, ...calcRefund({ paid: p.price, normalDaily: nd, elapsedDays: m * 30 }) }))
+            ? SIM_MONTHS.filter((m) => m * 30 < p.duration_days).map((m) => ({ m, ...calcRefund({ paid: p.price, normalDaily: nd, elapsedDays: m * 30, giftDeduct: promoGift }) }))
             : [];
           const maxUse = maxMileageUse(mileageBalance, checkoutMileageBase(c));
           const usePts = clampMileageUse(mileagePts, maxUse);
@@ -638,6 +668,17 @@ const MembershipProducts = () => {
                   </p>
                 ) : (
                   <p className="text-body text-muted-foreground">운동복 · 락카 연장 · 결제 링크 하나로 한 번에</p>
+                )}
+
+                {/* 수험생 할인 — 원본 확인 · 증정품 받는 때 (2026-11-30) */}
+                {isMem && p?.promo && (
+                  <div className="mt-3 rounded-xl border border-reward/40 bg-reward/10 px-3 py-2.5">
+                    <p className="text-label font-black text-foreground">🎓 수험생 할인</p>
+                    <p className="mt-0.5 text-label leading-relaxed text-foreground">
+                      처음 오시는 날 데스크에 수험표 원본을 보여 주세요.
+                      {promoGift > 0 ? ` 그때 ${EXAM_GIFT_TEXT}(${manwon(promoGift)} 상당)를 드려요.` : ""}
+                    </p>
+                  </div>
                 )}
 
                 {/* 언제부터 다닐까요? — 기본 = 이어서 · 30일 안에서 고르기 (2026-11-20) */}
@@ -724,7 +765,7 @@ const MembershipProducts = () => {
                 )}
 
                 {isMem && p && (
-                  <p className="mt-3 text-label leading-relaxed text-muted-foreground">끝까지 이용하시면 하루 {(p.duration_days > 0 ? Math.round(p.price / p.duration_days) : 0).toLocaleString("ko-KR")}원으로 가장 이득입니다. 위약금(10%)·개인 위생용품은 별도이며, 최종 환불액은 관장님이 확정합니다.</p>
+                  <p className="mt-3 text-label leading-relaxed text-muted-foreground">끝까지 이용하시면 하루 {(p.duration_days > 0 ? Math.round(p.price / p.duration_days) : 0).toLocaleString("ko-KR")}원으로 가장 이득입니다. 위약금(10%)·개인 위생용품은 별도이며, 최종 환불액은 관장님이 확정합니다.{promoGift > 0 ? ` 무료로 받은 ${EXAM_GIFT_TEXT}(${won(promoGift)})는 환불할 때 빼요.` : ""}</p>
                 )}
                 {hasRentals && (
                   <p className="mt-2 text-label leading-relaxed text-muted-foreground">

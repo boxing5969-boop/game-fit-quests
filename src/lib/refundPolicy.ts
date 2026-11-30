@@ -33,19 +33,22 @@ export function normalDailyRate(normalPrice: number | null | undefined, duration
   return NORMAL_MONTHLY_DEFAULT / 30;
 }
 
-// 정상가 재산정 환불: 결제액 − (정상 일요금 × 이용일수) − 위약금.
+// 정상가 재산정 환불: 결제액 − (정상 일요금 × 이용일수) − 위약금 − 증정품(무료로 받은 글러브 · 붕대 값, 있을 때).
+//   증정품 공제 = 대표님 환불 안내(2026-11-11 확정본) 「글러브·붕대는 무료 증정이라 계약서 금액만큼 따로 공제」 — 수험생 할인 3개월+1개월(2026-11-30).
 export function calcRefund(opts: {
   paid: number;
   normalDaily: number;
   elapsedDays: number;
   penaltyRate?: number;
+  giftDeduct?: number;
 }): RefundBreakdown {
   const paid = Math.max(0, Math.round(opts.paid || 0));
   const rate = opts.penaltyRate ?? PENALTY_RATE;
   const elapsed = Math.max(0, Math.round(opts.elapsedDays || 0));
   const usedNormal = Math.max(0, Math.round((opts.normalDaily || 0) * elapsed));
   const penalty = Math.round(paid * rate);
-  const refund = Math.max(0, paid - usedNormal - penalty);
+  const gift = Math.max(0, Math.round(opts.giftDeduct || 0));
+  const refund = Math.max(0, paid - usedNormal - penalty - gift);
   return { paid, normalDailyRate: opts.normalDaily || 0, elapsedDays: elapsed, usedNormal, penalty, refund, loss: paid - refund };
 }
 

@@ -18,6 +18,29 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261130-exam-promo",
+    date: "2026-11-30",
+    title: "수험생 할인 · 수험표 올리고 앱에서 바로 결제",
+    lines: [
+      "수강권 화면 「수험생 할인」에서 수험표를 올리면 바로 할인 가격으로 결제돼요",
+      "3개월 값으로 4개월 다니고 글러브 · 붕대는 선물로 드려요 · 1개월권은 10% 할인",
+      "12월 31일 결제분까지 · 처음 오시는 날 수험표 원본을 보여 주세요",
+    ],
+    link: { to: "/membership?exam=1", label: "수험생 할인 보기" },
+    branches: SEOLLEUNG,
+  },
+  {
+    id: "20261130-membership-alert",
+    date: "2026-11-30",
+    title: "수강권 신청 · 수험표가 오면 바로 알림",
+    lines: [
+      "홀딩 · 양도 · 환불 신청과 수험표가 오면 휴대폰으로 바로 알려 드려요",
+      "알림을 누르면 관리자 홈의 신청 칸으로 바로 내려가요",
+      "홀딩은 승인한 뒤 브로제이에도 넣고, 수험표는 사진을 보고 확인해 주세요",
+    ],
+    audience: "staff",
+  },
+  {
     id: "20261130-doc-hold",
     date: "2026-11-30",
     title: "회사 출장도 서류로 홀딩할 수 있어요",

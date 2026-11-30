@@ -47,7 +47,17 @@ const fmt = (d: string) => new Date(d).toLocaleDateString("ko-KR");
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 
 const typeLabel = (t: string) =>
-  t === "hold" ? "홀딩" : t === "transfer" ? "양도" : t === "refund" ? "환불" : t === "postpone" ? "연기" : t;
+  t === "hold"
+    ? "홀딩"
+    : t === "transfer"
+    ? "양도"
+    : t === "refund"
+    ? "환불"
+    : t === "postpone"
+    ? "연기"
+    : t === "exam"
+    ? "수험생 할인 · 수험표" // 2026-11-30 — 올리자마자 결제할 수 있고, 관장님이 사진을 확인한다
+    : t;
 const statusMeta = (s: string) =>
   s === "approved"
     ? { label: "승인됨", cls: "bg-status-complete/15 text-status-complete", Icon: CheckCircle2 }
@@ -378,7 +388,9 @@ const MembershipPage = () => {
                   <div className="border-b border-border px-4 py-2.5 text-label font-bold text-foreground">내 신청 내역</div>
                   <div className="divide-y divide-border">
                     {requests.map((r) => {
-                      const m = statusMeta(r.status);
+                      const base = statusMeta(r.status);
+                      // 수험표는 '대기'여도 이미 할인 결제가 열려 있다 → 「확인 중」 · 확인되면 「확인됨」
+                      const m = r.type === "exam" && r.status !== "rejected" ? { ...base, label: r.status === "approved" ? "확인됨" : "확인 중" } : base;
                       return (
                         <div key={r.id} className="flex items-start justify-between gap-3 px-4 py-3">
                           <div className="min-w-0">

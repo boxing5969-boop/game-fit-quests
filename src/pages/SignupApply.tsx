@@ -11,6 +11,10 @@
 // 지점 고르기(2026-10-21 대표님: "칠금점 수강권은 따로 결제선생을 통해서 구축해야 돼. 일단 계좌이체와 오프라인 결제만"):
 //   1단계 맨 위에서 지점을 고른다(선릉역점 · 칠금점). 선릉역점은 지금과 똑같이 수강권 선택 → 결제선생.
 //   칠금점은 결제 단계 대신 '계좌이체 · 현장 결제' 안내 → 가입 신청만 하고 승인 대기 (데스크가 결제 확인 후 승인).
+// 수험생 할인(2026-11-30 대표님 「수험표 업로드후 … 마이복서 153에서 수험생들 결제할수있도록」): 행사 지점(선릉역점)이면
+//   수강권 선택 맨 위에 「수험생이세요?」 — 수험생 상품을 고르면 수험표 사진이 꼭 있어야 한다. 계정이 생긴 뒤 사진을 올리고
+//   (본인 폴더만 올릴 수 있어서) 수험표 신청을 넣은 다음 결제창으로 — 결제 함수 앞 DB 트리거가 수험표 · 기간 · 지점 · 한 사람 한 번을 다시 본다.
+//   일반 수강권 목록에는 행사 상품이 안 보인다.
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,6 +27,17 @@ import { toast } from "sonner";
 import { SIGNUP_BRANCHES, branchShortName, isOfflinePayBranch } from "@/lib/branchPayment";
 import OfflinePayCard from "@/components/membership/OfflinePayCard";
 import ClaimSmsStep from "@/components/onboarding/ClaimSmsStep";
+import { HOLD_DOC_ACCEPT } from "@/lib/holdDocs";
+import {
+  campaignEndText,
+  examOptions,
+  isPromoProduct,
+  manwon,
+  pickExamCampaign,
+  plusLabel,
+  type PromoCampaign,
+} from "@/lib/examPromo";
+import { fetchPromoCampaigns, submitExamProof } from "@/services/examPromoService";
 
 const AGREEMENT_VERSION = "2026-06";
 const toFakeEmail = (id: string) => `${id.toLowerCase().trim()}@153rankup.app`;
@@ -41,6 +56,12 @@ interface Product {
   name: string;
   price: number;
   duration_days: number;
+  pass_type: string | null;
+  normal_price: number | null;
+  branch_name?: string | null;
+  /** 할인 행사 상품(수험생 할인) — 일반 목록에서 빠진다 */
+  promo?: string | null;
+  gift_value?: number | null;
 }
 
 /** claim-member-account 응답 — 회원 정보는 담겨 오지 않는다(판정 결과만). */
@@ -117,12 +138,17 @@ const SignupApply = () => {
   // 상품
   const [products, setProducts] = useState<Product[]>([]);
   const [productId, setProductId] = useState("");
+  // 수험생 할인 — 열린 행사 · 고른 수험표 사진 (2026-11-30)
+  const [campaigns, setCampaigns] = useState<PromoCampaign[]>([]);
+  const [examFile, setExamFile] = useState<File | null>(null);
+  const examFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     (async () => {
+      // * — 행사 칸(promo · gift_value)이 아직 없는 DB 에서도 목록이 비지 않게 칸 이름을 적지 않는다
       const { data, error } = await (supabase as any)
         .from("membership_products")
-        .select("id, name, price, duration_days")
+        .select("*")
         .eq("is_active", true)
         .gt("duration_days", 0)
         .order("sort_order", { ascending: true });
@@ -131,6 +157,7 @@ const SignupApply = () => {
       if (error) console.error("[SignupApply] 수강권 목록 조회 실패:", error);
       setProducts((data as Product[]) || []);
     })();
+    void fetchPromoCampaigns().then(setCampaigns);
   }, []);
 
   // 소셜 로그인 사용자: 기존 프로필 값 프리필(사용자가 입력 중이면 덮어쓰지 않음)
@@ -144,6 +171,16 @@ const SignupApply = () => {
     if (p.birth_date) setBirth((v) => v || (p.birth_date as string).replace(/[^0-9]/g, "").slice(0, 8));
     if (p.gender) setGender((v) => v || (p.gender as string));
   }, [profile]);
+
+  // 수험생 할인 — 고른 지점에 열린 행사가 있으면 그 상품만 따로 (일반 목록에서는 뺀다)
+  const examCampaign = pickExamCampaign(campaigns, branch || null);
+  const regularProducts = products.filter((p) => !isPromoProduct(p));
+  const examProducts = examCampaign
+    ? products.filter((p) => p.promo === examCampaign.key && (!p.branch_name || p.branch_name === branch))
+    : [];
+  const examOpts = [...examOptions(examProducts, regularProducts, "주5회"), ...examOptions(examProducts, regularProducts, "주3회")];
+  const selectedProduct = [...regularProducts, ...examProducts].find((p) => p.id === productId);
+  const pickedExam = !!selectedProduct && isPromoProduct(selectedProduct);
 
   const allAgreed = GYM_POLICIES.every((p) => !p.required || agree[p.key]);
   const setAllAgree = (v: boolean) => setAgree(Object.fromEntries(GYM_POLICIES.map((p) => [p.key, v])));
@@ -222,6 +259,7 @@ const SignupApply = () => {
   const submit = async () => {
     if (!branch) return setErr("다니실 지점을 골라 주세요");
     if (!offline && !productId) return setErr("수강권(개월수)을 선택해주세요");
+    if (!offline && pickedExam && !examFile) return setErr("수험생 할인은 수험표 사진이 있어야 해요. 사진을 올려 주세요");
     setErr("");
     setSubmitting(true);
     try {
@@ -307,6 +345,23 @@ const SignupApply = () => {
         toast.success(`가입 신청이 끝났어요. ${branchShortName(branch)} 데스크에서 결제(계좌이체 · 현장)가 확인되면 승인돼요.`);
         navigate("/waiting-approval", { replace: true });
         return;
+      }
+      // 수험생 할인 — 계정이 생긴 뒤 수험표를 올린다(본인 폴더만). 못 올리면 결제로 가지 않는다(다시 누르면 이어서)
+      if (pickedExam && examCampaign && examFile) {
+        if (!uid) {
+          setErr("가입 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+          return;
+        }
+        try {
+          await submitExamProof(uid, examFile, {
+            campaign: examCampaign,
+            branch,
+            memberName: nickname.trim() || name.trim() || null,
+          });
+        } catch (e) {
+          setErr(`수험표를 올리지 못했어요. 인터넷을 확인하고 아래 단추를 다시 눌러 주세요 (${(e as Error)?.message || "오류"})`);
+          return;
+        }
       }
       const { data, error } = await supabase.functions.invoke("payssam-create-bill", { body: { product_id: productId } });
       if (error || (data && (data as { error?: string }).error)) {
@@ -458,7 +513,6 @@ const SignupApply = () => {
     }
   };
 
-  const selectedProduct = products.find((p) => p.id === productId);
   const existing = memberMode === "existing";
 
   return (
@@ -594,7 +648,55 @@ const SignupApply = () => {
       {step === 4 && !existing && !offline && (
         <div className="space-y-2.5">
           <p className="px-1 text-label text-muted-foreground">등록하실 수강권을 선택하세요. 다음 단계에서 안전한 결제창으로 이동합니다.</p>
-          {products.map((p) => (
+          {examCampaign && examOpts.length > 0 && (
+            <div className="rounded-2xl border border-reward/40 bg-reward/10 p-3.5">
+              <p className="text-body font-black text-foreground">🎓 수험생이세요?</p>
+              <p className="mt-0.5 text-label text-muted-foreground">수험표 사진을 올리면 할인 가격으로 결제돼요 · {campaignEndText(examCampaign)}</p>
+              <div className="mt-2.5 space-y-2">
+                {examOpts.map((o) => (
+                  <button
+                    key={o.product.id}
+                    onClick={() => setProductId(o.product.id)}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-all active:scale-[0.99] ${productId === o.product.id ? "border-primary bg-primary/10" : "border-border bg-card"}`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-body font-bold text-foreground">
+                        {o.product.pass_type} {o.kind === "plus" ? plusLabel(o) : `${o.months}개월 ${o.offPct}% 할인`}
+                      </p>
+                      <p className="text-label text-muted-foreground">
+                        {o.kind === "plus"
+                          ? `월 ${manwon(o.monthly)} · 총 ${manwon(o.benefit)} 혜택${o.gift > 0 ? " · 글러브 · 붕대 증정" : ""}`
+                          : `${manwon(o.saving)} 할인 · 원래 ${won(o.normal)}`}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-body font-black text-primary">{won(o.product.price)}</span>
+                  </button>
+                ))}
+              </div>
+              {pickedExam && (
+                <div className="mt-3">
+                  <input
+                    ref={examFileRef}
+                    type="file"
+                    accept={HOLD_DOC_ACCEPT}
+                    className="hidden"
+                    onChange={(e) => setExamFile(e.target.files?.[0] ?? null)}
+                  />
+                  <button
+                    onClick={() => examFileRef.current?.click()}
+                    className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-3.5 text-body font-bold transition-all active:scale-[0.99] ${examFile ? "border-primary bg-card text-foreground" : "border-border bg-card text-foreground"}`}
+                  >
+                    {examFile ? <><Check className="h-4 w-4 text-primary" /> <span className="truncate">{examFile.name}</span></> : "수험표 사진 찍기 · 고르기"}
+                  </button>
+                  <p className="mt-1.5 px-0.5 text-micro leading-relaxed text-muted-foreground">
+                    수능 수험표는 이름만 보이면 돼요(수험번호는 가려도 괜찮아요). 사진은 관장님이 확인하면 바로 지워요. 처음 오시는 날 데스크에 원본을 보여 주세요.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+          {examCampaign && examOpts.length > 0 && <p className="px-1 pt-1 text-label font-bold text-foreground">일반 수강권</p>}
+          {regularProducts.map((p) => (
             <button key={p.id} onClick={() => setProductId(p.id)} className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-all active:scale-[0.99] ${productId === p.id ? "border-primary bg-primary/10" : "border-border bg-card"}`}>
               <div>
                 <p className="text-body font-bold text-foreground">{p.name}</p>
@@ -603,7 +705,7 @@ const SignupApply = () => {
               <span className="text-body font-black text-primary">{won(p.price)}</span>
             </button>
           ))}
-          {products.length === 0 && <p className="py-6 text-center text-body text-muted-foreground">등록 가능한 수강권이 없습니다. 관장님께 문의해주세요.</p>}
+          {regularProducts.length === 0 && <p className="py-6 text-center text-body text-muted-foreground">등록 가능한 수강권이 없습니다. 관장님께 문의해주세요.</p>}
           <p className="px-1 pt-1 text-label leading-relaxed text-muted-foreground">이미 체육관에 등록된 회원인데 이 화면이 보이면 등록된 전화번호가 다를 수 있어요. 결제하지 말고 지점 데스크에 문의해 주세요.</p>
         </div>
       )}
@@ -630,8 +732,14 @@ const SignupApply = () => {
             {submitting ? "처리 중..." : "가입 신청하기 (결제는 데스크에서)"}
           </button>
         ) : (
-          <button onClick={submit} disabled={submitting || !productId} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50">
-            {submitting ? "처리 중..." : selectedProduct ? `${won(selectedProduct.price)} 결제하고 가입` : "수강권을 선택하세요"}
+          <button onClick={submit} disabled={submitting || !productId || (pickedExam && !examFile)} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50">
+            {submitting
+              ? "처리 중..."
+              : pickedExam && !examFile
+                ? "수험표 사진을 올려 주세요"
+                : selectedProduct
+                  ? `${won(selectedProduct.price)} 결제하고 가입`
+                  : "수강권을 선택하세요"}
           </button>
         )}
       </div>
