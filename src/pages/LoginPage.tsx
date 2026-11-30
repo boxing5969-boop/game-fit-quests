@@ -7,7 +7,8 @@ import { lovable } from "@/integrations/lovable/index";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import LoginErrorModal, { classifyLoginError } from "@/components/LoginErrorModal";
-import { Fingerprint } from "lucide-react";
+import { Fingerprint, HeartHandshake } from "lucide-react";
+import { GUARDIAN_SELF_PATH } from "@/lib/guardian";
 import { canUsePasskey, signInWithPasskey } from "@/lib/passkey";
 import { translateAuthError } from "@/lib/errorMessages";
 import { peekPostLoginPath } from "@/lib/postLoginRedirect";
@@ -446,6 +447,15 @@ const LoginPage = () => {
               className="mt-3 w-full rounded-2xl border border-border bg-card py-5 text-heading font-bold text-foreground transition-all active:scale-[0.98]"
             >
               아니요, 처음이에요
+            </button>
+            {/* 2026-11-30 대표님 「어머니이면 어머니 가입할수있수 하자 · 자녀 연동」 — 보호자 직접 가입(카카오 → 아이 이름 · 번호로 연결 요청) */}
+            <button
+              type="button"
+              onClick={() => navigate(GUARDIAN_SELF_PATH)}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card py-4 text-body font-bold text-foreground transition-all active:scale-[0.98]"
+            >
+              <HeartHandshake className="h-5 w-5 text-primary" aria-hidden="true" />
+              자녀가 다니고 있어요 · 엄마 · 아빠
             </button>
             <button
               type="button"

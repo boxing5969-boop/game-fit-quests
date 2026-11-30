@@ -5,6 +5,10 @@
  * 로그인 뒤: 서버에 링크 확인(guardian_invite_peek) → 「엄마 · 아빠 · 보호자」 고르기 → 연결(guardian_invite_accept) → /guardian.
  * 이 화면은 ProtectedRoute 밖이다 — 지점 고르기 · 승인 기다림으로 보내지 않는다(보호자 계정은 회원 승인이 없다).
  * 예시: /guardian/join?demo=1
+ *
+ * 보호자 직접 가입 (?self=1 · 2026-11-30 대표님 「어머니이면 어머니 가입할수있수 하자 · 어머님은 자녀 연동할수있게」):
+ *   첫 화면 「자녀가 다니고 있어요」 → 카카오로 시작(이 기기에 하루 기억 · App.tsx 가 로그인 뒤 여기로) → 아이 이름 · 아이 휴대폰 번호 · 관계
+ *   → 서버 guardian_request_link(기다림) → 아이가 앱에서 수락하거나(미성년 · 나이 모름은 데스크 확인도) 이어진다 → /guardian.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -21,14 +25,27 @@ import { clearPostLoginPath, rememberPostLoginPath } from "@/lib/postLoginRedire
 import {
   GUARDIAN_JOIN_PATH,
   GUARDIAN_RELATIONS,
+  GUARDIAN_SELF_PATH,
   RELATION_LABEL,
+  clearGuardianSelf,
   clearGuardianToken,
+  guardianRequestText,
   isGuardianToken,
+  pendingHowText,
   readGuardianToken,
+  rememberGuardianSelf,
   rememberGuardianToken,
   type GuardianRelation,
 } from "@/lib/guardian";
-import { GUARDIAN_KEY, acceptGuardianInvite, guardianDemo, peekGuardianInvite, type PeekCode, type PeekResult } from "@/services/guardianService";
+import {
+  GUARDIAN_KEY,
+  acceptGuardianInvite,
+  guardianDemo,
+  peekGuardianInvite,
+  requestGuardianLink,
+  type PeekCode,
+  type PeekResult,
+} from "@/services/guardianService";
 
 type PeekFail = Extract<PeekResult, { ok: false }>;
 type PeekOk = Extract<PeekResult, { ok: true }>;
@@ -46,14 +63,24 @@ const CODE_TEXT: Record<Exclude<PeekCode, "login">, { title: string; body: strin
 const GuardianJoinPage = () => {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { user, loading, refreshProfile } = useAuth();
+  const { user, profile, loading, refreshProfile } = useAuth();
   const [params] = useSearchParams();
   const demo = guardianDemo("demo");
   const qToken = params.get("t");
-  const token = useMemo(() => (isGuardianToken(qToken) ? qToken : readGuardianToken()), [qToken]);
+  // 보호자 직접 가입 — 링크(t)가 없을 때만 (링크가 있으면 링크 길이 먼저)
+  const selfMode = params.get("self") === "1" && !isGuardianToken(qToken);
+  const token = useMemo(() => (selfMode ? null : isGuardianToken(qToken) ? qToken : readGuardianToken()), [qToken, selfMode]);
   const [relation, setRelation] = useState<GuardianRelation | null>(null);
   const [busy, setBusy] = useState(false);
   const [kakaoBusy, setKakaoBusy] = useState(false);
+  // 직접 가입 — 아이 이름 · 번호 · 보호자 성함
+  const [childName, setChildName] = useState("");
+  const [childPhone, setChildPhone] = useState("");
+  const [myName, setMyName] = useState(() => ((profile as { name?: string | null } | null)?.name ?? "").trim());
+  const [formErr, setFormErr] = useState("");
+  useEffect(() => {
+    if (selfMode && !demo) rememberGuardianSelf();
+  }, [selfMode, demo]);
 
   // 로그인하러 다녀오는 동안 잊지 않게 — 링크가 주소에 있으면 바로 적어 둔다
   useEffect(() => {
@@ -78,9 +105,14 @@ const GuardianJoinPage = () => {
   }, [peek.data]);
 
   const startKakao = async () => {
-    if (!token) return;
-    rememberGuardianToken(token);
-    rememberPostLoginPath(`${GUARDIAN_JOIN_PATH}?t=${token}`);
+    if (selfMode) {
+      rememberGuardianSelf();
+      rememberPostLoginPath(GUARDIAN_SELF_PATH);
+    } else {
+      if (!token) return;
+      rememberGuardianToken(token);
+      rememberPostLoginPath(`${GUARDIAN_JOIN_PATH}?t=${token}`);
+    }
     setKakaoBusy(true);
     try {
       if (isIosApp()) {
@@ -101,11 +133,59 @@ const GuardianJoinPage = () => {
   };
 
   const goLogin = () => {
-    if (token) {
+    if (selfMode) {
+      rememberGuardianSelf();
+      rememberPostLoginPath(GUARDIAN_SELF_PATH);
+    } else if (token) {
       rememberGuardianToken(token);
       rememberPostLoginPath(`${GUARDIAN_JOIN_PATH}?t=${token}`);
     }
     navigate("/");
+  };
+
+  // 직접 가입 — 아이에게 연결 요청 (2026-11-30)
+  const phoneDigits = childPhone.replace(/\D/g, "");
+  const needMyName = !(profile as { is_approved?: boolean } | null)?.is_approved;
+  const canRequest =
+    !!relation && childName.replace(/\s/g, "").length >= 2 && /^01\d{8,9}$/.test(phoneDigits) && (!needMyName || myName.trim().length >= 2);
+  const sendRequest = async () => {
+    if (!relation || busy || !canRequest) return;
+    setFormErr("");
+    if (demo) {
+      toast.success("요청을 보냈어요");
+      navigate("/guardian?demo=1", { replace: true });
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await requestGuardianLink({
+        childName: childName.trim(),
+        childPhone: phoneDigits,
+        relation,
+        myName: needMyName ? myName.trim() : undefined,
+      });
+      if (r.ok === false) {
+        setFormErr(guardianRequestText(r.code));
+        return;
+      }
+      clearGuardianSelf();
+      clearPostLoginPath();
+      await refreshProfile();
+      await qc.invalidateQueries({ queryKey: GUARDIAN_KEY });
+      if (r.status === "active") toast.success(`${r.name} 회원과 이미 연결돼 있어요`);
+      else toast.success(`${r.name} 회원에게 연결 요청을 보냈어요 · ${pendingHowText(r.minor)}`);
+      navigate("/guardian", { replace: true });
+    } catch (e) {
+      setFormErr(e instanceof Error ? e.message : "요청을 보내지 못했어요");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const fmtPhone = (v: string) => {
+    const d = v.replace(/\D/g, "").slice(0, 11);
+    if (d.length < 4) return d;
+    if (d.length < 8) return `${d.slice(0, 3)}-${d.slice(3)}`;
+    return `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
   };
 
   const accept = async () => {
@@ -153,6 +233,94 @@ const GuardianJoinPage = () => {
   );
 
   if (loading) return <RouteLoader />;
+
+  // ── 보호자 직접 가입 (?self=1) ──
+  if (selfMode) {
+    if (!user && !(demo && params.get("step") !== "form")) {
+      return shell(
+        <div className="text-center">
+          {icon}
+          <p className="mt-4 text-heading font-black text-foreground [text-wrap:balance]">자녀의 153복싱짐 운동 기록을 받아 보세요</p>
+          <ul className="mt-4 space-y-2 text-left">
+            {["체육관에 온 시각 · 운동이 끝난 시각 알림", "이번 달 운동한 날과 시간", "아이 수강권 결제 · 레벨 · 코치 한마디"].map((x) => (
+              <li key={x} className="flex items-start gap-2 text-body text-foreground">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" strokeWidth={3} aria-hidden="true" />
+                <span>{x}</span>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={() => void startKakao()}
+            disabled={kakaoBusy}
+            className="mt-6 flex h-14 w-full items-center justify-center rounded-2xl bg-[#FEE500] text-body font-black text-[#191919] transition-transform active:scale-[0.98] disabled:opacity-60"
+          >
+            {kakaoBusy ? "카카오로 가는 중" : "카카오로 시작하기"}
+          </button>
+          <button type="button" onClick={goLogin} className="mt-3 w-full py-2 text-label font-bold text-muted-foreground underline underline-offset-4">
+            이미 마이복서153 계정이 있어요 · 로그인
+          </button>
+          <p className="mt-3 text-label text-muted-foreground [text-wrap:pretty]">
+            시작한 뒤 아이 이름과 번호를 적으면 아이에게 연결 요청이 가요. 메시지 · 커뮤니티 글 · 몸무게는 보이지 않아요.
+          </p>
+        </div>,
+      );
+    }
+    const inputCls =
+      "w-full rounded-xl border border-border bg-background px-3.5 py-3 text-body text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none";
+    return shell(
+      <div>
+        <div className="text-center">
+          {icon}
+          <p className="mt-4 text-heading font-black text-foreground [text-wrap:balance]">아이와 연결하기</p>
+          <p className="mt-1 text-body text-muted-foreground [text-wrap:pretty]">아이가 마이복서153에 가입할 때 쓴 이름과 휴대폰 번호를 적어 주세요.</p>
+        </div>
+        <div className="mt-4 space-y-2.5">
+          <input className={inputCls} value={childName} onChange={(e) => setChildName(e.target.value)} placeholder="아이 이름 (예: 이승원)" autoComplete="off" />
+          <input
+            className={inputCls}
+            value={childPhone}
+            onChange={(e) => setChildPhone(fmtPhone(e.target.value))}
+            placeholder="아이 휴대폰 번호"
+            inputMode="tel"
+            autoComplete="off"
+          />
+          {needMyName && (
+            <input className={inputCls} value={myName} onChange={(e) => setMyName(e.target.value)} placeholder="보호자 성함 (아이 화면에 보여요)" autoComplete="name" />
+          )}
+        </div>
+        <p className="mt-3 text-label font-bold text-foreground">아이에게 어떤 분이세요?</p>
+        <div className="mt-1.5 grid grid-cols-3 gap-2" role="radiogroup" aria-label="관계">
+          {GUARDIAN_RELATIONS.map((rel) => (
+            <button
+              key={rel}
+              type="button"
+              role="radio"
+              aria-checked={relation === rel}
+              onClick={() => setRelation(rel)}
+              className={`h-12 rounded-xl border text-body font-bold transition-all active:scale-[0.98] ${
+                relation === rel ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground"
+              }`}
+            >
+              {RELATION_LABEL[rel]}
+            </button>
+          ))}
+        </div>
+        {formErr && <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-label font-medium text-destructive [text-wrap:pretty]">{formErr}</p>}
+        <button
+          type="button"
+          onClick={() => void sendRequest()}
+          disabled={!canRequest || busy}
+          className="mt-4 flex h-14 w-full items-center justify-center rounded-2xl bg-primary text-body font-black text-primary-foreground transition-transform active:scale-[0.98] disabled:opacity-50"
+        >
+          {busy ? "보내는 중" : "연결 요청 보내기"}
+        </button>
+        <p className="mt-3 text-center text-label text-muted-foreground [text-wrap:pretty]">
+          아이가 앱에서 수락하면 이어져요. 미성년 자녀는 체육관 데스크에서도 확인해 드려요.
+        </p>
+      </div>,
+    );
+  }
 
   if (!token && !demo) {
     return shell(

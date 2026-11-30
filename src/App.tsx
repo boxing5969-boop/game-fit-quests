@@ -18,7 +18,7 @@ import NotFound from "@/pages/NotFound";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { isManagerRole } from "@/lib/rankLabels";
 import { isSignageRoute } from "@/lib/displayMode";
-import { GUARDIAN_JOIN_PATH, isGuardianOnlyProfile, readGuardianToken } from "@/lib/guardian";
+import { GUARDIAN_JOIN_PATH, GUARDIAN_SELF_PATH, isGuardianOnlyProfile, readGuardianSelf, readGuardianToken } from "@/lib/guardian";
 import { guardianDemo } from "@/services/guardianService";
 import WelcomeLetter from "@/components/WelcomeLetter";
 import LevelGuideHost from "@/components/levelGuide/LevelGuideHost";
@@ -184,6 +184,8 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   if (profile && !profile.is_approved) {
     const gt = readGuardianToken();
     if (gt) return <Navigate to={`${GUARDIAN_JOIN_PATH}?t=${gt}`} replace />;
+    // 첫 화면 「자녀가 다니고 있어요」로 카카오 로그인한 새 계정 → 아이 연결 요청 화면 (2026-11-30)
+    if (readGuardianSelf()) return <Navigate to={GUARDIAN_SELF_PATH} replace />;
   }
   
   // Allow select-branch and waiting-approval pages without checks
@@ -266,6 +268,7 @@ const RoleBasedRedirect = () => {
   // (승인된 회원은 탭에 적어 둔 주소로만 — 하루 기억은 새 계정만 따른다)
   const guardianToken = !profile?.is_approved ? readGuardianToken() : null;
   if (guardianToken) return <Navigate to={`${GUARDIAN_JOIN_PATH}?t=${guardianToken}`} replace />;
+  if (!profile?.is_approved && !isGuardianOnlyProfile(profile) && readGuardianSelf()) return <Navigate to={GUARDIAN_SELF_PATH} replace />;
   if (isGuardianOnlyProfile(profile)) return <Navigate to="/guardian" replace />;
   
   // Social login users without branch need to select one

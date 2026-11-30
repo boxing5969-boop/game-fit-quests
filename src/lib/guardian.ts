@@ -21,7 +21,8 @@ export interface GuardianLinkRow {
   id: string;
   relation: GuardianRelation;
   status: "pending" | "active";
-  via: "child_invite" | "desk_qr";
+  /** child_invite = 아이가 보낸 링크 · desk_qr = 데스크 QR · parent_request = 보호자가 이름 · 번호로 보낸 요청 (2026-11-30) */
+  via: "child_invite" | "desk_qr" | "parent_request";
   name: string;
   since: string | null;
 }
@@ -67,7 +68,7 @@ export function normalizeGuardianState(raw: unknown): GuardianState {
       id: x.id as string,
       relation: asRelation(x.relation),
       status: x.status as "pending" | "active",
-      via: x.via === "desk_qr" ? "desk_qr" : "child_invite",
+      via: x.via === "desk_qr" ? "desk_qr" : x.via === "parent_request" ? "parent_request" : "child_invite",
       name: asStr(x.name) ?? "보호자",
       since: asStr(x.since),
     }));
@@ -187,6 +188,63 @@ export function clearGuardianToken(): void {
   } catch {
     /* noop */
   }
+}
+
+// ── 보호자가 직접 가입 · 자녀 연결 요청 (2026-11-30 대표님 「어머니이면 어머니 가입할수있수 하자 · 어머님은 자녀 연동할수있게」) ──
+//   첫 화면 「자녀가 다니고 있어요」 → /guardian/join?self=1 → 카카오 → 아이 이름 · 번호 → 서버 guardian_request_link(기다림)
+//   → 아이가 앱에서 수락하거나(미성년 · 나이 모름은 데스크 확인도) 이어진다. 로그인하러 다녀오는 동안 잊지 않게 이 기기에 하루.
+export const GUARDIAN_SELF_PATH = `${GUARDIAN_JOIN_PATH}?self=1`;
+const SELF_KEY = "153guardian:self";
+
+export function rememberGuardianSelf(): void {
+  try {
+    window.localStorage.setItem(SELF_KEY, String(Date.now()));
+  } catch {
+    /* noop */
+  }
+}
+
+export function readGuardianSelf(now: number = Date.now()): boolean {
+  try {
+    const at = Number(window.localStorage.getItem(SELF_KEY));
+    if (!at) return false;
+    if (now - at > TOKEN_TTL_MS) {
+      window.localStorage.removeItem(SELF_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearGuardianSelf(): void {
+  try {
+    window.localStorage.removeItem(SELF_KEY);
+  } catch {
+    /* noop */
+  }
+}
+
+/** 연결 요청 결과 코드 → 보호자에게 보일 말 */
+export type GuardianRequestCode = "not_found" | "many" | "self";
+export function guardianRequestText(code: GuardianRequestCode): string {
+  switch (code) {
+    case "many":
+      return "같은 번호를 쓰는 회원이 여럿이에요. 체육관 데스크에 말씀해 주시면 바로 이어 드려요.";
+    case "self":
+      return "내 계정이에요. 아이 이름과 아이가 가입할 때 쓴 번호를 적어 주세요.";
+    case "not_found":
+    default:
+      return "적은 이름 · 번호로 회원을 찾지 못했어요. 아이가 마이복서153에 가입할 때 쓴 번호인지 확인해 주세요.";
+  }
+}
+
+/** 기다리는 요청 한 줄 — 미성년(또는 나이 모름)은 데스크 확인도 된다 */
+export function pendingHowText(minor: boolean | null): string {
+  return minor === false
+    ? "아이가 앱에서 수락하면 이어져요"
+    : "아이가 앱에서 수락하거나, 체육관 데스크에서 확인하면 이어져요";
 }
 
 // ── 보호자 화면 (guardian_home) ──────────────────────────────────────────────
