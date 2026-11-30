@@ -8,7 +8,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { calcRefund, NORMAL_MONTHLY_DEFAULT } from "@/lib/refundPolicy";
 import { holdPolicy, type HoldTier, MEDICAL_HOLD_MAX_DAYS, TRANSFER_FEE } from "@/data/gymPolicies";
 import { uploadHoldDoc, removeHoldDoc, HOLD_DOC_ACCEPT } from "@/lib/holdDocs";
-import { ArrowLeft, Pause, ArrowLeftRight, RotateCcw, X, Clock, CheckCircle2, XCircle, Stethoscope, Paperclip } from "lucide-react";
+import { ArrowLeft, Pause, ArrowLeftRight, X, Clock, CheckCircle2, XCircle, Stethoscope, Paperclip, ChevronRight } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { isManagerRole } from "@/lib/rankLabels";
 import { isStaffProfile } from "@/lib/staffDisplay";
@@ -33,6 +33,10 @@ interface MReq {
 }
 
 const DAY = 86400000;
+
+// 환불 사유 빠른 고르기 — 사유는 선택(안 적어도 신청된다 · 2026-11-30).
+// 해지 전에 설문·사유를 꼭 받게 하면 공정위 소비자보호지침 개정안(2026-11)의 '취소·탈퇴 방해' 예시에 든다.
+const REFUND_REASONS = ["운동할 시간이 없어요", "다쳤어요", "이사 · 이직", "비용이 부담돼요", "운동이 맞지 않아요"] as const;
 
 const fmt = (d: string) => new Date(d).toLocaleDateString("ko-KR");
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -62,6 +66,8 @@ const MembershipPage = () => {
 
   const [requests, setRequests] = useState<MReq[]>([]);
   const [modal, setModal] = useState<null | "hold" | "transfer" | "refund">(null);
+  // 환불 창 1장째 = 「환불 전에 확인해 주세요」(손해액 + 홀딩 · 양도 대안, 한 번만) → 2장째 = 신청서 (2026-11-30)
+  const [refundStep, setRefundStep] = useState<"check" | "form">("check");
   // 일수 입력은 문자열로 받는다 — 칸을 비우는 순간 1로 바뀌어 "30"을 치면 "130"이 되던 문제 방지
   const [holdDaysStr, setHoldDaysStr] = useState("7");
   const [holdKind, setHoldKind] = useState<"regular" | "medical">("regular");
@@ -171,6 +177,9 @@ const MembershipPage = () => {
     setHoldDaysStr(String(k === "medical" ? 14 : Math.min(7, perRequestMax || 7)));
   };
 
+  // 환불 대신 고를 수 있는 길 — 홀딩(대기 중 신청이 없을 때 · 일반이 안 되면 부상·질병) · 양도(1회)
+  const refundHasAlt = holdEligible || !transferUsed;
+
   const openModal = (t: "hold" | "transfer" | "refund") => {
     setReason("");
     setTName("");
@@ -178,6 +187,8 @@ const MembershipPage = () => {
     setDocFile(null);
     setMedConsent(false);
     if (t === "hold") pickHoldKind(regularEligible ? "regular" : "medical");
+    // 대안이 하나도 없으면 확인 장을 건너뛰고 바로 신청서 (신청서에도 예상 환불액 · 손해액이 그대로 있다)
+    if (t === "refund") setRefundStep(refundHasAlt ? "check" : "form");
     setModal(t);
   };
 
@@ -292,7 +303,8 @@ const MembershipPage = () => {
                   <span className="font-bold text-primary">관리자 테스트 모드</span> — 무제한 계정이라 실제 회원에겐 없는 신청 버튼이 테스트용으로 표시됩니다. 신청하면 아래 내역과 홈 화면 관리 메뉴에서 승인/반려를 확인할 수 있습니다.
                 </div>
               )}
-              <div className="grid grid-cols-3 gap-2.5">
+              {/* 큰 단추는 홀딩 · 양도 두 개 — 환불은 이 화면 아래 「환불 신청」 줄 (2026-11-30 대표님 · 같은 화면에 그대로 둔다) */}
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={() => openModal("hold")}
                   disabled={!holdEligible}
@@ -308,14 +320,6 @@ const MembershipPage = () => {
                 >
                   <ArrowLeftRight className="h-5 w-5 text-primary" />
                   {transferUsed ? "신청 중" : "양도"}
-                </button>
-                <button
-                  onClick={() => openModal("refund")}
-                  disabled={pendingRefund}
-                  className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-card py-4 text-body font-bold text-foreground transition-all active:scale-95 disabled:opacity-50"
-                >
-                  <RotateCcw className="h-5 w-5 text-destructive" />
-                  {pendingRefund ? "신청 중" : "환불"}
                 </button>
               </div>
 
@@ -378,6 +382,19 @@ const MembershipPage = () => {
                   </div>
                 </div>
               )}
+
+              {/* 환불 신청 — 큰 단추 대신 맨 아래 한 줄. 숨기거나 단계를 늘리지 않는다:
+                  전자상거래법 제21조의2 ①4(2025-02-14 시행)가 앱에서 해지를 찾기 어렵게 두거나 절차를 복잡하게 하는 것을 금지한다.
+                  결제(위 MembershipProducts)와 같은 화면 · 글자 크기는 본문 보조(text-label) 그대로 (2026-11-30) */}
+              <button
+                type="button"
+                onClick={() => openModal("refund")}
+                disabled={pendingRefund}
+                className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-label text-muted-foreground transition-colors active:bg-muted/40 disabled:opacity-60"
+              >
+                <span>{pendingRefund ? "환불 신청 처리 중" : "환불 신청"}</span>
+                {!pendingRefund && <ChevronRight className="h-4 w-4" />}
+              </button>
             </>
           )}
         </div>
@@ -388,7 +405,13 @@ const MembershipPage = () => {
           <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-elev-3" onClick={(e) => e.stopPropagation()}>
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-body font-bold text-foreground">
-                {modal === "hold" ? "수강권 홀딩 신청" : modal === "transfer" ? "수강권 양도 신청" : "수강권 환불 신청"}
+                {modal === "hold"
+                  ? "수강권 홀딩 신청"
+                  : modal === "transfer"
+                  ? "수강권 양도 신청"
+                  : refundStep === "check"
+                  ? "환불 전에 확인해 주세요"
+                  : "수강권 환불 신청"}
               </h2>
               <button onClick={() => setModal(null)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted active:scale-95">
                 <X className="h-4 w-4" />
@@ -533,8 +556,73 @@ const MembershipPage = () => {
               </div>
             )}
 
-            {/* 환불 — 예상액 */}
-            {modal === "refund" && (
+            {/* 환불 1장째 — 손해액 + 홀딩 · 양도 대안 (한 번만 · 세 단추 같은 크기 · 「환불 계속하기」를 작거나 흐리게 만들지 않는다:
+                같은 법 ①3 잘못된 계층구조) */}
+            {modal === "refund" && refundStep === "check" && (
+              <div className="space-y-2.5">
+                {estBreak && estBreak.loss > 0 ? (
+                  <div className="rounded-xl bg-destructive/10 px-3 py-3 text-center">
+                    <p className="text-body font-black text-destructive">지금 환불하면 약 {won(estBreak.loss)} 손해예요</p>
+                    <p className="mt-0.5 text-micro text-muted-foreground">
+                      예상 환불액 {won(estBreak.refund)} · 최종 금액은 관장님이 확정해요
+                    </p>
+                  </div>
+                ) : (
+                  <p className="rounded-xl bg-muted/40 px-3 py-2.5 text-label leading-relaxed text-muted-foreground">
+                    환불은 이용하신 기간과 위약금(결제금액의 10%)을 빼고 돌려드려요. 최종 금액은 관장님이 확정해요.
+                  </p>
+                )}
+                <p className="pt-1 text-label font-bold text-foreground">이런 방법도 있어요</p>
+                {holdEligible && (
+                  <button
+                    type="button"
+                    onClick={() => openModal("hold")}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-3 text-left transition-all active:scale-[0.99]"
+                  >
+                    <span className="flex items-center gap-1.5 text-body font-bold text-foreground">
+                      {regularEligible ? (
+                        <>
+                          <Pause className="h-4 w-4 text-status-pending" /> 잠깐 쉬기 · 홀딩
+                        </>
+                      ) : (
+                        <>
+                          <Stethoscope className="h-4 w-4 text-status-pending" /> 다쳐서 쉬기 · 부상·질병 홀딩
+                        </>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block text-label leading-relaxed text-muted-foreground">
+                      {regularEligible
+                        ? `손해 없이 최대 ${perRequestMax}일 쉬고, 쉰 만큼 만료일이 늘어나요 (남은 ${remainCount}회)`
+                        : "병원 서류를 첨부하면 홀딩 횟수와 별도로 쉴 수 있어요"}
+                    </span>
+                  </button>
+                )}
+                {!transferUsed && (
+                  <button
+                    type="button"
+                    onClick={() => openModal("transfer")}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-3 text-left transition-all active:scale-[0.99]"
+                  >
+                    <span className="flex items-center gap-1.5 text-body font-bold text-foreground">
+                      <ArrowLeftRight className="h-4 w-4 text-primary" /> 다른 분께 넘기기 · 양도
+                    </span>
+                    <span className="mt-0.5 block text-label leading-relaxed text-muted-foreground">
+                      남은 기간을 그대로 넘겨요 · 수수료 {won(TRANSFER_FEE)} · 1회
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRefundStep("form")}
+                  className="w-full rounded-xl border border-border bg-background py-3 text-body font-bold text-foreground transition-all active:scale-[0.99]"
+                >
+                  환불 계속하기
+                </button>
+              </div>
+            )}
+
+            {/* 환불 2장째 — 예상액 */}
+            {modal === "refund" && refundStep === "form" && (
               <div className="mb-4 rounded-xl border border-border bg-muted/30 p-3 text-label leading-relaxed">
                 {payment != null ? (
                   <>
@@ -577,9 +665,27 @@ const MembershipPage = () => {
               </div>
             )}
 
-            {/* 사유 */}
+            {/* 사유 · 신청 단추 — 환불 확인 장(1장째)에서는 숨긴다 */}
+            {!(modal === "refund" && refundStep === "check") && (
+            <>
             <div className="mb-4">
-              <label className="mb-1.5 block text-label font-medium text-muted-foreground">사유 {modal === "refund" ? "" : "(선택)"}</label>
+              <label className="mb-1.5 block text-label font-medium text-muted-foreground">사유 (선택)</label>
+              {modal === "refund" && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {REFUND_REASONS.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setReason((cur) => (cur === t ? "" : t))}
+                      className={`rounded-full px-2.5 py-1 text-micro font-bold transition-all active:scale-95 ${
+                        reason === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -592,7 +698,7 @@ const MembershipPage = () => {
                       : "예: 출장으로 2주간 이용이 어렵습니다"
                     : modal === "transfer"
                     ? "예: 지인에게 남은 기간을 양도합니다"
-                    : "환불 사유를 입력해주세요"
+                    : "적지 않아도 신청돼요"
                 }
               />
             </div>
@@ -601,7 +707,6 @@ const MembershipPage = () => {
               onClick={submit}
               disabled={
                 submitting ||
-                (modal === "refund" && !reason.trim()) ||
                 (modal === "transfer" && (!tName.trim() || !tPhone.trim())) ||
                 (modal === "hold" && holdKind === "regular" && !regularEligible) ||
                 (modal === "hold" && holdKind === "medical" && (!docFile || !medConsent)) ||
@@ -619,6 +724,8 @@ const MembershipPage = () => {
                 ? "양도 신청"
                 : "환불 신청"}
             </button>
+            </>
+            )}
           </div>
         </div>
       )}

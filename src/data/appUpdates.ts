@@ -18,6 +18,16 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261130-refund-check",
+    date: "2026-11-30",
+    title: "쉬어야 할 때 손해 없는 방법부터 안내해요",
+    lines: [
+      "수강권 환불을 누르면 홀딩 · 양도로 바꿀 때 아끼는 금액을 먼저 보여 드려요",
+      "환불 사유는 이제 적지 않아도 신청돼요",
+    ],
+    link: { to: "/membership", label: "수강권 보기" },
+  },
+  {
     id: "20261128-nickname",
     date: "2026-11-28",
     title: "내정보에서 닉네임 바꾸기",
