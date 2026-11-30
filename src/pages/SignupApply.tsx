@@ -38,6 +38,7 @@ import {
   type PromoCampaign,
 } from "@/lib/examPromo";
 import { fetchPromoCampaigns, submitExamProof } from "@/services/examPromoService";
+import { GUARDIAN_SELF_PATH } from "@/lib/guardian";
 
 const AGREEMENT_VERSION = "2026-06";
 const toFakeEmail = (id: string) => `${id.toLowerCase().trim()}@153rankup.app`;
@@ -553,6 +554,15 @@ const SignupApply = () => {
       {/* STEP 1 — 계정 */}
       {step === 1 && (
         <div className="space-y-3">
+          {/* 학부모 길 (2026-11-30 · 어머님이 이 화면으로 가입해 수강권이 어머님 계정에 들어간 일) */}
+          <button
+            type="button"
+            onClick={() => navigate(GUARDIAN_SELF_PATH)}
+            className="w-full rounded-xl border border-reward/40 bg-reward/10 px-4 py-3 text-left transition-all active:scale-[0.99]"
+          >
+            <span className="block text-body font-bold text-foreground">학부모(엄마 · 아빠)이세요?</span>
+            <span className="mt-0.5 block text-label text-muted-foreground">아이 수강권은 아이 계정에 들어가야 해요. 「자녀가 다니고 있어요」로 가입해 주세요 ›</span>
+          </button>
           {/* 지점 — 선릉역점은 앱 결제, 칠금점은 계좌이체 · 현장 결제 (2026-10-21) */}
           <Field label="다니실 지점">
             <div className="flex gap-2">
@@ -652,6 +662,12 @@ const SignupApply = () => {
             <div className="rounded-2xl border border-reward/40 bg-reward/10 p-3.5">
               <p className="text-body font-black text-foreground">🎓 수험생이세요?</p>
               <p className="mt-0.5 text-label text-muted-foreground">수험표 사진을 올리면 할인 가격으로 결제돼요 · {campaignEndText(examCampaign)}</p>
+              <p className="mt-1 text-label font-bold text-foreground [text-wrap:pretty]">
+                이 가입은 수험생 본인 계정이에요. 학부모님이 아이 몫으로 결제하시려면{" "}
+                <button type="button" onClick={() => navigate(GUARDIAN_SELF_PATH)} className="text-primary underline underline-offset-2">
+                  학부모로 가입하기
+                </button>
+              </p>
               <div className="mt-2.5 space-y-2">
                 {examOpts.map((o) => (
                   <button

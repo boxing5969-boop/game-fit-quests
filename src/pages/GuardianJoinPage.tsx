@@ -276,7 +276,7 @@ const GuardianJoinPage = () => {
           <p className="mt-1 text-body text-muted-foreground [text-wrap:pretty]">아이가 마이복서153에 가입할 때 쓴 이름과 휴대폰 번호를 적어 주세요.</p>
         </div>
         <div className="mt-4 space-y-2.5">
-          <input className={inputCls} value={childName} onChange={(e) => setChildName(e.target.value)} placeholder="아이 이름 (예: 이승원)" autoComplete="off" />
+          <input className={inputCls} value={childName} onChange={(e) => setChildName(e.target.value)} placeholder="아이 이름 (예: 김민준)" autoComplete="off" />
           <input
             className={inputCls}
             value={childPhone}
