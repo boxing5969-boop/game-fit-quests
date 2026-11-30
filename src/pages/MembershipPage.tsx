@@ -424,8 +424,13 @@ const MembershipPage = () => {
 
       {/* 신청 모달 */}
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={() => setModal(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-elev-3" onClick={(e) => e.stopPropagation()}>
+        // z-[70] + 높이 한도 + 안쪽 스크롤 (2026-11-30 회원 제보 「밑에 신청이 안 돼요」 — 서류 홀딩 안내가 붙어 창이 화면보다 길어지자
+        // 신청 단추가 화면 밖 · 아래 메뉴 바(z-50) 뒤로 숨었다. 같은 화면 결제 창 MembershipProducts 와 같은 방식)
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4" onClick={() => setModal(null)}>
+          <div
+            className="max-h-[88dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 shadow-elev-3"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-body font-bold text-foreground">
                 {modal === "hold"
