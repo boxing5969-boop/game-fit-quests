@@ -196,7 +196,8 @@ const MembershipRequestsInbox = () => {
   const today = todayKst();
 
   return (
-    <div className="mb-5 rounded-2xl border border-status-pending/30 bg-status-pending/5 p-4">
+    // data-membership-requests — 신청 알림 링크(/manager?focus=membership)가 이 칸으로 내려온다 (2026-11-30)
+    <div data-membership-requests className="mb-5 scroll-mt-4 rounded-2xl border border-status-pending/30 bg-status-pending/5 p-4">
       <div className="mb-3 flex items-center gap-2">
         <span className="flex h-6 min-w-[24px] items-center justify-center rounded-full bg-status-pending px-1.5 text-[11px] font-bold text-white">
           {reqs.length}

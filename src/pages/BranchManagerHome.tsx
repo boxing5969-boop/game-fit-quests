@@ -89,6 +89,20 @@ const BranchManagerHome = () => {
   useEffect(() => {
     if (tabParam) setMainTab(tabParam);
   }, [tabParam]);
+  // 수강권 홀딩·양도·환불 신청 알림(/manager?focus=membership · 2026-11-30) → 신청 칸으로 내려 준다.
+  // 칸은 신청 목록을 받은 뒤에야 그려지므로 0.25초마다 최대 4초 찾는다(화면 두 벌 중 보이는 쪽).
+  const focusParam = params.get("focus");
+  useEffect(() => {
+    if (focusParam !== "membership") return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      const el = Array.from(document.querySelectorAll<HTMLElement>("[data-membership-requests]")).find((n) => n.offsetParent !== null);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (el || tries >= 16) window.clearInterval(timer);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [focusParam]);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [page, setPage] = useState(1);

@@ -18,6 +18,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261130-membership-alert",
+    date: "2026-11-30",
+    title: "수강권 홀딩 · 양도 · 환불 신청 알림",
+    lines: [
+      "회원이 수강권 화면에서 신청하면 관장님 · 지점장님 휴대폰으로 바로 알려 드려요",
+      "알림을 누르면 관리자 홈의 신청 칸으로 바로 내려가요",
+      "홀딩은 승인한 뒤 브로제이에도 같은 일수를 넣어 주세요",
+    ],
+    audience: "staff",
+  },
+  {
     id: "20261130-refund-check",
     date: "2026-11-30",
     title: "쉬어야 할 때 손해 없는 방법부터 안내해요",
