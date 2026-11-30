@@ -135,6 +135,10 @@ const FaceKioskKeysPanel = () => {
           대표님 계정에서만 보여요. 패드에서 지점 주소를 열고 키를 한 번 넣으면 돼요(같은 지점 패드는 같은 키).
           키는 단톡방이나 캡처로 돌리지 마세요.
         </p>
+        <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
+          앱으로 설치: 주소를 연 화면의 [앱으로 설치](안드로이드) 또는 사파리 공유 → 홈 화면에 추가(아이패드 · 아이폰) — 홈 화면에
+          「153 얼굴출석」 아이콘이 생겨요.
+        </p>
       </div>
 
       {isLoading ? (

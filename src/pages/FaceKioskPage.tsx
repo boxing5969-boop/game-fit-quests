@@ -28,6 +28,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { toSpokenKo } from "@/lib/spokenKo";
 import { kstTime } from "@/lib/attendanceHistory";
 import { normalizeKioskKey } from "@/lib/faceKioskKeys";
+import { applyKioskAppHead } from "@/lib/kioskInstall";
+import { useScreenWakeLock } from "@/hooks/useKioskInstall";
+import { KioskInstallCard } from "@/components/kiosk/KioskInstallCard";
 import { KIOSK_DEFAULTS, KIOSK_SETTINGS_POLL_MS, kioskVoiceLine, normalizeKioskSettings, rematchMs, type KioskSettings, type KioskSettingsState } from "@/lib/kioskSettings";
 import { KioskActionCard, KioskNoticeBar, KioskPausedScreen, type KioskCardView } from "@/components/kiosk/FaceKioskOverlays";
 import {
@@ -397,6 +400,10 @@ const FaceKioskPage = () => {
     return () => { alive = false; window.clearInterval(t); };
   }, [kioskKey, osApi]);
 
+  // ── 앱으로 설치 「153 얼굴출석」(2026-11-30) — 앱 안에서 옮겨 와도 키오스크 manifest · 이름으로 · 화면 켜 두기 ──
+  useEffect(() => applyKioskAppHead(), []);
+  useScreenWakeLock(!!kioskKey);
+
   // ── 인식 뒤 카드 — [출석](10초 뒤 자동) · [출석][퇴장](퇴장을 눌러야 실제 운동 시간) · 2026-11-25 ──
   const mountedRef = useRef(true);
   useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
@@ -724,21 +731,28 @@ const FaceKioskPage = () => {
   // ── 키 입력 화면 ──
   if (!kioskKey) {
     return (
-      <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 bg-background p-8">
+      <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 overflow-y-auto bg-background p-8">
+        {/* 패드 · 휴대폰에 앱으로 먼저 설치 — 설치한 앱에서 키를 넣으면 된다(2026-11-30) */}
+        <KioskInstallCard />
         <p className="text-lg font-black text-foreground">🥊 153 얼굴 키오스크 설정</p>
         <p className="text-sm text-muted-foreground">관리자에게 받은 키오스크 키를 입력하세요 (최초 1회)</p>
-        <input
-          type="password" placeholder="키오스크 키"
-          className="w-full max-w-sm rounded-xl border border-border bg-card p-3 text-foreground"
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              // 띄어쓰기 · 줄바꿈은 모두 뺀다 — 관리자 「키오스크 키」 칸은 읽기 쉽게 4자씩 띄워 보인다(2026-11-30)
-              const v = normalizeKioskKey((e.target as HTMLInputElement).value);
-              if (v) { lsSet(KEY_LS, v); setKioskKey(v); }
-            }
+        <form
+          className="flex w-full max-w-sm gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            // 띄어쓰기 · 줄바꿈은 모두 뺀다 — 관리자 「키오스크 키」 칸은 읽기 쉽게 4자씩 띄워 보인다(2026-11-30)
+            const input = (e.currentTarget.elements.namedItem("kiosk-key") as HTMLInputElement | null);
+            const v = normalizeKioskKey(input?.value ?? "");
+            if (v) { lsSet(KEY_LS, v); setKioskKey(v); }
           }}
-        />
-        <p className="text-xs text-muted-foreground">입력 후 Enter</p>
+        >
+          <input
+            name="kiosk-key" type="password" placeholder="키오스크 키" autoComplete="off"
+            className="min-w-0 flex-1 rounded-xl border border-border bg-card p-3 text-foreground"
+          />
+          <button type="submit" className="shrink-0 rounded-xl bg-primary px-4 font-bold text-primary-foreground active:scale-95">확인</button>
+        </form>
+        <p className="text-xs text-muted-foreground">붙여 넣고 [확인] 또는 Enter</p>
       </div>
     );
   }
@@ -774,6 +788,8 @@ const FaceKioskPage = () => {
         <div className="absolute inset-x-4 bottom-24 z-[95] rounded-xl bg-black/90 p-3 text-left text-[11px] leading-relaxed text-white/80">
           <p className="mb-1 font-bold text-white/50">진단 정보 (직원용 · 모서리 3번 탭으로 닫기)</p>
           <p className="break-words">{diag || "이상 없음"}</p>
+          {/* 앱으로 설치(직원용) — 앱으로 열려 있으면 안 보인다(2026-11-30) */}
+          <div className="mt-2"><KioskInstallCard tone="dark" /></div>
         </div>
       )}
 
