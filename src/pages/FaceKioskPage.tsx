@@ -27,6 +27,7 @@ import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toSpokenKo } from "@/lib/spokenKo";
 import { kstTime } from "@/lib/attendanceHistory";
+import { normalizeKioskKey } from "@/lib/faceKioskKeys";
 import { KIOSK_DEFAULTS, KIOSK_SETTINGS_POLL_MS, kioskVoiceLine, normalizeKioskSettings, rematchMs, type KioskSettings, type KioskSettingsState } from "@/lib/kioskSettings";
 import { KioskActionCard, KioskNoticeBar, KioskPausedScreen, type KioskCardView } from "@/components/kiosk/FaceKioskOverlays";
 import {
@@ -731,7 +732,8 @@ const FaceKioskPage = () => {
           className="w-full max-w-sm rounded-xl border border-border bg-card p-3 text-foreground"
           onKeyDown={(e) => {
             if (e.key === "Enter") {
-              const v = (e.target as HTMLInputElement).value.trim();
+              // 띄어쓰기 · 줄바꿈은 모두 뺀다 — 관리자 「키오스크 키」 칸은 읽기 쉽게 4자씩 띄워 보인다(2026-11-30)
+              const v = normalizeKioskKey((e.target as HTMLInputElement).value);
               if (v) { lsSet(KEY_LS, v); setKioskKey(v); }
             }
           }}
