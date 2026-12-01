@@ -18,16 +18,17 @@ interface SparringConsentModalProps {
   onSigned: (row: SparringConsentRow) => void;
 }
 
-/** 영상 동의 문구 판 — 문구를 바꾸면 올린다(DB video_terms) */
-export const SPARRING_VIDEO_TERMS = "sv1";
+/** 영상 동의 문구 판 — 문구를 바꾸면 올린다(DB video_terms) · sv2 = 2026-12-01 유튜브 → 앱 서버(서울) · 30일 · 미트 */
+export const SPARRING_VIDEO_TERMS = "sv2";
 
 // 스파링 영상 (v2 · 2026-11-25 스파링 영상 1차 — docs/features/64-스파링-영상.md). 선택 동의: 안 해도 스파링은 한다.
+// sv2(2026-12-01 ③ 노트북 자동 올리기): 보관을 지점 유튜브(일부공개 · 미국)에서 마이복서153 앱 서버(서울 · 비공개)로 · 30일 뒤 자동 삭제 · 미트 포함
 const VIDEO_POINTS = [
-  "링 옆 카메라로 스파링을 찍어 「내 스파링 영상」에서 다시 보고 코치 피드백을 받습니다. 소리는 녹음하지 않습니다.",
-  "영상은 지점 유튜브 채널에 '일부공개'로 둡니다. 목록과 검색에는 나오지 않지만 링크를 가진 사람은 누구나 볼 수 있습니다.",
+  "링 옆 카메라로 스파링 · 미트를 찍어 「훈련 영상 › 내 영상」에서 다시 보고 코치 피드백을 받습니다. 소리는 녹음하지 않습니다.",
+  "영상은 마이복서153 앱 서버(서울)에 비공개로 둡니다. 나와 같이 나온 회원 · 우리 지점 코치님만 앱에서 볼 수 있습니다.",
   "같이 스파링한 상대 회원도 같은 영상을 받습니다.",
-  "동의를 거두거나 회원을 그만두면 영상을 내립니다. 원본 녹화는 7일 뒤 지웁니다.",
-  "동의하지 않아도 스파링은 그대로 합니다. 내가 나온 경기는 영상으로 만들지 않고 원본 녹화도 지웁니다.",
+  "영상은 30일 뒤 저절로 지웁니다. 동의를 거두거나 회원을 그만두면 영상을 내립니다. 원본 녹화는 7일 안에 지웁니다.",
+  "동의하지 않아도 스파링은 그대로 합니다. 내가 나온 경기는 영상으로 만들지 않고 원본 녹화도 7일 안에 지웁니다.",
 ];
 
 // 스파링 참가 안전 동의서 (정본: 153_BOXING_MASTER_CURRICULUM/00_GOVERNANCE/SPARRING_CONSENT_FORM.md, v1 · 영상 칸 v2)
@@ -55,7 +56,7 @@ const SparringConsentModal = ({ participantDefaultName = "", onClose, onSigned }
   const [videoShare, setVideoShare] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // 만 14세 미만은 1차(유튜브)에서 찍지 않는다
+  // 만 14세 미만은 찍지 않는다(1차 유튜브 때 정함 · 앱 서버로 옮긴 sv2 도 그대로)
   const videoBlocked = isMinor && under14;
   // 노트북 · 카메라 준비 전(SPARRING_CAMERA_ON=false)에는 영상 칸을 숨기고 묻지 않는다 (2026-11-26)
   const videoOk = SPARRING_CAMERA_ON && videoChoice === "yes" && !videoBlocked;
@@ -291,7 +292,7 @@ const SparringConsentModal = ({ participantDefaultName = "", onClose, onSigned }
             </button>
           )}
           <p className="mt-2 text-micro leading-relaxed text-muted-foreground">
-            국외 보관: Google LLC(미국) · 스파링 영상 · 유튜브에 올릴 때 · 보관과 재생 · 동의를 거두거나 탈퇴할 때까지 · 거부하면 촬영하지 않음
+            보관: 마이복서153 앱 서버(Supabase · 서울 리전) · 스파링 · 미트 영상 · 30일 뒤 자동 삭제 · 거부하면 촬영하지 않음
           </p>
         </div>
         )}

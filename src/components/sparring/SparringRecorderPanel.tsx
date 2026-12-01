@@ -1,27 +1,27 @@
 /**
  * 🥊 스파링 기록 — 복싱 타이머 안 코치 · 지점장 칸 (2026-11-25 · docs/features/64-스파링-영상.md)
  *
- *   ① 오늘 출석한 회원 두 명 고르기(이름 찾기도) → 사람마다 촬영 가능 / 까닭(동의서 없음 · 영상 동의 없음 · 14세 미만 · 보호자 동의 없음)
- *   ② 「경기 시작」 → 서버가 경기 번호(<지점 코드>-<YYMMDD>-<번호>)를 만들고 타이머가 돈다. 끝나면 저절로 경기 끝.
- *   ③ 오늘 경기 — 촬영 여부 · 유튜브 링크 붙이기(자동 연결 전 손 연결) · 영상 열어 「여기서 피드백」
+ *   ① 스파링(두 명) · 미트(한 명 — 2026-12-01 ③) 고르기(이름 찾기도) → 사람마다 촬영 가능 / 까닭(동의서 없음 · 영상 동의 없음 · 14세 미만 · 보호자 동의 없음)
+ *   ② 「경기 시작」 · 「미트 시작」 → 서버가 경기 번호(<지점 코드>-<YYMMDD>-<번호>)를 만들고 타이머가 돈다. 끝나면 저절로 경기 끝.
+ *   ③ 오늘 경기 — 촬영 여부 · 노트북이 끝난 경기를 잘라 저절로 올림(도우미 1.3 · 30일 보관 · 유튜브 링크 붙이기는 뺌) · 영상 열어 「여기서 피드백」
  *   ④ 링 녹화 노트북 열쇠 — 노트북이 이 번호와 시각으로 영상을 자른다(이름은 안 받음)
  *   ⓪ 맨 위 「링 카메라」 카드(RingCameraCard · 2026-12-01) — 노트북 도우미 상태 · 지금 화면 보기(처음엔 전체관리자만)
  *   서버가 권한을 본다(그 지점 코치 · 지점장 · 전체관리자). 흰 바탕 · 글씨 6단계 이름만.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Link2, Play, Search, Video } from "lucide-react";
+import { Copy, KeyRound, Loader2, Play, Search, Video } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { keepScreenOn } from "@/features/myboxer-visualization/mindAudio";
 import { settingsLine, type TimerSettings } from "@/lib/boxingTimer";
-import { filmBadge, filmBlockLine, hhmmOf, seqLabel } from "@/lib/sparringVideo";
+import { filmBadge, filmBlockLine, hhmmOf, isMittMatch, seqLabel, uploadState } from "@/lib/sparringVideo";
 import {
   SPARVID_KEY,
-  attachVideo,
   createRecorderKey,
   endMatch,
   startMatch,
+  startMitt,
   useDayMatches,
   usePickList,
   type DayMatch,
@@ -48,26 +48,10 @@ const useDebounced = (v: string, ms: number) => {
 
 const MatchRow = ({ m, onOpen }: { m: DayMatch; onOpen: (v: SheetVideo) => void }) => {
   const qc = useQueryClient();
-  const [linkOpen, setLinkOpen] = useState(false);
-  const [link, setLink] = useState("");
-  const [busy, setBusy] = useState(false);
   const refresh = () => void qc.invalidateQueries({ queryKey: [...SPARVID_KEY, "day"] });
-
-  const doAttach = async () => {
-    if (!link.trim() || busy) return;
-    setBusy(true);
-    try {
-      await attachVideo(m.id, link);
-      toast.success(`${seqLabel(m.seq)} 영상을 붙였어요 · 두 회원님께 알림이 가요`);
-      setLink("");
-      setLinkOpen(false);
-      refresh();
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const mitt = isMittMatch(m);
+  const who = mitt ? `${m.a_name} · 미트` : `${m.a_name} vs ${m.b_name}`;
+  const upload = uploadState(m);
 
   const doEnd = async () => {
     try {
@@ -92,14 +76,12 @@ const MatchRow = ({ m, onOpen }: { m: DayMatch; onOpen: (v: SheetVideo) => void 
       <div className="flex items-start gap-2">
         <span className="shrink-0 pt-0.5 text-body font-bold text-foreground">{seqLabel(m.seq)}</span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-body font-bold text-foreground">
-            {m.a_name} vs {m.b_name}
-          </p>
+          <p className="truncate text-body font-bold text-foreground">{who}</p>
           <p className="truncate text-micro text-muted-foreground">
             {hhmmOf(m.started_at)} · {m.rounds}라운드 · {m.match_code}
           </p>
           {!m.film_ok && m.status !== "cancelled" && m.film_block && (
-            <p className="mt-0.5 text-micro text-amber-700">{filmBlockLine(m.film_block, m.a_name, m.b_name)}</p>
+            <p className="mt-0.5 text-micro text-amber-700">{filmBlockLine(m.film_block, m.a_name, m.b_name ?? "")}</p>
           )}
         </div>
         <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-micro font-bold", badge.c)}>{badge.t}</span>
@@ -119,9 +101,12 @@ const MatchRow = ({ m, onOpen }: { m: DayMatch; onOpen: (v: SheetVideo) => void 
               video_id: m.video_id as string,
               provider: m.video_provider ?? "youtube",
               external_id: m.video_external_id as string,
+              kind: mitt ? "mitt" : "sparring",
               title: m.match_code,
               recorded_at: m.started_at,
-              opponent_name: `${m.a_name} vs ${m.b_name}`,
+              opponent_name: who,
+              names: who,
+              staff_view: true,
             })
           }
           className="mt-2 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-primary/10 text-label font-bold text-primary active:scale-[0.99]"
@@ -130,35 +115,16 @@ const MatchRow = ({ m, onOpen }: { m: DayMatch; onOpen: (v: SheetVideo) => void 
         </button>
       )}
 
-      {m.film_ok && m.status === "done" && !m.video_id && (
-        linkOpen ? (
-          <div className="mt-2 flex gap-2">
-            <input
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-              placeholder="유튜브 링크 붙여넣기"
-              inputMode="url"
-              autoFocus
-              className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-label text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={doAttach}
-              disabled={!link.trim() || busy}
-              className="h-10 shrink-0 rounded-xl bg-primary px-4 text-label font-bold text-primary-foreground disabled:opacity-40"
-            >
-              붙이기
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setLinkOpen(true)}
-            className="mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-label font-bold text-muted-foreground"
-          >
-            <Link2 className="h-4 w-4" /> 유튜브 링크 붙이기 (자동 연결 전)
-          </button>
-        )
+      {upload && (
+        <p
+          className={cn(
+            "mt-2 flex items-center gap-1.5 rounded-xl px-3 py-2 text-micro",
+            upload.late ? "bg-amber-50 text-amber-800" : "bg-secondary/60 text-muted-foreground",
+          )}
+        >
+          {!upload.late && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />}
+          {upload.text}
+        </p>
       )}
     </li>
   );
@@ -232,6 +198,9 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim(), 300);
   const [picked, setPicked] = useState<PickPerson[]>([]);
+  // 스파링 = 두 명 · 미트 = 회원 한 명 + 코치(2026-12-01 ③)
+  const [kind, setKind] = useState<"sparring" | "mitt">("sparring");
+  const need = kind === "mitt" ? 1 : 2;
   const [busy, setBusy] = useState(false);
   const [openVideo, setOpenVideo] = useState<SheetVideo | null>(null);
   const pick = usePickList(dq, true);
@@ -248,22 +217,31 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
   const people = pick.data?.people ?? [];
   const matches = useMemo(() => day.data?.matches ?? [], [day.data]);
   const nextSeq = useMemo(() => (matches.length ? Math.max(...matches.map((m) => m.seq)) + 1 : 1), [matches]);
-  const filmOk = picked.length === 2 && picked.every((p) => !p.film_block);
+  const filmOk = picked.length === need && picked.every((p) => !p.film_block);
   const roundsOk = s.rounds > 0;
 
   const toggle = (p: PickPerson) => {
     setPicked((cur) => {
       if (cur.some((x) => x.user_id === p.user_id)) return cur.filter((x) => x.user_id !== p.user_id);
+      if (need === 1) return [p];
       if (cur.length >= 2) return [cur[1], p];
       return [...cur, p];
     });
   };
 
+  const changeKind = (k: "sparring" | "mitt") => {
+    setKind(k);
+    if (k === "mitt") setPicked((cur) => cur.slice(-1));
+  };
+
   const start = async () => {
-    if (picked.length !== 2 || !roundsOk || busy) return;
+    if (picked.length !== need || !roundsOk || busy) return;
     setBusy(true);
     try {
-      const m = await startMatch(picked[0].user_id, picked[1].user_id, s.rounds, s.roundSec, s.restSec);
+      const m =
+        kind === "mitt"
+          ? await startMitt(picked[0].user_id, s.rounds, s.roundSec, s.restSec)
+          : await startMatch(picked[0].user_id, picked[1].user_id, s.rounds, s.roundSec, s.restSec);
       setPicked([]);
       setQ("");
       onStartMatch(m);
@@ -291,9 +269,37 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
         )}
 
         <div className="rounded-2xl border border-border bg-card p-3">
-          <p className="mb-2 text-label font-bold text-foreground">다음 경기 {seqLabel(nextSeq)}</p>
+          <div className="mb-2 flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-label font-bold text-foreground">
+              다음 {kind === "mitt" ? "미트" : "경기"} {seqLabel(nextSeq)}
+            </p>
+            <div className="grid shrink-0 grid-cols-2 gap-1 rounded-full bg-secondary p-1" role="tablist" aria-label="스파링 · 미트">
+              {(
+                [
+                  ["sparring", "스파링"],
+                  ["mitt", "미트"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={kind === k}
+                  onClick={() => changeKind(k)}
+                  className={cn(
+                    "h-8 rounded-full px-3 text-micro font-bold transition-all",
+                    kind === k ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
           {picked.length === 0 ? (
-            <p className="text-label text-muted-foreground">아래에서 두 명을 골라 주세요</p>
+            <p className="text-label text-muted-foreground">
+              {kind === "mitt" ? "아래에서 미트 받을 회원 한 명을 골라 주세요" : "아래에서 두 명을 골라 주세요"}
+            </p>
           ) : (
             <div className="space-y-1">
               {picked.map((p) => {
@@ -305,8 +311,11 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
                   </p>
                 );
               })}
-              {picked.length === 2 && !filmOk && (
-                <p className="pt-1 text-micro text-muted-foreground">이 경기는 촬영하지 않아요 · 노트북이 자르지 않고 원본도 지워요</p>
+              {picked.length === need && !filmOk && (
+                <p className="pt-1 text-micro text-muted-foreground">이 {kind === "mitt" ? "미트는" : "경기는"} 영상으로 만들지 않아요 · 원본은 7일 안에 지워요</p>
+              )}
+              {picked.length === need && filmOk && (
+                <p className="pt-1 text-micro text-muted-foreground">끝나면 노트북이 잘라서 올려요 · {kind === "mitt" ? "회원님" : "두 회원님"} 「내 영상」에 30일</p>
               )}
             </div>
           )}
@@ -387,11 +396,17 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
         <button
           type="button"
           onClick={start}
-          disabled={picked.length !== 2 || !roundsOk || busy}
+          disabled={picked.length !== need || !roundsOk || busy}
           className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-heading text-primary-foreground transition-all active:scale-[0.99] disabled:opacity-40"
         >
           <Play className="h-5 w-5 fill-current" />
-          {busy ? "시작하는 중…" : picked.length === 2 ? `경기 시작 · ${filmOk ? "🎥 촬영" : "촬영 안 함"}` : "두 명을 골라 주세요"}
+          {busy
+            ? "시작하는 중…"
+            : picked.length === need
+              ? `${kind === "mitt" ? "미트" : "경기"} 시작 · ${filmOk ? "🎥 촬영" : "촬영 안 함"}`
+              : kind === "mitt"
+                ? "한 명을 골라 주세요"
+                : "두 명을 골라 주세요"}
         </button>
       </div>
 

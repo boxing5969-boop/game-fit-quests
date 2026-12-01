@@ -12,6 +12,8 @@ import {
   seqLabel,
   thumbOf,
   youtubeIdOf,
+  isMittMatch,
+  uploadState,
 } from "./sparringVideo";
 
 describe("youtubeIdOf — DB sparvid_attach_video 와 같은 규칙", () => {
@@ -95,3 +97,21 @@ describe("촬영 표시", () => {
     expect(thumbOf("r2", "a/b.mp4")).toBeNull();
   });
 });
+
+describe("미트 기록 · 노트북 자동 올리기 (2026-12-01 ③)", () => {
+  const now = Date.parse("2026-12-01T10:00:00Z");
+  const base = { film_ok: true, status: "done", video_id: null, ended_at: "2026-12-01T09:55:00Z", ends_at_est: null };
+  it("상대가 없으면 미트", () => {
+    expect(isMittMatch({ b_id: null })).toBe(true);
+    expect(isMittMatch({ b_id: "u2" })).toBe(false);
+  });
+  it("촬영 · 끝남 · 영상 없음일 때만 올리는 중 한 줄 · 40분 넘으면 노트북 확인", () => {
+    expect(uploadState(base, now)).toEqual({ text: "노트북이 영상을 잘라서 올리는 중이에요 · 끝나고 5분쯤 걸려요", late: false });
+    expect(uploadState({ ...base, ended_at: "2026-12-01T09:10:00Z" }, now)?.late).toBe(true);
+    expect(uploadState({ ...base, video_id: "v1" }, now)).toBeNull();
+    expect(uploadState({ ...base, film_ok: false }, now)).toBeNull();
+    expect(uploadState({ ...base, status: "live" }, now)).toBeNull();
+    expect(uploadState({ ...base, status: "cancelled" }, now)).toBeNull();
+  });
+});
+

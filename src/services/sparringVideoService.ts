@@ -265,9 +265,11 @@ export interface MatchStarted {
   id: string;
   match_code: string;
   seq: number;
+  /** mitt = 미트(회원 한 명 · 2026-12-01 ③) — b_name 이 없다 */
+  kind?: "sparring" | "mitt";
   film_ok: boolean;
   a_name: string;
-  b_name: string;
+  b_name: string | null;
   a_block: string | null;
   b_block: string | null;
 }
@@ -277,6 +279,14 @@ export const startMatch = (a: string, b: string, rounds: number, roundSec: numbe
     "sparvid_match_start",
     { _a: a, _b: b, _rounds: rounds, _round_sec: roundSec, _rest_sec: restSec },
     "경기를 시작하지 못했어요",
+  );
+
+/** 미트 시작 — 회원 한 명 + 코치(2026-12-01 ③ · 번호는 스파링과 같은 줄 · 촬영 판정은 그 회원) */
+export const startMitt = (member: string, rounds: number, roundSec: number, restSec: number) =>
+  call<MatchStarted>(
+    "sparvid_mitt_start",
+    { _member: member, _rounds: rounds, _round_sec: roundSec, _rest_sec: restSec },
+    "미트를 시작하지 못했어요",
   );
 
 export const endMatch = (matchId: string, cancel = false) =>
@@ -297,8 +307,9 @@ export interface DayMatch {
   film_block: FilmBlock | null;
   a_id: string;
   a_name: string;
-  b_id: string;
-  b_name: string;
+  /** 미트는 비어 있다 */
+  b_id: string | null;
+  b_name: string | null;
   video_id: string | null;
   video_provider: VideoProvider | null;
   video_external_id: string | null;

@@ -552,7 +552,7 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
     <div className="mx-5 mb-2 flex items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2">
       <div className="min-w-0 flex-1">
         <p className="truncate text-body font-bold text-foreground">
-          {seqLabel(match.seq)} {match.a_name} vs {match.b_name}
+          {seqLabel(match.seq)} {match.b_name ? `${match.a_name} vs ${match.b_name}` : `${match.a_name} · 미트`}
         </p>
         <p className={cn("truncate text-micro", match.film_ok ? "text-emerald-700" : "text-muted-foreground")}>
           {match.film_ok ? "🎥 촬영 중" : "촬영 안 함"} · {match.match_code}

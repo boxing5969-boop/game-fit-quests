@@ -34,7 +34,7 @@ export const kindLabel = (k: string | null | undefined): string =>
 /** 저장 경로 — 서버(sparvid_upload_register)가 `<내 id>/[A-Za-z0-9_.-]+` 만 받는다 */
 export function uploadPathOf(userId: string, ext: string, now: Date, rand: number): string {
   const safeExt = /^[a-z0-9]{2,4}$/.test(ext) ? ext : "mp4";
-  const stamp = now.toISOString().replace(/[-:TZ.]/g, "").slice(0, 14);
+  const stamp = now.toISOString().replace(/\D/g, "").slice(0, 14); // 숫자만 남긴다(대괄호 정규식은 Tailwind 가 CSS 클래스로 읽어 빌드 경고)
   const tail = Math.floor(rand * 1e9).toString(36);
   return `${userId}/${stamp}_${tail}.${safeExt}`;
 }
@@ -124,6 +124,26 @@ export function filmBlockLine(block: FilmBlock | null | undefined, aName: string
 /** 고르기 목록 사람 옆 표시 — film_block null = 촬영 가능 */
 export function filmBadge(filmBlock: string | null | undefined): { label: string; ok: boolean } {
   return filmBlock ? { label: filmBlock, ok: false } : { label: "🎥 촬영 가능", ok: true };
+}
+
+/** 미트 기록(2026-12-01 ③) — 상대 없이 회원 한 명(서버 user_b 가 비어 있음) */
+export function isMittMatch(m: { b_id?: string | null }): boolean {
+  return !m.b_id;
+}
+
+/**
+ * 노트북 자동 올리기 한 줄(도우미 1.3) — 촬영 · 끝남 · 아직 영상 없음일 때만.
+ * 끝나고 40분이 넘었는데도 없으면 노트북을 봐 달라고 한다.
+ */
+export function uploadState(
+  m: { film_ok: boolean; status: string; video_id?: string | null; ended_at?: string | null; ends_at_est?: string | null },
+  now: number = Date.now(),
+): { text: string; late: boolean } | null {
+  if (!m.film_ok || m.status !== "done" || m.video_id) return null;
+  const end = new Date(m.ended_at ?? m.ends_at_est ?? "").getTime();
+  const mins = Number.isFinite(end) ? (now - end) / 60_000 : 0;
+  if (mins > 40) return { text: "영상이 아직 안 올라왔어요 · 링 카메라 노트북이 켜져 있는지 봐 주세요", late: true };
+  return { text: "노트북이 영상을 잘라서 올리는 중이에요 · 끝나고 5분쯤 걸려요", late: false };
 }
 
 /** 경기 번호에서 "#07" */

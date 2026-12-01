@@ -20,6 +20,52 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261201-ring-video-auto",
+    date: "2026-12-01",
+    title: "링에서 한 스파링 · 미트가 영상으로 와요",
+    lines: [
+      "영상 촬영에 동의하면 끝나고 몇 분 뒤 「내 영상」에 와요",
+      "코치님 피드백을 장면마다 보고 30일 동안 다시 봐요",
+    ],
+    link: { to: "/missions?sparvid=1", label: "훈련 영상 열기" },
+    branches: SEOLLEUNG,
+  },
+  {
+    id: "20261201-member-video-upload",
+    date: "2026-12-01",
+    title: "미트 · 스파링 영상을 직접 올려요",
+    lines: [
+      "훈련 탭 「훈련 영상」에서 60초까지 올릴 수 있어요",
+      "「코치님 피드백 받기」를 켜면 장면마다 피드백이 와요",
+      "우리 지점에 공개하거나 나만 볼 수 있어요",
+    ],
+    link: { to: "/missions?sparvid=1", label: "훈련 영상 열기" },
+  },
+  {
+    id: "20261201-ring-mitt-staff",
+    date: "2026-12-01",
+    title: "미트도 기록하고 영상이 저절로 올라가요",
+    lines: [
+      "타이머 「스파링 기록」에서 미트는 회원 한 명만 골라요",
+      "끝나면 노트북이 잘라서 회원 「내 영상」에 올려요",
+      "영상 동의한 회원만 · 30일 보관 · 유튜브 링크는 이제 안 붙여요",
+    ],
+    link: { to: "/missions?timer=spar", label: "스파링 기록 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
+    id: "20261201-member-video-staff",
+    date: "2026-12-01",
+    title: "회원이 올린 영상에 피드백해요",
+    lines: [
+      "「훈련 영상 › 코치 확인」에 피드백 요청과 신고가 모여요",
+      "신고된 영상은 바로 가려져요 · 보고 다시 보이기나 내리기",
+    ],
+    link: { to: "/missions?sparvid=1", label: "코치 확인 열기" },
+    audience: "staff",
+  },
+  {
     id: "20261201-face-enroll",
     date: "2026-12-01",
     title: "휴대폰으로 얼굴 출석 등록",
