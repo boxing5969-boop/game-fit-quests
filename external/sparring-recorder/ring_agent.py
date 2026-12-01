@@ -13,6 +13,7 @@
     autostart  {"on": true|false} 노트북을 켤 때 도우미도 켜기(시작 폴더 바로가기)
     restart    새 도우미를 띄우고 지금 도우미는 끈다(프로그램을 고친 뒤)
     sync       앱 연결을 바로 한 번
+    record     {"on": true, "until": "23:30"} 녹화 켜기(창 없이 · 출력은 record.log) · {"on": false} 끄기(조각을 마무리하고)
   결과: requests/done/<요청 이름>.result.json (+ 사진 .jpg). 처리한 요청 파일도 requests/done/ 으로 옮긴다.
 2단계: 앱 「링 카메라」 카드(대표님 승인 12-01 「다음가자」) — 4초마다 서버(ringcam_agent_sync)에 상태를 적고
   「지금 화면」 요청을 가져가 선명한 1280px 사진을 올린다(ringcam_agent_snapshot). 노트북에는 그 사진을 남기지 않는다.
@@ -24,6 +25,8 @@
 4단계(1.3 · 12-01 대표님 ③ 「다음가자」): 1분마다 서버 경기 목록(sparvid_recorder_feed_v2)을 보고 촬영 동의 · 끝난 경기를
   match_upload.py 로 창 없이 낮은 우선순위로 넘긴다 → 자르기 · 720p · 포스터 → Edge sparvid-recorder → 회원 「내 영상」(30일).
   한 번에 한 경기 · 실패하면 10분 뒤 다시(3번까지) · 결과는 agent.log 와 앱 카드 상태(info.auto).
+5단계(1.4 · 12-01 대표님 「밤셔터 만들어」): 녹화 켜기/끄기(record) · 앱 카드 상태에 낮/밤(info.light) · 원본 용량(raw_gb).
+  밤 셔터 자체는 녹화 프로그램(sparring_recorder.py)이 한다 — 해 진 뒤 30분 ~ 해 뜨기 30분 전 1/128초 · 게인 5.
 
 켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기 · --wait 면 자리가 빌 때까지 2분 기다림)
 끄기: 이 폴더에 agent_stop 파일을 만들면 몇 초 안에 꺼진다(또는 작업 관리자에서 pythonw).
@@ -52,12 +55,13 @@ sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 import match_upload as mu  # noqa: E402  1.3 경기 영상 자동 올리기
 
-VERSION = "1.3 · 2026-12-01"
+VERSION = "1.4 · 2026-12-01"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
 STATUS = HERE / "agent_status.json"
 LOGF = HERE / "agent.log"
+RECLOG = HERE / "record.log"   # 1.4 도우미가 켠 녹화 프로그램의 출력
 STOP = HERE / "agent_stop"
 PROBE_OK = {"cam_zoomfix.py", "cam_shutter.py", "cam_zoom.py", "cam_refresh.py", "cam_view.py", "cam_tune.py", "check_apply.py"}
 WIN = sys.platform == "win32"
@@ -177,8 +181,16 @@ def status_payload(cfg: dict) -> dict:
         try:
             base = sr.dir_of(cfg, "raw_dir")
             d["disk_free_gb"] = round(shutil.disk_usage(base if base.exists() else HERE).free / 1e9, 1)
+            files = list(base.glob("*.ts")) if base.exists() else []
+            d["raw_files"] = len(files)
+            d["raw_gb"] = round(sum(x.stat().st_size for x in files) / 1e9, 1)
         except OSError:
             pass
+        try:
+            li = sr.light_info(cfg)
+            d["light"] = {k: li[k] for k in ("mode", "on", "force", "sunrise", "sunset", "night_from", "day_from", "next")}
+        except Exception as e:  # 상태 보내기는 멈추지 않는다
+            d["light"] = {"error": repr(e)[:120]}
         d["camera_app_open"] = sr.camera_app_running()
         DETAIL.update(at=t, data=d)
     if not rec and t - CAMVALS["at"] > DUMP_EVERY:
@@ -188,6 +200,7 @@ def status_payload(cfg: dict) -> dict:
         try:
             p["segment"] = f.name
             p["segment_age_s"] = int(t - f.stat().st_mtime)
+            p["segment_mb"] = round(f.stat().st_size / 1e6, 1)
         except OSError:
             pass
     if CLOUD["err"]:
@@ -534,6 +547,53 @@ def cmd_autostart(on: bool) -> dict:
     return {"ok": ok, "text": f"자동 켜기 {'켰어요' if ok else '실패'} · {lnk}", "log": tail(r.stderr, 800)}
 
 
+def cmd_record_ctl(cfg: dict, a: dict) -> dict:
+    """녹화 켜기/끄기(1.4). 켜기 = sparring_recorder.py record 를 창 없이(숨은 콘솔 · ffmpeg 창도 안 뜸) · 출력은 record.log.
+    끄기 = record_stop 파일 → 녹화 프로그램이 ffmpeg 에 q 를 보내 조각을 마무리하고 끝낸다."""
+    rec, f = recording(cfg)
+    if not a.get("on", True):
+        if not rec:
+            return {"ok": True, "text": "녹화가 이미 꺼져 있어요"}
+        sr.RECORD_STOP.write_text(now(), encoding="utf-8")
+        for _ in range(40):
+            time.sleep(1)
+            if not sr.RECORD_STOP.exists():
+                break
+        done = not sr.RECORD_STOP.exists()
+        return {"ok": done, "text": "녹화를 멈췄어요(조각 마무리)" if done else "멈춤 요청을 넣었는데 아직 녹화 중이에요", "log": tail(read_tail(RECLOG), 1200)}
+    if rec:
+        return {"ok": True, "text": f"이미 녹화 중이에요 · {f.name if f else ''}"}
+    until = str(a.get("until") or "").strip()
+    if until and not re.fullmatch(r"\d{1,2}:\d{2}", until):
+        return {"ok": False, "text": f"until 은 HH:MM 이어야 해요: {until!r}"}
+    try:
+        if RECLOG.exists() and RECLOG.stat().st_size > 2_000_000:
+            RECLOG.write_text(RECLOG.read_text(encoding="utf-8", errors="replace")[-300_000:], encoding="utf-8")
+    except OSError:
+        pass
+    args = [console_python(), str(HERE / "sparring_recorder.py"), "record"] + (["--until", until] if until else [])
+    env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    with RECLOG.open("a", encoding="utf-8") as lf:
+        lf.write(f"\n===== {now()} 녹화 켜기 · 도우미 {VERSION}{' · ' + until + '까지' if until else ''}\n")
+        lf.flush()
+        subprocess.Popen(args, cwd=str(HERE), stdout=lf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env,
+                         creationflags=NO_WINDOW | (0x00000200 if WIN else 0), close_fds=True)
+    for _ in range(30):
+        time.sleep(1)
+        rec, f = recording(cfg)
+        if rec:
+            break
+    return {"ok": rec, "text": f"녹화를 켰어요 · {f.name}" if rec and f else "녹화가 아직 시작되지 않았어요 — record.log 를 보세요",
+            "log": tail(read_tail(RECLOG), 1500)}
+
+
+def read_tail(p: Path, n: int = 4000) -> str:
+    try:
+        return p.read_text(encoding="utf-8", errors="replace")[-n:] if p.exists() else ""
+    except OSError:
+        return ""
+
+
 def cmd_restart() -> dict:
     flags = (0x00000008 | 0x00000200) if WIN else 0   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     subprocess.Popen([windowless_python(), str(HERE / "ring_agent.py"), "--wait"], cwd=str(HERE), creationflags=flags, close_fds=True)
@@ -572,6 +632,8 @@ def handle(req: dict, rid: str) -> dict:
         return {"ok": r.returncode == 0, "text": ("(카메라 앱을 닫았어요)\n" if closed else "") + tail(r.stdout, 4000), "log": tail(r.stderr, 1500)}
     if cmd == "autostart":
         return cmd_autostart(bool(a.get("on", True)))
+    if cmd == "record":
+        return cmd_record_ctl(cfg, a)
     if cmd == "restart":
         return cmd_restart()
     if cmd == "sync":
