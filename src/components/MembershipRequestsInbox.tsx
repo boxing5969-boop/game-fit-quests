@@ -9,9 +9,14 @@
 //   삭제가 실패한 서류는 인박스를 열 때마다 다시 지운다(mark_hold_doc_deleted 가 실제 삭제를 확인해 기록).
 // 수험생 할인 수험표(type 'exam' · 2026-11-30): 회원은 올리자마자 할인 가격으로 결제할 수 있다 → 여기서는 사진을 보고
 //   「확인」(상태만 바뀜) 또는 「반려」(회원이 다시 올려야 결제됨). 처리하면 수험표 사진도 바로 지운다.
+// 이름 줄 (2026-12-01 대표님 「여기서 클릭하면 회원 상세정보 이름등 확인할수있게 … 아이디만 보면 이름을 모르겠어」):
+//   신청에 적힌 이름은 앱 이름(닉네임)이라 실명을 프로필에서 읽어 굵게, 앱 이름 · 전화 뒤 4자리는 작게(lib/memberRequestLabel).
+//   이름 줄을 누르면 회원 상세(/manager/member/:id)의 수강권 칸으로 간다.
 import { useState, useEffect, useCallback } from "react";
-import { Pause, ArrowLeftRight, RotateCcw, Check, X, Stethoscope, FileText, Briefcase, GraduationCap } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Pause, ArrowLeftRight, RotateCcw, Check, X, Stethoscope, FileText, Briefcase, GraduationCap, ChevronRight } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { phoneTail, requestMemberPath, requestNameLine, type RequestPerson } from "@/lib/memberRequestLabel";
 import { isManagerRole } from "@/lib/rankLabels";
 import { supabase } from "@/integrations/supabase/client";
 import { holdDocSignedUrl, purgeHoldDoc, isPdfPath } from "@/lib/holdDocs";
@@ -66,8 +71,10 @@ const todayKst = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slic
 const MembershipRequestsInbox = () => {
   const { role } = useAuth();
   const isStaff = isManagerRole(role);
+  const navigate = useNavigate();
   const [reqs, setReqs] = useState<PReq[]>([]);
   const [ctx, setCtx] = useState<Record<string, MemberCtx>>({});
+  const [people, setPeople] = useState<Record<string, RequestPerson>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [doc, setDoc] = useState<DocView | null>(null);
   const [docBusy, setDocBusy] = useState<string | null>(null);
@@ -83,22 +90,31 @@ const MembershipRequestsInbox = () => {
     const list = (data as PReq[]) || [];
     setReqs(list);
 
+    // 신청한 회원 프로필 — 실명 · 앱 이름 · 전화 · 만료일 (신청에 적힌 이름은 앱 이름이라 실명을 따로 읽는다)
+    type Prof = { user_id: string; name: string | null; nickname: string | null; phone_number: string | null; membership_end: string | null };
+    const allIds = Array.from(new Set(list.map((r) => r.user_id)));
+    const profMap: Record<string, Prof> = {};
+    if (allIds.length > 0) {
+      const { data: profs } = await (supabase as any)
+        .from("profiles")
+        .select("user_id, name, nickname, phone_number, membership_end")
+        .in("user_id", allIds);
+      for (const p of (profs as Prof[]) || []) profMap[p.user_id] = p;
+    }
+    const nextPeople: Record<string, RequestPerson> = {};
+    for (const [id, p] of Object.entries(profMap)) nextPeople[id] = { name: p.name, nickname: p.nickname, phone: p.phone_number };
+    setPeople(nextPeople);
+
     const ids = Array.from(new Set(list.filter((r) => r.type === "hold").map((r) => r.user_id)));
     if (ids.length > 0) {
-      const [profRes, pastRes] = await Promise.all([
-        (supabase as any).from("profiles").select("user_id, membership_end").in("user_id", ids),
-        (supabase as any)
-          .from("membership_requests")
-          .select("user_id, hold_days, hold_kind")
-          .eq("type", "hold")
-          .eq("status", "approved")
-          .in("user_id", ids),
-      ]);
+      const pastRes = await (supabase as any)
+        .from("membership_requests")
+        .select("user_id, hold_days, hold_kind")
+        .eq("type", "hold")
+        .eq("status", "approved")
+        .in("user_id", ids);
       const next: Record<string, MemberCtx> = {};
-      for (const id of ids) next[id] = { end: null, regCount: 0, regDays: 0, medCount: 0, medDays: 0, tripCount: 0, tripDays: 0 };
-      for (const p of (profRes.data as { user_id: string; membership_end: string | null }[]) || []) {
-        if (next[p.user_id]) next[p.user_id].end = p.membership_end;
-      }
+      for (const id of ids) next[id] = { end: profMap[id]?.membership_end ?? null, regCount: 0, regDays: 0, medCount: 0, medDays: 0, tripCount: 0, tripDays: 0 };
       for (const h of (pastRes.data as { user_id: string; hold_days: number | null; hold_kind: string | null }[]) || []) {
         const c = next[h.user_id];
         if (!c) continue;
@@ -240,14 +256,35 @@ const MembershipRequestsInbox = () => {
         {reqs.map((r) => {
           const c = r.type === "hold" ? ctx[r.user_id] : undefined;
           const expired = !!c?.end && c.end < today;
+          const person = people[r.user_id];
+          const nameLine = requestNameLine(person, r.member_name);
+          const tail = phoneTail(person?.phone);
           return (
             <div key={r.id} className="rounded-xl border border-border bg-card p-3">
-              <p className="text-sm font-semibold text-foreground">
-                {r.member_name || "회원"}
-                <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
-                  {typeChip(r)}
+              {/* 이름 줄 — 누르면 회원 상세(수강권 칸) */}
+              <button
+                type="button"
+                onClick={() => navigate(requestMemberPath(r.user_id))}
+                aria-label={`${nameLine.main}님 회원 정보 보기`}
+                className="-m-1 flex w-[calc(100%+0.5rem)] items-start gap-2 rounded-lg p-1 text-left active:bg-muted/60"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="text-sm font-semibold text-foreground">{nameLine.main}</span>
+                  <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground">
+                    {typeChip(r)}
+                  </span>
+                  {(nameLine.sub || tail) && (
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                      {nameLine.sub && <>앱 이름 {nameLine.sub}</>}
+                      {nameLine.sub && tail && " · "}
+                      {tail && <>전화 뒤 {tail}</>}
+                    </span>
+                  )}
                 </span>
-              </p>
+                <span className="mt-0.5 inline-flex shrink-0 items-center text-[11px] font-bold text-primary">
+                  회원 정보 <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                </span>
+              </button>
 
               {/* 홀딩: 만료일·지난 홀딩 사용량 (계약서 표: 3~4개월 1회 15일 · 5~11개월 2회 30일 · 12개월+ 3회 60일) */}
               {c && (
