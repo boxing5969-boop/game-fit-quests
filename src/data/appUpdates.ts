@@ -78,6 +78,16 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     audience: "staff",
   },
   {
+    id: "20261201-request-names",
+    date: "2026-12-01",
+    title: "수강권 신청 카드에 회원 실명",
+    lines: [
+      "홀딩 · 양도 · 환불 · 수험표 신청 카드에 실명이 먼저 보여요",
+      "앱 이름과 전화 뒤 4자리는 작게 · 이름을 누르면 회원 정보로 가요",
+    ],
+    audience: "staff",
+  },
+  {
     id: "20261201-face-enroll",
     date: "2026-12-01",
     title: "휴대폰으로 얼굴 출석 등록",
