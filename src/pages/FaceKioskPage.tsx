@@ -29,7 +29,8 @@ import { toSpokenKo } from "@/lib/spokenKo";
 import { kstTime } from "@/lib/attendanceHistory";
 import { normalizeKioskKey } from "@/lib/faceKioskKeys";
 import { applyKioskAppHead } from "@/lib/kioskInstall";
-import { useScreenWakeLock } from "@/hooks/useKioskInstall";
+import { useKioskInstall, useScreenWakeLock } from "@/hooks/useKioskInstall";
+import { Download } from "lucide-react";
 import { KioskInstallCard } from "@/components/kiosk/KioskInstallCard";
 import { KIOSK_DEFAULTS, KIOSK_SETTINGS_POLL_MS, kioskVoiceLine, normalizeKioskSettings, rematchMs, type KioskSettings, type KioskSettingsState } from "@/lib/kioskSettings";
 import { KioskActionCard, KioskNoticeBar, KioskPausedScreen, type KioskCardView } from "@/components/kiosk/FaceKioskOverlays";
@@ -424,6 +425,9 @@ const FaceKioskPage = () => {
   // ── 앱으로 설치 「153 얼굴출석」(2026-11-30) — 앱 안에서 옮겨 와도 키오스크 manifest · 이름으로 · 화면 켜 두기 ──
   useEffect(() => applyKioskAppHead(), []);
   useScreenWakeLock(!!kioskKey);
+  // 카메라 화면 [앱으로 설치] 알약 — 브라우저로 열었을 때만 · 설치한 앱에서는 숨는다(2026-12-01 대표님 「앱으로 설치 메뉴가 없는데」)
+  const kioskApp = useKioskInstall();
+  const [installOpen, setInstallOpen] = useState(false);
 
   // ── 인식 뒤 카드 — [출석](10초 뒤 자동) · [출석][퇴장](퇴장을 눌러야 실제 운동 시간) · 2026-11-25 ──
   const mountedRef = useRef(true);
@@ -848,6 +852,28 @@ const FaceKioskPage = () => {
         onClick={() => setEnrollOpen(true)}
         className="absolute bottom-4 right-4 rounded-full bg-black/60 px-4 py-2 text-xs text-white/70"
       >얼굴 등록</button>
+
+      {/* 앱으로 설치 (아래 가운데) — 브라우저로 열었을 때만. 크롬은 바로 설치 창, 삼성 인터넷 · 아이폰은 방법 창 (2026-12-01) */}
+      {kioskApp.kind !== "installed" && !greet && !enrollOpen && (
+        <button
+          onClick={async () => {
+            if (kioskApp.kind === "android") {
+              const ok = await kioskApp.install();
+              if (!ok) setInstallOpen(true);
+            } else setInstallOpen((v) => !v);
+          }}
+          className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/60 px-4 py-2 text-xs text-white/70"
+        ><Download className="h-3.5 w-3.5" /> 앱으로 설치</button>
+      )}
+      {installOpen && kioskApp.kind !== "installed" && !greet && !enrollOpen && (
+        <div className="absolute inset-x-4 bottom-16 z-[96] flex justify-center">
+          <div className="relative w-full max-w-sm rounded-2xl bg-black/90">
+            <KioskInstallCard tone="dark" />
+            <button onClick={() => setInstallOpen(false)} aria-label="닫기"
+              className="absolute right-2 top-2 rounded-full px-2 py-1 text-base text-white/70">✕</button>
+          </div>
+        </div>
+      )}
 
       {enrollOpen && (
         <EnrollSheet

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KIOSK_APP_NAME, KIOSK_MANIFEST, applyKioskAppHead, installKindOf, isIosUa } from "./kioskInstall";
+import { KIOSK_APP_NAME, KIOSK_MANIFEST, applyKioskAppHead, installKindOf, isIosUa, isSamsungInternetUa } from "./kioskInstall";
 import manifest from "../../public/face-kiosk.webmanifest?raw";
 
 describe("kioskInstall", () => {
@@ -16,6 +16,17 @@ describe("kioskInstall", () => {
     expect(installKindOf({ standalone: false, canPrompt: true, ios: false })).toBe("android");
     expect(installKindOf({ standalone: false, canPrompt: false, ios: true })).toBe("ios");
     expect(installKindOf({ standalone: false, canPrompt: false, ios: false })).toBe("other");
+  });
+
+  it("삼성 인터넷 — 설치 창이 없으면 주소창 ⬇ 안내 · 설치 창이 뜨면 단추가 먼저", () => {
+    const samsungUa =
+      "Mozilla/5.0 (Linux; Android 15; SM-S928N) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36";
+    const chromeUa = "Mozilla/5.0 (Linux; Android 15; SM-S928N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+    expect(isSamsungInternetUa(samsungUa)).toBe(true);
+    expect(isSamsungInternetUa(chromeUa)).toBe(false);
+    expect(installKindOf({ standalone: false, canPrompt: false, ios: false, samsung: true })).toBe("samsung");
+    expect(installKindOf({ standalone: false, canPrompt: true, ios: false, samsung: true })).toBe("android");
+    expect(installKindOf({ standalone: true, canPrompt: false, ios: false, samsung: true })).toBe("installed");
   });
 
   it("키오스크 manifest — 마이복서153 과 다른 앱 · /face-kiosk 로 열림 · 아이콘 3개", () => {

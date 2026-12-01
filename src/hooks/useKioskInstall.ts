@@ -4,7 +4,7 @@
  *   window.__kioskInstallPrompt 에 둔다 — 키오스크 화면이 늦게 떠도 놓치지 않게.
  */
 import { useCallback, useEffect, useState } from "react";
-import { installKindOf, isIosUa, isStandaloneDisplay, type KioskInstallKind } from "@/lib/kioskInstall";
+import { installKindOf, isIosUa, isSamsungInternetUa, isStandaloneDisplay, type KioskInstallKind } from "@/lib/kioskInstall";
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -48,12 +48,16 @@ export function useKioskInstall(): { kind: KioskInstallKind; install: () => Prom
       setPrompt(null);
       return choice.outcome === "accepted";
     } catch {
+      // 창이 안 뜨면(삼성 인터넷 등) 그 설치 창은 버린다 — 단추 대신 주소창 · 메뉴 안내가 보이게(2026-12-01)
+      (window as WinWithPrompt).__kioskInstallPrompt = null;
+      setPrompt(null);
       return false;
     }
   }, [prompt]);
 
-  const ios = typeof navigator !== "undefined" && isIosUa(navigator.userAgent, navigator.maxTouchPoints ?? 0);
-  return { kind: installKindOf({ standalone, canPrompt: !!prompt, ios }), install };
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const ios = typeof navigator !== "undefined" && isIosUa(ua, navigator.maxTouchPoints ?? 0);
+  return { kind: installKindOf({ standalone, canPrompt: !!prompt, ios, samsung: isSamsungInternetUa(ua) }), install };
 }
 
 /** 키오스크 화면이 꺼지지 않게(화면 깨우기 잠금) — 다른 앱 · 잠금에서 돌아오면 다시 잡는다. 안 되는 기기는 그냥 둔다 */

@@ -1,8 +1,9 @@
 /**
- * 「153 얼굴출석」 앱으로 설치 — 키 입력 화면 · 진단 칸(직원용)에 둔다 (2026-11-30). 앱으로 열려 있으면 안 보인다.
- *   안드로이드: [앱으로 설치] 단추(설치 창) · 아이패드 · 아이폰: 공유 → 홈 화면에 추가 · 그 밖: 브라우저 메뉴
+ * 「153 얼굴출석」 앱으로 설치 — 키 입력 화면 · 진단 칸(직원용) · 카메라 화면 [앱으로 설치] 알약을 누르면 뜨는 창 (2026-11-30 · 12-01).
+ * 앱으로 열려 있으면 안 보인다.
+ *   안드로이드 크롬: [앱으로 설치] 단추(설치 창) · 삼성 인터넷: 주소창 ⬇ 아이콘 · 아이패드 · 아이폰: 공유 → 홈 화면에 추가 · 그 밖: 브라우저 메뉴
  */
-import { Download, Share } from "lucide-react";
+import { CircleArrowDown, Download, Share } from "lucide-react";
 import { useKioskInstall } from "@/hooks/useKioskInstall";
 import { KIOSK_APP_NAME } from "@/lib/kioskInstall";
 
@@ -32,9 +33,18 @@ export function KioskInstallCard({ tone = "light" }: { tone?: "light" | "dark" }
           <li>2. 「홈 화면에 추가」 → 「추가」</li>
           <li>3. 홈 화면 「{KIOSK_APP_NAME}」으로 열고 키를 한 번 넣어요</li>
         </ol>
+      ) : kind === "samsung" ? (
+        // 삼성 인터넷 — 설치 단추는 화면이 아니라 주소창에 있다(2026-12-01 대표님 「앱으로 설치 메뉴가 없는데」)
+        <ol className={`mt-3 space-y-1 text-label ${sub}`}>
+          <li>
+            1. 주소창 오른쪽, 새로고침(↻) 왼쪽의 <CircleArrowDown className="inline h-4 w-4 align-text-bottom" /> 아이콘을 눌러요
+          </li>
+          <li>2. 「설치」 → 앱스 화면(앱 목록)에 「{KIOSK_APP_NAME}」이 생겨요</li>
+          <li>3. 아이콘이 없으면 메뉴(⋮ 또는 ≡) → 「현재 페이지 추가」 → 「홈 화면」</li>
+        </ol>
       ) : (
         <p className={`mt-3 text-label ${sub}`}>
-          브라우저 메뉴(⋮)에서 「앱 설치」 또는 「홈 화면에 추가」를 눌러 주세요(크롬 · 삼성 인터넷)
+          브라우저 메뉴(⋮)에서 「앱 설치」 또는 「홈 화면에 추가」를 눌러 주세요
         </p>
       )}
     </div>

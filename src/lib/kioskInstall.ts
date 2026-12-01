@@ -1,7 +1,8 @@
 /**
  * 얼굴 출석 키오스크를 앱으로 설치 — 「153 얼굴출석」 (2026-11-30 대표님 「앱으로 설치해서 패드나 스마트폰에서 사용할수있도록 만들자」)
  *
- *   · 안드로이드(크롬 · 삼성 인터넷): 설치 창(beforeinstallprompt) → 앱 목록 · 홈 화면에 「153 얼굴출석」
+ *   · 안드로이드 크롬: 설치 창(beforeinstallprompt) → 앱 목록 · 홈 화면에 「153 얼굴출석」
+ *   · 삼성 인터넷: 설치 창이 잘 안 떠서 주소창 ⬇(웹 앱 설치) 아이콘으로 안내 (2026-12-01)
  *   · 아이패드 · 아이폰(사파리): 공유 → 홈 화면에 추가
  *   · /face-kiosk 는 마이복서153 과 다른 앱이다(manifest id /face-kiosk · public/face-kiosk.webmanifest).
  *     index.html 이 /face-kiosk 주소면 처음부터 키오스크 manifest · 이름 · 아이콘으로 바꾸고 설치 창을 잡아 둔다.
@@ -14,8 +15,19 @@ export const KIOSK_APP_NAME = "153 얼굴출석";
 export const KIOSK_MANIFEST = "/face-kiosk.webmanifest";
 export const KIOSK_APPLE_ICON = "/icons/face-kiosk-apple-180.png";
 
-/** installed: 앱으로 열려 있음 · android: 설치 창을 띄울 수 있음 · ios: 공유 → 홈 화면에 추가 · other: 브라우저 메뉴로 */
-export type KioskInstallKind = "installed" | "android" | "ios" | "other";
+/**
+ * installed: 앱으로 열려 있음 · android: 설치 창을 띄울 수 있음 · ios: 공유 → 홈 화면에 추가
+ * samsung: 삼성 인터넷 — 주소창 ⬇(웹 앱 설치) 아이콘 · other: 브라우저 메뉴로
+ */
+export type KioskInstallKind = "installed" | "android" | "ios" | "samsung" | "other";
+
+/**
+ * 삼성 인터넷(갤럭시 기본 브라우저) — 설치 창(beforeinstallprompt)이 잘 안 뜬다.
+ * 대신 설치할 수 있는 사이트면 주소창(새로고침 왼쪽)에 ⬇ 아이콘을 보여 준다 → 그걸 누르라고 안내 (2026-12-01 대표님 「앱으로 설치 메뉴가 없는데」)
+ */
+export function isSamsungInternetUa(ua: string): boolean {
+  return /SamsungBrowser/i.test(ua);
+}
 
 /** 아이폰 · 아이패드(아이패드OS 13+ 는 맥으로 보고된다 — 터치 점 수로 가린다) */
 export function isIosUa(ua: string, maxTouchPoints = 0): boolean {
@@ -23,10 +35,11 @@ export function isIosUa(ua: string, maxTouchPoints = 0): boolean {
   return /Macintosh/.test(ua) && maxTouchPoints > 1;
 }
 
-export function installKindOf(env: { standalone: boolean; canPrompt: boolean; ios: boolean }): KioskInstallKind {
+export function installKindOf(env: { standalone: boolean; canPrompt: boolean; ios: boolean; samsung?: boolean }): KioskInstallKind {
   if (env.standalone) return "installed";
   if (env.canPrompt) return "android";
   if (env.ios) return "ios";
+  if (env.samsung) return "samsung";
   return "other";
 }
 
