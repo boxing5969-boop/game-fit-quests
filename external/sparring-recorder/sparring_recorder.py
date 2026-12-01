@@ -66,7 +66,17 @@ DEFAULTS = {
     "night_before_sunrise_min": 30, # 해 뜨기 이만큼 전에 낮(자동)으로
     "site_lat": 37.5045,            # 해 뜨고 지는 시각 계산용(선릉역점 근처)
     "site_lon": 127.0490,
+    # 사람 있을 때만 남기기 · 용량(2026-12-02 대표님 「추천대로」 — 「사람이 없으면 녹화하지 말고 사람 있을 때」)
+    "motion_log": True,             # 녹화 중 링 가운데 움직임을 2초마다 motion-*.log 에(숫자만)
+    "motion_roi": "crop=iw*0.8:ih*0.65:iw*0.1:ih*0.3",
+    "denoise": "",                  # "vpp:25" = 그래픽 칩 노이즈 줄이기 · "hqdn3d" = CPU · 빈칸 = 안 함
+    "presence_keep_only": False,    # True = 움직임 있던 조각 + 앞뒤 1개만 남기고 빈 조각은 도우미가 지움
+    "presence_threshold": 3.0,      # 12-01 밤 원본: 빈 체육관 2.2 아래 · 사람 있으면 3 ~ 50
+    "presence_min_hits": 5,         # 한 조각에서 넘은 순간이 5번(10초) 이상이면 사람 있음
+    "disk_floor_gb": 20,            # 남은 디스크가 이 아래면 가장 오래된 원본부터 지움(도우미)
+    "record_schedule": {"on": False, "start": "06:50", "end": "23:10"},   # 도우미가 매일 켜고 끔
 }
+MOTION_RE = re.compile(r"^motion-(\d{8})-(\d{6})\.log$")
 LIGHT_FORCE = HERE / "light_force.txt"   # 시험용: 첫 줄이 day 또는 night 면 시각과 상관없이 그 값
 RECORD_STOP = HERE / "record_stop"       # 있으면 녹화를 마무리하고 끝낸다
 LIGHT_CHECK_SEC = 60                     # 녹화 중 낮/밤 확인 간격(초)
@@ -338,6 +348,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 ENCODERS = {
     "h264_nvenc": ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "{q}", "-b:v", "0"],
     "h264_qsv": ["-c:v", "h264_qsv", "-global_quality", "{q}", "-look_ahead", "0"],
+    "hevc_qsv": ["-c:v", "hevc_qsv", "-global_quality", "{q}"],   # 12-02 · 인텔 그래픽 칩 H.265
     "h264_amf": ["-c:v", "h264_amf", "-quality", "speed", "-rc", "cqp", "-qp_i", "{q}", "-qp_p", "{q}"],
     "libx264": ["-c:v", "libx264", "-preset", "veryfast", "-crf", "{q}", "-sc_threshold", "0"],
 }
@@ -551,16 +562,40 @@ def until_seconds(until: str | None) -> float | None:
     return (end - now).total_seconds()
 
 
-def record_args(cfg: dict, enc: str, seconds: float | None = None) -> list[str]:
-    """녹화 명령 — 조각을 쓸 폴더를 cwd 로 주고 돌린다(SEG_PATTERN 참고)."""
+def video_chain(cfg: dict, enc: str) -> tuple[list[str], str]:
+    """(입력 앞 하드웨어 옵션, 녹화 줄기 필터). denoise: vpp:<0~100> = 그래픽 칩 · hqdn3d[:값] = CPU · 빈칸 = 안 함."""
+    dn = str(cfg.get("denoise") or "").strip().lower()
+    fmt = "nv12" if enc.endswith("_qsv") else "yuv420p"
+    if dn.startswith("vpp") and enc.endswith("_qsv"):
+        level = int(dn.split(":")[1]) if ":" in dn else 25
+        return ["-init_hw_device", "qsv=hw", "-filter_hw_device", "hw"], f"format=nv12,hwupload=extra_hw_frames=64,vpp_qsv=denoise={level}"
+    if dn.startswith("hqdn3d"):
+        spec = dn.split(":", 1)[1] if ":" in dn else "1.5:1.5:6:6"
+        return [], f"hqdn3d={spec},format={fmt}"
+    return [], f"format={fmt}"
+
+
+def record_args(cfg: dict, enc: str, seconds: float | None = None, motion_log: str | None = None) -> list[str]:
+    """녹화 명령 — 조각을 쓸 폴더를 cwd 로 주고 돌린다(SEG_PATTERN 참고).
+    motion_log 를 주면 같은 ffmpeg 가 링 가운데 움직임(2초마다 · 320px 흑백 · YDIF)을 그 파일에 바로바로 적는다."""
     q = str(cfg["quality"])
-    a = ["ffmpeg", "-hide_banner", "-loglevel", "warning", *camera_input(cfg), "-an",
-         "-map", "0:v:0", "-pix_fmt", "yuv420p", *[x.replace("{q}", q) for x in ENCODERS[enc]],
-         "-g", str(int(cfg["framerate"]) * 2)]
-    if seconds:
-        a += ["-t", str(seconds)]
-    a += ["-f", "segment", "-segment_time", str(int(cfg["segment_minutes"]) * 60), "-segment_atclocktime", "1",
+    hw, chain = video_chain(cfg, enc)
+    cam = camera_input(cfg)
+    if seconds:   # -t 는 입력 쪽에 — 출력이 둘(조각 · 움직임)이어도 카메라 읽기가 끝나면 같이 끝난다
+        i = cam.index("-i")
+        cam = cam[:i] + ["-t", str(seconds)] + cam[i:]
+    a = ["ffmpeg", "-hide_banner", "-loglevel", "warning", *hw, *cam, "-an"]
+    if motion_log:
+        det = (f"fps=0.5,scale=320:-2,format=gray,{cfg.get('motion_roi') or DEFAULTS['motion_roi']},signalstats,"
+               f"metadata=mode=print:key=lavfi.signalstats.YDIF:file={motion_log}:direct=1")
+        a += ["-filter_complex", f"[0:v]split=2[r][d];[r]{chain}[rec];[d]{det}[det]", "-map", "[rec]"]
+    else:
+        a += ["-map", "0:v:0", "-vf", chain]
+    a += [*[x.replace("{q}", q) for x in ENCODERS[enc]], "-g", str(int(cfg["framerate"]) * 2),
+          "-f", "segment", "-segment_time", str(int(cfg["segment_minutes"]) * 60), "-segment_atclocktime", "1",
           "-segment_format", "mpegts", "-reset_timestamps", "1", "-strftime", "1", SEG_PATTERN]
+    if motion_log:
+        a += ["-map", "[det]", "-f", "null", "-"]
     return a
 
 
@@ -587,7 +622,10 @@ def cmd_record(args: argparse.Namespace) -> int:
     end_txt = f" · {(dt.datetime.now(KST) + dt.timedelta(seconds=seconds)):%H:%M}까지" if seconds else ""
     print(f"■ 녹화 시작 — {cfg['video_size']} {cfg['framerate']}fps · 소리 없음 · {enc} · {cfg['segment_minutes']}분 조각{end_txt} → {raw}", flush=True)
     print("  끝내려면 이 창에서 Ctrl+C 또는 이 폴더에 record_stop 파일 (조각은 그대로 남아요)", flush=True)
-    rargs = record_args(cfg, enc, seconds)
+    mlog = f"motion-{dt.datetime.now(KST):%Y%m%d-%H%M%S}.log" if cfg.get("motion_log") else None
+    if mlog:
+        print(f"  움직임 기록: {mlog} (링 가운데 · 2초마다 · 숫자만){' · 빈 조각은 도우미가 지움' if cfg.get('presence_keep_only') else ''}", flush=True)
+    rargs = record_args(cfg, enc, seconds, motion_log=mlog)
     if sys.stderr is None or not sys.stderr.isatty():
         rargs.insert(1, "-nostats")   # 도우미가 켠 녹화(record.log)에는 진행 줄을 쌓지 않는다
     proc = subprocess.Popen(rargs, cwd=raw, stdin=subprocess.PIPE)
@@ -614,7 +652,7 @@ def cmd_record(args: argparse.Namespace) -> int:
                 print(f"[알림] 낮/밤 확인 실패: {e}", flush=True)
                 continue
             now = dt.datetime.now(KST)
-            q = (now.hour, now.minute // int(cur.get("segment_minutes") or 15))
+            q = (now.hour, now.minute // 15)   # 조각 길이와 상관없이 15분마다
             if new != mode:
                 apply_light(cur, new, "switch")
                 mode, quarter = new, q
@@ -656,7 +694,7 @@ def clean(cfg: dict, quiet: bool = True) -> None:
     n = 0
     if raw.exists():
         for p in raw.iterdir():
-            m = SEG_RE.match(p.name)
+            m = SEG_RE.match(p.name) or MOTION_RE.match(p.name)
             if m and (today - dt.datetime.strptime(m.group(1), "%Y%m%d").date()).days >= int(cfg["keep_raw_days"]):
                 p.unlink(missing_ok=True)
                 n += 1

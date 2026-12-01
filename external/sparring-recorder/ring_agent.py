@@ -26,6 +26,9 @@
   match_upload.py 로 창 없이 낮은 우선순위로 넘긴다 → 자르기 · 720p · 포스터 → Edge sparvid-recorder → 회원 「내 영상」(30일).
   한 번에 한 경기 · 실패하면 10분 뒤 다시(3번까지) · 결과는 agent.log 와 앱 카드 상태(info.auto).
 5단계(1.4 · 12-01 대표님 「밤셔터 만들어」): 녹화 켜기/끄기(record) · 앱 카드 상태에 낮/밤(info.light) · 원본 용량(raw_gb).
+6단계(1.5 · 12-02 대표님 「사람이 없으면 녹화하지 말고 사람 있을 때」 → 「추천대로」): 녹화 프로그램이 링 가운데 움직임을
+  2초마다 motion-*.log 에 적고, 도우미가 1분마다 읽어 움직임 있던 2분 조각 + 앞뒤 1개만 남기고 빈 조각을 지운다(presence_keep_only ·
+  올릴 경기 앞뒤 · 기록 없는 조각은 남김) · 매일 녹화 켜기(record_schedule · 손으로 끄면 그날은 안 켬) · 디스크 바닥(disk_floor_gb).
   밤 셔터 자체는 녹화 프로그램(sparring_recorder.py)이 한다 — 해 진 뒤 30분 ~ 해 뜨기 30분 전 1/128초 · 게인 5.
 
 켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기 · --wait 면 자리가 빌 때까지 2분 기다림)
@@ -35,6 +38,7 @@
 from __future__ import annotations
 
 import base64
+import bisect
 import datetime as dt
 import json
 import os
@@ -55,7 +59,7 @@ sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 import match_upload as mu  # noqa: E402  1.3 경기 영상 자동 올리기
 
-VERSION = "1.4 · 2026-12-01"
+VERSION = "1.5 · 2026-12-02"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -63,7 +67,8 @@ STATUS = HERE / "agent_status.json"
 LOGF = HERE / "agent.log"
 RECLOG = HERE / "record.log"   # 1.4 도우미가 켠 녹화 프로그램의 출력
 STOP = HERE / "agent_stop"
-PROBE_OK = {"cam_zoomfix.py", "cam_shutter.py", "cam_zoom.py", "cam_refresh.py", "cam_view.py", "cam_tune.py", "check_apply.py"}
+PROBE_OK = {"cam_zoomfix.py", "cam_shutter.py", "cam_zoom.py", "cam_refresh.py", "cam_view.py", "cam_tune.py", "check_apply.py",
+            "motion_scan.py", "enc_test.py", "cut_test.py"}   # 12-01 밤: 원본 움직임 수치 · H.265 · 자르기 시험(숫자만)
 WIN = sys.platform == "win32"
 NO_WINDOW = 0x08000000 if WIN else 0  # CREATE_NO_WINDOW — 손자 프로세스(powershell · ffmpeg)도 숨은 콘솔을 물려받아 창이 번쩍이지 않음
 SYNC_EVERY = 4        # 앱 「지금 화면」 요청을 가져가는 간격(초)
@@ -206,6 +211,15 @@ def status_payload(cfg: dict) -> dict:
     if CLOUD["err"]:
         p["last_error"] = str(CLOUD["err"])[:200]
     p["auto"] = {"running": AUTO["code"], "uploaded_today": AUTO["uploaded"], "last": AUTO["result"], "error": AUTO["err"]}
+    la = PRES.get("last_motion_at")
+    p["presence"] = {"on": bool(cfg.get("presence_keep_only")), "kept": PRES["kept"], "deleted": PRES["deleted"],
+                     "deleted_min": round(PRES["deleted_min"], 1), "deleted_gb": round(PRES["deleted_gb"], 2),
+                     "last_motion": PRES["last_motion"], "error": PRES["err"],
+                     "active_now": bool(la and (dt.datetime.now() - la).total_seconds() < 90)}
+    sc = cfg.get("record_schedule") or {}
+    p["schedule"] = {"on": bool(sc.get("on")), "start": sc.get("start"), "end": sc.get("end"),
+                     "paused_today": SCHED["paused_day"] == dt.date.today().isoformat(), "last": SCHED["result"]}
+    p["disk_guard"] = {"floor_gb": cfg.get("disk_floor_gb"), "deleted": DISK["deleted"]}
     return p
 
 
@@ -245,6 +259,10 @@ def auto_tick(cfg: dict) -> None:
         try:
             feed = rpc(cfg, "sparvid_recorder_feed_v2", {"_token": cfg["recorder_token"], "_date": day.isoformat()})
             AUTO["err"] = None
+            feeds = AUTO.setdefault("feeds", {})   # 1.5: 빈 조각 지우기 · 디스크 바닥이 올릴 경기 앞뒤를 지키는 데 쓴다
+            feeds[day.isoformat()] = feed or {}
+            for k in sorted(feeds)[:-2]:
+                feeds.pop(k, None)
         except Exception as e:  # 인터넷 · 서버 — 다음 1분에 다시
             AUTO["err"] = str(e)[:200]
             return
@@ -261,6 +279,245 @@ def auto_tick(cfg: dict) -> None:
         log(f"auto {code} 시작 ({len(todo)}개 기다림)")
         write_status()
         return
+
+
+# ── 사람 있을 때만 남기기 · 매일 자동 녹화 · 디스크 바닥 (1.5 · 2026-12-02 대표님 「추천대로」) ─────────
+PRES_EVERY = 60     # 움직임 기록을 읽고 빈 조각을 정리하는 간격(초)
+SCHED_EVERY = 60
+DISK_EVERY = 600
+PRES: dict = {"last": 0.0, "day": "", "kept": 0, "deleted": 0, "deleted_min": 0.0, "deleted_gb": 0.0,
+              "last_motion": None, "last_motion_at": None, "err": None}
+SCHED: dict = {"last": 0.0, "day": "", "tries": 0, "last_try": 0.0, "paused_day": "", "result": None}
+DISK: dict = {"last": 0.0, "deleted": 0, "err": None}
+
+
+def pres_path(cfg: dict) -> Path:
+    return sr.dir_of(cfg, "out_dir") / "presence_state.json"
+
+
+def load_pres(cfg: dict) -> dict:
+    try:
+        st = json.loads(pres_path(cfg).read_text(encoding="utf-8"))
+        if all(k in st for k in ("logs", "segs", "done")):
+            return st
+    except (OSError, ValueError):
+        pass
+    return {"logs": {}, "segs": {}, "done": {}}
+
+
+def save_pres(cfg: dict, st: dict) -> None:
+    p = pres_path(cfg)
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError:
+        pass
+
+
+def seg_list(raw: Path) -> list[tuple[dt.datetime, Path]]:
+    out = []
+    for p in raw.glob("*.ts"):
+        m = sr.SEG_RE.match(p.name)
+        if m:
+            out.append((dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S"), p))
+    return sorted(out)
+
+
+def protected_windows() -> list[tuple[dt.datetime, dt.datetime]]:
+    """올릴 경기(촬영 동의 · 아직 안 올림 · 진행 중이거나 끝남)의 앞뒤 2분 — 노트북 시각(시간대 없음)."""
+    wins = []
+    for feed in (AUTO.get("feeds") or {}).values():
+        for m in (feed or {}).get("matches", []):
+            if not m.get("film_ok") or m.get("uploaded") or m.get("status") not in ("live", "done"):
+                continue
+            try:
+                s = sr.parse_ts(m["start"]).astimezone(sr.KST).replace(tzinfo=None)
+                e = (sr.parse_ts(m["end"]).astimezone(sr.KST).replace(tzinfo=None) if m.get("end")
+                     else dt.datetime.now() + dt.timedelta(hours=1))
+            except (KeyError, ValueError, TypeError):
+                continue
+            wins.append((s - dt.timedelta(minutes=2), e + dt.timedelta(minutes=2)))
+    return wins
+
+
+def parse_motion(cfg: dict, raw: Path, st: dict, segs: list) -> None:
+    """motion-*.log 의 새 줄 → 조각마다 [표본 수, 기준을 넘은 수]. 시각 = 로그 이름 시각 + 1.5초 + (pts - 첫 pts)."""
+    thr = float(cfg.get("presence_threshold", 3.0))
+    starts = [s for s, _ in segs]
+    names = [p.name for _, p in segs]
+    for lp in sorted(raw.glob("motion-*.log")):
+        m = sr.MOTION_RE.match(lp.name)
+        if not m:
+            continue
+        info = st["logs"].setdefault(lp.name, {"pos": 0, "first": None, "pts": None})
+        try:
+            size = lp.stat().st_size
+            if size <= info["pos"]:
+                continue
+            with lp.open("rb") as fh:
+                fh.seek(info["pos"])
+                chunk = fh.read(size - info["pos"])
+        except OSError:
+            continue
+        cut = chunk.rfind(b"\n")
+        if cut < 0:
+            continue
+        info["pos"] += cut + 1
+        anchor = dt.datetime.strptime(m.group(1) + m.group(2), "%Y%m%d%H%M%S") + dt.timedelta(seconds=1.5)
+        for line in chunk[:cut + 1].decode("utf-8", errors="replace").splitlines():
+            if line.startswith("frame:"):
+                mm = re.search(r"pts_time:([-\d.]+)", line)
+                if mm:
+                    info["pts"] = float(mm.group(1))
+                    if info["first"] is None:
+                        info["first"] = info["pts"]
+            elif line.startswith("lavfi.signalstats.YDIF=") and info["pts"] is not None:
+                try:
+                    v = float(line.split("=", 1)[1])
+                except ValueError:
+                    continue
+                w = anchor + dt.timedelta(seconds=info["pts"] - info["first"])
+                i = bisect.bisect_right(starts, w) - 1
+                if i < 0:
+                    continue
+                c = st["segs"].setdefault(names[i], [0, 0])
+                c[0] += 1
+                if v > thr:
+                    c[1] += 1
+                    PRES["last_motion_at"] = w
+                    PRES["last_motion"] = w.strftime("%H:%M:%S")
+
+
+def presence_tick(cfg: dict) -> None:
+    """사람(움직임) 있던 조각과 그 앞뒤 1개만 남기고 빈 조각을 지운다. 쓰는 중인 조각 · 다음 조각이 아직 쓰는 중인 조각 ·
+    움직임 기록이 없는 조각(옛 녹화 · 기록 실패) · 올릴 경기 앞뒤는 남긴다."""
+    if not cfg.get("presence_keep_only") or time.time() - PRES["last"] < PRES_EVERY:
+        return
+    PRES["last"] = time.time()
+    PRES["err"] = None
+    raw = sr.dir_of(cfg, "raw_dir")
+    if not raw.exists():
+        return
+    today = dt.date.today().isoformat()
+    if PRES["day"] != today:
+        PRES.update(day=today, kept=0, deleted=0, deleted_min=0.0, deleted_gb=0.0)
+    st = load_pres(cfg)
+    segs = seg_list(raw)
+    parse_motion(cfg, raw, st, segs)
+    rec, _ = recording(cfg)
+    need = int(cfg.get("presence_min_hits", 5))
+
+    def active(name: str):
+        c = st["segs"].get(name)
+        if not c or c[0] == 0:
+            return None
+        return c[1] >= min(need, max(1, round(c[0] * 0.1)))
+
+    wins = protected_windows()
+    seg_len = dt.timedelta(minutes=int(cfg.get("segment_minutes") or 2))
+    n = len(segs)
+    for i, (start, p) in enumerate(segs):
+        if p.name in st["done"]:
+            continue
+        if rec and i >= n - 2:          # 쓰는 중이거나 다음 조각이 아직 쓰는 중 — 앞뒤를 알 때까지 기다림
+            break
+        try:
+            if time.time() - p.stat().st_mtime < 30:
+                break
+        except OSError:
+            continue
+        a = active(p.name)
+        if a is None:
+            st["done"][p.name] = "keep:nodata"
+            continue
+        near = bool(i > 0 and active(segs[i - 1][1].name)) or bool(i + 1 < n and active(segs[i + 1][1].name))
+        end = segs[i + 1][0] if i + 1 < n and segs[i + 1][0] - start <= seg_len * 2 else start + seg_len
+        prot = any(s < end and start < e for s, e in wins)
+        if a or near or prot:
+            st["done"][p.name] = "keep" if (a or near) else "keep:match"
+            PRES["kept"] += 1
+            continue
+        try:
+            size = p.stat().st_size
+            p.unlink()
+        except OSError as e:
+            PRES["err"] = str(e)[:120]
+            continue
+        mins = (end - start).total_seconds() / 60
+        st["done"][p.name] = "deleted"
+        PRES["deleted"] += 1
+        PRES["deleted_min"] += mins
+        PRES["deleted_gb"] += size / 1e9
+        log(f"presence 빈 조각 지움 {p.name} · {mins:.1f}분 · {size / 1e6:.0f}MB")
+    alive = {p.name for _, p in segs if p.exists()}
+    st["done"] = {k: v for k, v in st["done"].items() if k in alive}
+    st["segs"] = {k: v for k, v in st["segs"].items() if k in alive}
+    st["logs"] = {k: v for k, v in st["logs"].items() if (raw / k).exists()}
+    save_pres(cfg, st)
+
+
+def schedule_tick(cfg: dict) -> None:
+    """매일 녹화 켜기(1.5): start ~ end 사이인데 녹화가 꺼져 있으면 end 까지 켠다(끊겼으면 다시 · 하루 6번까지).
+    그날 손으로 끄면(record off) 그날은 다시 켜지 않는다."""
+    sc = cfg.get("record_schedule") or {}
+    if not sc.get("on") or time.time() - SCHED["last"] < SCHED_EVERY:
+        return
+    SCHED["last"] = time.time()
+    now_l = dt.datetime.now()
+    today = now_l.date().isoformat()
+    if SCHED["day"] != today:
+        SCHED.update(day=today, tries=0)
+    if SCHED["paused_day"] == today:
+        return
+    try:
+        start = dt.datetime.strptime(sc.get("start", "06:50"), "%H:%M").time()
+        end = dt.datetime.strptime(sc.get("end", "23:10"), "%H:%M").time()
+    except ValueError:
+        return
+    if not (start <= now_l.time() < end):
+        return
+    if recording(cfg)[0] or time.time() - SCHED["last_try"] < 180 or SCHED["tries"] >= 6:
+        return
+    SCHED["tries"] += 1
+    SCHED["last_try"] = time.time()
+    r = cmd_record_ctl(cfg, {"on": True, "until": sc.get("end", "23:10")}, by="schedule")
+    SCHED["result"] = {"at": now(), "ok": r.get("ok"), "text": r.get("text")}
+    log(f"schedule 녹화 켜기 ok={r.get('ok')} · {r.get('text')}")
+
+
+def disk_tick(cfg: dict) -> None:
+    """남은 디스크가 disk_floor_gb 아래면 가장 오래된 원본부터 지운다(쓰는 중 · 올릴 경기 앞뒤는 남김) — 바닥 + 5GB 까지."""
+    if time.time() - DISK["last"] < DISK_EVERY:
+        return
+    DISK["last"] = time.time()
+    raw = sr.dir_of(cfg, "raw_dir")
+    floor = float(cfg.get("disk_floor_gb") or 20)
+    try:
+        free = shutil.disk_usage(raw).free / 1e9
+    except OSError:
+        return
+    if free >= floor:
+        return
+    segs = seg_list(raw)
+    wins = protected_windows()
+    seg_len = dt.timedelta(minutes=int(cfg.get("segment_minutes") or 2))
+    gone = 0
+    for start, p in segs[:-1]:
+        if any(s < start + seg_len and start < e for s, e in wins):
+            continue
+        try:
+            size = p.stat().st_size
+            p.unlink()
+        except OSError:
+            continue
+        gone += 1
+        free += size / 1e9
+        if free >= floor + 5:
+            break
+    DISK["deleted"] += gone
+    log(f"disk 남은 디스크가 {floor:.0f}GB 아래라 오래된 원본 {gone}개 지움 → {free:.1f}GB")
 
 
 def cmd_snapshot(cfg: dict, a: dict, out: Path) -> dict:
@@ -547,10 +804,13 @@ def cmd_autostart(on: bool) -> dict:
     return {"ok": ok, "text": f"자동 켜기 {'켰어요' if ok else '실패'} · {lnk}", "log": tail(r.stderr, 800)}
 
 
-def cmd_record_ctl(cfg: dict, a: dict) -> dict:
+def cmd_record_ctl(cfg: dict, a: dict, by: str = "manual") -> dict:
     """녹화 켜기/끄기(1.4). 켜기 = sparring_recorder.py record 를 창 없이(숨은 콘솔 · ffmpeg 창도 안 뜸) · 출력은 record.log.
-    끄기 = record_stop 파일 → 녹화 프로그램이 ffmpeg 에 q 를 보내 조각을 마무리하고 끝낸다."""
+    끄기 = record_stop 파일 → 녹화 프로그램이 ffmpeg 에 q 를 보내 조각을 마무리하고 끝낸다.
+    1.5: 손으로 끄면 그날은 매일 녹화(schedule)가 다시 켜지 않는다 · 손으로 켜면 그 멈춤을 푼다."""
     rec, f = recording(cfg)
+    if by == "manual":
+        SCHED["paused_day"] = "" if a.get("on", True) else dt.date.today().isoformat()
     if not a.get("on", True):
         if not rec:
             return {"ok": True, "text": "녹화가 이미 꺼져 있어요"}
@@ -736,6 +996,16 @@ def main() -> int:
         except Exception as e:
             AUTO.update(proc=None, code=None)
             log(f"경기 영상 자동 올리기 오류 {e!r}")
+        try:
+            c = sr.load_config()
+        except Exception:
+            c = None
+        if c is not None:
+            for tick in (presence_tick, schedule_tick, disk_tick):   # 1.5
+                try:
+                    tick(c)
+                except Exception as e:
+                    log(f"{tick.__name__} 오류 {e!r}")
         if time.time() - last_status > 10:
             write_status()
             last_status = time.time()
