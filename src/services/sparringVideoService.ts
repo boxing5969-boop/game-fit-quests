@@ -192,7 +192,30 @@ export const attachVideo = (matchId: string, ref: string) =>
 // ── 링 카메라 확인 (2026-12-01 · ringcam_* — supabase/migrations/20261201145504_ring_camera.sql) ─────────
 // 노트북 도우미(external/sparring-recorder/ring_agent.py)가 4초마다 상태를 적고 「지금 화면」 요청을 가져가 사진을 올린다.
 // 볼 수 있는 사람은 서버가 정한다(ringcam_can_view — 처음엔 전체관리자만). 볼 카메라가 없으면 빈 목록.
+// 10초 영상(같은 날 · 20261201165115_ring_camera_clip.sql): 「10초 영상」 요청 → 도우미 1.2 가 720p mp4 를
+// Edge Function ring-clip 에 올림(비공개 저장소 ring-clips · 지점마다 최신 1개 · 하루 뒤 지움) → 앱은 ring-clip 에서 15분 주소를 받아 재생.
 export type RingRequestStatus = "pending" | "working" | "done" | "fail" | "expired";
+export type RingRequestKind = "snapshot" | "clip";
+
+export interface RingRequest {
+  id: number;
+  kind?: RingRequestKind;
+  status: RingRequestStatus;
+  requested_at: string;
+  picked_at?: string | null;
+  done_at: string | null;
+  note: string | null;
+}
+
+/** 최신 10초 영상(하루 안) — 파일 주소는 따로(useRingClipUrl) */
+export interface RingClip {
+  at: string;
+  source: string | null;
+  seconds: number | null;
+  bytes: number | null;
+  width: number | null;
+  height: number | null;
+}
 
 export interface RingCamera {
   branch: string;
@@ -212,7 +235,11 @@ export interface RingCamera {
   snapshot_source: string | null;
   snapshot_width: number | null;
   snapshot?: string | null;
-  request: { id: number; status: RingRequestStatus; requested_at: string; done_at: string | null; note: string | null } | null;
+  clip?: RingClip | null;
+  /** 마지막 요청 */
+  request: RingRequest | null;
+  /** 마지막 요청 4개(새것부터) — 사진 · 영상을 함께 눌러도 내 요청을 찾는다 */
+  requests?: RingRequest[];
 }
 
 /** 상태만(사진 빼고) — 기다리는 동안은 2초마다 */
@@ -245,6 +272,29 @@ export const requestRingSnapshot = (branch: string) =>
     { _branch: branch },
     "지금 화면을 요청하지 못했어요",
   );
+
+export const requestRingClip = (branch: string) =>
+  call<{ id: number; kind: RingRequestKind; status: RingRequestStatus; requested_at: string; reused: boolean }>(
+    "ringcam_request",
+    { _branch: branch, _kind: "clip" },
+    "10초 영상을 요청하지 못했어요",
+  );
+
+/** 10초 영상 볼 주소 — 영상 시각이 열쇠. 주소는 15분 동안만 열려서 10분 지나면 새로 받는다. */
+export const useRingClipUrl = (branch: string | null, clipAt: string | null) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "ringcam-clip", branch, clipAt],
+    enabled: !!branch && !!clipAt,
+    staleTime: 10 * 60_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("ring-clip", { body: { action: "url", branch } });
+      if (error) throw new Error("영상을 불러오지 못했어요");
+      const d = (data ?? {}) as { ok?: boolean; url?: string | null; message?: string };
+      if (!d.ok) throw new Error(d.message || "영상을 불러오지 못했어요");
+      return d.url ?? null;
+    },
+  });
 
 export const createRecorderKey = (label: string) =>
   call<{ token: string; branch: string; branch_code: string }>(

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { agentOnline, agoLabel, cameraLine, ringWaitResult, secondsSince, shortBranch, sourceLabel } from "./ringCamera";
+import {
+  agentOnline,
+  agentWorking,
+  agoLabel,
+  cameraLine,
+  clipIsNewer,
+  clipLabel,
+  ringWaitResult,
+  secondsSince,
+  shortBranch,
+  sourceLabel,
+} from "./ringCamera";
 import type { RingCamera } from "@/services/sparringVideoService";
 
 const cam = (over: Partial<RingCamera> = {}): RingCamera => ({
@@ -64,5 +75,36 @@ describe("링 카메라 카드", () => {
     expect(f).toEqual({ kind: "fail", note: "카메라를 다른 프로그램이 쓰는 중이에요" });
     expect(ringWaitResult(cam({ request: { id: 6, status: "expired", requested_at: w.requestedAt, done_at: null, note: null } }), w, now).kind).toBe("waiting");
     expect(ringWaitResult(cam(), { ...w, startedMs: now - 31_000 }, now).kind).toBe("timeout");
+  });
+
+  it("10초 영상 기다리기 — 요청 목록에서 내 번호 · 새 영상 · 실패 기본 글 · 75초", () => {
+    const w = { branch: "153복싱짐 선릉역점", id: 10, requestedAt: "2026-12-01T06:59:50Z", startedMs: now - 10_000, what: "clip" as const };
+    const snap = { id: 11, kind: "snapshot" as const, status: "done" as const, requested_at: "2026-12-01T06:59:55Z", done_at: null, note: null };
+    const mine = { id: 10, kind: "clip" as const, status: "working" as const, requested_at: w.requestedAt, done_at: null, note: null };
+    // 사진 요청이 마지막이어도 내 영상 요청을 찾는다 · 새 사진은 영상 끝이 아니다
+    expect(ringWaitResult(cam({ request: snap, requests: [snap, mine], snapshot_at: "2026-12-01T06:59:58Z" }), w, now).kind).toBe("waiting");
+    expect(ringWaitResult(cam({ request: snap, requests: [snap, { ...mine, status: "done" }] }), w, now).kind).toBe("done");
+    expect(
+      ringWaitResult(cam({ clip: { at: "2026-12-01T06:59:59Z", source: "카메라", seconds: 10, bytes: 1, width: 1280, height: 720 } }), w, now).kind,
+    ).toBe("done");
+    expect(ringWaitResult(cam({ requests: [{ ...mine, status: "fail" }] }), w, now)).toEqual({ kind: "fail", note: "노트북에서 영상을 만들지 못했어요" });
+    expect(ringWaitResult(cam(), { ...w, startedMs: now - 40_000 }, now).kind).toBe("waiting");
+    expect(ringWaitResult(cam(), { ...w, startedMs: now - 76_000 }, now).kind).toBe("timeout");
+  });
+
+  it("영상을 찍는 중이면 켜진 것으로 · 영상 한 줄 · 더 새것", () => {
+    const working = { id: 10, kind: "clip" as const, status: "working" as const, requested_at: "2026-12-01T06:59:00Z", picked_at: "2026-12-01T06:59:20Z", done_at: null, note: null };
+    expect(agentWorking(cam({ request: working }), now)).toBe(true);
+    expect(agentWorking(cam({ request: { ...working, picked_at: "2026-12-01T06:57:00Z" } }), now)).toBe(false);
+    expect(agentWorking(cam({ request: { ...working, status: "done" } }), now)).toBe(false);
+    expect(agentWorking(cam(), now)).toBe(false);
+    expect(clipLabel({ at: "x", source: "녹화 파일", seconds: 10, bytes: null, width: null, height: null })).toBe("10초 영상 · 녹화 파일에서");
+    expect(clipLabel({ at: "x", source: null, seconds: null, bytes: null, width: null, height: null })).toBe("10초 영상");
+    expect(clipLabel(null)).toBe("");
+    const clip = { at: "2026-12-01T06:59:00Z", source: null, seconds: 10, bytes: null, width: null, height: null };
+    expect(clipIsNewer({ clip, snapshot_at: "2026-12-01T06:58:00Z" })).toBe(true);
+    expect(clipIsNewer({ clip, snapshot_at: "2026-12-01T06:59:30Z" })).toBe(false);
+    expect(clipIsNewer({ clip, snapshot_at: null })).toBe(true);
+    expect(clipIsNewer({ clip: null, snapshot_at: null })).toBe(false);
   });
 });
