@@ -12,6 +12,10 @@
     4) 코치가 out/<날짜> 파일을 유튜브 스튜디오에 15개씩 끌어다 놓기(업로드 기본값: 일부공개 · 아동용 아님 · 댓글 끔)
 
   원본 조각은 7일 뒤 지운다(clean · record 시작할 때 저절로).
+  밤 셔터(2026-12-01 대표님 「밤셔터 만들어」): 낮은 자동 노출, 해 진 뒤 30분 ~ 해 뜨기 30분 전은 셔터 1/128초 · 게인 5
+    고정(밤에 자동 노출은 셔터를 늘려 펀치가 번진다). 녹화 중 1분마다 낮/밤을 보고 바뀌면 넣는다 · 밤 값은 15분 조각마다
+    다시 넣는다. 끄기 = config.json "night_shutter": false · 시험 = light_force.txt 에 day 또는 night · 확인 = light 명령.
+  녹화 멈추기: 이 폴더에 record_stop 파일을 만들면 조각을 마무리하고 끝난다(도우미 record 명령이 쓴다).
   필요한 것: Python 3.9+ (표준 라이브러리만) · FFmpeg(ffmpeg · ffprobe)
 """
 from __future__ import annotations
@@ -54,7 +58,18 @@ DEFAULTS = {
     "keep_out_days": 14,
     "pad_before_sec": 5,
     "pad_after_sec": 10,
+    # 밤 셔터(12-01 밤 시험: 1/128초는 게인 5면 자동과 같은 밝기 · 노이즈 +14% · 깜빡임 띠 없음 / 낮엔 자동이 이미 1/256초)
+    "night_shutter": True,
+    "night_exposure": -7,           # 카메라 노출 값(2의 거듭제곱 초) -7 = 1/128초
+    "night_gain": 5,
+    "night_after_sunset_min": 30,   # 해 진 뒤 이만큼 지나서 밤 값
+    "night_before_sunrise_min": 30, # 해 뜨기 이만큼 전에 낮(자동)으로
+    "site_lat": 37.5045,            # 해 뜨고 지는 시각 계산용(선릉역점 근처)
+    "site_lon": 127.0490,
 }
+LIGHT_FORCE = HERE / "light_force.txt"   # 시험용: 첫 줄이 day 또는 night 면 시각과 상관없이 그 값
+RECORD_STOP = HERE / "record_stop"       # 있으면 녹화를 마무리하고 끝낸다
+LIGHT_CHECK_SEC = 60                     # 녹화 중 낮/밤 확인 간격(초)
 
 
 # ── 설정 ─────────────────────────────────────────────────────────────
@@ -413,6 +428,129 @@ def apply_camera_settings(cfg: dict) -> None:
         print(f"[알림] 카메라 설정을 넣지 못했어요: {e}")
 
 
+# ── 밤 셔터(낮 자동 노출 · 밤 고정 셔터) ─────────────────────────────────
+def sun_times(day: dt.date, lat: float, lon: float) -> tuple[dt.datetime, dt.datetime]:
+    """그날 해 뜨는 · 지는 시각(한국 시각) — NOAA 간이식(오차 1~2분)."""
+    import math
+    n = day.timetuple().tm_yday
+    g = 2 * math.pi / 365 * (n - 1)
+    eqt = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g)
+                    - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))
+    decl = (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g) - 0.006758 * math.cos(2 * g)
+            + 0.000907 * math.sin(2 * g) - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    la = math.radians(lat)
+    x = math.cos(math.radians(90.833)) / (math.cos(la) * math.cos(decl)) - math.tan(la) * math.tan(decl)
+    ha = math.degrees(math.acos(max(-1.0, min(1.0, x))))
+    base = dt.datetime(day.year, day.month, day.day, tzinfo=dt.timezone.utc)
+    rise = base + dt.timedelta(minutes=720 - 4 * (lon + ha) - eqt)
+    sset = base + dt.timedelta(minutes=720 - 4 * (lon - ha) - eqt)
+    return rise.astimezone(KST), sset.astimezone(KST)
+
+
+def light_force() -> str:
+    try:
+        v = LIGHT_FORCE.read_text(encoding="utf-8-sig").strip().split()[0].lower() if LIGHT_FORCE.exists() else ""
+    except (OSError, IndexError):
+        v = ""
+    return v if v in ("day", "night") else ""
+
+
+def light_info(cfg: dict, now: dt.datetime | None = None) -> dict:
+    """지금 낮/밤 · 오늘 해 시각 · 다음에 바뀌는 시각. 밤 셔터를 껐으면 늘 day(자동 노출)."""
+    now = (now or dt.datetime.now(KST)).astimezone(KST)
+    lat, lon = float(cfg["site_lat"]), float(cfg["site_lon"])
+    before, after = dt.timedelta(minutes=int(cfg["night_before_sunrise_min"])), dt.timedelta(minutes=int(cfg["night_after_sunset_min"]))
+    rise, sset = sun_times(now.date(), lat, lon)
+    day_from, night_from = rise - before, sset + after
+    mode = "day" if day_from <= now < night_from else "night"
+    nxt = night_from if mode == "day" else (day_from if now < day_from else sun_times(now.date() + dt.timedelta(days=1), lat, lon)[0] - before)
+    force = light_force()
+    on = bool(cfg.get("night_shutter"))
+    if force:
+        mode = force
+    elif not on:
+        mode = "day"
+    return {"mode": mode, "on": on, "force": force or None, "sunrise": rise.strftime("%H:%M"), "sunset": sset.strftime("%H:%M"),
+            "day_from": day_from.strftime("%H:%M"), "night_from": night_from.strftime("%H:%M"), "next": nxt.strftime("%m-%d %H:%M"),
+            "night": f"셔터 {cfg['night_exposure']}(1/{2 ** -int(cfg['night_exposure'])}초) · 게인 {cfg['night_gain']}"}
+
+
+def camera_set(cfg: dict, spec: str) -> tuple[bool, str]:
+    """camera_ctl.ps1 set — 모든 줄이 hr 0x0 이면 True. 윈도우가 아니면 (True, '건너뜀')."""
+    ctl = HERE / "camera_ctl.ps1"
+    if platform.system() != "Windows" or not ctl.exists() or not cfg.get("camera"):
+        return True, "건너뜀(윈도우 아님)"
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ctl), "set", spec, cfg["camera"]],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, creationflags=0x08000000)
+    except (subprocess.SubprocessError, OSError) as e:
+        return False, f"{type(e).__name__}: {e}"
+    lines = [ln.strip() for ln in (r.stdout or "").splitlines() if ln.startswith("set ")]
+    bad = [ln for ln in lines if not ln.endswith("hr 0x0")]
+    return (r.returncode == 0 and bool(lines) and not bad), " | ".join(lines) or (r.stderr or "").strip()[:200]
+
+
+def light_spec(cfg: dict, mode: str, how: str) -> str:
+    """how: start(녹화 전 — 카메라를 아무도 안 씀) · switch(녹화 중 바뀜) · keep(녹화 중 15분마다 다시).
+    자동 노출일 때 카메라는 게인 바꾸기를 무시한다(12-01 밤 확인) → 게인 1은 노출이 수동일 때 넣고 자동으로 돌린다."""
+    if mode == "night":
+        return f"cc:Exposure=manual:{int(cfg['night_exposure'])};pa:Gain=manual:{int(cfg['night_gain'])}"
+    if how == "start":
+        return "cc:Exposure=manual:-5;pa:Gain=manual:1;cc:Exposure=auto"
+    if how == "switch":
+        return "pa:Gain=manual:1;cc:Exposure=auto"   # 밤(수동) → 낮: 밝게 번쩍이지 않게 게인부터
+    return "cc:Exposure=auto"
+
+
+def apply_light(cfg: dict, mode: str, how: str) -> bool:
+    ok, out = camera_set(cfg, light_spec(cfg, mode, how))
+    label = "밤 셔터" if mode == "night" else "낮(자동 노출)"
+    print(f"[{dt.datetime.now(KST):%H:%M:%S}] {'■' if ok else '[알림]'} {label} {how} {'넣음' if ok else '실패'} — {out}", flush=True)
+    return ok
+
+
+def cmd_light(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    i = light_info(cfg)
+    print(f"지금 {'밤 셔터' if i['mode'] == 'night' else '낮(자동 노출)'}{' (시험 고정)' if i['force'] else ''}{'' if i['on'] else ' · 밤 셔터 꺼짐'}")
+    print(f"오늘 해 뜸 {i['sunrise']} · 해 짐 {i['sunset']} → 낮 {i['day_from']} ~ 밤 {i['night_from']} · 다음 바뀜 {i['next']}")
+    print(f"밤 값: {i['night']}")
+    if args.apply:
+        return 0 if apply_light(cfg, i["mode"], "switch" if i["mode"] == "day" else "keep") else 1
+    return 0
+
+
+def stop_ffmpeg(proc: subprocess.Popen) -> None:
+    """ffmpeg 에 q 를 보내 조각을 마무리하게 한다. 안 끝나면 끈다."""
+    if proc.poll() is not None:
+        return
+    try:
+        if proc.stdin:
+            proc.stdin.write(b"q\n")
+            proc.stdin.flush()
+        proc.wait(timeout=20)
+        return
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    proc.terminate()
+    try:
+        proc.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def until_seconds(until: str | None) -> float | None:
+    """--until HH:MM(한국 시각) → 지금부터 남은 초. 이미 지났으면 다음 날 그 시각."""
+    if not until:
+        return None
+    h, m = (int(x) for x in until.split(":"))
+    now = dt.datetime.now(KST)
+    end = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    if end <= now:
+        end += dt.timedelta(days=1)
+    return (end - now).total_seconds()
+
+
 def record_args(cfg: dict, enc: str, seconds: float | None = None) -> list[str]:
     """녹화 명령 — 조각을 쓸 폴더를 cwd 로 주고 돌린다(SEG_PATTERN 참고)."""
     q = str(cfg["quality"])
@@ -440,11 +578,55 @@ def cmd_record(args: argparse.Namespace) -> int:
     enc = pick_encoder(cfg)
     close_camera_app()
     apply_camera_settings(cfg)
-    print(f"■ 녹화 시작 — {cfg['video_size']} {cfg['framerate']}fps · 소리 없음 · {enc} · {cfg['segment_minutes']}분 조각 → {raw}")
-    print("  끝내려면 이 창에서 Ctrl+C (조각은 그대로 남아요)")
+    light = light_info(cfg)
+    apply_light(cfg, light["mode"], "start")
+    print(f"  낮/밤: 해 뜸 {light['sunrise']} · 해 짐 {light['sunset']} → 밤 셔터 {light['night_from']} ~ {light['day_from']}"
+          f"{'' if light['on'] else ' (꺼짐 — 늘 자동 노출)'}")
+    seconds = args.seconds if args.seconds else until_seconds(getattr(args, "until", None))
+    RECORD_STOP.unlink(missing_ok=True)   # 지난번 멈춤 요청이 남아 있으면 지운다
+    end_txt = f" · {(dt.datetime.now(KST) + dt.timedelta(seconds=seconds)):%H:%M}까지" if seconds else ""
+    print(f"■ 녹화 시작 — {cfg['video_size']} {cfg['framerate']}fps · 소리 없음 · {enc} · {cfg['segment_minutes']}분 조각{end_txt} → {raw}", flush=True)
+    print("  끝내려면 이 창에서 Ctrl+C 또는 이 폴더에 record_stop 파일 (조각은 그대로 남아요)", flush=True)
+    rargs = record_args(cfg, enc, seconds)
+    if sys.stderr is None or not sys.stderr.isatty():
+        rargs.insert(1, "-nostats")   # 도우미가 켠 녹화(record.log)에는 진행 줄을 쌓지 않는다
+    proc = subprocess.Popen(rargs, cwd=raw, stdin=subprocess.PIPE)
+    mode, quarter, checked = light["mode"], None, time.time()
     try:
-        return subprocess.run(record_args(cfg, enc, args.seconds), cwd=raw).returncode
+        while True:
+            try:
+                proc.wait(timeout=5)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            if RECORD_STOP.exists():
+                print(f"[{dt.datetime.now(KST):%H:%M:%S}] ■ 멈춤 요청 — 조각을 마무리하고 끝내요.", flush=True)
+                stop_ffmpeg(proc)
+                RECORD_STOP.unlink(missing_ok=True)
+                break
+            if time.time() - checked < LIGHT_CHECK_SEC:
+                continue
+            checked = time.time()
+            try:
+                cur = load_config()
+                new = light_info(cur)["mode"]
+            except (ValueError, OSError, KeyError) as e:
+                print(f"[알림] 낮/밤 확인 실패: {e}", flush=True)
+                continue
+            now = dt.datetime.now(KST)
+            q = (now.hour, now.minute // int(cur.get("segment_minutes") or 15))
+            if new != mode:
+                apply_light(cur, new, "switch")
+                mode, quarter = new, q
+            elif new == "night" and q != quarter:
+                if quarter is not None:          # 15분 조각마다 밤 값을 다시(카메라 앱 · 재연결로 풀렸을 때 대비)
+                    apply_light(cur, "night", "keep")
+                quarter = q
+        code = proc.returncode if proc.returncode is not None else 0
+        print(f"[{dt.datetime.now(KST):%H:%M:%S}] ■ 녹화 끝 (ffmpeg {code})", flush=True)
+        return code
     except KeyboardInterrupt:
+        stop_ffmpeg(proc)
         print("\n■ 녹화를 멈췄어요.")
         return 0
 
@@ -552,7 +734,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("setup", help="열쇠 · 카메라 정하기").set_defaults(fn=cmd_setup)
     p = sub.add_parser("record", help="계속 녹화(15분 조각)")
     p.add_argument("--seconds", type=float, default=None, help="시험용: 이 초만큼만")
+    p.add_argument("--until", default=None, help="HH:MM (한국 시각)까지 녹화하고 끝내기")
     p.set_defaults(fn=cmd_record)
+    p = sub.add_parser("light", help="낮/밤(밤 셔터) 보기 · --apply 면 지금 값 넣기")
+    p.add_argument("--apply", action="store_true")
+    p.set_defaults(fn=cmd_light)
     sub.add_parser("test-camera", help="카메라 5초 시험").set_defaults(fn=cmd_test_camera)
     p = sub.add_parser("cut", help="오늘 경기를 경기 번호 파일로 자르기")
     p.add_argument("--date", help="YYYY-MM-DD (기본: 오늘, 한국 시각)")
