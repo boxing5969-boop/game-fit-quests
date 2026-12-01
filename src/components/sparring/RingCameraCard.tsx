@@ -89,6 +89,7 @@ const CameraBlock = ({
               playsInline
               muted
               autoPlay
+              loop
               preload="auto"
               aria-label="링 카메라 10초 영상"
               className="aspect-video w-full bg-black object-contain"
