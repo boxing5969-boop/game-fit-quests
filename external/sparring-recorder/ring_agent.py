@@ -8,6 +8,7 @@
     apply      camera_settings.json 을 카메라에 다시 넣기(녹화 시작 때와 같은 길)
     dump       카메라 지금 값(줌 · 초점 · 노출 …)
     snapshot   사진 한 장(기본 640px 흐리게). 녹화 중이면 녹화 파일의 마지막 장면에서 뗀다(녹화 안 끊김)
+    clip       10초 영상(720p · 소리 없음). 녹화 중이면 녹화 파일의 마지막 10초에서 뗀다(녹화 안 끊김)
     probe      probe 폴더의 허용된 시험 스크립트 하나(PROBE_OK)
     autostart  {"on": true|false} 노트북을 켤 때 도우미도 켜기(시작 폴더 바로가기)
     restart    새 도우미를 띄우고 지금 도우미는 끈다(프로그램을 고친 뒤)
@@ -17,6 +18,9 @@
   「지금 화면」 요청을 가져가 선명한 1280px 사진을 올린다(ringcam_agent_snapshot). 노트북에는 그 사진을 남기지 않는다.
   열쇠 = config.json 의 recorder_token(녹화 노트북 열쇠). 없으면 앱 연결은 쉰다.
   카메라를 윈도우 카메라 앱이 잡고 있으면 닫고 다시 찍는다(대표님 승인).
+3단계(1.2 · 12-01 대표님 「추천대로 하자」): 앱 「10초 영상 보기」 요청도 가져가 720p mp4(소리 없음 · faststart)를
+  Edge Function ring-clip 에 올린다(같은 열쇠). 서버 저장소에는 지점마다 최신 1개만 · 하루 뒤 지움. 노트북에는 남기지 않는다.
+  카메라 앱을 닫았으면 camera_settings.json 을 다시 넣고 찍는다(카메라 앱이 초점 · 화이트밸런스를 자동으로 돌려놓아서).
 
 켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기 · --wait 면 자리가 빌 때까지 2분 기다림)
 끄기: 이 폴더에 agent_stop 파일을 만들면 몇 초 안에 꺼진다(또는 작업 관리자에서 pythonw).
@@ -36,6 +40,7 @@ import sys
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -43,7 +48,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 
-VERSION = "1.1 · 2026-12-01"
+VERSION = "1.2 · 2026-12-01"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -57,6 +62,8 @@ SYNC_EVERY = 4        # 앱 「지금 화면」 요청을 가져가는 간격(�
 DETAIL_EVERY = 30     # 디스크 · 카메라 앱 확인
 DUMP_EVERY = 600      # 카메라 값(줌 · 초점 · 노출) 읽기 — 녹화 중엔 건너뜀
 CLOUD_WIDTH = 1280    # 앱으로 보내는 사진 폭(선명)
+CLIP_SECONDS = 10     # 앱 「10초 영상」 길이
+CLIP_HEIGHT = 720     # 앱으로 보내는 영상 높이(휴대폰에서 부드럽게 · 10초 약 2~4MB)
 
 STATE: dict = {"started": None, "busy": None, "last": None, "done": 0, "restart": False}
 CLOUD: dict = {"next": 0.0, "fails": 0, "err": None, "branch": None, "last_ok": None, "warned": False}
@@ -204,15 +211,101 @@ def cmd_snapshot(cfg: dict, a: dict, out: Path) -> dict:
         if ok:
             break
         busy = "Could not run graph" in (r.stderr or "") or "I/O error" in (r.stderr or "")
-        if attempt == 1 and busy and src == "카메라" and sr.close_camera_app(quiet=True):
-            note = "카메라 앱을 닫고 찍었어요"
-            continue
+        if attempt == 1 and busy and src == "카메라":
+            freed = free_camera()
+            if freed:
+                note = freed
+                continue
         text = f"{src}에서 사진을 못 뗐어요"
         if busy:
             text += " · 카메라를 다른 프로그램이 쓰는 중이에요"
         return {"ok": False, "text": text, "log": tail(r.stderr, 1200)}
     text = f"{src} · {width}px · {'흐리게' if blur else '선명'}" + (f" · {note}" if note else "")
     return {"ok": True, "text": text, "file": out.name, "source": src, "note": note or None}
+
+
+def free_camera() -> str:
+    """윈도우 카메라 앱이 카메라를 잡고 있으면 닫고 camera_settings.json 을 다시 넣는다(1.2).
+    카메라 앱은 열 때 초점 · 화이트밸런스를 자동으로 돌려놓기 때문(12-01 확인). 닫았으면 안내 글 · 아니면 빈 글."""
+    if not sr.close_camera_app(quiet=True):
+        return ""
+    try:
+        r = run([console_python(), "-c", "import sparring_recorder as sr; sr.apply_camera_settings(sr.load_config())"], timeout=120)
+        return "카메라 앱을 닫고 설정을 다시 넣었어요" if r.returncode == 0 else "카메라 앱을 닫았어요"
+    except (subprocess.SubprocessError, OSError):
+        return "카메라 앱을 닫았어요"
+
+
+def segment_started(f: Path) -> dt.datetime | None:
+    """녹화 조각 이름(20261201-163000.ts) → 시작 시각(노트북 시계)"""
+    try:
+        return dt.datetime.strptime(f.stem, "%Y%m%d-%H%M%S")
+    except ValueError:
+        return None
+
+
+def media_seconds(path: Path) -> float | None:
+    try:
+        r = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)], timeout=30)
+        return round(float((r.stdout or "").strip()), 1)
+    except (subprocess.SubprocessError, OSError, ValueError):
+        return None
+
+
+def clip_size(cfg: dict, height: int) -> tuple[int, int]:
+    """카메라 비율 그대로 높이만 줄인 크기(짝수) — 1920x1080 → 1280x720"""
+    try:
+        w, h = (int(x) for x in str(cfg.get("video_size", "1920x1080")).lower().split("x"))
+        return (int(round(w * height / h / 2)) * 2, height)
+    except (ValueError, ZeroDivisionError):
+        return (1280, 720)
+
+
+def cmd_clip(cfg: dict, a: dict, out: Path) -> dict:
+    """10초 영상(1.2) — 녹화 중이면 녹화 파일의 마지막 10초(녹화 안 끊김) · 아니면 카메라 11초(앞 1초는 버림).
+    720p H.264 · 소리 없음 · faststart(휴대폰에서 바로 재생)."""
+    secs = max(3, min(30, int(a.get("seconds", CLIP_SECONDS))))
+    width, height = clip_size(cfg, max(360, min(1080, int(a.get("height", CLIP_HEIGHT)))))
+    enc = ["-vf", f"scale={width}:{height}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+           "-maxrate", "3M", "-bufsize", "6M", "-pix_fmt", "yuv420p", "-profile:v", "main", "-r", "30", "-g", "60",
+           "-movflags", "+faststart", "-an"]
+    note = ""
+    for attempt in (1, 2):
+        rec, f = recording(cfg)
+        if rec and f is not None:
+            st = segment_started(f)
+            if st is not None:
+                have = (dt.datetime.now() - st).total_seconds()
+                if 0 <= have < secs + 3.5:  # 15분 조각이 막 바뀐 때 — 13초가 쌓일 때까지 기다린다
+                    time.sleep(secs + 3.5 - have)
+            # -sseof 만으로 자르면 첫 장면 시각이 1초 밀려 9초가 될 때가 있다(12-01 시험) → 3초 앞에서 열고 1초 버린 뒤 10초
+            args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-sseof", str(-(secs + 3)), "-i", str(f),
+                    "-ss", "1", "-t", str(secs), *enc, str(out)]
+            src = "녹화 파일"
+        else:
+            args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *sr.camera_input(cfg),
+                    "-ss", "1", "-t", str(secs), *enc, str(out)]
+            src = "카메라"
+        if out.exists():
+            out.unlink()
+        r = run(args, timeout=secs + 90)
+        if out.exists() and out.stat().st_size > 1000:
+            break
+        busy = "Could not run graph" in (r.stderr or "") or "I/O error" in (r.stderr or "")
+        if attempt == 1 and busy and src == "카메라":
+            freed = free_camera()
+            if freed:
+                note = freed
+                continue
+        text = f"{src}에서 영상을 만들지 못했어요"
+        if busy:
+            text += " · 카메라를 다른 프로그램이 쓰는 중이에요"
+        return {"ok": False, "text": text, "log": tail(r.stderr, 1200)}
+    size = out.stat().st_size
+    dur = media_seconds(out) or float(secs)
+    text = f"{src} · {dur}초 · {width}×{height} · {round(size / 1e6, 1)}MB" + (f" · {note}" if note else "")
+    return {"ok": True, "text": text, "file": out.name, "source": src, "seconds": dur, "width": width, "height": height,
+            "bytes": size, "note": note or None}
 
 
 # ── 앱 연결(서버 함수 · 녹화 노트북 열쇠) ─────────────────────────────────
@@ -263,6 +356,66 @@ def handle_cloud_request(cfg: dict, req: dict) -> None:
         write_status()
 
 
+def upload_clip(cfg: dict, rid, res: dict, path: Path) -> dict:
+    """10초 영상 → Edge Function ring-clip (열쇠는 머리글 x-recorder-token · 몸통 = mp4)"""
+    q = urllib.parse.urlencode({"request_id": rid, "seconds": res.get("seconds") or CLIP_SECONDS, "source": res.get("source") or "",
+                                "width": res.get("width") or "", "height": res.get("height") or ""})
+    url = cfg["supabase_url"].rstrip("/") + "/functions/v1/ring-clip?" + q
+    req = urllib.request.Request(url, data=path.read_bytes(), method="POST",
+                                 headers={"apikey": cfg["publishable_key"], "x-recorder-token": cfg["recorder_token"],
+                                          "Content-Type": "video/mp4"})
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            raw = r.read().decode("utf-8")
+            return json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode("utf-8", "replace")
+        try:
+            body = json.loads(msg)
+            msg = body.get("message") or body.get("code") or msg
+        except (ValueError, AttributeError):
+            pass
+        raise RuntimeError(f"올리기 {e.code}: {str(msg)[:200]}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise RuntimeError(f"올리기 연결 안 됨: {getattr(e, 'reason', e)}") from None
+
+
+def handle_cloud_clip(cfg: dict, req: dict) -> None:
+    rid = req.get("id")
+    tok = cfg["recorder_token"]
+    out = DONE / f"cloud-{rid}.mp4"
+    t0 = time.time()
+    STATE["busy"] = f"app-clip-{rid}"
+    write_status()
+    fail_note = ""
+    try:
+        res = cmd_clip(cfg, {"seconds": CLIP_SECONDS, "height": CLIP_HEIGHT}, out)
+        if res.get("ok"):
+            up = upload_clip(cfg, rid, res, out)
+            if not up.get("ok"):
+                fail_note = "영상을 올리지 못했어요 · 잠시 뒤 다시 눌러 주세요"
+            log(f"app-{rid} clip ok={bool(up.get('ok'))} {round(time.time() - t0, 1)}s · {res.get('text')} · {up.get('path') or up}")
+        else:
+            fail_note = str(res.get("text"))[:280]
+            log(f"app-{rid} clip ok=False {round(time.time() - t0, 1)}s · {res.get('text')} · {tail(str(res.get('log')), 300)}")
+    except Exception as e:
+        fail_note = "영상을 올리지 못했어요 · 잠시 뒤 다시 눌러 주세요"
+        log(f"app-{rid} clip 오류 {e!r}")
+    finally:
+        if fail_note:
+            try:
+                rpc(cfg, "ringcam_agent_snapshot", {"_token": tok, "_request_id": rid, "_ok": False, "_note": fail_note})
+            except Exception as e:
+                log(f"app-{rid} clip 실패 알리기 오류 {e!r}")
+        try:
+            if out.exists():
+                out.unlink()          # 영상은 노트북에 남기지 않는다(서버에 지점마다 최신 1개 · 하루 뒤 지움)
+        except OSError:
+            pass
+        STATE.update(busy=None, last={"id": f"app-{rid}", "cmd": "app clip", "at": now()})
+        write_status()
+
+
 def cloud_tick(cfg: dict, force: bool = False) -> None:
     if not cfg.get("recorder_token"):
         if not CLOUD["warned"]:
@@ -280,6 +433,8 @@ def cloud_tick(cfg: dict, force: bool = False) -> None:
         for q in r.get("requests") or []:
             if q.get("kind") == "snapshot":
                 handle_cloud_request(cfg, q)
+            elif q.get("kind") == "clip":
+                handle_cloud_clip(cfg, q)
     except Exception as e:
         CLOUD["fails"] += 1
         CLOUD["err"] = str(e)[:200]
@@ -340,6 +495,8 @@ def handle(req: dict, rid: str) -> dict:
         return {"ok": r.returncode == 0, "text": tail(r.stdout, 4000)}
     if cmd == "snapshot":
         return cmd_snapshot(cfg, a, DONE / f"{rid}.jpg")
+    if cmd == "clip":
+        return cmd_clip(cfg, a, DONE / f"{rid}.mp4")
     if cmd == "probe":
         script = str(a.get("script", ""))
         if script not in PROBE_OK or not (HERE / "probe" / script).exists():
