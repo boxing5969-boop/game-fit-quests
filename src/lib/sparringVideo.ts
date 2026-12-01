@@ -150,3 +150,96 @@ export function uploadState(
 export function seqLabel(seq: number | null | undefined): string {
   return seq == null ? "" : `#${String(seq).padStart(2, "0")}`;
 }
+
+// ── 회원 셀프 촬영 (2026-12-02 대표님 「셀프 촬영 만들어」 · DB 20261202002350_sparvid_self_record.sql) ──────────
+// 회원이 [촬영] → 스파링(오늘 출석한 상대 고르기 → 상대 수락) / 미트(혼자) → 링 카메라 경기 기록 → 끝 → 노트북이 잘라 두 사람 「내 영상」.
+
+/** 라운드 고르기 — 서버가 1~12 라운드 · 30~300초 · 쉬기 0~180초로 한 번 더 자른다. 길면 화질이 떨어져(50MB 상한) 15분 안으로 */
+export const SELF_ROUNDS = [1, 2, 3, 4] as const;
+export const SELF_ROUND_SECS = [60, 90, 120, 180] as const;
+export const SELF_REST_SECS = [30, 60] as const;
+export const SELF_DEFAULTS: Record<"sparring" | "mitt", { rounds: number; roundSec: number; restSec: number }> = {
+  sparring: { rounds: 3, roundSec: 120, restSec: 60 },
+  mitt: { rounds: 3, roundSec: 120, restSec: 30 },
+};
+/** 요청에 답할 시간(서버와 같다) */
+export const SELF_REQUEST_SEC = 180;
+
+/** 그 시각까지 남은 초(0 아래는 0) */
+export function secondsLeft(iso: string | null | undefined, now: number = Date.now()): number {
+  const t = Date.parse(iso ?? "");
+  return Number.isFinite(t) ? Math.max(0, Math.ceil((t - now) / 1000)) : 0;
+}
+
+export interface SelfLivePhase {
+  kind: "round" | "rest" | "over";
+  /** 지금(쉬는 시간이면 다음) 라운드 · 끝났으면 마지막 라운드 */
+  round: number;
+  /** 이 구간에 남은 초 */
+  remainingSec: number;
+  elapsedSec: number;
+  totalSec: number;
+  /** 정한 시간을 넘긴 초(끝을 안 누름 · 서버가 5분 뒤 닫는다) */
+  overSec: number;
+}
+
+/** 촬영 중 화면 — 시작 시각과 라운드로 지금 구간 (서버 시각 기준이라 화면을 껐다 켜도 맞다) */
+export function selfLivePhase(
+  l: { started_at: string; rounds: number; round_sec: number; rest_sec: number },
+  now: number = Date.now(),
+): SelfLivePhase {
+  const start = Date.parse(l.started_at);
+  const elapsed = Number.isFinite(start) ? Math.max(0, (now - start) / 1000) : 0;
+  const rounds = Math.max(1, Math.floor(l.rounds));
+  const round = Math.max(1, l.round_sec);
+  const rest = Math.max(0, l.rest_sec);
+  const total = matchLengthSec(rounds, round, rest);
+  if (elapsed >= total) {
+    return { kind: "over", round: rounds, remainingSec: 0, elapsedSec: elapsed, totalSec: total, overSec: elapsed - total };
+  }
+  const cycle = round + rest;
+  const k = Math.floor(elapsed / cycle);
+  const inCycle = elapsed - k * cycle;
+  if (inCycle < round) {
+    return { kind: "round", round: k + 1, remainingSec: round - inCycle, elapsedSec: elapsed, totalSec: total, overSec: 0 };
+  }
+  return { kind: "rest", round: k + 2, remainingSec: cycle - inCycle, elapsedSec: elapsed, totalSec: total, overSec: 0 };
+}
+
+/** 「이용희 vs 함은미」 · 미트는 「이용희 · 미트」 */
+export function selfPairLabel(aName: string | null | undefined, bName: string | null | undefined): string {
+  const a = (aName ?? "").trim() || "회원";
+  const b = (bName ?? "").trim();
+  return b ? `${a} vs ${b}` : `${a} · 미트`;
+}
+
+/** 라운드 한 줄 — 「3라운드 · 2분 · 쉬기 1분」 */
+export function selfRoundsLine(rounds: number, roundSec: number, restSec: number): string {
+  const t = (s: number) => {
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return m && r ? `${m}분 ${r}초` : m ? `${m}분` : `${r}초`;
+  };
+  return [`${rounds}라운드`, t(roundSec), restSec > 0 && rounds > 1 ? `쉬기 ${t(restSec)}` : ""].filter(Boolean).join(" · ");
+}
+
+/**
+ * 「내 영상」 제목 — 글이 있으면 글 · 내가 올린 영상은 「미트 영상」 · 노트북이 올린 영상은 나온 사람
+ * (스파링 「이용희 vs 함은미」 · 미트 「이용희 · 미트」). 2026-12-02 전에는 미트도 「스파링」으로 보였다.
+ */
+export function myVideoTitle(
+  v: { caption?: string | null; is_upload?: boolean; kind: string; opponent_name?: string | null },
+  myName?: string | null,
+): string {
+  if (v.caption?.trim()) return v.caption.trim();
+  if (v.is_upload) return `${kindLabel(v.kind)} 영상`;
+  const me = (myName ?? "").trim();
+  const opp = (v.opponent_name ?? "").trim();
+  if (opp) return me ? `${me} vs ${opp}` : `vs ${opp}`;
+  return me ? `${me} · ${kindLabel(v.kind)}` : `${kindLabel(v.kind)} 영상`;
+}
+
+/** 동의서로 풀 수 있는 막힘인가 (만 14세 미만은 찍지 않는다) */
+export function consentFixable(block: string | null | undefined): boolean {
+  return !!block && block !== "14세 미만";
+}

@@ -14,6 +14,16 @@ import {
   youtubeIdOf,
   isMittMatch,
   uploadState,
+  SELF_DEFAULTS,
+  SELF_REQUEST_SEC,
+  SELF_ROUNDS,
+  SELF_ROUND_SECS,
+  consentFixable,
+  myVideoTitle,
+  secondsLeft,
+  selfLivePhase,
+  selfPairLabel,
+  selfRoundsLine,
 } from "./sparringVideo";
 
 describe("youtubeIdOf — DB sparvid_attach_video 와 같은 규칙", () => {
@@ -112,6 +122,67 @@ describe("미트 기록 · 노트북 자동 올리기 (2026-12-01 ③)", () => {
     expect(uploadState({ ...base, film_ok: false }, now)).toBeNull();
     expect(uploadState({ ...base, status: "live" }, now)).toBeNull();
     expect(uploadState({ ...base, status: "cancelled" }, now)).toBeNull();
+  });
+});
+
+describe("회원 셀프 촬영 (2026-12-02)", () => {
+  const start = "2026-12-02T11:00:00Z";
+  const at = (sec: number) => Date.parse(start) + sec * 1000;
+  const live = { started_at: start, rounds: 3, round_sec: 120, rest_sec: 60 };
+
+  it("고르는 값은 서버 범위 안 · 가장 긴 촬영도 15분 안", () => {
+    expect(Math.max(...SELF_ROUNDS)).toBeLessThanOrEqual(12);
+    expect(Math.min(...SELF_ROUND_SECS)).toBeGreaterThanOrEqual(30);
+    expect(matchLengthSec(Math.max(...SELF_ROUNDS), Math.max(...SELF_ROUND_SECS), 60)).toBeLessThanOrEqual(15 * 60);
+    expect(SELF_DEFAULTS.sparring).toEqual({ rounds: 3, roundSec: 120, restSec: 60 });
+    expect(SELF_REQUEST_SEC).toBe(180);
+  });
+
+  it("남은 초 — 올림 · 지났으면 0 · 모르는 시각은 0", () => {
+    expect(secondsLeft("2026-12-02T11:03:00Z", at(0))).toBe(180);
+    expect(secondsLeft("2026-12-02T11:03:00Z", at(179.2))).toBe(1);
+    expect(secondsLeft("2026-12-02T11:03:00Z", at(200))).toBe(0);
+    expect(secondsLeft(null, at(0))).toBe(0);
+  });
+
+  it("촬영 중 구간 — 라운드 · 쉬기 · 끝 · 넘긴 시간", () => {
+    expect(selfLivePhase(live, at(0))).toMatchObject({ kind: "round", round: 1, remainingSec: 120 });
+    expect(selfLivePhase(live, at(119))).toMatchObject({ kind: "round", round: 1, remainingSec: 1 });
+    expect(selfLivePhase(live, at(120))).toMatchObject({ kind: "rest", round: 2, remainingSec: 60 });
+    expect(selfLivePhase(live, at(185))).toMatchObject({ kind: "round", round: 2, remainingSec: 115 });
+    expect(selfLivePhase(live, at(479))).toMatchObject({ kind: "round", round: 3, remainingSec: 1 });
+    expect(selfLivePhase(live, at(480))).toMatchObject({ kind: "over", round: 3, remainingSec: 0, totalSec: 480, overSec: 0 });
+    expect(selfLivePhase(live, at(540)).overSec).toBe(60);
+    // 시작 전 시각(휴대폰 시계가 조금 느림)은 0초로 본다 · 쉬기 0초도 된다
+    expect(selfLivePhase(live, at(-5))).toMatchObject({ kind: "round", round: 1, remainingSec: 120 });
+    expect(selfLivePhase({ ...live, rest_sec: 0 }, at(130))).toMatchObject({ kind: "round", round: 2, remainingSec: 110 });
+  });
+
+  it("이름 한 줄 · 라운드 한 줄", () => {
+    expect(selfPairLabel("이용희", "함은미")).toBe("이용희 vs 함은미");
+    expect(selfPairLabel("이용희", null)).toBe("이용희 · 미트");
+    expect(selfPairLabel(" ", "")).toBe("회원 · 미트");
+    expect(selfRoundsLine(3, 120, 60)).toBe("3라운드 · 2분 · 쉬기 1분");
+    expect(selfRoundsLine(2, 90, 30)).toBe("2라운드 · 1분 30초 · 쉬기 30초");
+    expect(selfRoundsLine(1, 180, 60)).toBe("1라운드 · 3분");
+  });
+
+  it("내 영상 제목 — 글 · 내가 올린 영상 · 노트북 스파링 · 노트북 미트", () => {
+    expect(myVideoTitle({ caption: " 원투 연습 ", kind: "mitt" }, "이용희")).toBe("원투 연습");
+    expect(myVideoTitle({ is_upload: true, kind: "mitt" }, "이용희")).toBe("미트 영상");
+    expect(myVideoTitle({ kind: "sparring", opponent_name: "함은미" }, "이용희")).toBe("이용희 vs 함은미");
+    expect(myVideoTitle({ kind: "sparring", opponent_name: "함은미" }, "")).toBe("vs 함은미");
+    expect(myVideoTitle({ kind: "mitt", opponent_name: null }, "이용희")).toBe("이용희 · 미트");
+    expect(myVideoTitle({ kind: "mitt", opponent_name: null }, null)).toBe("미트 영상");
+  });
+
+  it("동의서로 풀 수 있는 막힘", () => {
+    expect(consentFixable("동의서 없음")).toBe(true);
+    expect(consentFixable("영상 동의 없음")).toBe(true);
+    expect(consentFixable("동의 철회")).toBe(true);
+    expect(consentFixable("보호자 동의 없음")).toBe(true);
+    expect(consentFixable("14세 미만")).toBe(false);
+    expect(consentFixable(null)).toBe(false);
   });
 });
 

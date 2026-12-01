@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261202-self-record",
+    date: "2026-12-02",
+    title: "내 스파링 · 미트를 직접 찍어요",
+    lines: [
+      "「훈련 영상」 [촬영]을 누르면 링 카메라가 찍어요 · 출석한 날만 돼요",
+      "스파링은 같이 할 회원님이 휴대폰에서 수락하면 바로 시작해요",
+      "끝을 누르면 몇 분 뒤 두 사람 「내 영상」에 와요",
+    ],
+    link: { to: "/missions?selfrec=1", label: "영상 촬영하기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261201-ring-video-auto",
     date: "2026-12-01",
     title: "링에서 한 스파링 · 미트가 영상으로 와요",

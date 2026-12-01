@@ -449,3 +449,124 @@ export const createRecorderKey = (label: string) =>
     { _label: label },
     "열쇠를 만들지 못했어요",
   );
+
+// ── 회원 셀프 촬영 (2026-12-02 · sparvid_self_* — supabase/migrations/20261202002350_sparvid_self_record.sql) ─────────
+// 인증은 서버가 본다: 오늘 그 지점 출석(두 사람) · 영상 동의 · 보호자 계정 아님 · 링 카메라가 있는 지점.
+// 경기는 코치 기록과 같은 표(sparring_matches · started_via 'member')라 노트북이 같은 길로 잘라 올린다.
+export interface SelfIncoming {
+  id: string;
+  from_name: string;
+  kind: "sparring";
+  rounds: number;
+  round_sec: number;
+  rest_sec: number;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface SelfOutgoing {
+  id: string;
+  partner_name: string;
+  status: "pending" | "accepted" | "declined" | "expired" | "cancelled";
+  created_at: string;
+  expires_at: string;
+  match_id: string | null;
+}
+
+export interface SelfLive {
+  id: string;
+  match_code: string;
+  kind: "sparring" | "mitt";
+  started_at: string;
+  rounds: number;
+  round_sec: number;
+  rest_sec: number;
+  ends_at_est: string;
+  a_name: string;
+  b_name: string | null;
+  film_ok: boolean;
+  started_via: "coach" | "member";
+  /** 회원이 시작한 촬영만 회원이 끝낸다(코치 기록은 코치가) */
+  can_end: boolean;
+}
+
+export interface SelfStatus {
+  /** 링 카메라가 있는 지점의 승인된 회원(보호자 계정 아님) */
+  available: boolean;
+  branch?: string;
+  checked_in?: boolean;
+  /** 내 촬영이 막힌 까닭(동의서 없음 · 영상 동의 없음 · 14세 미만 …) · 없으면 null */
+  my_block?: string | null;
+  incoming?: SelfIncoming[];
+  outgoing?: SelfOutgoing | null;
+  live?: SelfLive | null;
+}
+
+/** 촬영 상태 — 부르는 쪽이 간격을 정한다(받은 상태를 보고 · 촬영 · 기다림 중엔 짧게). 함수가 없으면(옛 DB) 조용히 안 보인다 */
+export const useSelfStatus = (enabled: boolean, every: (d: SelfStatus | undefined) => number | false) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "self"],
+    enabled,
+    staleTime: 2_000,
+    refetchInterval: (q) => every(q.state.data),
+    retry: false,
+    queryFn: () => call<SelfStatus>("sparvid_self_status", {}, "촬영 상태를 불러오지 못했어요"),
+  });
+
+export interface SelfPartner {
+  user_id: string;
+  name: string;
+  checked_in_at: string;
+}
+
+/** 같이 찍을 상대 — 오늘 같은 지점에 출석한 회원(나도 출석했어야 한다) */
+export const useSelfPartners = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "self-partners"],
+    enabled,
+    staleTime: 20_000,
+    retry: false,
+    queryFn: () => call<{ branch: string; people: SelfPartner[] }>("sparvid_self_partners", {}, "오늘 출석한 회원을 불러오지 못했어요"),
+  });
+
+export interface SelfMatch {
+  id: string;
+  match_code: string;
+  kind: "sparring" | "mitt";
+  film_ok: boolean;
+  started_at: string;
+  rounds: number;
+  round_sec: number;
+  rest_sec: number;
+  a_name: string;
+  b_name: string | null;
+}
+
+/** 동의가 필요하면 ok:false · need_consent (화면이 동의서를 연다) */
+export type SelfNeedConsent = { ok: false; need_consent: true; reason: string };
+export type SelfRequestResult =
+  | { ok: true; status: "live"; match: SelfMatch }
+  | { ok: true; status: "pending"; request_id: string; partner_name: string; expires_at: string }
+  | SelfNeedConsent;
+export type SelfRespondResult =
+  | { ok: true; status: "live"; match: SelfMatch }
+  | { ok: true; status: "declined" }
+  | { ok: false; status: "expired" }
+  | SelfNeedConsent;
+
+export const selfRequest = (kind: "sparring" | "mitt", partner: string | null, rounds: number, roundSec: number, restSec: number) =>
+  call<SelfRequestResult>(
+    "sparvid_self_request",
+    { _kind: kind, _partner: partner, _rounds: rounds, _round_sec: roundSec, _rest_sec: restSec },
+    "촬영을 시작하지 못했어요",
+  );
+
+export const selfRespond = (requestId: string, accept: boolean) =>
+  call<SelfRespondResult>("sparvid_self_respond", { _request: requestId, _accept: accept }, "답하지 못했어요");
+
+export const selfCancel = (requestId: string) =>
+  call<{ ok: boolean }>("sparvid_self_cancel", { _request: requestId }, "요청을 취소하지 못했어요");
+
+/** 끝(두 사람 누구나) · cancel = 잘못 눌렀을 때 영상 안 만들기 */
+export const selfEnd = (matchId: string, cancel = false) =>
+  call<{ ok: boolean; status: string; film_ok?: boolean }>("sparvid_self_end", { _match: matchId, _cancel: cancel }, "촬영을 끝내지 못했어요");

@@ -6,6 +6,8 @@
  *   · 칸: 「우리 지점」(같은 지점 · 나온 사람이 모두 공개를 켠 영상) / 「내 영상」(내가 나오거나 올린 영상 · 피드백 · 가려짐)
  *     / 「코치 확인」(코치 · 지점장만 — 신고로 가려진 영상 · 피드백 요청)
  *   · 주소 `/missions?sparvid=<영상 id>` → 그 영상, `?sparvid=1`(전체 메뉴 「훈련 영상」 · 신고 알림) → 목록. 연 뒤 주소에서 지운다.
+ *   · 2026-12-02 회원 셀프 촬영(대표님 「셀프 촬영 만들어」): 링 카메라가 있는 지점이면 [● 촬영](SelfRecordSheet) ·
+ *     받은 요청 · 촬영 중 · 기다림은 줄 아래 띠 · `?selfrec=<요청 id>` · `?selfrec=live` · `?selfrec=1` → 촬영 창.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -16,18 +18,21 @@ import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { isManagerRole } from "@/lib/rankLabels";
 import { isStaffProfile } from "@/lib/staffDisplay";
 import { cn } from "@/lib/utils";
-import { kindLabel, thumbOf, whenLabel } from "@/lib/sparringVideo";
+import { SPARRING_CAMERA_ON, kindLabel, myVideoTitle, selfPairLabel, thumbOf, whenLabel } from "@/lib/sparringVideo";
 import {
   useFeedbackRequests,
   useMySparringVideos,
   usePosterUrls,
   useReported,
+  useSelfStatus,
   useSharedVideos,
   type FeedbackRequest,
   type MyVideo,
   type ReportedVideo,
+  type SelfStatus,
   type SharedVideo,
 } from "@/services/sparringVideoService";
+import SelfRecordSheet from "./SelfRecordSheet";
 import SparringVideoSheet, { type SheetVideo } from "./SparringVideoSheet";
 import VideoUploadSheet from "./VideoUploadSheet";
 
@@ -148,6 +153,17 @@ const Row = ({
   </li>
 );
 
+/** [● 촬영] — 링 카메라가 있는 지점만 (2026-12-02) */
+const RecButton = ({ onClick }: { onClick: () => void }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-card px-3 text-label font-bold text-foreground active:scale-95"
+  >
+    <span className="h-2.5 w-2.5 rounded-full bg-red-500" aria-hidden /> 촬영
+  </button>
+);
+
 const Empty = ({ children }: { children: string }) => (
   <p className="rounded-2xl border border-dashed border-border p-4 text-center text-label leading-relaxed text-muted-foreground">{children}</p>
 );
@@ -163,6 +179,8 @@ const ListSheet = ({
   setTab,
   onPick,
   onUpload,
+  onSelfRec,
+  myName,
   onClose,
 }: {
   mine: MyVideo[];
@@ -175,6 +193,9 @@ const ListSheet = ({
   setTab: (t: Tab) => void;
   onPick: (v: SheetVideo) => void;
   onUpload: () => void;
+  /** 있으면 [● 촬영] (링 카메라 지점) */
+  onSelfRec?: () => void;
+  myName: string;
   onClose: () => void;
 }) => {
   useModalDismiss(true, onClose, { back: true });
@@ -192,6 +213,7 @@ const ListSheet = ({
       <div className="flex items-center gap-2 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+12px)]">
         <Video className="h-5 w-5 shrink-0 text-primary" aria-hidden />
         <p className="min-w-0 flex-1 text-heading text-foreground">훈련 영상</p>
+        {onSelfRec && <RecButton onClick={onSelfRec} />}
         <button
           type="button"
           onClick={onUpload}
@@ -265,7 +287,7 @@ const ListSheet = ({
                   <Row
                     key={v.video_id}
                     thumb={thumb(v.provider, v.external_id, v.poster_path)}
-                    title={v.caption || (upload ? `${kindLabel(v.kind)} 영상` : v.opponent_name ? `vs ${v.opponent_name}` : "스파링")}
+                    title={myVideoTitle(v, myName)}
                     sub={`${whenLabel(v.recorded_at)} · ${kindLabel(v.kind)}`}
                     note={
                       hidden
@@ -349,6 +371,7 @@ const SparringVideoEntry = () => {
   const staffGuess = !!user && (isManagerRole(role) || (!!profile && isStaffProfile(profile)));
   const [params, setParams] = useSearchParams();
   const want = params.get("sparvid");
+  const wantSelf = params.get("selfrec");
   const mineQ = useMySparringVideos(!!user);
   const sharedQ = useSharedVideos(!!user);
   const reportedQ = useReported(staffGuess);
@@ -373,6 +396,40 @@ const SparringVideoEntry = () => {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("branch");
   const [openVideo, setOpenVideo] = useState<SheetVideo | null>(null);
+
+  // 🎥 셀프 촬영 상태 (2026-12-02) — 링 카메라가 없는 지점은 첫 한 번만 묻고 멈춘다.
+  // 창을 열었거나 촬영 · 요청 중이면 짧게, 아니면 출석한 날 30초 · 출석 전 2분(받은 요청은 출석한 회원에게만 온다)
+  const [selfOpen, setSelfOpen] = useState(false);
+  const [selfFocus, setSelfFocus] = useState<string | null>(null);
+  const selfEvery = useCallback(
+    (d: SelfStatus | undefined): number | false => {
+      if (!d?.available) return false;
+      const active = !!d.live || d.outgoing?.status === "pending" || (d.incoming?.length ?? 0) > 0;
+      if (selfOpen) return active ? 3_000 : 10_000;
+      if (active) return 5_000;
+      return d.checked_in ? 30_000 : 120_000;
+    },
+    [selfOpen],
+  );
+  const selfQ = useSelfStatus(!!user && SPARRING_CAMERA_ON, selfEvery);
+  const self = selfQ.data;
+  const selfOn = SPARRING_CAMERA_ON && !!self?.available;
+  const refetchSelf = selfQ.refetch;
+  const myName = String(profile?.nickname || profile?.name || "").trim();
+  const openSelf = useCallback((focus: string | null) => {
+    setSelfFocus(focus);
+    setSelfOpen(true);
+  }, []);
+
+  // 알림(「○○ 님이 스파링 영상 촬영을 요청했어요」 · 「수락했어요」) · 앱 업데이트로 들어오면 촬영 창
+  useEffect(() => {
+    if (!wantSelf || !user) return;
+    openSelf(wantSelf === "1" || wantSelf === "live" ? null : wantSelf);
+    void refetchSelf();
+    const next = new URLSearchParams(params);
+    next.delete("selfrec");
+    setParams(next, { replace: true });
+  }, [wantSelf, user, openSelf, refetchSelf, params, setParams]);
 
   const firstTab = useCallback(
     (): Tab => (coach && reported.length > 0 ? "coach" : shared.length > 0 ? "branch" : mine.length > 0 ? "mine" : "branch"),
@@ -405,43 +462,72 @@ const SparringVideoEntry = () => {
   const todo = coach ? reported.length + requests.filter((r) => r.comment_count === 0).length : 0;
   const empty = mine.length + shared.length === 0;
 
+  // 줄 아래 띠 — 촬영 중 · 받은 요청 · 답 기다림
+  const selfLive = selfOn ? (self?.live ?? null) : null;
+  const selfIn = selfOn ? (self?.incoming ?? []) : [];
+  const selfWait = selfOn && self?.outgoing?.status === "pending" ? self.outgoing : null;
+  const strip = selfLive
+    ? { text: `● 촬영 중 · ${selfPairLabel(selfLive.a_name, selfLive.b_name)}`, action: selfLive.can_end ? "끝내기" : "보기", rec: true }
+    : selfIn.length > 0
+      ? { text: `🎥 ${selfIn[0].from_name} 님이 스파링 촬영을 요청했어요`, action: "답하기", rec: false }
+      : selfWait
+        ? { text: `${selfWait.partner_name} 님 답을 기다리는 중`, action: "보기", rec: false }
+        : null;
+
   return (
     <>
-      <div className="flex w-full items-center gap-2 rounded-2xl border border-border bg-card py-2 pl-4 pr-2">
-        <button
-          type="button"
-          onClick={() => {
-            setTab(firstTab());
-            setListOpen(true);
-          }}
-          className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left transition-all active:scale-[0.99]"
-        >
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-            <Video className="h-5 w-5" aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-body font-bold text-foreground">훈련 영상</span>
-            <span className="block truncate text-label text-muted-foreground">
-              {empty && todo === 0
-                ? "미트 · 스파링 영상을 올리고 코치님 피드백을 받아요"
-                : [
-                    `우리 지점 ${shared.length}`,
-                    `내 영상 ${mine.length}`,
-                    fb > 0 ? `피드백 온 영상 ${fb}` : "",
-                    todo > 0 ? `확인할 영상 ${todo}` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+      <div className="space-y-2">
+        <div className="flex w-full items-center gap-2 rounded-2xl border border-border bg-card py-2 pl-4 pr-2">
+          <button
+            type="button"
+            onClick={() => {
+              setTab(firstTab());
+              setListOpen(true);
+            }}
+            className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left transition-all active:scale-[0.99]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <Video className="h-5 w-5" aria-hidden />
             </span>
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setUploadOpen(true)}
-          className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 text-label font-bold text-primary-foreground active:scale-95"
-        >
-          <Plus className="h-4 w-4" /> 올리기
-        </button>
+            <span className="min-w-0 flex-1">
+              <span className="block text-body font-bold text-foreground">훈련 영상</span>
+              <span className="block truncate text-label text-muted-foreground">
+                {empty && todo === 0
+                  ? selfOn
+                    ? "링 카메라로 찍고 코치님 피드백을 받아요"
+                    : "미트 · 스파링 영상을 올리고 코치님 피드백을 받아요"
+                  : [
+                      `우리 지점 ${shared.length}`,
+                      `내 영상 ${mine.length}`,
+                      fb > 0 ? `피드백 온 영상 ${fb}` : "",
+                      todo > 0 ? `확인할 영상 ${todo}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+              </span>
+            </span>
+          </button>
+          {selfOn && <RecButton onClick={() => openSelf(null)} />}
+          <button
+            type="button"
+            onClick={() => setUploadOpen(true)}
+            className="flex h-10 shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 text-label font-bold text-primary-foreground active:scale-95"
+          >
+            <Plus className="h-4 w-4" /> 올리기
+          </button>
+        </div>
+        {strip && (
+          <button
+            type="button"
+            onClick={() => openSelf(selfIn[0]?.id ?? null)}
+            className="flex w-full items-center gap-2 rounded-2xl border border-primary/40 bg-primary/5 px-4 py-2.5 text-left active:scale-[0.99]"
+          >
+            <span className={cn("min-w-0 flex-1 truncate text-label font-bold", strip.rec ? "text-red-600" : "text-foreground")}>
+              {strip.text}
+            </span>
+            <span className="shrink-0 text-label font-bold text-primary">{strip.action}</span>
+          </button>
+        )}
       </div>
       {listOpen && (
         <ListSheet
@@ -455,9 +541,31 @@ const SparringVideoEntry = () => {
           setTab={setTab}
           onPick={setOpenVideo}
           onUpload={() => setUploadOpen(true)}
+          onSelfRec={selfOn ? () => openSelf(null) : undefined}
+          myName={myName}
           onClose={() => setListOpen(false)}
         />
       )}
+      <SelfRecordSheet
+        open={selfOpen}
+        status={self}
+        loading={selfQ.isLoading}
+        errorText={selfQ.isError ? (selfQ.error instanceof Error ? selfQ.error.message : "촬영 상태를 불러오지 못했어요") : null}
+        focusId={selfFocus}
+        myName={myName}
+        defaultName={String(profile?.name ?? "")}
+        onRefresh={refetchSelf}
+        onClose={() => {
+          setSelfOpen(false);
+          setSelfFocus(null);
+        }}
+        onOpenVideos={() => {
+          setSelfOpen(false);
+          setSelfFocus(null);
+          setTab("mine");
+          setListOpen(true);
+        }}
+      />
       <VideoUploadSheet
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
