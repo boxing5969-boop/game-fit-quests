@@ -12,11 +12,25 @@
 import type { AppUpdate } from "@/lib/appUpdates";
 
 const SEOLLEUNG = ["153복싱짐 선릉역점"] as const;
+/** 얼굴 출석 키오스크가 있는 지점(153OS face_kiosk_key 지점 키 · 2026-12-01) */
+const FACE_KIOSK = ["153복싱짐 선릉역점", "153복싱짐 잠실점", "153복싱짐 역삼점", "153복싱짐 칠금점"] as const;
 const CAL = { to: "/home?cal={today}", label: "운동 달력 보기" } as const;
 const MY_RECORD = { to: "/mypage/attendance", label: "내 운동 기록 보기" } as const;
 const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
+  {
+    id: "20261201-face-enroll",
+    date: "2026-12-01",
+    title: "휴대폰으로 얼굴 출석 등록",
+    lines: [
+      "수강권 화면 「얼굴 출석」에서 앞카메라로 30초면 등록돼요",
+      "사진은 저장하지 않고 얼굴 특징값만 암호화해서 보관해요",
+      "키오스크 앞에서 얼굴만 보여 주면 출석 · 해제도 바로 돼요",
+    ],
+    link: { to: "/membership", label: "얼굴 출석 등록하기" },
+    branches: FACE_KIOSK,
+  },
   {
     id: "20261130-guardian-self",
     date: "2026-11-30",
