@@ -40,6 +40,7 @@ import {
   parseKioskCheckout, parseKioskToday, remainingRatio, remainingSec, type KioskLeg, type KioskToday,
 } from "@/lib/faceKioskFlow";
 import { kstHour } from "@/lib/partnerCallTime";
+import { FACE_BURST, FACE_BURST_GAP_MS, FACE_CONSENT_LINES, averageDescriptor, shotsConsistent } from "@/lib/faceEnroll";
 
 /** 응원 글 섞기 — 늘 같은 말이 되지 않게(조합은 lib/faceKioskFlow) */
 const cheerPick = (): number => Math.floor(Math.random() * 3600);
@@ -911,8 +912,10 @@ const FaceKioskPage = () => {
 };
 
 // ── 등록 시트 ──
-// FC-5: 실회원 등록 확대 — 실시간 얼굴 감지 피드백 + 3샷 각도 가이드 + 생체정보 동의 고지 강화
-const SHOT_GUIDES = ["1/3 · 정면을 바라봐 주세요", "2/3 · 고개를 살짝 왼쪽으로", "3/3 · 고개를 살짝 오른쪽으로"];
+// FC-5: 실회원 등록 확대 — 실시간 얼굴 감지 피드백 + 생체정보 동의 고지 강화
+// 2026-12-01 대표님 「얼굴사진 3장이나 받지 말자 간편해야되」 → 3장(정면 · 왼쪽 · 오른쪽) + [저장] 을
+//   정면 한 장 [촬영하고 저장] 한 번으로. 앱 셀카 등록(src/components/face/FaceEnrollSheet)과 같은 방식 ·
+//   찍는 순간 0.3초 동안 화면 3개의 평균 하나만 보낸다 · 동의 글도 앱과 같은 줄(lib/faceEnroll FACE_CONSENT_LINES).
 
 const EnrollSheet = ({ osApi, video, onDone, onClose }: {
   osApi: (path: string, b: Record<string, unknown>) => Promise<{ status: number; json: any }>;
@@ -924,10 +927,7 @@ const EnrollSheet = ({ osApi, video, onDone, onClose }: {
   const [member, setMember] = useState<{ user_id: string; label: string; enrolled: boolean } | null>(null);
   const [consent, setConsent] = useState(false);
   const [msg, setMsg] = useState("");
-  const [shots, setShots] = useState(0);
   const [faceOk, setFaceOk] = useState(false);
-  const [capturing, setCapturing] = useState(false);
-  const embsRef = useRef<number[][]>([]);
   const [saving, setSaving] = useState(false);
 
   // 회원 선택 후: 가벼운 탐지(디텍터만, 160px)로 "얼굴 잡힘" 상태를 실시간 표시
@@ -959,32 +959,24 @@ const EnrollSheet = ({ osApi, video, onDone, onClose }: {
     }
   };
 
-  const capture = async () => {
+  // 정면 한 장 찍고 바로 저장 — 0.3초 동안 화면 3개를 보고 평균 하나만 보낸다
+  const captureAndSave = async () => {
     const fa = (window as any).faceapi;
-    if (!video.current || capturing) return;
-    setCapturing(true);
-    setMsg("촬영 중… 그대로 계세요");
-    try {
-      const det = await fa
-        .detectSingleFace(video.current, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
-        .withFaceLandmarks().withFaceDescriptor();
-      if (!det?.descriptor) { setMsg("얼굴을 찾지 못했어요 — 화면 중앙에 정면으로 서주세요"); return; }
-      embsRef.current.push(Array.from(det.descriptor as Float32Array));
-      const n = embsRef.current.length;
-      setShots(n);
-      setMsg(n >= 3 ? "충분해요! 저장을 눌러주세요" : SHOT_GUIDES[Math.min(n, 2)]);
-    } catch {
-      setMsg("촬영 오류 — 다시 시도해주세요");
-    } finally {
-      setCapturing(false);
-    }
-  };
-
-  const save = async () => {
-    if (!member || embsRef.current.length === 0) return;
+    if (!member || !video.current || saving) return;
     setSaving(true);
+    setMsg("촬영 중… 정면을 보고 그대로 계세요");
     try {
-      const { json } = await osApi("enroll", { member_id: member.user_id, embeddings: embsRef.current, consent });
+      const frames: number[][] = [];
+      for (let i = 0; i < FACE_BURST; i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, FACE_BURST_GAP_MS));
+        const det = await fa
+          .detectSingleFace(video.current, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+          .withFaceLandmarks().withFaceDescriptor();
+        if (det?.descriptor) frames.push(Array.from(det.descriptor as Float32Array));
+      }
+      const avg = frames.length >= 2 && shotsConsistent(frames) ? averageDescriptor(frames) : null;
+      if (!avg) { setMsg("얼굴을 찾지 못했어요. 혼자 화면 가운데에 정면으로 서 주세요"); return; }
+      const { json } = await osApi("enroll", { member_id: member.user_id, embeddings: [avg], consent });
       if (json?.success) { setMsg("등록 완료! 이제 얼굴만 보이면 자동 출석돼요"); setTimeout(onDone, 1200); }
       else setMsg(json?.error?.message || "등록 실패");
     } catch {
@@ -1015,33 +1007,24 @@ const EnrollSheet = ({ osApi, video, onDone, onClose }: {
             <label className="flex items-start gap-2 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
               <span>
-                <b className="text-foreground">얼굴 특징값 수집·이용 동의 (필수)</b>
-                <span className="mt-1 block">· 수집: 얼굴 특징값(숫자 128개) — 사진·영상은 저장하지 않아요</span>
-                <span className="block">· 목적: 출석 확인 전용 (다른 용도 사용 없음)</span>
-                <span className="block">· 철회: 데스크에 요청하면 즉시 삭제돼요</span>
-                <span className="block">· 동의하지 않아도 QR 로 출석할 수 있어요</span>
+                <b className="text-foreground">얼굴 특징값 수집 · 이용 동의 (필수)</b>
+                {FACE_CONSENT_LINES.map((l) => (
+                  <span key={l.label} className="mt-1 block">· {l.label}: {l.text}</span>
+                ))}
               </span>
             </label>
             {consent && (
               <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/40 px-3 py-2">
-                <p className="text-xs font-bold text-foreground">
-                  {shots >= 3 ? "촬영 완료 — 저장을 눌러주세요" : SHOT_GUIDES[shots]}
-                </p>
+                <p className="text-xs font-bold text-foreground">정면을 바라봐 주세요</p>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${faceOk ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}>
                   {faceOk ? "● 얼굴 잡힘" : "○ 얼굴을 화면에"}
                 </span>
               </div>
             )}
-            <div className="flex gap-2">
-              <button onClick={capture} disabled={!consent || !faceOk || capturing || shots >= 5}
-                className="flex-1 rounded-xl bg-secondary py-3 font-bold text-secondary-foreground disabled:opacity-40">
-                {capturing ? "촬영 중…" : `촬영 (${Math.min(shots, 3)}/3)`}
-              </button>
-              <button onClick={save} disabled={!consent || shots === 0 || saving}
-                className="flex-1 rounded-xl bg-primary py-3 font-black text-primary-foreground disabled:opacity-40">
-                {saving ? "저장 중…" : "저장"}
-              </button>
-            </div>
+            <button onClick={captureAndSave} disabled={!consent || !faceOk || saving}
+              className="w-full rounded-xl bg-primary py-3 font-black text-primary-foreground disabled:opacity-40">
+              {saving ? "등록 중…" : "촬영하고 저장"}
+            </button>
           </div>
         )}
         {msg && <p className="mt-2 text-sm text-primary">{msg}</p>}
