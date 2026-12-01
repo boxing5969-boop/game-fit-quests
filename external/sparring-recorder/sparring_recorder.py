@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from email.utils import parsedate_to_datetime
@@ -360,6 +361,33 @@ def camera_input(cfg: dict) -> list[str]:
     return a + ["-i", cam or "/dev/video0"]
 
 
+def camera_app_running() -> bool:
+    """윈도우 카메라 앱(WindowsCamera.exe)이 떠 있나 — 떠 있으면 녹화 · 시험이 카메라를 못 잡는다."""
+    if platform.system() != "Windows":
+        return False
+    try:
+        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq WindowsCamera.exe", "/NH", "/FO", "CSV"],
+                           capture_output=True, text=True, timeout=15, creationflags=0x08000000)
+        return "windowscamera.exe" in (r.stdout or "").lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def close_camera_app(quiet: bool = False) -> bool:
+    """윈도우 카메라 앱이 떠 있으면 닫는다(2026-12-01 대표님 승인 — 녹화 · 시험 · 앱 「지금 화면」 때). 닫았으면 True."""
+    if not camera_app_running():
+        return False
+    try:
+        subprocess.run(["taskkill", "/IM", "WindowsCamera.exe", "/F"], capture_output=True, text=True, timeout=15,
+                       creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    time.sleep(1.5)
+    if not quiet:
+        print("■ 윈도우 카메라 앱이 카메라를 잡고 있어서 닫았어요.")
+    return True
+
+
 def apply_camera_settings(cfg: dict) -> None:
     """camera_settings.json 의 controls(줌 · 초점 · 화이트밸런스 · 깜빡임 …)를 녹화 전에 카메라에 다시 넣는다.
     웹캠은 뽑았다 꽂거나 노트북을 다시 켜면 기본값으로 돌아가기 때문(윈도우 · camera_ctl.ps1 · 2026-11-30)."""
@@ -410,6 +438,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     if free_gb < 20:
         print(f"[알림] 남은 디스크 {free_gb:.0f}GB — 하루 5시간이면 약 10GB를 써요.")
     enc = pick_encoder(cfg)
+    close_camera_app()
     apply_camera_settings(cfg)
     print(f"■ 녹화 시작 — {cfg['video_size']} {cfg['framerate']}fps · 소리 없음 · {enc} · {cfg['segment_minutes']}분 조각 → {raw}")
     print("  끝내려면 이 창에서 Ctrl+C (조각은 그대로 남아요)")
@@ -426,6 +455,7 @@ def cmd_test_camera(args: argparse.Namespace) -> int:
     test_dir = HERE / "camera_test"
     test_dir.mkdir(exist_ok=True)
     enc = pick_encoder(cfg)
+    close_camera_app()
     apply_camera_settings(cfg)
     print(f"■ 카메라 5초 시험 ({enc}) …")
     r = subprocess.run(record_args(cfg, enc, 5), cwd=test_dir)

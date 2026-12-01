@@ -1,38 +1,49 @@
 """153 링 카메라 도우미 (ring agent) — 녹화 노트북에 창 없이 켜 두는 작은 프로그램 (2026-12-01).
 
-1단계 (지금): 이 폴더의 requests/ 에 들어온 요청(json)을 차례로 처리한다.
+1단계: 이 폴더의 requests/ 에 들어온 요청(json)을 차례로 처리한다.
   화면 클릭 없이 카메라 점검 · 시험을 돌리기 위해서다(다른 작업 창이 노트북 화면을 쓰는 중이어도 됨).
   요청 예: requests/20261201-142500.json  {"cmd": "snapshot", "args": {"width": 640, "blur": true}}
   허용 명령:
-    ping      살아 있는지
-    apply     camera_settings.json 을 카메라에 다시 넣기(녹화 시작 때와 같은 길)
-    dump      카메라 지금 값(줌 · 초점 · 노출 …)
-    snapshot  사진 한 장(기본 640px 흐리게). 녹화 중이면 녹화 파일의 마지막 장면에서 뗀다(녹화 안 끊김)
-    probe     probe 폴더의 허용된 시험 스크립트 하나(PROBE_OK)
+    ping       살아 있는지
+    apply      camera_settings.json 을 카메라에 다시 넣기(녹화 시작 때와 같은 길)
+    dump       카메라 지금 값(줌 · 초점 · 노출 …)
+    snapshot   사진 한 장(기본 640px 흐리게). 녹화 중이면 녹화 파일의 마지막 장면에서 뗀다(녹화 안 끊김)
+    probe      probe 폴더의 허용된 시험 스크립트 하나(PROBE_OK)
+    autostart  {"on": true|false} 노트북을 켤 때 도우미도 켜기(시작 폴더 바로가기)
+    restart    새 도우미를 띄우고 지금 도우미는 끈다(프로그램을 고친 뒤)
+    sync       앱 연결을 바로 한 번
   결과: requests/done/<요청 이름>.result.json (+ 사진 .jpg). 처리한 요청 파일도 requests/done/ 으로 옮긴다.
-2단계 (앱 연결 · 대표님 승인 뒤): 앱 「링 카메라」 카드 — 상태 보내기 · 「지금 화면」 요청 처리.
+2단계: 앱 「링 카메라」 카드(대표님 승인 12-01 「다음가자」) — 4초마다 서버(ringcam_agent_sync)에 상태를 적고
+  「지금 화면」 요청을 가져가 선명한 1280px 사진을 올린다(ringcam_agent_snapshot). 노트북에는 그 사진을 남기지 않는다.
+  열쇠 = config.json 의 recorder_token(녹화 노트북 열쇠). 없으면 앱 연결은 쉰다.
+  카메라를 윈도우 카메라 앱이 잡고 있으면 닫고 다시 찍는다(대표님 승인).
 
-켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기)
+켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기 · --wait 면 자리가 빌 때까지 2분 기다림)
 끄기: 이 폴더에 agent_stop 파일을 만들면 몇 초 안에 꺼진다(또는 작업 관리자에서 pythonw).
 살아 있는지: agent_status.json(10초마다 갱신) · 기록: agent.log
 """
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import json
 import os
+import re
+import shutil
 import socket
 import subprocess
 import sys
 import time
 import traceback
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 
-VERSION = "1.0 · 2026-12-01"
+VERSION = "1.1 · 2026-12-01"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -42,8 +53,15 @@ STOP = HERE / "agent_stop"
 PROBE_OK = {"cam_zoomfix.py", "cam_shutter.py", "cam_zoom.py", "cam_refresh.py", "cam_view.py", "cam_tune.py", "check_apply.py"}
 WIN = sys.platform == "win32"
 NO_WINDOW = 0x08000000 if WIN else 0  # CREATE_NO_WINDOW — 손자 프로세스(powershell · ffmpeg)도 숨은 콘솔을 물려받아 창이 번쩍이지 않음
+SYNC_EVERY = 4        # 앱 「지금 화면」 요청을 가져가는 간격(초)
+DETAIL_EVERY = 30     # 디스크 · 카메라 앱 확인
+DUMP_EVERY = 600      # 카메라 값(줌 · 초점 · 노출) 읽기 — 녹화 중엔 건너뜀
+CLOUD_WIDTH = 1280    # 앱으로 보내는 사진 폭(선명)
 
-STATE: dict = {"started": None, "busy": None, "last": None, "done": 0}
+STATE: dict = {"started": None, "busy": None, "last": None, "done": 0, "restart": False}
+CLOUD: dict = {"next": 0.0, "fails": 0, "err": None, "branch": None, "last_ok": None, "warned": False}
+DETAIL: dict = {"at": 0.0, "data": {}}
+CAMVALS: dict = {"at": 0.0, "data": {}}
 
 
 def now() -> str:
@@ -62,7 +80,8 @@ def log(msg: str) -> None:
 
 def write_status() -> None:
     data = {"agent": VERSION, "pid": os.getpid(), "started": STATE["started"], "now": now(),
-            "busy": STATE["busy"], "done": STATE["done"], "last": STATE["last"]}
+            "busy": STATE["busy"], "done": STATE["done"], "last": STATE["last"],
+            "cloud": {"branch": CLOUD["branch"], "last_ok": CLOUD["last_ok"], "error": CLOUD["err"]}}
     try:
         tmp = STATUS.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -79,15 +98,28 @@ def console_python() -> str:
     return sys.executable
 
 
+def windowless_python() -> str:
+    exe = Path(sys.executable)
+    if exe.name.lower() == "python.exe" and exe.with_name("pythonw.exe").exists():
+        return str(exe.with_name("pythonw.exe"))
+    return sys.executable
+
+
 def run(args: list[str], timeout: int, cwd: Path = HERE) -> subprocess.CompletedProcess:
     env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     return subprocess.run(args, cwd=str(cwd), capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=timeout, env=env, creationflags=NO_WINDOW)
 
 
+def tail(s: str, n: int = 3000) -> str:
+    s = s or ""
+    return s if len(s) <= n else "…" + s[-n:]
+
+
+# ── 카메라 · 녹화 상태 ────────────────────────────────────────────────
 def newest_raw(cfg: dict) -> Path | None:
-    raw = Path(cfg.get("raw_dir") or "")
-    if not str(raw) or not raw.exists():
+    raw = sr.dir_of(cfg, "raw_dir")
+    if not raw.exists():
         return None
     best, best_t = None, 0.0
     for p in raw.rglob("*.ts"):
@@ -102,45 +134,204 @@ def newest_raw(cfg: dict) -> Path | None:
 
 def recording(cfg: dict) -> tuple[bool, Path | None]:
     f = newest_raw(cfg)
-    return (bool(f and time.time() - f.stat().st_mtime < 30), f)
+    try:
+        return (bool(f and time.time() - f.stat().st_mtime < 30), f)
+    except OSError:
+        return (False, None)
 
 
-def tail(s: str, n: int = 3000) -> str:
-    s = s or ""
-    return s if len(s) <= n else "…" + s[-n:]
+def camera_values() -> dict:
+    try:
+        r = run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(HERE / "camera_ctl.ps1"), "dump"], timeout=60)
+    except (subprocess.SubprocessError, OSError) as e:
+        return {"error": f"카메라 값을 못 읽었어요: {type(e).__name__}"}
+    out: dict = {}
+    for key, name in (("zoom", "cc Zoom"), ("focus", "cc Focus"), ("exposure", "cc Exposure"), ("wb", "pa WhiteBalance"), ("gain", "pa Gain")):
+        m = re.search(rf"^{re.escape(name)}:.*\| now (.*)$", r.stdout or "", re.M)
+        if m:
+            out[key] = m.group(1).strip()
+    if not out:
+        out["error"] = tail((r.stdout or r.stderr or "").strip(), 120)
+    return out
+
+
+def status_payload(cfg: dict) -> dict:
+    rec, f = recording(cfg)
+    t = time.time()
+    if t - DETAIL["at"] > DETAIL_EVERY:
+        d: dict = {}
+        try:
+            base = sr.dir_of(cfg, "raw_dir")
+            d["disk_free_gb"] = round(shutil.disk_usage(base if base.exists() else HERE).free / 1e9, 1)
+        except OSError:
+            pass
+        d["camera_app_open"] = sr.camera_app_running()
+        DETAIL.update(at=t, data=d)
+    if not rec and t - CAMVALS["at"] > DUMP_EVERY:
+        CAMVALS.update(at=t, data=camera_values())
+    p = {"agent": VERSION, "recording": rec, **DETAIL["data"], "camera": CAMVALS["data"], "agent_started": STATE["started"], "pc_time": now()}
+    if f is not None:
+        try:
+            p["segment"] = f.name
+            p["segment_age_s"] = int(t - f.stat().st_mtime)
+        except OSError:
+            pass
+    if CLOUD["err"]:
+        p["last_error"] = str(CLOUD["err"])[:200]
+    return p
 
 
 def cmd_snapshot(cfg: dict, a: dict, out: Path) -> dict:
     width = max(160, min(1920, int(a.get("width", 640))))
     blur = bool(a.get("blur", True))
+    q = max(2, min(10, int(a.get("q", 4))))
     vf = f"scale={width}:-2" + (",boxblur=4:1" if blur else "")
-    rec, f = recording(cfg)
-    if rec and f is not None:
-        args = ["ffmpeg", "-hide_banner", "-y", "-sseof", "-3", "-i", str(f), "-frames:v", "1", "-vf", vf, "-q:v", "4", str(out)]
-        src = f"녹화 파일 {f.name}"
-    else:
-        args = ["ffmpeg", "-hide_banner", "-y", "-f", "dshow", "-rtbufsize", "256M", "-video_size", cfg["video_size"],
-                "-framerate", str(cfg["framerate"]), "-vcodec", cfg.get("input_format", "mjpeg"), "-t", "1.6",
-                "-i", f"video={cfg['camera']}", "-vf", f"select='eq(n\\,60)',{vf}", "-frames:v", "1", "-q:v", "4", str(out)]
-        src = "카메라"
-    if out.exists():
-        out.unlink()
-    r = run(args, timeout=60)
-    ok = out.exists() and out.stat().st_size > 0
-    busy = "Could not run graph" in (r.stderr or "") or "I/O error" in (r.stderr or "")
-    text = f"{src} · {width}px · {'흐리게' if blur else '선명'}"
-    if not ok and busy:
-        text += " · 카메라를 다른 프로그램이 쓰는 중(윈도우 카메라 앱이 열려 있나요?)"
-    return {"ok": ok, "text": text, "file": out.name if ok else None, "log": "" if ok else tail(r.stderr, 1200)}
+    note = ""
+    for attempt in (1, 2):
+        rec, f = recording(cfg)
+        if rec and f is not None:
+            args = ["ffmpeg", "-hide_banner", "-y", "-sseof", "-3", "-i", str(f), "-frames:v", "1", "-vf", vf, "-q:v", str(q), str(out)]
+            src = "녹화 파일"
+        else:
+            args = ["ffmpeg", "-hide_banner", "-y", "-f", "dshow", "-rtbufsize", "256M", "-video_size", cfg["video_size"],
+                    "-framerate", str(cfg["framerate"]), "-vcodec", cfg.get("input_format", "mjpeg"), "-t", "1.6",
+                    "-i", f"video={cfg['camera']}", "-vf", f"select='eq(n\\,60)',{vf}", "-frames:v", "1", "-q:v", str(q), str(out)]
+            src = "카메라"
+        if out.exists():
+            out.unlink()
+        r = run(args, timeout=60)
+        ok = out.exists() and out.stat().st_size > 0
+        if ok:
+            break
+        busy = "Could not run graph" in (r.stderr or "") or "I/O error" in (r.stderr or "")
+        if attempt == 1 and busy and src == "카메라" and sr.close_camera_app(quiet=True):
+            note = "카메라 앱을 닫고 찍었어요"
+            continue
+        text = f"{src}에서 사진을 못 뗐어요"
+        if busy:
+            text += " · 카메라를 다른 프로그램이 쓰는 중이에요"
+        return {"ok": False, "text": text, "log": tail(r.stderr, 1200)}
+    text = f"{src} · {width}px · {'흐리게' if blur else '선명'}" + (f" · {note}" if note else "")
+    return {"ok": True, "text": text, "file": out.name, "source": src, "note": note or None}
 
 
+# ── 앱 연결(서버 함수 · 녹화 노트북 열쇠) ─────────────────────────────────
+def rpc(cfg: dict, name: str, body: dict, timeout: int = 25):
+    url = cfg["supabase_url"].rstrip("/") + "/rest/v1/rpc/" + name
+    req = urllib.request.Request(url, data=json.dumps(body, ensure_ascii=False).encode("utf-8"), method="POST",
+                                 headers={"apikey": cfg["publishable_key"], "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode("utf-8")
+            return json.loads(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        msg = e.read().decode("utf-8", "replace")
+        try:
+            msg = json.loads(msg).get("message", msg)
+        except (ValueError, AttributeError):
+            pass
+        raise RuntimeError(f"서버 {e.code}: {str(msg)[:200]}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise RuntimeError(f"연결 안 됨: {getattr(e, 'reason', e)}") from None
+
+
+def handle_cloud_request(cfg: dict, req: dict) -> None:
+    rid = req.get("id")
+    tok = cfg["recorder_token"]
+    out = DONE / f"cloud-{rid}.jpg"
+    t0 = time.time()
+    STATE["busy"] = f"app-{rid}"
+    write_status()
+    try:
+        res = cmd_snapshot(cfg, {"width": CLOUD_WIDTH, "blur": False, "q": 5}, out)
+        if res.get("ok"):
+            b64 = base64.b64encode(out.read_bytes()).decode("ascii")
+            rpc(cfg, "ringcam_agent_snapshot", {"_token": tok, "_request_id": rid, "_ok": True, "_jpeg_b64": b64,
+                                                "_source": res.get("source"), "_width": CLOUD_WIDTH, "_note": res.get("note")}, timeout=60)
+        else:
+            rpc(cfg, "ringcam_agent_snapshot", {"_token": tok, "_request_id": rid, "_ok": False, "_note": str(res.get("text"))[:280]})
+        log(f"app-{rid} snapshot ok={res.get('ok')} {round(time.time() - t0, 1)}s · {res.get('text')}")
+    except Exception as e:
+        log(f"app-{rid} snapshot 오류 {e!r}")
+    finally:
+        try:
+            if out.exists():
+                out.unlink()          # 선명한 사진은 노트북에 남기지 않는다
+        except OSError:
+            pass
+        STATE.update(busy=None, last={"id": f"app-{rid}", "cmd": "app snapshot", "at": now()})
+        write_status()
+
+
+def cloud_tick(cfg: dict, force: bool = False) -> None:
+    if not cfg.get("recorder_token"):
+        if not CLOUD["warned"]:
+            log("녹화 노트북 열쇠(recorder_token)가 없어 앱 연결은 쉼")
+            CLOUD["warned"] = True
+        return
+    t = time.time()
+    if not force and t < CLOUD["next"]:
+        return
+    try:
+        r = rpc(cfg, "ringcam_agent_sync", {"_token": cfg["recorder_token"], "_status": status_payload(cfg)}) or {}
+        if CLOUD["fails"] or CLOUD["err"]:
+            log(f"앱 연결 다시 됨 · {r.get('branch')}")
+        CLOUD.update(fails=0, err=None, branch=r.get("branch"), last_ok=now(), next=time.time() + SYNC_EVERY)
+        for q in r.get("requests") or []:
+            if q.get("kind") == "snapshot":
+                handle_cloud_request(cfg, q)
+    except Exception as e:
+        CLOUD["fails"] += 1
+        CLOUD["err"] = str(e)[:200]
+        CLOUD["next"] = time.time() + min(120, SYNC_EVERY * 2 ** min(CLOUD["fails"], 5))
+        if CLOUD["fails"] in (1, 5) or CLOUD["fails"] % 30 == 0:
+            log(f"앱 연결 실패 {CLOUD['fails']}번째 · {e}")
+
+
+# ── 자동 켜기 · 다시 켜기 ─────────────────────────────────────────────
+def startup_link() -> Path:
+    return Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "153 링 카메라 도우미.lnk"
+
+
+def cmd_autostart(on: bool) -> dict:
+    if not WIN:
+        return {"ok": False, "text": "윈도우에서만 돼요"}
+    lnk = startup_link()
+    if not on:
+        if lnk.exists():
+            lnk.unlink()
+        return {"ok": not lnk.exists(), "text": "자동 켜기를 껐어요"}
+    ps = DONE / "_make_startup_link.ps1"
+    script = (
+        "$ws = New-Object -ComObject WScript.Shell\n"
+        f"$s = $ws.CreateShortcut('{lnk}')\n"
+        f"$s.TargetPath = '{windowless_python()}'\n"
+        f"$s.Arguments = '\"{HERE / 'ring_agent.py'}\" --wait'\n"
+        f"$s.WorkingDirectory = '{HERE}'\n"
+        "$s.Description = '153 ring camera helper (sparring recorder laptop)'\n"
+        "$s.Save()\n"
+    )
+    ps.write_text(script, encoding="utf-8-sig")
+    r = run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps)], timeout=60)
+    ok = lnk.exists()
+    return {"ok": ok, "text": f"자동 켜기 {'켰어요' if ok else '실패'} · {lnk}", "log": tail(r.stderr, 800)}
+
+
+def cmd_restart() -> dict:
+    flags = (0x00000008 | 0x00000200) if WIN else 0   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen([windowless_python(), str(HERE / "ring_agent.py"), "--wait"], cwd=str(HERE), creationflags=flags, close_fds=True)
+    STATE["restart"] = True
+    return {"ok": True, "text": "새 도우미를 띄웠어요 · 지금 도우미는 곧 꺼져요"}
+
+
+# ── 요청 처리 ────────────────────────────────────────────────────────
 def handle(req: dict, rid: str) -> dict:
     cmd = str(req.get("cmd", "")).strip()
     a = req.get("args") or {}
     cfg = sr.load_config()
     py = console_python()
     if cmd == "ping":
-        return {"ok": True, "text": f"도우미 {VERSION} · pid {os.getpid()} · 켜진 때 {STATE['started']}"}
+        return {"ok": True, "text": f"도우미 {VERSION} · pid {os.getpid()} · 켜진 때 {STATE['started']} · 앱 {CLOUD['branch'] or '연결 전'}"}
     if cmd == "apply":
         r = run([py, "-c", "import sparring_recorder as sr; sr.apply_camera_settings(sr.load_config())"], timeout=120)
         return {"ok": r.returncode == 0, "text": tail(r.stdout.strip() or r.stderr.strip(), 2000)}
@@ -156,9 +347,17 @@ def handle(req: dict, rid: str) -> dict:
         rec, _ = recording(cfg)
         if rec and not a.get("force"):
             return {"ok": False, "text": "녹화 중이라 카메라 시험은 미뤘어요(force 로 강제 가능)."}
+        closed = sr.close_camera_app(quiet=True)
         timeout = max(30, min(1800, int(a.get("timeout", 900))))
         r = run([py, str(HERE / "probe" / script), *[str(x) for x in a.get("args", [])]], timeout=timeout, cwd=HERE / "probe")
-        return {"ok": r.returncode == 0, "text": tail(r.stdout, 4000), "log": tail(r.stderr, 1500)}
+        return {"ok": r.returncode == 0, "text": ("(카메라 앱을 닫았어요)\n" if closed else "") + tail(r.stdout, 4000), "log": tail(r.stderr, 1500)}
+    if cmd == "autostart":
+        return cmd_autostart(bool(a.get("on", True)))
+    if cmd == "restart":
+        return cmd_restart()
+    if cmd == "sync":
+        cloud_tick(cfg, force=True)
+        return {"ok": CLOUD["err"] is None, "text": f"앱 연결 {CLOUD['branch'] or '-'} · 마지막 성공 {CLOUD['last_ok']} · 오류 {CLOUD['err']}"}
     return {"ok": False, "text": f"모르는 명령: {cmd!r}"}
 
 
@@ -166,9 +365,13 @@ def process_requests() -> None:
     REQ.mkdir(exist_ok=True)
     DONE.mkdir(exist_ok=True)
     for p in sorted(REQ.glob("*.json")):
-        if time.time() - p.stat().st_mtime < 1.5:      # 아직 쓰는 중일 수 있음
+        try:
+            if time.time() - p.stat().st_mtime < 1.5:      # 아직 쓰는 중일 수 있음
+                continue
+        except OSError:
             continue
         rid = p.stem
+        bad = ""
         try:
             req = json.loads(p.read_text(encoding="utf-8-sig"))
         except (ValueError, OSError) as e:
@@ -195,14 +398,28 @@ def process_requests() -> None:
         STATE.update(busy=None, last={"id": rid, "cmd": res.get("cmd"), "ok": res.get("ok"), "at": now()}, done=STATE["done"] + 1)
         log(f"{rid} {res.get('cmd')} ok={res.get('ok')} {res.get('seconds')}s · {str(res.get('text', ''))[:160]!r}")
         write_status()
+        if STATE["restart"]:
+            return
+
+
+def take_port(wait: bool) -> socket.socket | None:
+    deadline = time.time() + (120 if wait else 0)
+    while True:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        try:
+            s.bind(("127.0.0.1", PORT))
+            return s
+        except OSError:
+            s.close()
+            if time.time() >= deadline:
+                return None
+            time.sleep(2)
 
 
 def main() -> int:
     once = "--once" in sys.argv
-    lock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    try:
-        lock.bind(("127.0.0.1", PORT))
-    except OSError:
+    lock = take_port("--wait" in sys.argv)
+    if lock is None:
         log("이미 켜져 있어서 이번 실행은 끝냄")
         return 0
     STATE["started"] = now()
@@ -212,6 +429,7 @@ def main() -> int:
         if STOP.exists():
             log("agent_stop 파일을 보고 꺼짐")
             try:
+                DONE.mkdir(parents=True, exist_ok=True)
                 os.replace(STOP, DONE / f"agent_stop.{dt.datetime.now(sr.KST).strftime('%Y%m%d-%H%M%S')}")
             except OSError:
                 pass
@@ -222,12 +440,22 @@ def main() -> int:
             process_requests()
         except Exception as e:
             log(f"요청 처리 오류 {e!r}")
+        if STATE["restart"]:
+            log("새 도우미에게 넘기고 꺼짐")
+            STATE["busy"] = "restarted"
+            write_status()
+            lock.close()
+            return 0
+        try:
+            cloud_tick(sr.load_config())
+        except Exception as e:
+            log(f"앱 연결 처리 오류 {e!r}")
         if time.time() - last_status > 10:
             write_status()
             last_status = time.time()
         if once:
             return 0
-        time.sleep(2)
+        time.sleep(1)
 
 
 if __name__ == "__main__":

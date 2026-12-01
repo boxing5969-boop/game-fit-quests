@@ -85,9 +85,12 @@ python selftest.py                        카메라 없이 설치 점검(시험 
 - 끄기: 이 폴더에 `agent_stop` 파일을 만들면 몇 초 안에 꺼진다(또는 작업 관리자에서 `pythonw`).
 - 살아 있는지: `agent_status.json`(10초마다) · 기록 `agent.log`.
 - 요청: `requests/<이름>.json` 에 `{"cmd": "…", "args": {…}}` → 결과 `requests/done/<이름>.result.json`(+ 사진). 처리한 요청 파일도 `done/` 으로 옮겨진다.
-  - `ping` · `apply`(카메라 설정 다시 넣기) · `dump`(카메라 지금 값) · `snapshot`(사진 한 장 · 기본 640px 흐리게 · 녹화 중이면 녹화 파일 마지막 장면에서 뗌) · `probe`(probe 폴더의 허용된 시험 스크립트만)
+  - `ping` · `apply`(카메라 설정 다시 넣기) · `dump`(카메라 지금 값) · `snapshot`(사진 한 장 · 기본 640px 흐리게 · 녹화 중이면 녹화 파일 마지막 장면에서 뗌) · `probe`(probe 폴더의 허용된 시험 스크립트만) · `autostart`(`{"on": true}` 노트북 켤 때 같이 켜기) · `restart`(새 도우미를 띄우고 지금 것은 끔 — 프로그램을 고친 뒤) · `sync`(앱 연결 바로 한 번)
 - 녹화 중에는 카메라를 여는 시험(`probe`)을 미룬다(`force` 로 강제 가능). 손자 프로세스(powershell · ffmpeg)는 숨은 콘솔로 떠서 창이 번쩍이지 않는다.
-- 다음 단계(대표님 승인 뒤): 앱 「링 카메라」 카드 — 상태 보내기 · 「지금 화면」 요청 처리 · 노트북 켤 때 자동 켜기.
+- **앱 연결(1.1 · 2026-12-01 대표님 「다음가자」)**: `config.json` 의 `recorder_token`(녹화 노트북 열쇠)으로 4초마다 `ringcam_agent_sync` 에 상태(켜짐 · 녹화 중 · 마지막 조각 · 남은 디스크 · 카메라 앱 열림 · 줌/초점/노출 — 녹화 중엔 카메라 값을 안 읽음)를 적고, 앱 「지금 화면 보기」 요청을 가져가 선명한 1280px 사진을 `ringcam_agent_snapshot` 으로 올린다. 노트북에는 그 사진을 남기지 않는다. 서버가 안 되면 4초 → 최대 2분 간격으로 다시.
+- **윈도우 카메라 앱 닫기(대표님 승인)**: 사진 · 시험 · 녹화(`record` · `test-camera`) 때 카메라 앱이 카메라를 잡고 있으면 닫고 다시 한다(`sparring_recorder.close_camera_app`).
+- **자동 켜기**: `autostart` → 시작 폴더 `153 링 카메라 도우미.lnk`(pythonw · `ring_agent.py --wait`). 끄기는 `{"cmd": "autostart", "args": {"on": false}}`.
+- 프로그램을 고쳤으면 `restart` 요청 하나로 새 판이 뜬다(1.0 → 1.1 은 probe 스크립트로 한 번 바꿈).
 
 ## 설치한 노트북
 
