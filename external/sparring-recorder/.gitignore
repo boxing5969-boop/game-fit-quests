@@ -7,3 +7,8 @@ selftest_tmp/
 selftest.log
 camera_settings.json
 camera_ctl.log
+requests/
+agent.log
+agent_status.json
+agent_status.tmp
+agent_stop
