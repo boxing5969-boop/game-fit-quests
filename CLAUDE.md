@@ -184,7 +184,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [61 Claude API 크레딧](docs/features/61-Claude-API-크레딧.md)
 - [62 보호자 계정 · 우리 아이 · 운동을 끝낼까요?](docs/features/62-보호자-계정.md) — `src/lib/guardian.ts`
 - [63 얼굴 출석 키오스크 — 출석 · 퇴장 버튼 · 10초 자동 출석 · 앱 셀카 등록(face-enroll) · 153OS 특징값 암호화](docs/features/63-얼굴-출석-키오스크.md) — `src/pages/FaceKioskPage.tsx` · `src/components/face/`
-- [64 스파링 영상 — 1차 유튜브 · 2차 자체 저장 대비](docs/features/64-스파링-영상.md) — `src/components/sparring/SparringRecorderPanel.tsx`
+- [64 스파링 영상 — 1차 유튜브 · 2차 자체 저장 대비 · 링 카메라 확인(노트북 도우미 · 앱 카드 · 처음엔 대표님만)](docs/features/64-스파링-영상.md) — `src/components/sparring/SparringRecorderPanel.tsx` · `RingCameraCard.tsx` · `external/sparring-recorder/ring_agent.py`
 - [65 알림을 누르면 바로 그 화면 — PT 확인 필요 · 출근 그날 · 새 회원](docs/features/65-알림-바로-그-화면.md) — `src/lib/opsLink.ts`
 - [66 지도자 홈 — 코치 · 관장 · 관리자 홈 맨 위 · 신규 재등록률 · 기간 임박 · 재미 위험 신규 · 코치용 사진](docs/features/66-지도자-홈.md) — `src/components/leader/LeaderHome.tsx`
 - [67 라이브보드 TV 2번 「체육관 공지사항」 탭 — 마이복서153 ↔ 공지 1분씩](docs/features/67-라이브보드-TV-2번-체육관-공지사항.md) — `src/data/gymNotices.ts`
