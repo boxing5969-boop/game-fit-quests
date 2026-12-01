@@ -189,6 +189,63 @@ export const attachVideo = (matchId: string, ref: string) =>
     "영상을 붙이지 못했어요",
   );
 
+// ── 링 카메라 확인 (2026-12-01 · ringcam_* — supabase/migrations/20261201145504_ring_camera.sql) ─────────
+// 노트북 도우미(external/sparring-recorder/ring_agent.py)가 4초마다 상태를 적고 「지금 화면」 요청을 가져가 사진을 올린다.
+// 볼 수 있는 사람은 서버가 정한다(ringcam_can_view — 처음엔 전체관리자만). 볼 카메라가 없으면 빈 목록.
+export type RingRequestStatus = "pending" | "working" | "done" | "fail" | "expired";
+
+export interface RingCamera {
+  branch: string;
+  branch_code: string | null;
+  agent: string | null;
+  seen_at: string | null;
+  recording: boolean;
+  info: {
+    disk_free_gb?: number;
+    camera_app_open?: boolean;
+    segment?: string;
+    segment_age_s?: number;
+    last_error?: string;
+    camera?: { zoom?: string; focus?: string; exposure?: string; wb?: string; gain?: string; error?: string };
+  } | null;
+  snapshot_at: string | null;
+  snapshot_source: string | null;
+  snapshot_width: number | null;
+  snapshot?: string | null;
+  request: { id: number; status: RingRequestStatus; requested_at: string; done_at: string | null; note: string | null } | null;
+}
+
+/** 상태만(사진 빼고) — 기다리는 동안은 2초마다 */
+export const useRingCameras = (enabled: boolean, waiting: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "ringcam"],
+    enabled,
+    staleTime: 5_000,
+    refetchInterval: waiting ? 2_000 : 20_000,
+    retry: false,
+    queryFn: () => call<{ cameras: RingCamera[]; now: string }>("ringcam_view", { _with_image: false }, "링 카메라를 불러오지 못했어요"),
+  });
+
+/** 사진은 바뀌었을 때만 받는다(사진 시각이 열쇠) */
+export const useRingSnapshot = (branch: string | null, snapshotAt: string | null) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "ringcam-img", branch, snapshotAt],
+    enabled: !!branch && !!snapshotAt,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const r = await call<{ cameras: RingCamera[] }>("ringcam_view", { _with_image: true }, "사진을 불러오지 못했어요");
+      return r.cameras.find((c) => c.branch === branch)?.snapshot ?? null;
+    },
+  });
+
+export const requestRingSnapshot = (branch: string) =>
+  call<{ id: number; status: RingRequestStatus; requested_at: string; reused: boolean }>(
+    "ringcam_request",
+    { _branch: branch },
+    "지금 화면을 요청하지 못했어요",
+  );
+
 export const createRecorderKey = (label: string) =>
   call<{ token: string; branch: string; branch_code: string }>(
     "sparvid_recorder_key_create",
