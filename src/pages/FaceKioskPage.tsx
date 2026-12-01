@@ -36,9 +36,13 @@ import { KIOSK_DEFAULTS, KIOSK_SETTINGS_POLL_MS, kioskVoiceLine, normalizeKioskS
 import { KioskActionCard, KioskNoticeBar, KioskPausedScreen, type KioskCardView } from "@/components/kiosk/FaceKioskOverlays";
 import {
   KIOSK_AUTO_ATTEND_MS, KIOSK_EXIT_IDLE_MS, KIOSK_FINISHED_MS, KIOSK_FLOW_TEXT, KIOSK_RESULT_MS,
-  kioskAttendResult, kioskCardKind, kioskFinishedLine, kioskLeaveResult, kioskStayLine,
+  kioskAttendCheer, kioskAttendResult, kioskCardKind, kioskFinishedLine, kioskLeaveResult, kioskStayLine,
   parseKioskCheckout, parseKioskToday, remainingRatio, remainingSec, type KioskLeg, type KioskToday,
 } from "@/lib/faceKioskFlow";
+import { kstHour } from "@/lib/partnerCallTime";
+
+/** 응원 글 섞기 — 늘 같은 말이 되지 않게(조합은 lib/faceKioskFlow) */
+const cheerPick = (): number => Math.floor(Math.random() * 3600);
 
 const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/face-kiosk`; // 앱측: 라이브보드 즉시 표시용
 const OS_URL = "https://153-boxing-os-api.boxing5969.workers.dev/api/face";     // 153OS: 판단·등록·장부(FC-2)
@@ -475,7 +479,9 @@ const FaceKioskPage = () => {
     if (os === "fail" || app === "fail") {
       setDiag(`출석 기록 일부 실패 — 153OS:${os} · 앱:${app} (${new Date().toLocaleTimeString("ko-KR")})`);
     }
-    const r = kioskAttendResult(os, app);
+    // 응원 — 이름 부르며 건강 · 행복 (2026-12-01 대표님 「출석 확인누르면 음성도 나오게」)
+    const cheer = kioskAttendCheer(g.name, kstHour(), cheerPick());
+    const r = kioskAttendResult(os, app, cheer.screen);
     // 둘 다 실패면 30초 뒤 다시 인식되게 — 바로 풀면 차임이 계속 울린다(검수 반영)
     if (!r.ok) lastSeenRef.current.set(g.memberId, Date.now() - rematchMs(kioskRef.current) + 30_000);
     if (silent || !mountedRef.current || greetSeqRef.current !== seq) return;
@@ -483,8 +489,9 @@ const FaceKioskPage = () => {
       ? { ...cur, kind: "result", busy: false, deadline: null, result: { action: "attend", ok: r.ok, already: r.already, title: r.title, sub: r.sub } }
       : cur));
     chime(r.ok ? "ok" : "deny");
-    holdGreet(seq, r.ok ? KIOSK_RESULT_MS : 5000);
-  }, [api, osApi, chime, holdGreet]);
+    if (r.ok) speak(cheer.voice);
+    holdGreet(seq, r.ok ? KIOSK_RESULT_MS + 2500 : 5000); // 응원 음성(5초 안팎)이 끝날 때까지 카드를 둔다
+  }, [api, osApi, chime, speak, holdGreet]);
 
   /** 퇴장 — 누른 시각까지 실제 운동 시간 저장(서버 kiosk_finish_workout · XP 차액) */
   const leaveFor = useCallback(async (g: Greet) => {
@@ -496,7 +503,8 @@ const FaceKioskPage = () => {
       const { status, json } = await api({ action: "checkout", user_id: g.appUserId });
       if (status === 200) parsed = parseKioskCheckout(json);
     } catch { /* 네트워크 — 아래에서 다시 누르게 */ }
-    const r = kioskLeaveResult(parsed, g.name);
+    // 응원 — 해낸 운동 시간 · 뿌듯함 · 시간대 배웅 (2026-12-01 대표님 「퇴장 누를때도 기분좋게 성취감 뿌듯함」)
+    const r = kioskLeaveResult(parsed, g.name, { hourKst: kstHour(), pick: cheerPick() });
     if (!mountedRef.current || greetSeqRef.current !== seq) return;
     if (!r.ok && r.retry) {
       // 저장 실패 — 카드를 남기고 다시 누를 시간을 준다
@@ -512,7 +520,7 @@ const FaceKioskPage = () => {
       : cur));
     chime(r.ok ? "ok" : "deny");
     if (r.voice) speak(r.voice);
-    holdGreet(seq, r.ok ? KIOSK_RESULT_MS + 1500 : 5000);
+    holdGreet(seq, r.ok ? KIOSK_RESULT_MS + 3000 : 5000); // 응원 음성(6초 안팎)이 끝날 때까지
   }, [api, chime, speak, holdGreet]);
 
   /** 제가 아니에요 — 기록 없이 닫는다(잘못 맞춘 얼굴은 다시 인식 간격 동안 또 뜨지 않는다) */
