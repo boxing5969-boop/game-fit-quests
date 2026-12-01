@@ -91,7 +91,14 @@ python selftest.py                        카메라 없이 설치 점검(시험 
 - **10초 영상(1.2 · 2026-12-01 대표님 「추천대로 하자」)**: 앱 「10초 영상 보기」 요청(kind `clip`)을 가져가 720p H.264 mp4(소리 없음 · faststart · 10초 약 1~4MB)를 만들어 Edge Function `ring-clip` 에 올린다(머리글 `x-recorder-token` = 같은 열쇠). 녹화 중이면 녹화 파일의 마지막 10초(녹화 안 끊김 · 15분 조각이 막 바뀐 때는 13초가 쌓일 때까지 기다림) · 아니면 카메라 11초(앞 1초 버림). 서버 저장소 `ring-clips` 에는 지점마다 최신 1개만 · 하루 뒤 지움 · 노트북에는 남기지 않는다. 실패하면 앱에 이유를 알린다(`ringcam_agent_snapshot` 실패 알림).
 - **윈도우 카메라 앱 닫기(대표님 승인)**: 사진 · 시험 · 녹화(`record` · `test-camera`) 때 카메라 앱이 카메라를 잡고 있으면 닫고 다시 한다(`sparring_recorder.close_camera_app`). 1.2 부터는 닫은 뒤 `camera_settings.json` 을 다시 넣고 찍는다(카메라 앱이 초점 · 화이트밸런스를 자동으로 돌려놓아서).
 - **자동 켜기**: `autostart` → 시작 폴더 `153 링 카메라 도우미.lnk`(pythonw · `ring_agent.py --wait`). 끄기는 `{"cmd": "autostart", "args": {"on": false}}`.
-- 프로그램을 고쳤으면 `restart` 요청 하나로 새 판이 뜬다(1.0 → 1.1 은 probe 스크립트로 한 번 바꿈 · 1.1 → 1.2 는 `restart`).
+- 프로그램을 고쳤으면 `restart` 요청 하나로 새 판이 뜬다(1.0 → 1.1 은 probe 스크립트로 한 번 바꿈 · 1.1 → 1.2 · 1.2 → 1.3 은 `restart`).
+
+## 경기 영상 자동 올리기 — 회원님 「내 영상」 (도우미 1.3 · `match_upload.py` · 2026-12-01 대표님 ③ 「다음가자」)
+- 코치가 앱 타이머 「🥊 스파링 기록」에서 경기(두 명) 또는 **미트(회원 한 명)** 를 시작하고 끝내면, 도우미가 1분마다 서버 경기 목록(`sparvid_recorder_feed_v2`)을 보고 **촬영 동의 · 끝남 · 아직 안 올림 · 끝나고 1분 지남** 인 경기를 `match_upload.py` 로 넘긴다(창 없이 · 낮은 우선순위 · 한 번에 한 경기).
+- `match_upload.py`: 원본 조각에서 그 시간만 자르기(앞 5초 · 뒤 10초) → 720p 30fps H.264(소리 없음 · faststart · 50MB 아래가 되게 비트레이트 상한) + 포스터 jpg → Edge Function `sparvid-recorder` begin → 서명된 주소로 바로 올리기(저장소 `member-videos/rec/<경기 번호>.mp4`) → done(회원 알림 · 30일 보관은 서버가) → 노트북 사본은 지움(원본 조각은 7일 정리 그대로).
+- 동의가 없거나 그사이 거둔 경기 · 취소한 경기는 올리지 않는다(서버가 다시 확인). 원본이 없거나 실패하면 10분 뒤 다시 · 3번까지. 상태는 `out/upload_state.json` · 기록은 `agent.log`(`auto …` 줄) · 앱 카드 상태 `info.auto`.
+- 손으로: `python match_upload.py --code sunreung-261201-03`(그 경기만) · `--dry-run`(자르고 720p 까지만 · out 에 남김) · `--date 2026-12-01`.
+- 확인(12-01): 시험 계정(왕눈이복서) 미트 `sunreung-261201-01` · 합성 영상 58초 → 12.3MB · 자르기 · 720p · 올리기 · 등록 16초(리눅스 시험기) · 회원 알림 · 30일.
 
 ## 설치한 노트북
 
