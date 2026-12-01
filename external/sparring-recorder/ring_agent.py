@@ -21,6 +21,9 @@
 3단계(1.2 · 12-01 대표님 「추천대로 하자」): 앱 「10초 영상 보기」 요청도 가져가 720p mp4(소리 없음 · faststart)를
   Edge Function ring-clip 에 올린다(같은 열쇠). 서버 저장소에는 지점마다 최신 1개만 · 하루 뒤 지움. 노트북에는 남기지 않는다.
   카메라 앱을 닫았으면 camera_settings.json 을 다시 넣고 찍는다(카메라 앱이 초점 · 화이트밸런스를 자동으로 돌려놓아서).
+4단계(1.3 · 12-01 대표님 ③ 「다음가자」): 1분마다 서버 경기 목록(sparvid_recorder_feed_v2)을 보고 촬영 동의 · 끝난 경기를
+  match_upload.py 로 창 없이 낮은 우선순위로 넘긴다 → 자르기 · 720p · 포스터 → Edge sparvid-recorder → 회원 「내 영상」(30일).
+  한 번에 한 경기 · 실패하면 10분 뒤 다시(3번까지) · 결과는 agent.log 와 앱 카드 상태(info.auto).
 
 켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기 · --wait 면 자리가 빌 때까지 2분 기다림)
 끄기: 이 폴더에 agent_stop 파일을 만들면 몇 초 안에 꺼진다(또는 작업 관리자에서 pythonw).
@@ -47,8 +50,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
+import match_upload as mu  # noqa: E402  1.3 경기 영상 자동 올리기
 
-VERSION = "1.2 · 2026-12-01"
+VERSION = "1.3 · 2026-12-01"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -64,8 +68,11 @@ DUMP_EVERY = 600      # 카메라 값(줌 · 초점 · 노출) 읽기 — 녹화
 CLOUD_WIDTH = 1280    # 앱으로 보내는 사진 폭(선명)
 CLIP_SECONDS = 10     # 앱 「10초 영상」 길이
 CLIP_HEIGHT = 720     # 앱으로 보내는 영상 높이(휴대폰에서 부드럽게 · 10초 약 2~4MB)
+AUTO_EVERY = 60       # 경기 영상 자동 올리기(1.3) — 서버 경기 목록을 보는 간격(초)
+AUTO_LIMIT = 30 * 60  # 한 경기 자르기 · 720p · 올리기가 이보다 오래 걸리면 멈춘다
 
 STATE: dict = {"started": None, "busy": None, "last": None, "done": 0, "restart": False}
+AUTO: dict = {"proc": None, "code": None, "started": 0.0, "last": 0.0, "result": None, "uploaded": 0, "err": None}
 CLOUD: dict = {"next": 0.0, "fails": 0, "err": None, "branch": None, "last_ok": None, "warned": False}
 DETAIL: dict = {"at": 0.0, "data": {}}
 CAMVALS: dict = {"at": 0.0, "data": {}}
@@ -185,7 +192,62 @@ def status_payload(cfg: dict) -> dict:
             pass
     if CLOUD["err"]:
         p["last_error"] = str(CLOUD["err"])[:200]
+    p["auto"] = {"running": AUTO["code"], "uploaded_today": AUTO["uploaded"], "last": AUTO["result"], "error": AUTO["err"]}
     return p
+
+
+def auto_tick(cfg: dict) -> None:
+    """경기 영상 자동 올리기(1.3) — 1분마다 서버 목록 → 올릴 경기가 있으면 match_upload.py 를 창 없이 · 낮은 우선순위로"""
+    p = AUTO["proc"]
+    if p is not None:
+        if p.poll() is None:
+            if time.time() - AUTO["started"] > AUTO_LIMIT:
+                p.kill()
+                log(f"auto {AUTO['code']} 너무 오래 걸려 멈춤")
+            return
+        out = p.stdout.read() if p.stdout else ""
+        lines = [x for x in (out or "").splitlines() if x.strip().startswith("{")]
+        try:
+            res = json.loads(lines[-1]) if lines else {"ok": False, "error": tail(out, 200)}
+        except ValueError:
+            res = {"ok": False, "error": tail(out, 200)}
+        for r in res.get("results") or []:
+            if r.get("status") == "uploaded":
+                AUTO["uploaded"] += 1
+        last = (res.get("results") or [{}])[-1] if res.get("results") else {"status": "error", "text": res.get("error")}
+        AUTO.update(proc=None, result={"code": AUTO["code"], "status": last.get("status"), "text": last.get("text"), "at": now()})
+        log(f"auto {AUTO['code']} {json.dumps(res, ensure_ascii=False)[:500]}")
+        AUTO["code"] = None
+        write_status()
+    if time.time() - AUTO["last"] < AUTO_EVERY or not cfg.get("recorder_token"):
+        return
+    AUTO["last"] = time.time()
+    today = dt.datetime.now(sr.KST)
+    if AUTO.get("day") != today.date():
+        AUTO.update(day=today.date(), uploaded=0)
+    days = [today.date()] + ([today.date() - dt.timedelta(days=1)] if today.hour < 3 else [])
+    st = mu.load_state(cfg)
+    now_utc = dt.datetime.now(dt.timezone.utc)
+    for day in days:
+        try:
+            feed = rpc(cfg, "sparvid_recorder_feed_v2", {"_token": cfg["recorder_token"], "_date": day.isoformat()})
+            AUTO["err"] = None
+        except Exception as e:  # 인터넷 · 서버 — 다음 1분에 다시
+            AUTO["err"] = str(e)[:200]
+            return
+        todo = mu.ready_matches(feed or {}, st, now_utc, cfg)
+        if not todo:
+            continue
+        code = todo[0]["code"]
+        flags = NO_WINDOW | (0x00004000 if WIN else 0)  # BELOW_NORMAL_PRIORITY_CLASS — 녹화를 방해하지 않게
+        AUTO.update(code=code, started=time.time())
+        AUTO["proc"] = subprocess.Popen(
+            [console_python(), str(HERE / "match_upload.py"), "--date", day.isoformat(), "--code", code],
+            cwd=str(HERE), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+            errors="replace", creationflags=flags)
+        log(f"auto {code} 시작 ({len(todo)}개 기다림)")
+        write_status()
+        return
 
 
 def cmd_snapshot(cfg: dict, a: dict, out: Path) -> dict:
@@ -607,6 +669,11 @@ def main() -> int:
             cloud_tick(sr.load_config())
         except Exception as e:
             log(f"앱 연결 처리 오류 {e!r}")
+        try:
+            auto_tick(sr.load_config())
+        except Exception as e:
+            AUTO.update(proc=None, code=None)
+            log(f"경기 영상 자동 올리기 오류 {e!r}")
         if time.time() - last_status > 10:
             write_status()
             last_status = time.time()

@@ -12,8 +12,9 @@ export type VideoProvider = "youtube" | "r2" | "device" | "gdrive" | "storage";
 /**
  * 링 카메라(코치 「스파링 기록」 · 동의서 「영상 촬영」 칸) 켜기 — 장비가 준비되면 true 로 (2026-11-25 대표님
  * 「일단은 인스타그램처럼 회원님들 스스로가 직접 올리는 기능만 활성화해놓고 노트북 카메라 등등 준비되면 시작하자」)
+ * → 2026-12-01 선릉역점 링 카메라 · 녹화 노트북 설치 · 대표님 ③ 「다음가자」로 켬.
  */
-export const SPARRING_CAMERA_ON = false;
+export const SPARRING_CAMERA_ON = true;
 
 /** 회원이 직접 올리는 영상 (2026-11-26) — 비공개 저장소 member-videos · 60초까지 · 90일 보관 */
 export const MEMBER_VIDEO_BUCKET = "member-videos";

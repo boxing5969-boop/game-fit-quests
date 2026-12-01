@@ -75,8 +75,8 @@ describe("회원 직접 올리기", () => {
     expect(kindLabel("sparring")).toBe("스파링");
     expect(kindLabel(null)).toBe("훈련");
   });
-  it("카메라 기능은 장비 준비 전까지 꺼 둔다", () => {
-    expect(SPARRING_CAMERA_ON).toBe(false);
+  it("링 카메라 · 노트북이 준비돼 카메라 기능을 켰다 (2026-12-01)", () => {
+    expect(SPARRING_CAMERA_ON).toBe(true);
   });
 });
 

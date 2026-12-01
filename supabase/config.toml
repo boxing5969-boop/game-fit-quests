@@ -97,3 +97,7 @@ verify_jwt = false
 # 링 카메라 10초 영상 — 노트북 도우미(녹화 열쇠) · 앱 로그인 · 크론(x-auto-key)을 함수 안에서 확인 (2026-12-01)
 [functions.ring-clip]
 verify_jwt = false
+
+# 노트북 경기 영상 올리기 · 보관 끝난 영상 지우기 — 녹화 노트북 열쇠 · 크론(x-auto-key)을 함수 안에서 확인 (2026-12-01)
+[functions.sparvid-recorder]
+verify_jwt = false
