@@ -374,6 +374,20 @@ const FaceKioskPage = () => {
     return { status: res.status, json: await res.json().catch(() => ({})) };
   }, [kioskKey]);
 
+  // 명단 다시 받기 (2026-12-01) — 회원이 앱에서 얼굴을 등록 · 해제하면 153OS 설정의 list_version 이 바뀐다.
+  //   바뀌었을 때만 받는다(1분마다 설정을 읽을 때 같이 본다). 실패는 지난 명단 그대로 — 다음에 다시.
+  const listVerRef = useRef<string | null>(null);
+  const readyRef = useRef(false); // 켤 때 명단을 다 받은 뒤에만 다시 받는다
+  readyRef.current = ready;
+  const reloadProfiles = useCallback(async () => {
+    try {
+      const { status: st, json } = await osApi("list", {});
+      if (st !== 200 || !json?.success) return;
+      const list = (json?.data?.profiles || []) as { member_id: string; name: string; embedding: number[] }[];
+      profilesRef.current = list.map((r) => ({ p: { user_id: r.member_id, name: r.name, embedding: r.embedding }, f32: Float32Array.from(r.embedding) }));
+    } catch { /* 네트워크 — 지난 명단 그대로 */ }
+  }, [osApi]);
+
   // 153OS 출석 프로그램 설정 읽기 — 켤 때와 1분마다. 401(키 틀림)·404(옛 워커)·실패는 조용히 넘긴다
   // (키 문제는 명단·판정 쪽이 따로 알린다). 출입 판단과는 상관없다 — 얼굴 출석 쉬기는 인식만 멈춘다.
   useEffect(() => {
@@ -383,6 +397,13 @@ const FaceKioskPage = () => {
       try {
         const { status: st, json } = await osApi("settings", {});
         if (!alive || st !== 200 || !json?.success) return;
+        // 명단 버전이 바뀌면(앱 등록 · 해제) 명단만 다시 — 처음 본 값은 적어 두기만(켤 때 명단은 따로 받는다)
+        const ver = typeof json.data?.list_version === "string" ? (json.data.list_version as string) : null;
+        if (ver) {
+          const prev = listVerRef.current;
+          listVerRef.current = ver;
+          if (prev !== null && prev !== ver && readyRef.current) void reloadProfiles();
+        }
         // 153OS 가 자기 DB 를 못 읽어 기본값을 보낸 것(fallback) — 지난 값 그대로(쉬기로 한 키오스크가 잠깐 다시 켜지지 않게)
         if (json.data?.fallback === true) return;
         const next = normalizeKioskSettings(json.data);
@@ -398,7 +419,7 @@ const FaceKioskPage = () => {
     void load();
     const t = window.setInterval(load, KIOSK_SETTINGS_POLL_MS);
     return () => { alive = false; window.clearInterval(t); };
-  }, [kioskKey, osApi]);
+  }, [kioskKey, osApi, reloadProfiles]);
 
   // ── 앱으로 설치 「153 얼굴출석」(2026-11-30) — 앱 안에서 옮겨 와도 키오스크 manifest · 이름으로 · 화면 켜 두기 ──
   useEffect(() => applyKioskAppHead(), []);

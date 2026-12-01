@@ -1,0 +1,299 @@
+/**
+ * 😀 얼굴 출석 등록 창 — 동의 → 앞카메라 3장(자동 촬영) → 153OS 등록 (2026-12-01)
+ *   대표님 12/1 「수강권 등록할때 안면인식에 사용할 사진도 … 사진찍어서 같이 업로드 할수있게 하자 153os에 바로 등록되게」
+ *   · 「앱 카메라로 바로 찍기만」 — 갤러리 사진은 받지 않는다.
+ *
+ *   · 사진은 휴대폰 밖으로 나가지 않는다 — face-api(키오스크와 같은 0.22.2)로 특징값(숫자 128개)만 만들어 face-enroll 로.
+ *   · 정면 · 왼쪽 · 오른쪽: 얼굴이 원 안에 맞고 자세가 맞으면 저절로 찍힌다. 4초가 지나도 안 찍히면 「지금 찍기」.
+ *   · 세 장이 같은 사람이 아니면 다시 찍는다(서버도 한 번 더 본다). 만 14세 · 같은 얼굴 · 하루 5번은 서버가 막는다.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { CheckCircle2, Loader2, ScanFace, ShieldCheck, X } from "lucide-react";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
+import {
+  FACE_CONSENT_LINES,
+  FACE_MANUAL_AFTER_MS,
+  FACE_SHOTS,
+  FRAME_HINT,
+  cameraErrorText,
+  frameCheck,
+  poseHint,
+  poseMatches,
+  shotsConsistent,
+  yawOf,
+} from "@/lib/faceEnroll";
+import { loadFaceApi, type FaceApiLite } from "@/lib/faceApiLoader";
+import { FACE_KEY, enrollFace } from "@/services/faceEnrollService";
+import { cn } from "@/lib/utils";
+
+type Step = "consent" | "camera" | "saving" | "done" | "error";
+
+interface Props {
+  branchName?: string | null;
+  onClose: () => void;
+}
+
+const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
+  const qc = useQueryClient();
+  const [step, setStep] = useState<Step>("consent");
+  const [agree, setAgree] = useState(false);
+  const [prep, setPrep] = useState(true);
+  const [hint, setHint] = useState("");
+  const [frameOk, setFrameOk] = useState(false);
+  const [shots, setShots] = useState(0);
+  const [flash, setFlash] = useState(false);
+  const [manual, setManual] = useState(false);
+  const [error, setError] = useState("");
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const faRef = useRef<FaceApiLite | null>(null);
+  const shotsRef = useRef<number[][]>([]);
+  const stableRef = useRef(0);
+  const busyRef = useRef(false);
+  const shotStartRef = useRef(0);
+
+  useModalDismiss(true, () => step !== "saving" && onClose(), { back: true });
+
+  const stopCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+  }, []);
+  useEffect(() => stopCamera, [stopCamera]);
+
+  const save = useCallback(async (embs: number[][]) => {
+    setStep("saving");
+    stopCamera();
+    try {
+      await enrollFace(embs);
+      await qc.invalidateQueries({ queryKey: FACE_KEY });
+      setStep("done");
+    } catch (e) {
+      setError((e as Error)?.message || "등록하지 못했어요. 잠시 뒤에 다시 해 주세요.");
+      setStep("error");
+    }
+  }, [qc, stopCamera]);
+
+  // 한 장 찍기 — 같은 순간의 화면에서 특징값을 만든다(원 안 · 얼굴 하나일 때만)
+  const capture = useCallback(async () => {
+    const fa = faRef.current;
+    const v = videoRef.current;
+    if (!fa || !v || v.readyState < 2) return;
+    const det = await fa
+      .detectSingleFace(v, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+      .withFaceLandmarks()
+      .withFaceDescriptor();
+    if (!det?.descriptor) return;
+    shotsRef.current = [...shotsRef.current, Array.from(det.descriptor)];
+    stableRef.current = 0;
+    shotStartRef.current = Date.now();
+    setManual(false);
+    setFlash(true);
+    window.setTimeout(() => setFlash(false), 180);
+    setShots(shotsRef.current.length);
+    if (shotsRef.current.length >= FACE_SHOTS.length) {
+      if (!shotsConsistent(shotsRef.current)) {
+        shotsRef.current = [];
+        setShots(0);
+        setHint("다른 얼굴이 섞인 것 같아요. 혼자 다시 찍을게요");
+        return;
+      }
+      void save(shotsRef.current);
+    }
+  }, [save]);
+
+  // 카메라 + 모델 + 인식 고리
+  useEffect(() => {
+    if (step !== "camera") return;
+    let alive = true;
+    let timer = 0;
+    (async () => {
+      try {
+        const [fa, stream] = await Promise.all([
+          loadFaceApi(),
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }),
+        ]);
+        if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
+        faRef.current = fa;
+        streamRef.current = stream;
+        const v = videoRef.current;
+        if (v) { v.srcObject = stream; await v.play().catch(() => undefined); }
+        setPrep(false);
+        shotStartRef.current = Date.now();
+      } catch (e) {
+        if (!alive) return;
+        const name = (e as { name?: string })?.name ?? null;
+        setError(name && /Error$/.test(name) && name !== "Error" ? cameraErrorText(name) : "얼굴 인식을 준비하지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.");
+        setStep("error");
+        return;
+      }
+      const tick = async () => {
+        if (!alive) return;
+        const fa = faRef.current;
+        const v = videoRef.current;
+        if (fa && v && v.readyState >= 2 && !busyRef.current && shotsRef.current.length < FACE_SHOTS.length) {
+          busyRef.current = true;
+          try {
+            const faces = await fa.detectAllFaces(v, new fa.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })).withFaceLandmarks();
+            if (!alive) return;
+            const fc = frameCheck(faces.map((f) => f.detection.box), v.videoWidth, v.videoHeight);
+            const lm = faces.length === 1 ? faces[0].landmarks : null;
+            const yaw = lm ? yawOf(lm.getLeftEye(), lm.getRightEye(), lm.getNose()) : null;
+            const shot = FACE_SHOTS[shotsRef.current.length];
+            setFrameOk(fc === "ok");
+            setHint(fc !== "ok" ? FRAME_HINT[fc] : poseHint(shot.key, yaw));
+            setManual(fc === "ok" && Date.now() - shotStartRef.current > FACE_MANUAL_AFTER_MS);
+            stableRef.current = fc === "ok" && poseMatches(shot.key, yaw) ? stableRef.current + 1 : 0;
+            if (stableRef.current >= 2) await capture();
+          } catch {
+            /* 한 장면 건너뛰기 */
+          } finally {
+            busyRef.current = false;
+          }
+        }
+        if (alive) timer = window.setTimeout(tick, 250);
+      };
+      void tick();
+    })();
+    return () => { alive = false; window.clearTimeout(timer); stopCamera(); };
+  }, [step, capture, stopCamera]);
+
+  const restart = () => {
+    shotsRef.current = [];
+    setShots(0);
+    setError("");
+    setPrep(true);
+    setStep("camera");
+  };
+
+  const shot = FACE_SHOTS[Math.min(shots, FACE_SHOTS.length - 1)];
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center" onClick={() => step !== "saving" && onClose()}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="face-enroll-title"
+        className="max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-2xl bg-card p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] sm:rounded-2xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <p id="face-enroll-title" className="flex items-center gap-2 text-title font-black text-foreground">
+            <ScanFace className="h-5 w-5 text-primary" aria-hidden /> 얼굴 출석 등록
+          </p>
+          {step !== "saving" && (
+            <button type="button" onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-muted-foreground active:scale-95">
+              <X className="h-5 w-5" />
+            </button>
+          )}
+        </div>
+
+        {step === "consent" && (
+          <div className="mt-3 space-y-3">
+            <p className="text-body leading-relaxed text-foreground">
+              {branchName ? `${branchName} ` : ""}키오스크 앞에 서면 얼굴만으로 출석돼요. 휴대폰 카메라로 30초면 끝나요.
+            </p>
+            <div className="space-y-2 rounded-xl bg-muted/50 p-3.5">
+              <p className="flex items-center gap-1.5 text-label font-bold text-foreground">
+                <ShieldCheck className="h-4 w-4 text-primary" aria-hidden /> 생체정보 수집 · 이용 동의 (필수)
+              </p>
+              {FACE_CONSENT_LINES.map((l) => (
+                <p key={l.label} className="text-label leading-relaxed text-muted-foreground">
+                  <b className="text-foreground">{l.label}</b> · {l.text}
+                </p>
+              ))}
+            </div>
+            <label className="flex items-start gap-2.5 rounded-xl border border-border px-3.5 py-3">
+              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 accent-primary" />
+              <span className="text-body font-bold text-foreground">얼굴 특징값 수집 · 이용에 동의해요</span>
+            </label>
+            <button
+              type="button"
+              disabled={!agree}
+              onClick={restart}
+              className="w-full rounded-xl bg-primary py-3.5 text-body font-black text-primary-foreground transition-all active:scale-[0.99] disabled:opacity-40"
+            >
+              동의하고 촬영 시작
+            </button>
+          </div>
+        )}
+
+        {step === "camera" && (
+          <div className="mt-3 space-y-3">
+            <div className="relative mx-auto aspect-[3/4] w-full max-w-xs overflow-hidden rounded-2xl bg-black">
+              <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" style={{ transform: "scaleX(-1)" }} />
+              <div
+                aria-hidden
+                className={cn(
+                  "pointer-events-none absolute left-1/2 top-1/2 h-[68%] w-[62%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-4 transition-colors",
+                  frameOk ? "border-primary" : "border-white/70",
+                )}
+              />
+              {flash && <div aria-hidden className="absolute inset-0 bg-white/70" />}
+              {prep && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 text-white">
+                  <Loader2 className="h-7 w-7 animate-spin" aria-hidden />
+                  <p className="text-label font-bold">얼굴 인식 준비 중</p>
+                  <p className="text-micro text-white/80">처음 한 번은 조금 걸려요</p>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center justify-center gap-2" aria-label={`${shots}장 찍음 · 모두 ${FACE_SHOTS.length}장`}>
+              {FACE_SHOTS.map((s, i) => (
+                <span key={s.key} className={cn("h-2.5 w-8 rounded-full", i < shots ? "bg-primary" : "bg-muted")} />
+              ))}
+            </div>
+            <div className="text-center" aria-live="polite">
+              <p className="text-body font-black text-foreground">{shots + 1 > FACE_SHOTS.length ? "다 찍었어요" : `${shots + 1}/${FACE_SHOTS.length} · ${shot.guide}`}</p>
+              <p className="mt-1 min-h-[1.25rem] text-label text-muted-foreground">{prep ? "" : hint}</p>
+            </div>
+            {manual && (
+              <button
+                type="button"
+                onClick={() => void capture()}
+                className="w-full rounded-xl border border-border bg-background py-3 text-body font-bold text-foreground active:scale-[0.99]"
+              >
+                지금 찍기
+              </button>
+            )}
+            <p className="text-center text-micro text-muted-foreground">사진은 저장하지 않아요. 얼굴 특징값(숫자)만 암호화해서 보내요.</p>
+          </div>
+        )}
+
+        {step === "saving" && (
+          <div className="flex flex-col items-center gap-3 py-10">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden />
+            <p className="text-body font-bold text-foreground">등록하는 중이에요</p>
+          </div>
+        )}
+
+        {step === "done" && (
+          <div className="flex flex-col items-center gap-3 py-8 text-center">
+            <CheckCircle2 className="h-12 w-12 text-primary" aria-hidden />
+            <p className="text-title font-black text-foreground">등록했어요</p>
+            <p className="text-body leading-relaxed text-muted-foreground">다음 출석부터 키오스크 앞에서 얼굴만 보여 주세요.</p>
+            <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl bg-primary py-3.5 text-body font-black text-primary-foreground active:scale-[0.99]">
+              확인
+            </button>
+          </div>
+        )}
+
+        {step === "error" && (
+          <div className="space-y-3 py-6 text-center">
+            <p className="text-body font-bold leading-relaxed text-foreground">{error}</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={onClose} className="rounded-xl border border-border py-3 text-body font-bold text-muted-foreground">
+                닫기
+              </button>
+              <button type="button" onClick={restart} className="rounded-xl bg-primary py-3 text-body font-black text-primary-foreground">
+                다시 하기
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default FaceEnrollSheet;

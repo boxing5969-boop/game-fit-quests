@@ -19,6 +19,7 @@ import MembershipCard from "@/components/MembershipCard";
 import RenewalStoryCard from "@/components/attendance/RenewalStoryCard";
 import { ptTicketView, rentalUseRows } from "@/lib/gymTicketInfo";
 import MembershipProducts from "@/components/MembershipProducts";
+import FaceEnrollCard from "@/components/face/FaceEnrollCard";
 
 interface MReq {
   id: string;
@@ -80,6 +81,7 @@ const MembershipPage = () => {
   const hasMembership = isStaff || !!memEnd || !!ptTicketView(profile) || rentalUseRows(profile).length > 0;
 
   const [requests, setRequests] = useState<MReq[]>([]);
+  const [paidReturn, setPaidReturn] = useState(false);
   const [modal, setModal] = useState<null | "hold" | "transfer" | "refund">(null);
   // 환불 창 1장째 = 「환불 전에 확인해 주세요」(손해액 + 홀딩 · 양도 대안, 한 번만) → 2장째 = 신청서 (2026-11-30)
   const [refundStep, setRefundStep] = useState<"check" | "form">("check");
@@ -113,6 +115,7 @@ const MembershipPage = () => {
   useEffect(() => {
     if (searchParams.get("paid") === "1") {
       toast.success("결제 확인 중입니다. 잠시 후 수강권에 반영됩니다.");
+      setPaidReturn(true); // 얼굴 출석 카드를 「결제 완료! 얼굴 출석도 등록할까요?」로
       refreshProfile?.();
       setSearchParams({}, { replace: true });
       const t = setTimeout(() => refreshProfile?.(), 3000);
@@ -317,6 +320,9 @@ const MembershipPage = () => {
             <p className="mt-1 text-label leading-relaxed text-muted-foreground">아래에서 수강권을 골라 결제해 주세요</p>
           </div>
         )}
+
+          {/* 얼굴 출석 등록 — 얼굴 키오스크 지점 · 153OS 준비됨일 때만 보인다 (2026-12-01 대표님 「수강권 등록할때 … 사진찍어서 … 153os에 바로 등록되게」) */}
+          {(hasMembership || paidReturn) && <FaceEnrollCard highlight={paidReturn} />}
 
           {/* 수강권 결제 — 회원: 상품 결제하기 / 관장·마스터: 상품 관리 */}
           <MembershipProducts />
