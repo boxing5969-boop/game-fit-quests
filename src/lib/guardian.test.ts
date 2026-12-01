@@ -158,6 +158,7 @@ describe("회원 · 보호자 화면 낱말 (잘한 것과 다음 한 걸음만 
     "src/components/guardian/GuardianLinkCard.tsx",
     "src/components/guardian/GuardianHomeCard.tsx",
     "src/components/guardian/WorkoutFinishPrompt.tsx",
+    "src/components/guardian/GuardianPaySheet.tsx",
   ];
   // 화면에 나오는 한글 따옴표 글만 본다(주석 제외)
   const shown = (src: string) =>
@@ -174,3 +175,29 @@ describe("회원 · 보호자 화면 낱말 (잘한 것과 다음 한 걸음만 
     });
   }
 });
+
+describe("보호자 직접 가입 · 연결 요청 글 (2026-11-30)", () => {
+  it("찾지 못함 · 여럿 · 내 계정 — 다음에 할 일을 말한다", async () => {
+    const { guardianRequestText, pendingHowText, GUARDIAN_SELF_PATH } = await import("./guardian");
+    expect(guardianRequestText("not_found")).toContain("가입할 때 쓴 번호");
+    expect(guardianRequestText("many")).toContain("데스크");
+    expect(guardianRequestText("self")).toContain("아이 이름");
+    expect(pendingHowText(false)).toBe("아이가 앱에서 수락하면 이어져요");
+    expect(pendingHowText(true)).toContain("데스크에서 확인");
+    expect(pendingHowText(null)).toContain("데스크에서 확인");
+    expect(GUARDIAN_SELF_PATH).toBe("/guardian/join?self=1");
+  });
+
+  it("직접 가입 기억 — 하루 · 지우면 없음", async () => {
+    const { rememberGuardianSelf, readGuardianSelf, clearGuardianSelf } = await import("./guardian");
+    clearGuardianSelf();
+    expect(readGuardianSelf()).toBe(false);
+    rememberGuardianSelf();
+    expect(readGuardianSelf()).toBe(true);
+    expect(readGuardianSelf(Date.now() + 25 * 3_600_000)).toBe(false);
+    rememberGuardianSelf();
+    clearGuardianSelf();
+    expect(readGuardianSelf()).toBe(false);
+  });
+});
+

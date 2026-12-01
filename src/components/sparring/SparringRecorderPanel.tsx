@@ -5,6 +5,7 @@
  *   ② 「경기 시작」 → 서버가 경기 번호(<지점 코드>-<YYMMDD>-<번호>)를 만들고 타이머가 돈다. 끝나면 저절로 경기 끝.
  *   ③ 오늘 경기 — 촬영 여부 · 유튜브 링크 붙이기(자동 연결 전 손 연결) · 영상 열어 「여기서 피드백」
  *   ④ 링 녹화 노트북 열쇠 — 노트북이 이 번호와 시각으로 영상을 자른다(이름은 안 받음)
+ *   ⓪ 맨 위 「링 카메라」 카드(RingCameraCard · 2026-12-01) — 노트북 도우미 상태 · 지금 화면 보기(처음엔 전체관리자만)
  *   서버가 권한을 본다(그 지점 코치 · 지점장 · 전체관리자). 흰 바탕 · 글씨 6단계 이름만.
  */
 import { useEffect, useMemo, useState } from "react";
@@ -28,6 +29,7 @@ import {
   type PickPerson,
 } from "@/services/sparringVideoService";
 import SparringVideoSheet, { type SheetVideo } from "./SparringVideoSheet";
+import RingCameraCard from "./RingCameraCard";
 
 interface Props {
   s: TimerSettings;
@@ -275,6 +277,7 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4">
+        <RingCameraCard />
         <div className="flex items-center gap-2 rounded-2xl bg-secondary/50 px-3 py-2">
           <p className="min-w-0 flex-1 truncate text-label text-foreground">{settingsLine(s)}</p>
           <button type="button" onClick={onSettings} className="h-8 shrink-0 rounded-full bg-card px-3 text-micro font-bold text-foreground">

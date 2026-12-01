@@ -1,0 +1,35 @@
+{
+  "id": "/face-kiosk",
+  "name": "153 얼굴출석",
+  "short_name": "153 얼굴출석",
+  "description": "153복싱짐 얼굴 출석 키오스크 — 얼굴을 맞추면 출석 · 퇴장",
+  "lang": "ko",
+  "start_url": "/face-kiosk",
+  "scope": "/face-kiosk",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#FFFFFF",
+  "theme_color": "#000000",
+  "categories": ["fitness", "utilities"],
+  "icons": [
+    {
+      "src": "/icons/face-kiosk-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/face-kiosk-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/face-kiosk-512-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -64,8 +64,16 @@ verify_jwt = false
 [functions.ops-sales]
 verify_jwt = true
 
+# 153운영본부 「CRM」 탭 — 관장 · 지점장 · 본사 토큰(crm_scope)으로 153OS 회원 · 고객 · 할 일 읽기 (2026-11-27)
+[functions.os-crm]
+verify_jwt = true
+
 # 타이틀매치 영상 보관 한 달 — 도전이 끝나고 30일 지난 영상 파일 지우기, 크론이 매일 x-auto-key 로 호출 (2026-11-12)
 [functions.title-video-cleanup]
+verify_jwt = false
+
+# 지도자 홈 신규 재등록률 · 코치용 사진 정리 — 크론(매일 05:12 KST x-auto-key) 또는 지도진 로그인(함수 안에서 확인) (2026-11-26)
+[functions.leader-kpi]
 verify_jwt = false
 
 # 캘린더 3-5 날씨 도장 — 기상청 실황 · 단기예보 · ASOS 일자료를 지점마다 받아 둔다, 크론이 매시 45분 x-auto-key 로 호출 (2026-11-14)
@@ -80,4 +88,12 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.card-video-intake]
+verify_jwt = false
+
+# 사업자 가계부 → 153OS 월별 손익 자동 맞춤 — 크론(10분마다 x-auto-key, 대기열에 일이 있을 때만) 또는 가계부를 쓰는 분 로그인(함수 안에서 확인) (2026-11-28)
+[functions.biz-os-sync]
+verify_jwt = false
+
+# 링 카메라 10초 영상 — 노트북 도우미(녹화 열쇠) · 앱 로그인 · 크론(x-auto-key)을 함수 안에서 확인 (2026-12-01)
+[functions.ring-clip]
 verify_jwt = false

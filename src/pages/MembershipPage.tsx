@@ -2,13 +2,14 @@
 // 디지털 멤버십 카드 + 홀딩/양도/환불 신청(회원) → 관장·마스터가 승인·처리.
 // 규칙 근거: 153복싱짐 통합 상품 이용약관 — 제14조(일시정지), 제15조(양도), 제18조(환불).
 // 홀딩 표는 회원 이용계약서 제3조와 같은 data/gymPolicies.holdPolicy (153OS 셀프 홀딩 app_hold_policy 와도 동일).
-// 부상·질병 홀딩: 병원 서류(lib/holdDocs → 비공개 버킷)를 첨부하면 일반 홀딩 횟수·일수와 별도로 신청. 관장 승인제.
+// 서류 홀딩(부상·질병 = 진단서 등 병원 서류 · 회사 출장 = 출장 서류, lib/holdDocs → 비공개 버킷): 일반 홀딩 횟수·일수와 별도 ·
+//   횟수 제한 없음 · 한 번에 7~30일 · 관장 확인 후 승인 (2026-11-30 대표님 — 옛 부상·질병은 1~90일).
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { calcRefund, NORMAL_MONTHLY_DEFAULT } from "@/lib/refundPolicy";
-import { holdPolicy, type HoldTier, MEDICAL_HOLD_MAX_DAYS, TRANSFER_FEE } from "@/data/gymPolicies";
+import { holdPolicy, type HoldTier, DOC_HOLD_MIN_DAYS, DOC_HOLD_MAX_DAYS, TRANSFER_FEE } from "@/data/gymPolicies";
 import { uploadHoldDoc, removeHoldDoc, HOLD_DOC_ACCEPT } from "@/lib/holdDocs";
-import { ArrowLeft, Pause, ArrowLeftRight, RotateCcw, X, Clock, CheckCircle2, XCircle, Stethoscope, Paperclip } from "lucide-react";
+import { ArrowLeft, Pause, ArrowLeftRight, X, Clock, CheckCircle2, XCircle, Stethoscope, Paperclip, ChevronRight, Briefcase } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { isManagerRole } from "@/lib/rankLabels";
 import { isStaffProfile } from "@/lib/staffDisplay";
@@ -18,13 +19,14 @@ import MembershipCard from "@/components/MembershipCard";
 import RenewalStoryCard from "@/components/attendance/RenewalStoryCard";
 import { ptTicketView, rentalUseRows } from "@/lib/gymTicketInfo";
 import MembershipProducts from "@/components/MembershipProducts";
+import FaceEnrollCard from "@/components/face/FaceEnrollCard";
 
 interface MReq {
   id: string;
   type: string;
   status: string;
   hold_days: number | null;
-  hold_kind: string | null; // regular | medical(부상·질병, 서류 첨부)
+  hold_kind: string | null; // regular | medical(부상·질병, 서류 첨부) | business_trip(회사 출장, 서류 첨부)
   reason: string | null;
   created_at: string;
   processed_at: string | null;
@@ -34,11 +36,29 @@ interface MReq {
 
 const DAY = 86400000;
 
+// 환불 사유 빠른 고르기 — 사유는 선택(안 적어도 신청된다 · 2026-11-30).
+// 해지 전에 설문·사유를 꼭 받게 하면 공정위 소비자보호지침 개정안(2026-11)의 '취소·탈퇴 방해' 예시에 든다.
+const REFUND_REASONS = ["운동할 시간이 없어요", "다쳤어요", "이사 · 이직", "비용이 부담돼요", "운동이 맞지 않아요"] as const;
+
+// 홀딩 종류 — 일반(이용권 표대로) · 부상·질병(진단서) · 회사 출장(출장 서류). 뒤의 둘이 「서류 홀딩」(2026-11-30)
+type HoldKind = "regular" | "medical" | "business_trip";
+const isDocKind = (k: string | null | undefined) => k === "medical" || k === "business_trip";
+
 const fmt = (d: string) => new Date(d).toLocaleDateString("ko-KR");
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 
 const typeLabel = (t: string) =>
-  t === "hold" ? "홀딩" : t === "transfer" ? "양도" : t === "refund" ? "환불" : t === "postpone" ? "연기" : t;
+  t === "hold"
+    ? "홀딩"
+    : t === "transfer"
+    ? "양도"
+    : t === "refund"
+    ? "환불"
+    : t === "postpone"
+    ? "연기"
+    : t === "exam"
+    ? "수험생 할인 · 수험표" // 2026-11-30 — 올리자마자 결제할 수 있고, 관장님이 사진을 확인한다
+    : t;
 const statusMeta = (s: string) =>
   s === "approved"
     ? { label: "승인됨", cls: "bg-status-complete/15 text-status-complete", Icon: CheckCircle2 }
@@ -61,10 +81,13 @@ const MembershipPage = () => {
   const hasMembership = isStaff || !!memEnd || !!ptTicketView(profile) || rentalUseRows(profile).length > 0;
 
   const [requests, setRequests] = useState<MReq[]>([]);
+  const [paidReturn, setPaidReturn] = useState(false);
   const [modal, setModal] = useState<null | "hold" | "transfer" | "refund">(null);
+  // 환불 창 1장째 = 「환불 전에 확인해 주세요」(손해액 + 홀딩 · 양도 대안, 한 번만) → 2장째 = 신청서 (2026-11-30)
+  const [refundStep, setRefundStep] = useState<"check" | "form">("check");
   // 일수 입력은 문자열로 받는다 — 칸을 비우는 순간 1로 바뀌어 "30"을 치면 "130"이 되던 문제 방지
   const [holdDaysStr, setHoldDaysStr] = useState("7");
-  const [holdKind, setHoldKind] = useState<"regular" | "medical">("regular");
+  const [holdKind, setHoldKind] = useState<HoldKind>("regular");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [medConsent, setMedConsent] = useState(false);
   const [reason, setReason] = useState("");
@@ -92,6 +115,7 @@ const MembershipPage = () => {
   useEffect(() => {
     if (searchParams.get("paid") === "1") {
       toast.success("결제 확인 중입니다. 잠시 후 수강권에 반영됩니다.");
+      setPaidReturn(true); // 얼굴 출석 카드를 「결제 완료! 얼굴 출석도 등록할까요?」로
       refreshProfile?.();
       setSearchParams({}, { replace: true });
       const t = setTimeout(() => refreshProfile?.(), 3000);
@@ -104,7 +128,8 @@ const MembershipPage = () => {
   // 부상·질병 홀딩도 만료일을 늘리므로 날짜 계산에서는 빼고(allHoldDays), 일반 홀딩 횟수·일수 한도에서는 제외한다.
   const approvedHolds = requests.filter((r) => r.type === "hold" && r.status === "approved");
   const allHoldDays = approvedHolds.reduce((s, r) => s + (r.hold_days || 0), 0);
-  const regularHolds = approvedHolds.filter((r) => r.hold_kind !== "medical");
+  // 일반 홀딩 횟수·일수에는 서류 홀딩(부상·질병 · 출장)을 세지 않는다 — 서류 홀딩은 횟수 제한 없음
+  const regularHolds = approvedHolds.filter((r) => !isDocKind(r.hold_kind));
   const usedHoldCount = regularHolds.length;
   const usedHoldDays = regularHolds.reduce((s, r) => s + (r.hold_days || 0), 0);
   const totalDays = useMemo(
@@ -144,11 +169,14 @@ const MembershipPage = () => {
   const pendingHold = requests.some((r) => r.type === "hold" && r.status === "pending");
   const regularEligible = (isManager || !expired) && !!holdTier && holdTier.maxCount > 0 && remainCount > 0 && perRequestMax > 0;
   // 이번 신청 일수(문자열 입력 → 범위 안 숫자)
-  const holdMax = holdKind === "medical" ? MEDICAL_HOLD_MAX_DAYS : perRequestMax;
+  // 서류 홀딩(부상·질병 · 출장)은 한 번에 7~30일(DB membership_requests_hold_days_chk 와 같음) · 일반은 1일 ~ 이번 최대
+  const docHold = isDocKind(holdKind);
+  const holdMin = docHold ? DOC_HOLD_MIN_DAYS : 1;
+  const holdMax = docHold ? DOC_HOLD_MAX_DAYS : perRequestMax;
   const holdDaysNum = /^\d+$/.test(holdDaysStr) ? parseInt(holdDaysStr, 10) : 0;
-  const holdDaysValid = holdDaysNum >= 1 && holdDaysNum <= holdMax;
-  const holdDays = Math.max(1, Math.min(Math.max(1, holdMax), holdDaysNum || 1));
-  // 부상·질병 홀딩은 이용권만 있으면 언제든 서류를 첨부해 신청(관장 승인). 대기 중 신청이 있으면 하나씩.
+  const holdDaysValid = holdDaysNum >= holdMin && holdDaysNum <= holdMax;
+  const holdDays = Math.max(holdMin, Math.min(Math.max(holdMin, holdMax), holdDaysNum || holdMin));
+  // 서류 홀딩(부상·질병 · 출장)은 이용권만 있으면 언제든 서류를 첨부해 신청(관장 승인). 대기 중 신청이 있으면 하나씩.
   const holdEligible = !pendingHold;
 
   // 제15조 양도 — 1회만
@@ -164,12 +192,16 @@ const MembershipPage = () => {
   const pendingRefund = requests.some((r) => r.type === "refund" && r.status === "pending");
 
   const holdPresets = [7, 15, 30].filter((d) => d <= perRequestMax);
-  const medPresets = [14, 30, 60].filter((d) => d <= MEDICAL_HOLD_MAX_DAYS);
+  const docPresets = [7, 14, 21, 30].filter((d) => d >= DOC_HOLD_MIN_DAYS && d <= DOC_HOLD_MAX_DAYS);
 
-  const pickHoldKind = (k: "regular" | "medical") => {
+  const pickHoldKind = (k: HoldKind) => {
     setHoldKind(k);
-    setHoldDaysStr(String(k === "medical" ? 14 : Math.min(7, perRequestMax || 7)));
+    setDocFile(null);
+    setHoldDaysStr(String(k === "medical" ? 14 : k === "business_trip" ? DOC_HOLD_MIN_DAYS : Math.min(7, perRequestMax || 7)));
   };
+
+  // 환불 대신 고를 수 있는 길 — 홀딩(대기 중 신청이 없을 때 · 일반이 안 되면 부상·질병) · 양도(1회)
+  const refundHasAlt = holdEligible || !transferUsed;
 
   const openModal = (t: "hold" | "transfer" | "refund") => {
     setReason("");
@@ -178,6 +210,8 @@ const MembershipPage = () => {
     setDocFile(null);
     setMedConsent(false);
     if (t === "hold") pickHoldKind(regularEligible ? "regular" : "medical");
+    // 대안이 하나도 없으면 확인 장을 건너뛰고 바로 신청서 (신청서에도 예상 환불액 · 손해액이 그대로 있다)
+    if (t === "refund") setRefundStep(refundHasAlt ? "check" : "form");
     setModal(t);
   };
 
@@ -188,12 +222,13 @@ const MembershipPage = () => {
       return;
     }
     const medical = modal === "hold" && holdKind === "medical";
-    if (modal === "hold" && !medical && !regularEligible) {
-      toast.error("일반 홀딩은 더 신청할 수 없어요. 부상·질병이면 병원 서류를 첨부해 신청해 주세요");
+    const withDoc = modal === "hold" && isDocKind(holdKind);
+    if (modal === "hold" && !withDoc && !regularEligible) {
+      toast.error("일반 홀딩은 더 신청할 수 없어요. 부상·질병은 진단서, 회사 출장은 출장 서류를 첨부해 신청해 주세요");
       return;
     }
-    if (medical && !docFile) {
-      toast.error("병원 서류(진단서·소견서 등)를 첨부해 주세요");
+    if (withDoc && !docFile) {
+      toast.error(medical ? "진단서 등 병원 서류를 첨부해 주세요" : "출장 서류(출장 명령서 · 출장 확인서 등)를 첨부해 주세요");
       return;
     }
     if (medical && !medConsent) {
@@ -201,7 +236,7 @@ const MembershipPage = () => {
       return;
     }
     if (modal === "hold" && !holdDaysValid) {
-      toast.error(`홀딩 일수는 1~${holdMax}일 사이로 입력해 주세요`);
+      toast.error(`홀딩 일수는 ${holdMin}~${holdMax}일 사이로 입력해 주세요`);
       return;
     }
     setSubmitting(true);
@@ -215,12 +250,13 @@ const MembershipPage = () => {
         member_name: profile?.nickname || profile?.name || null,
       };
       if (modal === "hold") {
-        if (medical && docFile) {
+        if (withDoc && docFile) {
           uploadedPath = await uploadHoldDoc(user.id, docFile);
-          payload.hold_kind = "medical";
+          payload.hold_kind = holdKind;
           payload.doc_path = uploadedPath;
-          payload.med_consent_at = new Date().toISOString(); // 건강정보 별도 동의 시각(서버가 부상·질병 신청에 필수로 확인)
-          payload.hold_days = Math.max(1, Math.min(holdDays, MEDICAL_HOLD_MAX_DAYS));
+          // 건강정보 별도 동의 시각 — 부상·질병만(서버가 필수로 확인). 출장 서류는 건강정보가 아니다
+          if (medical) payload.med_consent_at = new Date().toISOString();
+          payload.hold_days = Math.max(DOC_HOLD_MIN_DAYS, Math.min(holdDays, DOC_HOLD_MAX_DAYS));
         } else {
           payload.hold_days = Math.max(1, Math.min(holdDays, perRequestMax));
         }
@@ -235,7 +271,11 @@ const MembershipPage = () => {
       }
       const { error } = await (supabase as any).from("membership_requests").insert(payload);
       if (error) throw error;
-      toast.success(medical ? "부상·질병 홀딩 신청이 접수되었습니다. 관장님이 서류를 확인한 뒤 처리합니다" : "신청이 접수되었습니다");
+      toast.success(
+        withDoc
+          ? `${medical ? "부상·질병" : "출장"} 홀딩 신청이 접수되었습니다. 관장님이 서류를 확인한 뒤 처리합니다`
+          : "신청이 접수되었습니다",
+      );
       setModal(null);
       setReason("");
       setHoldDaysStr("7");
@@ -281,6 +321,9 @@ const MembershipPage = () => {
           </div>
         )}
 
+          {/* 얼굴 출석 등록 — 얼굴 키오스크 지점 · 153OS 준비됨일 때만 보인다 (2026-12-01 대표님 「수강권 등록할때 … 사진찍어서 … 153os에 바로 등록되게」) */}
+          {(hasMembership || paidReturn) && <FaceEnrollCard highlight={paidReturn} />}
+
           {/* 수강권 결제 — 회원: 상품 결제하기 / 관장·마스터: 상품 관리 */}
           <MembershipProducts />
 
@@ -292,7 +335,8 @@ const MembershipPage = () => {
                   <span className="font-bold text-primary">관리자 테스트 모드</span> — 무제한 계정이라 실제 회원에겐 없는 신청 버튼이 테스트용으로 표시됩니다. 신청하면 아래 내역과 홈 화면 관리 메뉴에서 승인/반려를 확인할 수 있습니다.
                 </div>
               )}
-              <div className="grid grid-cols-3 gap-2.5">
+              {/* 큰 단추는 홀딩 · 양도 두 개 — 환불은 이 화면 아래 「환불 신청」 줄 (2026-11-30 대표님 · 같은 화면에 그대로 둔다) */}
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={() => openModal("hold")}
                   disabled={!holdEligible}
@@ -308,14 +352,6 @@ const MembershipPage = () => {
                 >
                   <ArrowLeftRight className="h-5 w-5 text-primary" />
                   {transferUsed ? "신청 중" : "양도"}
-                </button>
-                <button
-                  onClick={() => openModal("refund")}
-                  disabled={pendingRefund}
-                  className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-card py-4 text-body font-bold text-foreground transition-all active:scale-95 disabled:opacity-50"
-                >
-                  <RotateCcw className="h-5 w-5 text-destructive" />
-                  {pendingRefund ? "신청 중" : "환불"}
                 </button>
               </div>
 
@@ -336,11 +372,14 @@ const MembershipPage = () => {
                   aria-expanded={rulesOpen}
                   className="mt-1.5 text-label font-bold text-muted-foreground underline-offset-2 active:underline"
                 >
-                  부상 홀딩 · 양도 · 환불 규정 {rulesOpen ? "접기" : "보기"}
+                  부상 · 출장 홀딩 · 양도 · 환불 규정 {rulesOpen ? "접기" : "보기"}
                 </button>
                 {rulesOpen && (
                   <ul className="mt-2 space-y-1.5 text-label leading-relaxed text-muted-foreground">
-                    <li>부상·질병은 병원 서류를 첨부하면 위 횟수·일수와 별도로 추가 홀딩을 신청할 수 있어요 (관장님 확인 후 승인).</li>
+                    <li>
+                      부상·질병은 진단서, 회사 출장은 출장 서류를 첨부하면 위 횟수·일수와 별도로 홀딩할 수 있어요 — 횟수 제한 없이 한 번에{" "}
+                      {DOC_HOLD_MIN_DAYS}~{DOC_HOLD_MAX_DAYS}일 (관장님이 서류를 확인한 뒤 승인).
+                    </li>
                     <li>양도 1회 가능 · 수수료 {won(TRANSFER_FEE)} (관장 승인 후 처리, 재양도 불가).</li>
                     <li>
                       환불은 결제금액에서 이용하신 기간(홀딩 기간 제외)과 위약금(결제금액의 10%)을 빼서 산정하며, 지급 장비(글러브 50,000원·붕대 10,000원)·부대서비스는 별도 반영될 수 있습니다. 카드 수수료 등 다른 비용은 받지 않으며, 최종 금액은 관장님이 확정합니다.
@@ -355,12 +394,18 @@ const MembershipPage = () => {
                   <div className="border-b border-border px-4 py-2.5 text-label font-bold text-foreground">내 신청 내역</div>
                   <div className="divide-y divide-border">
                     {requests.map((r) => {
-                      const m = statusMeta(r.status);
+                      const base = statusMeta(r.status);
+                      // 수험표는 '대기'여도 이미 할인 결제가 열려 있다 → 「확인 중」 · 확인되면 「확인됨」
+                      const m = r.type === "exam" && r.status !== "rejected" ? { ...base, label: r.status === "approved" ? "확인됨" : "확인 중" } : base;
                       return (
                         <div key={r.id} className="flex items-start justify-between gap-3 px-4 py-3">
                           <div className="min-w-0">
                             <p className="text-body font-semibold text-foreground">
-                              {r.type === "hold" && r.hold_kind === "medical" ? "부상·질병 홀딩" : typeLabel(r.type)}
+                              {r.type === "hold" && r.hold_kind === "medical"
+                                ? "부상·질병 홀딩"
+                                : r.type === "hold" && r.hold_kind === "business_trip"
+                                ? "출장 홀딩"
+                                : typeLabel(r.type)}
                               {r.type === "hold" && r.hold_days ? ` ${r.hold_days}일` : ""}
                               {r.type === "transfer" && r.transferee_name ? ` → ${r.transferee_name}` : ""}
                               {r.type === "refund" && r.est_refund != null ? ` (예상 ${won(r.est_refund)})` : ""}
@@ -378,27 +423,51 @@ const MembershipPage = () => {
                   </div>
                 </div>
               )}
+
+              {/* 환불 신청 — 큰 단추 대신 맨 아래 한 줄. 숨기거나 단계를 늘리지 않는다:
+                  전자상거래법 제21조의2 ①4(2025-02-14 시행)가 앱에서 해지를 찾기 어렵게 두거나 절차를 복잡하게 하는 것을 금지한다.
+                  결제(위 MembershipProducts)와 같은 화면 · 글자 크기는 본문 보조(text-label) 그대로 (2026-11-30) */}
+              <button
+                type="button"
+                onClick={() => openModal("refund")}
+                disabled={pendingRefund}
+                className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-label text-muted-foreground transition-colors active:bg-muted/40 disabled:opacity-60"
+              >
+                <span>{pendingRefund ? "환불 신청 처리 중" : "환불 신청"}</span>
+                {!pendingRefund && <ChevronRight className="h-4 w-4" />}
+              </button>
             </>
           )}
         </div>
 
       {/* 신청 모달 */}
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={() => setModal(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-elev-3" onClick={(e) => e.stopPropagation()}>
+        // z-[70] + 높이 한도 + 안쪽 스크롤 (2026-11-30 회원 제보 「밑에 신청이 안 돼요」 — 서류 홀딩 안내가 붙어 창이 화면보다 길어지자
+        // 신청 단추가 화면 밖 · 아래 메뉴 바(z-50) 뒤로 숨었다. 같은 화면 결제 창 MembershipProducts 와 같은 방식)
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4" onClick={() => setModal(null)}>
+          <div
+            className="max-h-[88dvh] w-full max-w-sm overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 shadow-elev-3"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="mb-4 flex items-center justify-between">
               <h2 className="text-body font-bold text-foreground">
-                {modal === "hold" ? "수강권 홀딩 신청" : modal === "transfer" ? "수강권 양도 신청" : "수강권 환불 신청"}
+                {modal === "hold"
+                  ? "수강권 홀딩 신청"
+                  : modal === "transfer"
+                  ? "수강권 양도 신청"
+                  : refundStep === "check"
+                  ? "환불 전에 확인해 주세요"
+                  : "수강권 환불 신청"}
               </h2>
               <button onClick={() => setModal(null)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted active:scale-95">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            {/* 홀딩 — 종류(일반 / 부상·질병) + 일수 */}
+            {/* 홀딩 — 종류(일반 / 부상·질병 / 출장) + 일수 · 서류 홀딩 둘은 횟수 제한 없이 7~30일 (2026-11-30) */}
             {modal === "hold" && (
               <div className="mb-4">
-                <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+                <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
                   <button
                     type="button"
                     onClick={() => pickHoldKind("regular")}
@@ -407,7 +476,7 @@ const MembershipPage = () => {
                       holdKind === "regular" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
                     }`}
                   >
-                    <Pause className="h-3.5 w-3.5" /> 일반 홀딩
+                    <Pause className="h-3.5 w-3.5" /> 일반
                   </button>
                   <button
                     type="button"
@@ -417,6 +486,15 @@ const MembershipPage = () => {
                     }`}
                   >
                     <Stethoscope className="h-3.5 w-3.5" /> 부상·질병
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => pickHoldKind("business_trip")}
+                    className={`flex items-center justify-center gap-1 rounded-lg py-2 text-label font-bold transition-all active:scale-95 ${
+                      holdKind === "business_trip" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"
+                    }`}
+                  >
+                    <Briefcase className="h-3.5 w-3.5" /> 회사 출장
                   </button>
                 </div>
 
@@ -453,11 +531,15 @@ const MembershipPage = () => {
                   </>
                 ) : (
                   <>
+                    <p className="mb-2 rounded-xl bg-primary/10 px-3 py-2 text-label leading-relaxed text-foreground">
+                      {holdKind === "medical" ? "진단서" : "출장 서류"}를 첨부하면 <b>횟수 제한 없이</b> 한 번에 {DOC_HOLD_MIN_DAYS}~
+                      {DOC_HOLD_MAX_DAYS}일 쉴 수 있어요. 관장님이 서류를 확인한 뒤 승인해요.
+                    </p>
                     <label className="mb-1.5 block text-label font-medium text-muted-foreground">
-                      홀딩 일수 (서류의 치료·안정 기간 안에서 · 최대 {MEDICAL_HOLD_MAX_DAYS}일)
+                      홀딩 일수 ({holdKind === "medical" ? "서류의 치료·안정 기간" : "출장 기간"} 안에서 · {DOC_HOLD_MIN_DAYS}~{DOC_HOLD_MAX_DAYS}일)
                     </label>
                     <div className="mb-2 flex gap-2">
-                      {medPresets.map((d) => (
+                      {docPresets.map((d) => (
                         <button
                           key={d}
                           type="button"
@@ -480,7 +562,11 @@ const MembershipPage = () => {
                       placeholder="직접 입력 (일)"
                     />
 
-                    <p className="mb-1.5 mt-3 text-label font-medium text-muted-foreground">병원 서류 (진단서·소견서·입퇴원 확인서 등)</p>
+                    <p className="mb-1.5 mt-3 text-label font-medium text-muted-foreground">
+                      {holdKind === "medical"
+                        ? "진단서 (소견서 · 입퇴원 확인서 등 병원 서류)"
+                        : "출장 서류 (출장 명령서 · 출장 확인서 등 출장 기간이 보이는 회사 서류)"}
+                    </p>
                     <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-border bg-background px-3 py-3 text-body text-foreground transition-all active:scale-[0.99]">
                       <Paperclip className="h-4 w-4 shrink-0 text-muted-foreground" />
                       <span className="min-w-0 truncate">{docFile ? docFile.name : "사진 찍기 또는 파일 선택 (사진·PDF)"}</span>
@@ -492,20 +578,24 @@ const MembershipPage = () => {
                       />
                     </label>
                     <p className="mt-1 text-micro leading-relaxed text-muted-foreground">
-                      주민등록번호(특히 뒷자리)는 가리고 올려 주세요. 진단명과 치료·안정 기간만 보이면 됩니다.
+                      {holdKind === "medical"
+                        ? "주민등록번호(특히 뒷자리)는 가리고 올려 주세요. 진단명과 치료·안정 기간만 보이면 됩니다."
+                        : "주민등록번호는 가리고 올려 주세요. 이름 · 회사 · 출장 기간만 보이면 됩니다. 서류는 관장님이 승인·반려하면 바로 지워요."}
                     </p>
 
-                    <label className="mt-3 flex items-start gap-2 rounded-xl bg-muted/40 px-3 py-2.5 text-micro leading-relaxed text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        checked={medConsent}
-                        onChange={(e) => setMedConsent(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-                      />
-                      <span>
-                        <b className="text-foreground">[필수] 건강정보 수집·이용 동의</b> — 목적: 부상·질병 홀딩 심사 · 항목: 병원 서류에 적힌 진단명·치료 기간 · 보관: 관장님이 승인·반려하면 바로 삭제. 동의하지 않으면 부상·질병 홀딩은 신청할 수 없고, 일반 홀딩은 그대로 이용할 수 있습니다.
-                      </span>
-                    </label>
+                    {holdKind === "medical" && (
+                      <label className="mt-3 flex items-start gap-2 rounded-xl bg-muted/40 px-3 py-2.5 text-micro leading-relaxed text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={medConsent}
+                          onChange={(e) => setMedConsent(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                        />
+                        <span>
+                          <b className="text-foreground">[필수] 건강정보 수집·이용 동의</b> — 목적: 부상·질병 홀딩 심사 · 항목: 병원 서류에 적힌 진단명·치료 기간 · 보관: 관장님이 승인·반려하면 바로 삭제. 동의하지 않으면 부상·질병 홀딩은 신청할 수 없고, 일반 홀딩은 그대로 이용할 수 있습니다.
+                        </span>
+                      </label>
+                    )}
                   </>
                 )}
               </div>
@@ -533,8 +623,73 @@ const MembershipPage = () => {
               </div>
             )}
 
-            {/* 환불 — 예상액 */}
-            {modal === "refund" && (
+            {/* 환불 1장째 — 손해액 + 홀딩 · 양도 대안 (한 번만 · 세 단추 같은 크기 · 「환불 계속하기」를 작거나 흐리게 만들지 않는다:
+                같은 법 ①3 잘못된 계층구조) */}
+            {modal === "refund" && refundStep === "check" && (
+              <div className="space-y-2.5">
+                {estBreak && estBreak.loss > 0 ? (
+                  <div className="rounded-xl bg-destructive/10 px-3 py-3 text-center">
+                    <p className="text-body font-black text-destructive">지금 환불하면 약 {won(estBreak.loss)} 손해예요</p>
+                    <p className="mt-0.5 text-micro text-muted-foreground">
+                      예상 환불액 {won(estBreak.refund)} · 최종 금액은 관장님이 확정해요
+                    </p>
+                  </div>
+                ) : (
+                  <p className="rounded-xl bg-muted/40 px-3 py-2.5 text-label leading-relaxed text-muted-foreground">
+                    환불은 이용하신 기간과 위약금(결제금액의 10%)을 빼고 돌려드려요. 최종 금액은 관장님이 확정해요.
+                  </p>
+                )}
+                <p className="pt-1 text-label font-bold text-foreground">이런 방법도 있어요</p>
+                {holdEligible && (
+                  <button
+                    type="button"
+                    onClick={() => openModal("hold")}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-3 text-left transition-all active:scale-[0.99]"
+                  >
+                    <span className="flex items-center gap-1.5 text-body font-bold text-foreground">
+                      {regularEligible ? (
+                        <>
+                          <Pause className="h-4 w-4 text-status-pending" /> 잠깐 쉬기 · 홀딩
+                        </>
+                      ) : (
+                        <>
+                          <Stethoscope className="h-4 w-4 text-status-pending" /> 다치거나 출장이면 · 서류 홀딩
+                        </>
+                      )}
+                    </span>
+                    <span className="mt-0.5 block text-label leading-relaxed text-muted-foreground">
+                      {regularEligible
+                        ? `손해 없이 최대 ${perRequestMax}일 쉬고, 쉰 만큼 만료일이 늘어나요 (남은 ${remainCount}회)`
+                        : `진단서나 출장 서류를 첨부하면 횟수 제한 없이 한 번에 ${DOC_HOLD_MIN_DAYS}~${DOC_HOLD_MAX_DAYS}일 쉴 수 있어요`}
+                    </span>
+                  </button>
+                )}
+                {!transferUsed && (
+                  <button
+                    type="button"
+                    onClick={() => openModal("transfer")}
+                    className="w-full rounded-xl border border-border bg-background px-3 py-3 text-left transition-all active:scale-[0.99]"
+                  >
+                    <span className="flex items-center gap-1.5 text-body font-bold text-foreground">
+                      <ArrowLeftRight className="h-4 w-4 text-primary" /> 다른 분께 넘기기 · 양도
+                    </span>
+                    <span className="mt-0.5 block text-label leading-relaxed text-muted-foreground">
+                      남은 기간을 그대로 넘겨요 · 수수료 {won(TRANSFER_FEE)} · 1회
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setRefundStep("form")}
+                  className="w-full rounded-xl border border-border bg-background py-3 text-body font-bold text-foreground transition-all active:scale-[0.99]"
+                >
+                  환불 계속하기
+                </button>
+              </div>
+            )}
+
+            {/* 환불 2장째 — 예상액 */}
+            {modal === "refund" && refundStep === "form" && (
               <div className="mb-4 rounded-xl border border-border bg-muted/30 p-3 text-label leading-relaxed">
                 {payment != null ? (
                   <>
@@ -577,9 +732,27 @@ const MembershipPage = () => {
               </div>
             )}
 
-            {/* 사유 */}
+            {/* 사유 · 신청 단추 — 환불 확인 장(1장째)에서는 숨긴다 */}
+            {!(modal === "refund" && refundStep === "check") && (
+            <>
             <div className="mb-4">
-              <label className="mb-1.5 block text-label font-medium text-muted-foreground">사유 {modal === "refund" ? "" : "(선택)"}</label>
+              <label className="mb-1.5 block text-label font-medium text-muted-foreground">사유 (선택)</label>
+              {modal === "refund" && (
+                <div className="mb-2 flex flex-wrap gap-1.5">
+                  {REFUND_REASONS.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setReason((cur) => (cur === t ? "" : t))}
+                      className={`rounded-full px-2.5 py-1 text-micro font-bold transition-all active:scale-95 ${
+                        reason === t ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
@@ -589,10 +762,12 @@ const MembershipPage = () => {
                   modal === "hold"
                     ? holdKind === "medical"
                       ? "예: 다쳐서 4주 동안 운동이 어렵습니다 (진단명은 서류로 확인하니 적지 않아도 돼요)"
-                      : "예: 출장으로 2주간 이용이 어렵습니다"
+                      : holdKind === "business_trip"
+                      ? "예: 12월 2일부터 2주 동안 해외 출장입니다"
+                      : "예: 개인 일정으로 2주간 이용이 어렵습니다"
                     : modal === "transfer"
                     ? "예: 지인에게 남은 기간을 양도합니다"
-                    : "환불 사유를 입력해주세요"
+                    : "적지 않아도 신청돼요"
                 }
               />
             </div>
@@ -601,10 +776,10 @@ const MembershipPage = () => {
               onClick={submit}
               disabled={
                 submitting ||
-                (modal === "refund" && !reason.trim()) ||
                 (modal === "transfer" && (!tName.trim() || !tPhone.trim())) ||
                 (modal === "hold" && holdKind === "regular" && !regularEligible) ||
                 (modal === "hold" && holdKind === "medical" && (!docFile || !medConsent)) ||
+                (modal === "hold" && holdKind === "business_trip" && !docFile) ||
                 (modal === "hold" && !holdDaysValid)
               }
               className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50"
@@ -614,11 +789,15 @@ const MembershipPage = () => {
                 : modal === "hold"
                 ? holdKind === "medical"
                   ? `부상·질병 ${holdDays}일 홀딩 신청`
+                  : holdKind === "business_trip"
+                  ? `출장 ${holdDays}일 홀딩 신청`
                   : `${holdDays}일 홀딩 신청`
                 : modal === "transfer"
                 ? "양도 신청"
                 : "환불 신청"}
             </button>
+            </>
+            )}
           </div>
         </div>
       )}

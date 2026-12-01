@@ -5,17 +5,24 @@
  * 안 보이는 것: 메시지 · 커뮤니티 글 · 마음 체크 · 몸무게 · 체지방(서버 guardian_home 이 아예 안 준다).
  * 보호자만 쓰는 계정(account_kind='guardian')은 이 화면이 앱 전부 — 하단 탭 · 코치봇 · 회원 안내 창이 안 뜬다(App.tsx).
  * 예시: /guardian?demo=1 (옛 DB 를 보는 미리보기 주소에서 서버 없이).
+ * 2026-11-30 보호자 직접 가입 · 결제: 보낸 요청(기다림) · 「아이 연결하기」(/guardian/join?self=1) · 아이 카드 「수강권 결제하기」(GuardianPaySheet)
+ *   · 결제를 마치고 돌아오면(?paid=1) 「결제 확인 중」.
  */
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Clock, HeartHandshake, LogOut, MessageCircle, Timer, Trophy } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { ArrowLeft, CalendarDays, Clock, CreditCard, HeartHandshake, LogOut, MessageCircle, Plus, Timer, Trophy } from "lucide-react";
+import GuardianPaySheet from "@/components/guardian/GuardianPaySheet";
 import AppPage from "@/components/ui/rankingup/AppPage";
 import MyBoxerWordmark from "@/components/brand/MyBoxerWordmark";
 import PushOptInCard from "@/components/notifications/PushOptInCard";
 import RouteLoader from "@/components/splash/RouteLoader";
 import { useAuth } from "@/contexts/AuthContext";
 import {
+  GUARDIAN_SELF_PATH,
   RELATION_LABEL,
   isGuardianOnlyProfile,
+  pendingHowText,
   kidTodayLine,
   levelLine,
   minutesText,
@@ -24,7 +31,7 @@ import {
   type GuardianHome,
   type GuardianKid,
 } from "@/lib/guardian";
-import { guardianDemo, useGuardianHome } from "@/services/guardianService";
+import { guardianDemo, useGuardianActions, useGuardianHome, useGuardianRequests } from "@/services/guardianService";
 
 const kstToday = (): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 
@@ -95,7 +102,7 @@ const MonthDots = ({ dates }: { dates: string[] }) => {
 
 const firstText = (d: string | null) => (d ? `${d.slice(0, 4)}년 ${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일부터` : null);
 
-const KidCard = ({ kid, now }: { kid: GuardianKid; now: number }) => {
+const KidCard = ({ kid, now, onPay }: { kid: GuardianKid; now: number; onPay?: () => void }) => {
   const t = kidTodayLine(kid.today, now);
   const lv = levelLine(kid.level);
   const pb = pbText(kid.pb?.bestMs ?? null);
@@ -198,6 +205,18 @@ const KidCard = ({ kid, now }: { kid: GuardianKid; now: number }) => {
           </ul>
         </div>
       )}
+
+      {/* 아이 수강권 결제 · 보호자 카드로, 수강권은 아이 계정에 (2026-11-30) */}
+      {onPay && (
+        <button
+          type="button"
+          onClick={onPay}
+          className="mt-5 flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl bg-primary text-body font-black text-primary-foreground transition-transform active:scale-[0.98]"
+        >
+          <CreditCard className="h-4 w-4" aria-hidden="true" />
+          {kid.name} 수강권 결제하기
+        </button>
+      )}
     </section>
   );
 };
@@ -210,6 +229,19 @@ const GuardianPage = () => {
   const home = demo ? demoHome() : data;
   const guardianOnly = demo || isGuardianOnlyProfile(profile);
   const now = Date.now();
+  const requests = useGuardianRequests(!demo);
+  const { unlink } = useGuardianActions();
+  const [payKid, setPayKid] = useState<GuardianKid | null>(null);
+
+  // 결제창에서 돌아오면(?paid=1) — 결제 확인은 서버(결제 콜백)가 한다
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (params.get("paid") !== "1") return;
+    toast.success("결제 확인 중이에요. 잠시 뒤 아이 수강권에 들어가요");
+    const next = new URLSearchParams(params);
+    next.delete("paid");
+    setParams(next, { replace: true });
+  }, [params, setParams]);
 
   const logout = async () => {
     await signOut();
@@ -241,6 +273,33 @@ const GuardianPage = () => {
         <PushOptInCard variant="inbox" className="mb-4" />
       )}
 
+      {/* 보낸 연결 요청 · 아이 수락(미성년은 데스크 확인도)을 기다리는 중 */}
+      {(requests.data ?? []).length > 0 && (
+        <ul className="mb-4 space-y-2" aria-label="보낸 연결 요청">
+          {(requests.data ?? []).map((r) => (
+            <li key={r.id} className="rounded-2xl border border-primary/30 bg-primary/5 p-4">
+              <p className="text-body font-bold text-foreground">{r.name} 회원 수락을 기다리고 있어요</p>
+              <p className="mt-0.5 text-label text-muted-foreground [text-wrap:pretty]">
+                {RELATION_LABEL[r.relation]}로 보낸 요청 · {pendingHowText(r.minor)}
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  unlink.mutate(r.id, {
+                    onSuccess: () => toast.success("요청을 취소했어요"),
+                    onError: (e) => toast.error(e instanceof Error ? e.message : "취소하지 못했어요"),
+                  })
+                }
+                disabled={unlink.isPending}
+                className="mt-2 rounded-lg bg-muted px-3 py-1.5 text-label font-bold text-muted-foreground active:scale-95 disabled:opacity-60"
+              >
+                요청 취소
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {!demo && isLoading ? (
         <RouteLoader />
       ) : !demo && error ? (
@@ -257,16 +316,33 @@ const GuardianPage = () => {
           </span>
           <p className="mt-3 text-heading font-black text-foreground">연결된 아이가 없어요</p>
           <p className="mt-1 text-body text-muted-foreground [text-wrap:pretty]">
-            아이 휴대폰의 마이복서153 › 설정 › 「엄마 · 아빠 연결」에서 링크를 받거나, 체육관 데스크에서 보호자 연결 QR을 받아 주세요.
+            아이 이름과 아이가 가입할 때 쓴 번호로 연결 요청을 보내 주세요. 아이 휴대폰의 「엄마 · 아빠 연결」 링크나 체육관 데스크 QR로도 이어져요.
           </p>
+          <button
+            type="button"
+            onClick={() => navigate(GUARDIAN_SELF_PATH)}
+            className="mt-4 flex h-12 w-full items-center justify-center gap-1.5 rounded-2xl bg-primary text-body font-black text-primary-foreground active:scale-[0.98]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            아이 연결하기
+          </button>
         </div>
       ) : (
         <div className="space-y-4">
           {home.kids.map((k) => (
-            <KidCard key={k.linkId} kid={k} now={now} />
+            <KidCard key={k.linkId} kid={k} now={now} onPay={demo ? undefined : () => setPayKid(k)} />
           ))}
+          <button
+            type="button"
+            onClick={() => navigate(GUARDIAN_SELF_PATH)}
+            className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-border bg-card text-body font-bold text-foreground active:scale-[0.98]"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            아이 더 연결하기
+          </button>
         </div>
       )}
+      {payKid && <GuardianPaySheet kid={{ memberId: payKid.memberId, name: payKid.name }} onClose={() => setPayKid(null)} />}
 
       <div className="mt-5 rounded-2xl bg-muted/60 p-4">
         <p className="text-body font-bold text-foreground">알림은 이렇게 가요</p>

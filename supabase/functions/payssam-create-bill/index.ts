@@ -23,6 +23,11 @@
 //      범위 밖이면 400 {error, code: "START_DATE"} (그사이 남은 기간이 바뀐 것 — 화면이 다시 읽는다).
 //    · 고른 날은 항목마다 payment_order_items.start_date 에 둔다(기본 시작일이면 비움) — 결제가 끝나면 apply_payment_order 가 그날부터.
 //    · 같은 장바구니라도 시작일이 다르면 새 링크 · 답에 start_date 를 돌려준다(화면이 서버가 그날을 받았는지 확인한다).
+// 2026-11-30 보호자가 아이 수강권 결제 (대표님: "어머니가 수험생 결제하면 아이에게 수강권이 들어가게 해줘" → 계획 「그대로 만들어」):
+//    · body.for_member = 아이 user_id — 결제하는 사람과 이어진 보호자 연결(guardian_links · active)이 있을 때만.
+//      주문 · 항목 · 시작일 · 지점 · 할인 판정(수험생 할인 트리거)은 모두 아이 기준, payment_orders.paid_by = 결제한 사람.
+//    · 아이 마일리지는 쓰지 않는다(400) · 아이 번호가 없으면 결제한 사람 번호 · 결제가 끝나면 「우리 아이」(/guardian?paid=1)로.
+//    · 답에 for_member 를 돌려준다(화면이 서버가 아이 몫으로 받았는지 확인한다 — 예전 서버면 결제창으로 가지 않는다).
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { checkStart, kstToday } from "./start.ts";
 
@@ -102,12 +107,33 @@ Deno.serve(async (req) => {
     const productId = String(body?.product_id || "");
     if (!productId && !cartIn) return json({ error: "상품을 선택해주세요." }, 400);
 
+    // 보호자가 아이 몫으로 결제 (2026-11-30) — 이어진 연결이 있을 때만. 아니면 회원 본인 결제 그대로
+    const forMember = typeof body?.for_member === "string" ? body.for_member.trim() : "";
+    let memberId = user.id;
+    let paidBy: string | null = null;
+    if (forMember && forMember !== user.id) {
+      const { data: link } = await admin
+        .from("guardian_links")
+        .select("id")
+        .eq("guardian_id", user.id)
+        .eq("member_id", forMember)
+        .eq("status", "active")
+        .maybeSingle();
+      if (!link) return json({ error: "연결된 아이 수강권만 결제할 수 있어요." }, 403);
+      memberId = forMember;
+      paidBy = user.id;
+    }
+
     const { data: profile } = await admin
       .from("profiles")
       .select("name, nickname, phone_number, branch_name, membership_end")
-      .eq("user_id", user.id)
+      .eq("user_id", memberId)
       .maybeSingle();
-    const phone = onlyDigits(profile?.phone_number);
+    let phone = onlyDigits(profile?.phone_number);
+    if (paidBy && phone.length < 10) {
+      const { data: payer } = await admin.from("profiles").select("phone_number").eq("user_id", paidBy).maybeSingle();
+      phone = onlyDigits(payer?.phone_number);
+    }
     const memberName = profile?.name || profile?.nickname || "회원";
 
     // 칠금점은 데스크 결제 — 화면에서 막지만 서버에서도 막는다 (2026-10-27)
@@ -124,6 +150,7 @@ Deno.serve(async (req) => {
 
     const useMileage = Math.max(0, Math.floor(Number(body?.use_mileage) || 0));
     if (useMileage % 1000 !== 0) return json({ error: "마일리지는 1,000점 단위로 쓸 수 있어요." }, 400);
+    if (paidBy && useMileage > 0) return json({ error: "보호자 결제에는 아이 마일리지를 쓸 수 없어요." }, 400);
 
     // ── 주문 내용 정하기 ──────────────────────────────────────────────
     let orderProductId: string | null = null;
@@ -213,7 +240,7 @@ Deno.serve(async (req) => {
 
     // 153 마일리지 (1점 = 1원) — 수강권 금액(없으면 합계)의 10%까지
     if (useMileage > 0) {
-      const { data: maxUse, error: mErr } = await admin.rpc("mileage_max_use", { _uid: user.id, _price: mileageBase });
+      const { data: maxUse, error: mErr } = await admin.rpc("mileage_max_use", { _uid: memberId, _price: mileageBase });
       if (mErr) return json({ error: "마일리지를 확인하지 못했어요. 잠시 후 다시 시도해주세요." }, 500);
       if (useMileage > Number(maxUse || 0)) {
         return json({ error: `이번 결제에는 마일리지를 최대 ${Number(maxUse || 0).toLocaleString("ko-KR")}점까지 쓸 수 있어요.` }, 400);
@@ -229,12 +256,15 @@ Deno.serve(async (req) => {
       }
     }
     const payAmount = listTotal - useMileage;
+    // 보호자 결제는 결제한 사람마다 따로 (아이가 직접 만든 링크와 섞이지 않게)
+    if (paidBy) cartKey = `g:${paidBy}:${cartKey}`;
+    const echo = paidBy ? { for_member: memberId } : {};
 
     // 같은 장바구니 · 같은 상품을 24시간 안에 다시 누르면 아까 링크 (링크 하나에 50원)
     const { data: recent } = await admin
       .from("payment_orders")
       .select("id, short_url, bill_id, amount, created_at")
-      .eq("user_id", user.id)
+      .eq("user_id", memberId)
       .eq("cart_key", cartKey)
       .eq("status", "sent")
       .gte("created_at", new Date(Date.now() - REUSE_MS).toISOString())
@@ -242,20 +272,21 @@ Deno.serve(async (req) => {
       .limit(1)
       .maybeSingle();
     if (recent?.short_url && Number(recent.amount) === payAmount) {
-      return json({ ok: true, shortUrl: recent.short_url, billId: recent.bill_id, reused: true, start_date: startDate });
+      return json({ ok: true, shortUrl: recent.short_url, billId: recent.bill_id, reused: true, start_date: startDate, ...echo });
     }
 
     const price = String(payAmount);
     const billId = ("mb" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).slice(0, 20);
     const hash = await sha256hex(`${billId},${phone},${price}`); // [확인필요] 결제선생 해시 규격 검수 시 확정
     const callbackUrl = `${SUPABASE_URL}/functions/v1/payssam-callback`;
-    const pageRedirectUrl = `${APP_URL}/membership?paid=1`;
+    const pageRedirectUrl = paidBy ? `${APP_URL}/guardian?paid=1` : `${APP_URL}/membership?paid=1`;
 
     // 주문 선기록
     const { data: order, error: oErr } = await admin
       .from("payment_orders")
       .insert({
-        user_id: user.id,
+        user_id: memberId,
+        ...(paidBy ? { paid_by: paidBy } : {}),
         branch_name: profile?.branch_name ?? null,
         product_id: orderProductId,
         product_name: orderName,
@@ -290,7 +321,7 @@ Deno.serve(async (req) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         apiKey: PAYSSAM_API_KEY,
-        member: PAYSSAM_MEMBER || user.id,
+        member: PAYSSAM_MEMBER || memberId,
         merchant: PAYSSAM_MERCHANT,
         bill: {
           billId,
@@ -330,7 +361,7 @@ Deno.serve(async (req) => {
       return json({ error: "결제 요청 실패: " + (out?.msg || out?.message || res.status) }, 502);
     }
     await admin.from("payment_orders").update({ status: "sent", short_url: shortUrl, raw: safeOut }).eq("id", order.id);
-    return json({ ok: true, shortUrl, billId, start_date: startDate });
+    return json({ ok: true, shortUrl, billId, start_date: startDate, ...echo });
   } catch (e) {
     console.error("payssam-create-bill error:", e);
     return json({ error: "처리 중 오류가 발생했습니다." }, 500);

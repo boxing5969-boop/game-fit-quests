@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, BarChart3, Users, Bell, Settings2, ArrowRightLeft, AlertTriangle, Download, ClipboardList, ShoppingBag } from "lucide-react";
+import { ArrowLeft, BarChart3, Users, Bell, Settings2, ArrowRightLeft, AlertTriangle, Download, ClipboardList, ShoppingBag, KeyRound } from "lucide-react";
 import BranchCompareReport from "@/components/BranchCompareReport";
 import TransferApprovalCenter from "@/components/TransferApprovalCenter";
 import BroadcastNotification from "@/components/BroadcastNotification";
@@ -11,16 +11,33 @@ import AtRiskMembersPanel from "@/components/AtRiskMembersPanel";
 import RegistrationReportPanel from "@/components/RegistrationReportPanel";
 import GoodsOrdersPanel from "@/components/admin/GoodsOrdersPanel";
 import MarketOrdersPanel from "@/components/admin/MarketOrdersPanel";
+import FaceKioskKeysPanel from "@/components/admin/FaceKioskKeysPanel";
 import { formatRankShort } from "@/lib/rankLabels";
 import { fetchAllRows, inChunks } from "@/lib/supabasePaging";
 import { toast } from "sonner";
 
-type AdminTab = "overview" | "branches" | "transfers" | "broadcast" | "at_risk" | "settings" | "registrations" | "goods" | "market";
+type AdminTab = "overview" | "branches" | "transfers" | "broadcast" | "at_risk" | "settings" | "registrations" | "goods" | "market" | "kiosk_keys";
+const ADMIN_TABS: readonly AdminTab[] = ["overview", "branches", "transfers", "broadcast", "at_risk", "settings", "registrations", "goods", "market", "kiosk_keys"];
+/** 전체관리자에게만 있는 탭 */
+const SUPER_ONLY_TABS: readonly AdminTab[] = ["registrations", "kiosk_keys"];
+/** /admin?tab=kiosk_keys — 검색에서 바로 그 탭으로 (2026-11-30) */
+const tabFromQuery = (v: string | null): AdminTab =>
+  v && (ADMIN_TABS as readonly string[]).includes(v) ? (v as AdminTab) : "overview";
 
 const SuperAdminDashboard = () => {
   const navigate = useNavigate();
   const { role } = useAuth();
-  const [tab, setTab] = useState<AdminTab>("overview");
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<AdminTab>(() => tabFromQuery(searchParams.get("tab")));
+  // 화면이 열린 채로 검색에서 다른 탭을 고르면 그 탭으로
+  const queryTab = searchParams.get("tab");
+  useEffect(() => {
+    if (queryTab) setTab(tabFromQuery(queryTab));
+  }, [queryTab]);
+  // 전체관리자 전용 탭 주소를 다른 계정이 열면 개요로
+  useEffect(() => {
+    if (role && role !== "super_admin" && SUPER_ONLY_TABS.includes(tab)) setTab("overview");
+  }, [role, tab]);
 
   // React Rules-of-Hooks: useQuery 는 조건부 early-return 이후에 호출되면
   // 렌더마다 hook 개수가 달라져 크래시 위험. `enabled` 로만 페치를 차단하고
@@ -113,6 +130,10 @@ const SuperAdminDashboard = () => {
     ...(role === "super_admin"
       ? [{ key: "registrations" as AdminTab, label: "등록", icon: <ClipboardList className="h-4 w-4" /> }]
       : []),
+    // 얼굴 출석 키오스크 키 보기 · 발급 — 전체관리자만 (2026-11-30 대표님 「관리자인 나만 발급할수있도록 … 간편하게 확인할수있게」). 서버(face-kiosk-admin)도 super_admin 만 받는다.
+    ...(role === "super_admin"
+      ? [{ key: "kiosk_keys" as AdminTab, label: "키오스크 키", icon: <KeyRound className="h-4 w-4" /> }]
+      : []),
   ];
 
   if (!isAuthorized) {
@@ -195,6 +216,7 @@ const SuperAdminDashboard = () => {
       {tab === "registrations" && role === "super_admin" && <RegistrationReportPanel />}
       {tab === "goods" && <GoodsOrdersPanel />}
       {tab === "market" && <MarketOrdersPanel />}
+      {tab === "kiosk_keys" && role === "super_admin" && <FaceKioskKeysPanel />}
     </div>
   );
 };

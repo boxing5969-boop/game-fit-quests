@@ -153,7 +153,9 @@ const GuardianLinkCard = () => {
               <p className="text-body font-bold text-foreground">
                 {RELATION_LABEL[l.relation]} · {l.name}님이 연결을 요청했어요
               </p>
-              <p className="mt-0.5 text-label text-muted-foreground">데스크에서 받은 QR로 들어온 요청이에요</p>
+              <p className="mt-0.5 text-label text-muted-foreground">
+                {l.via === "parent_request" ? "마이복서153에서 이름 · 번호로 보낸 요청이에요" : "데스크에서 받은 QR로 들어온 요청이에요"}
+              </p>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => doRespond(l, false)} disabled={respond.isPending} className={SUB_BTN}>
                   <X className="h-4 w-4" aria-hidden="true" />

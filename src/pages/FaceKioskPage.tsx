@@ -27,13 +27,23 @@ import { useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { toSpokenKo } from "@/lib/spokenKo";
 import { kstTime } from "@/lib/attendanceHistory";
+import { normalizeKioskKey } from "@/lib/faceKioskKeys";
+import { applyKioskAppHead } from "@/lib/kioskInstall";
+import { useKioskInstall, useScreenWakeLock } from "@/hooks/useKioskInstall";
+import { Download } from "lucide-react";
+import { KioskInstallCard } from "@/components/kiosk/KioskInstallCard";
 import { KIOSK_DEFAULTS, KIOSK_SETTINGS_POLL_MS, kioskVoiceLine, normalizeKioskSettings, rematchMs, type KioskSettings, type KioskSettingsState } from "@/lib/kioskSettings";
 import { KioskActionCard, KioskNoticeBar, KioskPausedScreen, type KioskCardView } from "@/components/kiosk/FaceKioskOverlays";
 import {
   KIOSK_AUTO_ATTEND_MS, KIOSK_EXIT_IDLE_MS, KIOSK_FINISHED_MS, KIOSK_FLOW_TEXT, KIOSK_RESULT_MS,
-  kioskAttendResult, kioskCardKind, kioskFinishedLine, kioskLeaveResult, kioskStayLine,
+  kioskAttendCheer, kioskAttendResult, kioskCardKind, kioskFinishedLine, kioskLeaveResult, kioskStayLine,
   parseKioskCheckout, parseKioskToday, remainingRatio, remainingSec, type KioskLeg, type KioskToday,
 } from "@/lib/faceKioskFlow";
+import { kstHour } from "@/lib/partnerCallTime";
+import { FACE_BURST, FACE_BURST_GAP_MS, FACE_CONSENT_LINES, averageDescriptor, shotsConsistent } from "@/lib/faceEnroll";
+
+/** 응원 글 섞기 — 늘 같은 말이 되지 않게(조합은 lib/faceKioskFlow) */
+const cheerPick = (): number => Math.floor(Math.random() * 3600);
 
 const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/face-kiosk`; // 앱측: 라이브보드 즉시 표시용
 const OS_URL = "https://153-boxing-os-api.boxing5969.workers.dev/api/face";     // 153OS: 판단·등록·장부(FC-2)
@@ -370,6 +380,20 @@ const FaceKioskPage = () => {
     return { status: res.status, json: await res.json().catch(() => ({})) };
   }, [kioskKey]);
 
+  // 명단 다시 받기 (2026-12-01) — 회원이 앱에서 얼굴을 등록 · 해제하면 153OS 설정의 list_version 이 바뀐다.
+  //   바뀌었을 때만 받는다(1분마다 설정을 읽을 때 같이 본다). 실패는 지난 명단 그대로 — 다음에 다시.
+  const listVerRef = useRef<string | null>(null);
+  const readyRef = useRef(false); // 켤 때 명단을 다 받은 뒤에만 다시 받는다
+  readyRef.current = ready;
+  const reloadProfiles = useCallback(async () => {
+    try {
+      const { status: st, json } = await osApi("list", {});
+      if (st !== 200 || !json?.success) return;
+      const list = (json?.data?.profiles || []) as { member_id: string; name: string; embedding: number[] }[];
+      profilesRef.current = list.map((r) => ({ p: { user_id: r.member_id, name: r.name, embedding: r.embedding }, f32: Float32Array.from(r.embedding) }));
+    } catch { /* 네트워크 — 지난 명단 그대로 */ }
+  }, [osApi]);
+
   // 153OS 출석 프로그램 설정 읽기 — 켤 때와 1분마다. 401(키 틀림)·404(옛 워커)·실패는 조용히 넘긴다
   // (키 문제는 명단·판정 쪽이 따로 알린다). 출입 판단과는 상관없다 — 얼굴 출석 쉬기는 인식만 멈춘다.
   useEffect(() => {
@@ -379,6 +403,13 @@ const FaceKioskPage = () => {
       try {
         const { status: st, json } = await osApi("settings", {});
         if (!alive || st !== 200 || !json?.success) return;
+        // 명단 버전이 바뀌면(앱 등록 · 해제) 명단만 다시 — 처음 본 값은 적어 두기만(켤 때 명단은 따로 받는다)
+        const ver = typeof json.data?.list_version === "string" ? (json.data.list_version as string) : null;
+        if (ver) {
+          const prev = listVerRef.current;
+          listVerRef.current = ver;
+          if (prev !== null && prev !== ver && readyRef.current) void reloadProfiles();
+        }
         // 153OS 가 자기 DB 를 못 읽어 기본값을 보낸 것(fallback) — 지난 값 그대로(쉬기로 한 키오스크가 잠깐 다시 켜지지 않게)
         if (json.data?.fallback === true) return;
         const next = normalizeKioskSettings(json.data);
@@ -394,7 +425,14 @@ const FaceKioskPage = () => {
     void load();
     const t = window.setInterval(load, KIOSK_SETTINGS_POLL_MS);
     return () => { alive = false; window.clearInterval(t); };
-  }, [kioskKey, osApi]);
+  }, [kioskKey, osApi, reloadProfiles]);
+
+  // ── 앱으로 설치 「153 얼굴출석」(2026-11-30) — 앱 안에서 옮겨 와도 키오스크 manifest · 이름으로 · 화면 켜 두기 ──
+  useEffect(() => applyKioskAppHead(), []);
+  useScreenWakeLock(!!kioskKey);
+  // 카메라 화면 [앱으로 설치] 알약 — 브라우저로 열었을 때만 · 설치한 앱에서는 숨는다(2026-12-01 대표님 「앱으로 설치 메뉴가 없는데」)
+  const kioskApp = useKioskInstall();
+  const [installOpen, setInstallOpen] = useState(false);
 
   // ── 인식 뒤 카드 — [출석](10초 뒤 자동) · [출석][퇴장](퇴장을 눌러야 실제 운동 시간) · 2026-11-25 ──
   const mountedRef = useRef(true);
@@ -442,7 +480,9 @@ const FaceKioskPage = () => {
     if (os === "fail" || app === "fail") {
       setDiag(`출석 기록 일부 실패 — 153OS:${os} · 앱:${app} (${new Date().toLocaleTimeString("ko-KR")})`);
     }
-    const r = kioskAttendResult(os, app);
+    // 응원 — 이름 부르며 건강 · 행복 (2026-12-01 대표님 「출석 확인누르면 음성도 나오게」)
+    const cheer = kioskAttendCheer(g.name, kstHour(), cheerPick());
+    const r = kioskAttendResult(os, app, cheer.screen);
     // 둘 다 실패면 30초 뒤 다시 인식되게 — 바로 풀면 차임이 계속 울린다(검수 반영)
     if (!r.ok) lastSeenRef.current.set(g.memberId, Date.now() - rematchMs(kioskRef.current) + 30_000);
     if (silent || !mountedRef.current || greetSeqRef.current !== seq) return;
@@ -450,8 +490,9 @@ const FaceKioskPage = () => {
       ? { ...cur, kind: "result", busy: false, deadline: null, result: { action: "attend", ok: r.ok, already: r.already, title: r.title, sub: r.sub } }
       : cur));
     chime(r.ok ? "ok" : "deny");
-    holdGreet(seq, r.ok ? KIOSK_RESULT_MS : 5000);
-  }, [api, osApi, chime, holdGreet]);
+    if (r.ok) speak(cheer.voice);
+    holdGreet(seq, r.ok ? KIOSK_RESULT_MS + 2500 : 5000); // 응원 음성(5초 안팎)이 끝날 때까지 카드를 둔다
+  }, [api, osApi, chime, speak, holdGreet]);
 
   /** 퇴장 — 누른 시각까지 실제 운동 시간 저장(서버 kiosk_finish_workout · XP 차액) */
   const leaveFor = useCallback(async (g: Greet) => {
@@ -463,7 +504,8 @@ const FaceKioskPage = () => {
       const { status, json } = await api({ action: "checkout", user_id: g.appUserId });
       if (status === 200) parsed = parseKioskCheckout(json);
     } catch { /* 네트워크 — 아래에서 다시 누르게 */ }
-    const r = kioskLeaveResult(parsed, g.name);
+    // 응원 — 해낸 운동 시간 · 뿌듯함 · 시간대 배웅 (2026-12-01 대표님 「퇴장 누를때도 기분좋게 성취감 뿌듯함」)
+    const r = kioskLeaveResult(parsed, g.name, { hourKst: kstHour(), pick: cheerPick() });
     if (!mountedRef.current || greetSeqRef.current !== seq) return;
     if (!r.ok && r.retry) {
       // 저장 실패 — 카드를 남기고 다시 누를 시간을 준다
@@ -479,7 +521,7 @@ const FaceKioskPage = () => {
       : cur));
     chime(r.ok ? "ok" : "deny");
     if (r.voice) speak(r.voice);
-    holdGreet(seq, r.ok ? KIOSK_RESULT_MS + 1500 : 5000);
+    holdGreet(seq, r.ok ? KIOSK_RESULT_MS + 3000 : 5000); // 응원 음성(6초 안팎)이 끝날 때까지
   }, [api, chime, speak, holdGreet]);
 
   /** 제가 아니에요 — 기록 없이 닫는다(잘못 맞춘 얼굴은 다시 인식 간격 동안 또 뜨지 않는다) */
@@ -723,20 +765,28 @@ const FaceKioskPage = () => {
   // ── 키 입력 화면 ──
   if (!kioskKey) {
     return (
-      <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 bg-background p-8">
+      <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center gap-4 overflow-y-auto bg-background p-8">
+        {/* 패드 · 휴대폰에 앱으로 먼저 설치 — 설치한 앱에서 키를 넣으면 된다(2026-11-30) */}
+        <KioskInstallCard />
         <p className="text-lg font-black text-foreground">🥊 153 얼굴 키오스크 설정</p>
         <p className="text-sm text-muted-foreground">관리자에게 받은 키오스크 키를 입력하세요 (최초 1회)</p>
-        <input
-          type="password" placeholder="키오스크 키"
-          className="w-full max-w-sm rounded-xl border border-border bg-card p-3 text-foreground"
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              const v = (e.target as HTMLInputElement).value.trim();
-              if (v) { lsSet(KEY_LS, v); setKioskKey(v); }
-            }
+        <form
+          className="flex w-full max-w-sm gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            // 띄어쓰기 · 줄바꿈은 모두 뺀다 — 관리자 「키오스크 키」 칸은 읽기 쉽게 4자씩 띄워 보인다(2026-11-30)
+            const input = (e.currentTarget.elements.namedItem("kiosk-key") as HTMLInputElement | null);
+            const v = normalizeKioskKey(input?.value ?? "");
+            if (v) { lsSet(KEY_LS, v); setKioskKey(v); }
           }}
-        />
-        <p className="text-xs text-muted-foreground">입력 후 Enter</p>
+        >
+          <input
+            name="kiosk-key" type="password" placeholder="키오스크 키" autoComplete="off"
+            className="min-w-0 flex-1 rounded-xl border border-border bg-card p-3 text-foreground"
+          />
+          <button type="submit" className="shrink-0 rounded-xl bg-primary px-4 font-bold text-primary-foreground active:scale-95">확인</button>
+        </form>
+        <p className="text-xs text-muted-foreground">붙여 넣고 [확인] 또는 Enter</p>
       </div>
     );
   }
@@ -772,6 +822,8 @@ const FaceKioskPage = () => {
         <div className="absolute inset-x-4 bottom-24 z-[95] rounded-xl bg-black/90 p-3 text-left text-[11px] leading-relaxed text-white/80">
           <p className="mb-1 font-bold text-white/50">진단 정보 (직원용 · 모서리 3번 탭으로 닫기)</p>
           <p className="break-words">{diag || "이상 없음"}</p>
+          {/* 앱으로 설치(직원용) — 앱으로 열려 있으면 안 보인다(2026-11-30) */}
+          <div className="mt-2"><KioskInstallCard tone="dark" /></div>
         </div>
       )}
 
@@ -810,6 +862,28 @@ const FaceKioskPage = () => {
         className="absolute bottom-4 right-4 rounded-full bg-black/60 px-4 py-2 text-xs text-white/70"
       >얼굴 등록</button>
 
+      {/* 앱으로 설치 (아래 가운데) — 브라우저로 열었을 때만. 크롬은 바로 설치 창, 삼성 인터넷 · 아이폰은 방법 창 (2026-12-01) */}
+      {kioskApp.kind !== "installed" && !greet && !enrollOpen && (
+        <button
+          onClick={async () => {
+            if (kioskApp.kind === "android") {
+              const ok = await kioskApp.install();
+              if (!ok) setInstallOpen(true);
+            } else setInstallOpen((v) => !v);
+          }}
+          className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-black/60 px-4 py-2 text-xs text-white/70"
+        ><Download className="h-3.5 w-3.5" /> 앱으로 설치</button>
+      )}
+      {installOpen && kioskApp.kind !== "installed" && !greet && !enrollOpen && (
+        <div className="absolute inset-x-4 bottom-16 z-[96] flex justify-center">
+          <div className="relative w-full max-w-sm rounded-2xl bg-black/90">
+            <KioskInstallCard tone="dark" />
+            <button onClick={() => setInstallOpen(false)} aria-label="닫기"
+              className="absolute right-2 top-2 rounded-full px-2 py-1 text-base text-white/70">✕</button>
+          </div>
+        </div>
+      )}
+
       {enrollOpen && (
         <EnrollSheet
           osApi={osApi}
@@ -838,8 +912,10 @@ const FaceKioskPage = () => {
 };
 
 // ── 등록 시트 ──
-// FC-5: 실회원 등록 확대 — 실시간 얼굴 감지 피드백 + 3샷 각도 가이드 + 생체정보 동의 고지 강화
-const SHOT_GUIDES = ["1/3 · 정면을 바라봐 주세요", "2/3 · 고개를 살짝 왼쪽으로", "3/3 · 고개를 살짝 오른쪽으로"];
+// FC-5: 실회원 등록 확대 — 실시간 얼굴 감지 피드백 + 생체정보 동의 고지 강화
+// 2026-12-01 대표님 「얼굴사진 3장이나 받지 말자 간편해야되」 → 3장(정면 · 왼쪽 · 오른쪽) + [저장] 을
+//   정면 한 장 [촬영하고 저장] 한 번으로. 앱 셀카 등록(src/components/face/FaceEnrollSheet)과 같은 방식 ·
+//   찍는 순간 0.3초 동안 화면 3개의 평균 하나만 보낸다 · 동의 글도 앱과 같은 줄(lib/faceEnroll FACE_CONSENT_LINES).
 
 const EnrollSheet = ({ osApi, video, onDone, onClose }: {
   osApi: (path: string, b: Record<string, unknown>) => Promise<{ status: number; json: any }>;
@@ -851,10 +927,7 @@ const EnrollSheet = ({ osApi, video, onDone, onClose }: {
   const [member, setMember] = useState<{ user_id: string; label: string; enrolled: boolean } | null>(null);
   const [consent, setConsent] = useState(false);
   const [msg, setMsg] = useState("");
-  const [shots, setShots] = useState(0);
   const [faceOk, setFaceOk] = useState(false);
-  const [capturing, setCapturing] = useState(false);
-  const embsRef = useRef<number[][]>([]);
   const [saving, setSaving] = useState(false);
 
   // 회원 선택 후: 가벼운 탐지(디텍터만, 160px)로 "얼굴 잡힘" 상태를 실시간 표시
@@ -886,32 +959,24 @@ const EnrollSheet = ({ osApi, video, onDone, onClose }: {
     }
   };
 
-  const capture = async () => {
+  // 정면 한 장 찍고 바로 저장 — 0.3초 동안 화면 3개를 보고 평균 하나만 보낸다
+  const captureAndSave = async () => {
     const fa = (window as any).faceapi;
-    if (!video.current || capturing) return;
-    setCapturing(true);
-    setMsg("촬영 중… 그대로 계세요");
-    try {
-      const det = await fa
-        .detectSingleFace(video.current, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
-        .withFaceLandmarks().withFaceDescriptor();
-      if (!det?.descriptor) { setMsg("얼굴을 찾지 못했어요 — 화면 중앙에 정면으로 서주세요"); return; }
-      embsRef.current.push(Array.from(det.descriptor as Float32Array));
-      const n = embsRef.current.length;
-      setShots(n);
-      setMsg(n >= 3 ? "충분해요! 저장을 눌러주세요" : SHOT_GUIDES[Math.min(n, 2)]);
-    } catch {
-      setMsg("촬영 오류 — 다시 시도해주세요");
-    } finally {
-      setCapturing(false);
-    }
-  };
-
-  const save = async () => {
-    if (!member || embsRef.current.length === 0) return;
+    if (!member || !video.current || saving) return;
     setSaving(true);
+    setMsg("촬영 중… 정면을 보고 그대로 계세요");
     try {
-      const { json } = await osApi("enroll", { member_id: member.user_id, embeddings: embsRef.current, consent });
+      const frames: number[][] = [];
+      for (let i = 0; i < FACE_BURST; i++) {
+        if (i > 0) await new Promise((r) => setTimeout(r, FACE_BURST_GAP_MS));
+        const det = await fa
+          .detectSingleFace(video.current, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+          .withFaceLandmarks().withFaceDescriptor();
+        if (det?.descriptor) frames.push(Array.from(det.descriptor as Float32Array));
+      }
+      const avg = frames.length >= 2 && shotsConsistent(frames) ? averageDescriptor(frames) : null;
+      if (!avg) { setMsg("얼굴을 찾지 못했어요. 혼자 화면 가운데에 정면으로 서 주세요"); return; }
+      const { json } = await osApi("enroll", { member_id: member.user_id, embeddings: [avg], consent });
       if (json?.success) { setMsg("등록 완료! 이제 얼굴만 보이면 자동 출석돼요"); setTimeout(onDone, 1200); }
       else setMsg(json?.error?.message || "등록 실패");
     } catch {
@@ -942,33 +1007,24 @@ const EnrollSheet = ({ osApi, video, onDone, onClose }: {
             <label className="flex items-start gap-2 rounded-xl bg-muted/40 p-3 text-xs text-muted-foreground">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5" />
               <span>
-                <b className="text-foreground">얼굴 특징값 수집·이용 동의 (필수)</b>
-                <span className="mt-1 block">· 수집: 얼굴 특징값(숫자 128개) — 사진·영상은 저장하지 않아요</span>
-                <span className="block">· 목적: 출석 확인 전용 (다른 용도 사용 없음)</span>
-                <span className="block">· 철회: 데스크에 요청하면 즉시 삭제돼요</span>
-                <span className="block">· 동의하지 않아도 QR 로 출석할 수 있어요</span>
+                <b className="text-foreground">얼굴 특징값 수집 · 이용 동의 (필수)</b>
+                {FACE_CONSENT_LINES.map((l) => (
+                  <span key={l.label} className="mt-1 block">· {l.label}: {l.text}</span>
+                ))}
               </span>
             </label>
             {consent && (
               <div className="flex items-center justify-between gap-2 rounded-xl bg-muted/40 px-3 py-2">
-                <p className="text-xs font-bold text-foreground">
-                  {shots >= 3 ? "촬영 완료 — 저장을 눌러주세요" : SHOT_GUIDES[shots]}
-                </p>
+                <p className="text-xs font-bold text-foreground">정면을 바라봐 주세요</p>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${faceOk ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground"}`}>
                   {faceOk ? "● 얼굴 잡힘" : "○ 얼굴을 화면에"}
                 </span>
               </div>
             )}
-            <div className="flex gap-2">
-              <button onClick={capture} disabled={!consent || !faceOk || capturing || shots >= 5}
-                className="flex-1 rounded-xl bg-secondary py-3 font-bold text-secondary-foreground disabled:opacity-40">
-                {capturing ? "촬영 중…" : `촬영 (${Math.min(shots, 3)}/3)`}
-              </button>
-              <button onClick={save} disabled={!consent || shots === 0 || saving}
-                className="flex-1 rounded-xl bg-primary py-3 font-black text-primary-foreground disabled:opacity-40">
-                {saving ? "저장 중…" : "저장"}
-              </button>
-            </div>
+            <button onClick={captureAndSave} disabled={!consent || !faceOk || saving}
+              className="w-full rounded-xl bg-primary py-3 font-black text-primary-foreground disabled:opacity-40">
+              {saving ? "등록 중…" : "촬영하고 저장"}
+            </button>
           </div>
         )}
         {msg && <p className="mt-2 text-sm text-primary">{msg}</p>}

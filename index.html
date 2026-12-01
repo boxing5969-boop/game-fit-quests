@@ -74,6 +74,26 @@
          회원이 다크를 고르면 ThemeColorSync(src/components/theme) 가 theme-color 를 #0B0F17 로 바꾼다. -->
     <meta name="theme-color" content="#F2F4F6" />
     <meta name="color-scheme" content="light dark" />
+    <!-- 얼굴 출석 키오스크(/face-kiosk)는 따로 설치되는 앱 「153 얼굴출석」(2026-11-30) — 처음부터 그 manifest · 이름 · 아이콘으로.
+         설치 창(beforeinstallprompt)이 키오스크 화면보다 먼저 와도 잡아 둔다(src/hooks/useKioskInstall.ts · src/lib/kioskInstall.ts). -->
+    <script>
+      if (location.pathname.indexOf("/face-kiosk") === 0) {
+        (function () {
+          var set = function (sel, attr, val) {
+            var el = document.querySelector(sel);
+            if (el) el.setAttribute(attr, val);
+          };
+          set('link[rel="manifest"]', "href", "/face-kiosk.webmanifest");
+          set('link[rel="apple-touch-icon"]', "href", "/icons/face-kiosk-apple-180.png");
+          set('meta[name="apple-mobile-web-app-title"]', "content", "153 얼굴출석");
+          set('meta[name="application-name"]', "content", "153 얼굴출석");
+          window.addEventListener("beforeinstallprompt", function (e) {
+            e.preventDefault();
+            window.__kioskInstallPrompt = e;
+          });
+        })();
+      }
+    </script>
 
     <!-- Warm up Supabase (data) and jsDelivr/Google Fonts (static assets)
          TCP+TLS so the first API call and the font paint both skip a

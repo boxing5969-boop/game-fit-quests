@@ -29,6 +29,7 @@ import BulkMemberImport from "@/components/admin/BulkMemberImport";
 import DmHeaderButton from "@/components/dm/DmHeaderButton";
 import NotificationBellButton from "@/components/notifications/NotificationBellButton";
 import PushOptInCard from "@/components/notifications/PushOptInCard";
+import LeaderHome from "@/components/leader/LeaderHome";
 import { ViewAsMemberButton } from "@/components/admin/ViewAsMember";
 import { toast } from "sonner";
 
@@ -88,6 +89,20 @@ const BranchManagerHome = () => {
   useEffect(() => {
     if (tabParam) setMainTab(tabParam);
   }, [tabParam]);
+  // 수강권 홀딩·양도·환불 신청 알림(/manager?focus=membership · 2026-11-30) → 신청 칸으로 내려 준다.
+  // 칸은 신청 목록을 받은 뒤에야 그려지므로 0.25초마다 최대 4초 찾는다(화면 두 벌 중 보이는 쪽).
+  const focusParam = params.get("focus");
+  useEffect(() => {
+    if (focusParam !== "membership") return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      const el = Array.from(document.querySelectorAll<HTMLElement>("[data-membership-requests]")).find((n) => n.offsetParent !== null);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (el || tries >= 16) window.clearInterval(timer);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [focusParam]);
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [page, setPage] = useState(1);
@@ -757,6 +772,9 @@ const BranchManagerHome = () => {
           </div>
         </div>
 
+        {/* 🧭 지도자 홈 — 맨 위 (2026-11-26 · 켠 지점 지도진 · 본사에게만) */}
+        <LeaderHome className="mb-4" />
+
         {/* 💳 앱 결제 알림 — 이 기기 휴대폰 알림 켜기 (켜져 있으면 안 보인다 · 2026-10-01) */}
         <PushOptInCard variant="manager" className="mb-4" />
 
@@ -933,6 +951,9 @@ const BranchManagerHome = () => {
               <NotificationBellButton />
             </div>
           </div>
+
+          {/* 🧭 지도자 홈 — 맨 위 (2026-11-26 · 켠 지점 지도진 · 본사에게만) */}
+          <LeaderHome className="mb-4" />
 
           {/* 💳 앱 결제 알림 — 데스크 PC 도 크롬이면 알림을 받을 수 있다 */}
           <PushOptInCard variant="manager" className="mb-4" />

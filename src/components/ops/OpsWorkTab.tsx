@@ -27,9 +27,12 @@
  *     — OpsPtPay · src/lib/opsPtPay.ts
  *   PT 월 마감 (2026-11-16 2-2): 달이 끝나면 코치 「확정」 → 대표님 · 회계매니저 「승인」 = 그 달 수당 잠금. 코치 화면 맨 위에 확정할 달,
  *     관리자 '확인할 것'에 승인 대기(돈을 보는 분만), 근무자 줄 · 합계는 잠긴 달이면 승인본 — OpsPtClose · src/lib/opsPtClose.ts
+ *   알림 링크 「누르면 바로 그 화면」 (2026-11-26 대표님 「근무 메뉴로는 가는데 PT 확인 메뉴까지는 못 가네」): &b=<지점> 그 지점부터 ·
+ *     &pt=check(PT 이틀 넘은 확인 필요) → 그 코치 카드 'PT' 탭 「확인 필요」 · &staff=<카드>&day=<날짜>(출근 기록 없음) → 그날 시트 ·
+ *     링크의 근무자가 보고 있는 지점에 없으면 관리하는 다른 지점에서 찾는다 — src/lib/opsLink.ts
  *   계산은 src/lib/opsWork.ts 한 곳 — 서버는 자료만.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronRight, ClipboardCheck, FileSignature, Flag, Plus, ReceiptText } from "lucide-react";
 import { toast } from "sonner";
@@ -69,7 +72,8 @@ import {
   type OpsMe,
   type OpsMonthData,
 } from "@/services/opsService";
-import { computePtMonth, type OpsPtSummary } from "@/lib/opsPt";
+import { computePtMonth, withPtLabels, type OpsPtSummary } from "@/lib/opsPt";
+import { OPS_LINK_KEYS, isOpsDay, isOpsTodoKind, matchOpsBranch, ptCheckTarget } from "@/lib/opsLink";
 import { ptCloseTodoText, type PtStatement } from "@/lib/opsPtClose";
 import { ptPayBasis, ptPayMonth, ptPayMonthCovered } from "@/lib/opsPtPay";
 import { matchPtRecord, ptCounts } from "@/lib/opsPtRecord";
@@ -143,7 +147,13 @@ const entryLine = (e: OpsEntry, byId: Map<string, OpsStaff>) => {
 const OpsWorkTab = ({ me }: { me: OpsMe }) => {
   const today = kstToday();
   const branches = useMemo(() => [...new Set([...me.manage, ...me.mine.map((m) => m.branch)])], [me]);
+  const [params, setParams] = useSearchParams();
+  // 알림 링크 「누르면 바로 그 화면」(2026-11-26 · lib/opsLink) — &b=<지점> 이면 그 지점부터, &day=<날짜> 가 지난달이면 그 달부터 연다
+  const linkBranch = matchOpsBranch(branches, params.get("b"));
+  const linkDay = params.get("day");
+  const linkMonth = isOpsDay(linkDay) && linkDay <= today ? monthOf(linkDay) : null;
   const [branch, setBranchState] = useState<string | null>(() => {
+    if (linkBranch) return linkBranch;
     const saved = readOpsBranch();
     return saved && branches.includes(saved) ? saved : branches[0] ?? null;
   });
@@ -154,10 +164,45 @@ const OpsWorkTab = ({ me }: { me: OpsMe }) => {
     setBranchState(b);
     saveOpsBranch(b);
   };
-  const [month, setMonth] = useState(() => monthOf(today));
+  const [month, setMonth] = useState(() => linkMonth ?? monthOf(today));
+  //   이미 열려 있던 근무 탭에 휴대폰 알림으로 왔을 때도 그 지점 · 그 달로
+  useEffect(() => {
+    if (linkBranch && linkBranch !== branch) setBranch(linkBranch);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkBranch]);
+  useEffect(() => {
+    if (linkMonth) setMonth(linkMonth);
+  }, [linkMonth]);
+  //   지점만 담긴 링크(&b= 하나)는 지점을 바꾼 뒤 지운다 — 가리키는 곳(pt · staff …)이 있으면 그 화면이 다 쓰고 함께 지운다
+  useEffect(() => {
+    if (!params.has("b") || (linkBranch && branch !== linkBranch)) return;
+    if (OPS_LINK_KEYS.some((k) => k !== "b" && params.has(k))) return;
+    setParams(
+      (p) => {
+        p.delete("b");
+        return p;
+      },
+      { replace: true },
+    );
+  }, [params, linkBranch, branch, setParams]);
+  //   링크가 가리키는 근무자가 이 지점에 없으면(지점이 안 적힌 옛 알림) 관리하는 다른 지점을 한 번씩 찾아본다 — ManagerView 가 부른다
+  const seekTried = useRef<string[]>([]);
+  const seekNext = useCallback((): boolean => {
+    if (branch && !seekTried.current.includes(branch)) seekTried.current.push(branch);
+    const next = me.manage.find((b) => !seekTried.current.includes(b));
+    if (!next) {
+      seekTried.current = [];
+      return false;
+    }
+    setBranchState(next);
+    saveOpsBranch(next);
+    return true;
+  }, [branch, me.manage]);
+  const seekDone = useCallback(() => {
+    seekTried.current = [];
+  }, []);
   const q = useOpsMonth(branch, month);
   // 계약서 한 장 — 알림 링크 /office?tab=work&contract=<id> · 코치님 '내 계약서' (2026-11-03)
-  const [params, setParams] = useSearchParams();
   const contractParam = params.get("contract");
   const contractId = contractParam && /^[0-9a-f-]{36}$/i.test(contractParam) ? contractParam : null;
   // PT 기록 예시 화면 — /office?tab=work&demo=1 (지어낸 자료, 서버를 부르지 않는다)
@@ -218,7 +263,7 @@ const OpsWorkTab = ({ me }: { me: OpsMe }) => {
           </button>
         </div>
       ) : q.data.manage ? (
-        <ManagerView data={q.data} ptDemo={ptDemo} />
+        <ManagerView data={q.data} ptDemo={ptDemo} seekNext={seekNext} seekDone={seekDone} />
       ) : (
         <CoachView data={q.data} onOpenContract={openContract} ptDemo={ptDemo} />
       )}
@@ -228,7 +273,18 @@ const OpsWorkTab = ({ me }: { me: OpsMe }) => {
 };
 
 // ───────────────────────── 관리 (대표님 · 지점장 · 회계매니저) ─────────────────────────
-const ManagerView = ({ data, ptDemo }: { data: OpsMonthData; ptDemo: boolean }) => {
+const ManagerView = ({
+  data,
+  ptDemo,
+  seekNext,
+  seekDone,
+}: {
+  data: OpsMonthData;
+  ptDemo: boolean;
+  /** 링크의 근무자가 이 지점에 없을 때 다른 지점으로 넘겨 찾기 — 넘겼으면 true */
+  seekNext: () => boolean;
+  seekDone: () => void;
+}) => {
   const decide = useOpsEntryDecide();
   const byId = useMemo(() => buildStaffById(data), [data]);
   const ctx = useMemo(
@@ -253,7 +309,10 @@ const ManagerView = ({ data, ptDemo }: { data: OpsMonthData; ptDemo: boolean }) 
   // PT — 브로제이 차감 기록 → 코치별 수당 (2026-10-29). PT 위탁 코치가 있는 지점만 읽는다
   const ptCoaches = data.staff.filter((s) => s.pt_freelancer);
   const ptQ = useOpsPtMonth(data.branch, data.month, ptCoaches.length > 0);
-  const pt = ptQ.data;
+  // PT 기록(2026-11-11) — 켠 지점만: 코치별 확인 필요(사유 없는 차감 · 차감 대기 · 기록 없는 입장 · 늦은 기록)
+  const ptRecQ = useOpsPtRecord(data.branch, { enabled: ptCoaches.length > 0, demo: ptDemo, demoManage: true });
+  // 회원 이름은 PT 이름표로(2026-11-26 대표님 「이름이 이상하게 나와」 — 앱 이름이 기호 · 자음인 회원) · 화면 글자만, 계산 그대로
+  const pt = useMemo(() => withPtLabels(ptQ.data, ptRecQ.data?.members), [ptQ.data, ptRecQ.data]);
   // 돈 = 대표님 · 회계매니저(data.pay). 예전 서버(pay 없음)는 관리자 = 돈
   const canPay = data.pay ?? data.manage;
   const ptPay = !!pt && (pt.pay ?? pt.manage) && canPay;
@@ -265,8 +324,6 @@ const ManagerView = ({ data, ptDemo }: { data: OpsMonthData; ptDemo: boolean }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pt, data.staff, ptPay]);
   const ptToCheck = pt ? pt.events.filter((e) => e.status === "check") : [];
-  // PT 기록(2026-11-11) — 켠 지점만: 코치별 확인 필요(사유 없는 차감 · 차감 대기 · 기록 없는 입장 · 늦은 기록)
-  const ptRecQ = useOpsPtRecord(data.branch, { enabled: ptCoaches.length > 0, demo: ptDemo, demoManage: true });
   const ptRec = useMemo(() => (ptRecQ.data?.on ? matchPtRecord(ptRecQ.data) : null), [ptRecQ.data]);
   const ptRecTodo = ptRec
     ? ptCoaches.map((c) => ({ staff: c, n: ptCounts(ptRec, ptDemo ? PT_SAMPLE_COACH : c.id, true).total })).filter((x) => x.n > 0)
@@ -326,21 +383,141 @@ const ManagerView = ({ data, ptDemo }: { data: OpsMonthData; ptDemo: boolean }) 
         }))
         .filter((x) => x.n > 0)
     : [];
-  // 알림 링크 /office?tab=work&ptcoach=<근무자 카드> — 그 코치의 'PT' 탭을 연다(오류 신고 알림)
+  // ── 알림 링크 「누르면 바로 그 화면」 — 다 쓰면 주소에서 지운다(지점 b 도 함께 · lib/opsLink)
   const [params, setParams] = useSearchParams();
+  const dropLink = useCallback(
+    (...keys: string[]) =>
+      setParams(
+        (p) => {
+          for (const k of keys) p.delete(k);
+          p.delete("b");
+          return p;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+  // /office?tab=work&ptcoach=<근무자 카드> — 그 코치의 'PT' 탭을 연다(오류 신고 · 물어보기 답 알림)
+  //   이 지점 근무자가 아니면 관리하는 다른 지점에서 찾는다(2026-11-26 — 다른 지점을 보고 있으면 안 열리던 것)
   const ptCoachParam = params.get("ptcoach");
   useEffect(() => {
     if (!ptCoachParam) return;
     const s = data.staff.find((x) => x.id === ptCoachParam);
+    if (!s && seekNext()) return;
+    seekDone();
     if (s) setStaffSheet({ staff: s, tab: "pt" });
-    setParams(
-      (p) => {
-        p.delete("ptcoach");
-        return p;
-      },
-      { replace: true },
+    dropLink("ptcoach");
+  }, [ptCoachParam, data.staff, seekNext, seekDone, dropLink]);
+  // 「PT 기록 · 이틀 넘은 확인 필요」 — /office?tab=work&pt=check&b=<지점> (2026-11-26 대표님 「PT 확인 메뉴까지 바로」)
+  //   확인할 PT 기록이 있는 코치 카드의 'PT' 탭을 열고 「확인 필요」로 내려간다 · 그런 코치가 여럿이면 '확인할 것'으로 내려간다
+  const ptCheckParam = params.get("pt") === "check";
+  const ptLinkReady = ptCoaches.length === 0 || ((ptQ.isSuccess || ptQ.isError) && (ptRecQ.isSuccess || ptRecQ.isError));
+  const [ptFocus, setPtFocus] = useState(false);
+  const todoRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!ptCheckParam || !ptLinkReady) return;
+    const target = ptCheckTarget(
+      ptRecTodo.map((x) => x.staff.id),
+      ptCoaches.filter((c) => c.active).map((c) => c.id),
     );
-  }, [ptCoachParam, data.staff, setParams]);
+    const s = target.kind === "coach" ? data.staff.find((x) => x.id === target.staffId) : undefined;
+    if (s) {
+      // PT 자료가 없으면(서버 오류) 'PT' 탭이 비어 보인다 — 그때는 카드만 연다
+      setPtFocus(!!pt);
+      setStaffSheet({ staff: s, tab: pt ? "pt" : undefined });
+    } else if (target.kind === "list") {
+      window.setTimeout(() => todoRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 150);
+    } else {
+      toast("확인할 PT 기록이 없어요");
+    }
+    dropLink("pt");
+    // 준비된 그 순간의 자료로 한 번만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ptCheckParam, ptLinkReady]);
+  // 「📍 출근 기록 없음 · 이름」 — /office?tab=work&b=<지점>&staff=<근무자 카드>&day=<날짜> → 그 코치의 그날 시트
+  //   옛 알림은 staffname=<이름>. 그날이 지난달이면 근무 탭이 그 달로 넘긴 뒤에 연다 · 이 지점에 없으면 다른 지점에서 찾는다
+  const staffParam = params.get("staff");
+  const staffNameParam = params.get("staffname");
+  const dayParam = params.get("day");
+  const entryParam = params.get("entry");
+  const dutyRepParam = params.get("dutyreport");
+  const todoParam = params.get("todo");
+  const approvalLink = !!entryParam || !!dutyRepParam || isOpsTodoKind(todoParam);
+  useEffect(() => {
+    if ((!staffParam && !staffNameParam) || approvalLink) return;
+    const day = isOpsDay(dayParam) && dayParam <= data.today ? dayParam : null;
+    if (day && day.slice(0, 7) !== data.month.slice(0, 7)) return; // 근무 탭이 그 달로 넘기는 중
+    const s =
+      data.staff.find((x) => x.id === staffParam) ??
+      (staffNameParam ? data.staff.find((x) => x.name === staffNameParam.trim()) : undefined);
+    if (!s && seekNext()) return;
+    seekDone();
+    if (!s) toast("이 근무자를 찾지 못했어요 — 아래 근무자 목록에서 골라 주세요");
+    else if (day && months.get(s.id)?.days.some((d) => d.date === day)) setDaySheet({ staffId: s.id, date: day });
+    else setStaffSheet({ staff: s });
+    dropLink("staff", "staffname", "day");
+  }, [staffParam, staffNameParam, dayParam, approvalLink, data.today, data.month, data.staff, months, seekNext, seekDone, dropLink]);
+  // 「⏱ 연장 근무 신청」 · 「🔁 수업 대타 요청」 · 「📍 출근 신고」 (2026-11-26 대표님 「연장근무신청했는데 이것도 클릭하면 바로 할수있게해줘」)
+  //   /office?tab=work&b=<지점>&entry=<요청> 또는 &dutyreport=<신고> (&day=<날짜>) → 「확인할 것」의 그 줄(승인 · 반려)로 내려가 잠깐 빛난다.
+  //   옛 알림은 todo=overtime|cover|duty + staffname + day 로 같은 줄을 찾는다. 이미 처리됐으면 알리고 그날 시트를 연다
+  const [focus, setFocus] = useState<{ kind: "entry" | "duty"; id: string } | null>(null);
+  const dutyReady = dutyQ.isSuccess || dutyQ.isError;
+  useEffect(() => {
+    if (!approvalLink) return;
+    const day = isOpsDay(dayParam) && dayParam <= data.today ? dayParam : null;
+    if (day && day.slice(0, 7) !== data.month.slice(0, 7)) return; // 근무 탭이 그 달로 넘기는 중
+    const wantDuty = !!dutyRepParam || todoParam === "duty";
+    if (wantDuty && !dutyReady) return;
+    const who = staffNameParam?.trim() || null;
+    const openDay = (staffId: string, date: string) => {
+      if (months.get(staffId)?.days.some((d) => d.date === date)) setDaySheet({ staffId, date });
+    };
+    if (!wantDuty) {
+      const kinds = todoParam === "overtime" || todoParam === "cover" ? [todoParam] : ["overtime", "cover"];
+      const cands = data.entries.filter((e) =>
+        entryParam
+          ? e.id === entryParam
+          : kinds.includes(e.kind) && (!day || e.work_date === day) && (!who || byId.get(e.staff_id)?.name === who),
+      );
+      const e = cands.find((x) => x.status === "pending") ?? cands[0];
+      if (!e && seekNext()) return;
+      seekDone();
+      if (!e) toast("이 요청을 찾지 못했어요 — 이미 처리됐을 수 있어요");
+      else if (e.status === "pending") setFocus({ kind: "entry", id: e.id });
+      else {
+        toast(e.status === "approved" ? "이미 승인한 요청이에요" : e.status === "rejected" ? "이미 반려한 요청이에요" : "취소된 요청이에요");
+        openDay(e.staff_id, e.work_date);
+      }
+    } else {
+      const cands = (duty?.reports ?? []).filter((r) =>
+        dutyRepParam ? r.id === dutyRepParam : (!day || r.work_date === day) && (!who || r.staff_name === who),
+      );
+      const r = cands.find((x) => x.status === "open") ?? cands[0];
+      if (!r && seekNext()) return;
+      seekDone();
+      if (!r) toast("이 출근 신고를 찾지 못했어요 — 이미 처리됐을 수 있어요");
+      else if (r.status === "open") setFocus({ kind: "duty", id: r.id });
+      else {
+        toast("이미 처리한 출근 신고예요");
+        openDay(r.staff_id, r.work_date);
+      }
+    }
+    dropLink("entry", "dutyreport", "todo", "staff", "staffname", "day");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [approvalLink, entryParam, dutyRepParam, todoParam, staffNameParam, dayParam, dutyReady, data.today, data.month, data.entries, duty]);
+  //   찾은 줄로 내려가 4초 동안 빛나게
+  useEffect(() => {
+    if (!focus) return;
+    const t1 = window.setTimeout(
+      () => document.getElementById(`ops-${focus.kind}-${focus.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }),
+      150,
+    );
+    const t2 = window.setTimeout(() => setFocus(null), 4000);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [focus]);
 
   // 계약서 — 돈을 보는 분(계약서에 시급이 있다)만: 근무자마다 '계약서 없음 · 서명 대기 · 사본 아직' (2026-11-03)
   const contractsQ = useOpsContractBranch(data.branch, canPay);
@@ -423,13 +600,14 @@ const ManagerView = ({ data, ptDemo }: { data: OpsMonthData; ptDemo: boolean }) 
         ptRepTodo.length > 0 ||
         ptCloseTodo.length > 0 ||
         dutyOpenList.length > 0) && (
-        <section className={card}>
+        <section ref={todoRef} className={cn(card, "scroll-mt-4")}>
           <h2 className="text-heading font-black text-foreground">확인할 것</h2>
           {duty && (
             <DutyManagerList
               data={duty}
               actions={dutyAct}
               hq={data.hq}
+              focusId={focus?.kind === "duty" ? focus.id : null}
               scheduledOf={(r) => months.get(r.staff_id)?.days.find((d) => d.date === r.work_date)?.scheduledMin ?? null}
               onOpenDay={(r) => {
                 if (months.get(r.staff_id)?.days.some((d) => d.date === r.work_date)) setDaySheet({ staffId: r.staff_id, date: r.work_date });
@@ -525,7 +703,14 @@ const ManagerView = ({ data, ptDemo }: { data: OpsMonthData; ptDemo: boolean }) 
               {pending.map((e) => {
                 const canDecide = e.kind === "cover" || data.hq;
                 return (
-                  <li key={e.id} className="rounded-xl bg-amber-50 p-3">
+                  <li
+                    key={e.id}
+                    id={`ops-entry-${e.id}`}
+                    className={cn(
+                      "scroll-mt-24 rounded-xl bg-amber-50 p-3 transition-shadow",
+                      focus?.kind === "entry" && focus.id === e.id && "ring-2 ring-primary ring-offset-2",
+                    )}
+                  >
                     <p className="text-label font-bold text-amber-800">
                       {ENTRY_TITLE[e.kind]} · {fmtDay(e.work_date)}
                     </p>
@@ -697,7 +882,10 @@ const ManagerView = ({ data, ptDemo }: { data: OpsMonthData; ptDemo: boolean }) 
 
       <OpsStaffSheet
         open={!!staffSheet}
-        onClose={() => setStaffSheet(null)}
+        onClose={() => {
+          setStaffSheet(null);
+          setPtFocus(false);
+        }}
         branch={data.branch}
         staff={openStaff}
         rules={data.rules}
@@ -708,7 +896,15 @@ const ManagerView = ({ data, ptDemo }: { data: OpsMonthData; ptDemo: boolean }) 
         ptPanel={
           openStaff?.pt_freelancer && pt && ptByCoach.get(openStaff.id) ? (
             <>
-              <OpsPtRecord branch={data.branch} manage payBelow coachId={ptDemo ? PT_SAMPLE_COACH : openStaff.id} month={data.month} demo={ptDemo} />
+              <OpsPtRecord
+                branch={data.branch}
+                manage
+                payBelow
+                coachId={ptDemo ? PT_SAMPLE_COACH : openStaff.id}
+                month={data.month}
+                demo={ptDemo}
+                focusTodo={ptFocus}
+              />
               <OpsPtPay
                 branch={data.branch}
                 coachId={ptDemo ? PT_SAMPLE_COACH : openStaff.id}
@@ -813,9 +1009,12 @@ const CoachView = ({ data, onOpenContract, ptDemo }: { data: OpsMonthData; onOpe
   // PT 위탁 코치 — 내 PT 회원 · 이번 달 차감 · 내 PT 수당(서버가 본인에게 수당표를 보낼 때만)
   const ptQ = useOpsPtMonth(data.branch, data.month, !!mine?.pt_freelancer);
   const ptPay = !!ptQ.data?.pay && (ptQ.data?.rates.length ?? 0) > 0;
+  //   내 PT 회원 이름도 PT 이름표로(2026-11-26) — 아래 「오늘 PT」와 같은 자료(같은 캐시)라 서버를 더 부르지 않는다
+  const ptRecQ = useOpsPtRecord(data.branch, { enabled: !!mine?.pt_freelancer && !ptDemo });
+  const ptShown = useMemo(() => withPtLabels(ptQ.data, ptRecQ.data?.members), [ptQ.data, ptRecQ.data]);
   const ptSummary = useMemo(
-    () => (ptQ.data && mine ? computePtMonth(ptQ.data.events, ptQ.data.members, ptPay ? ptQ.data.rates : null, mine.id) : null),
-    [ptQ.data, mine, ptPay],
+    () => (ptShown && mine ? computePtMonth(ptShown.events, ptShown.members, ptPay ? ptShown.rates : null, mine.id) : null),
+    [ptShown, mine, ptPay],
   );
   // PT 월 마감(2026-11-16 2-2) — 달이 끝나면 내 수당 줄을 보고 확정한다. 서버에 마감 함수가 없으면 null(예전 화면)
   const ptCloseCtx = usePtCloseBook(data.branch, ptPay && ptQ.data ? ptQ.data.rates : null, { enabled: !!mine?.pt_freelancer && !ptDemo });
@@ -933,7 +1132,7 @@ const CoachView = ({ data, onOpenContract, ptDemo }: { data: OpsMonthData; onOpe
           {!ptDemo && (
             <OpsPtPay branch={data.branch} coachId={mine.id} month={data.month} rates={ptPay ? ptQ.data.rates : null} monthEvents={ptQ.data.events} panelBelow />
           )}
-          <OpsPtPanel summary={ptSummary} events={ptQ.data.events.filter((e) => e.coach_staff_id === mine.id)} manage={false} showPay={ptPay} />
+          <OpsPtPanel summary={ptSummary} events={(ptShown ?? ptQ.data).events.filter((e) => e.coach_staff_id === mine.id)} manage={false} showPay={ptPay} />
         </section>
       )}
 

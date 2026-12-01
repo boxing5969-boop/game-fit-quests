@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from email.utils import parsedate_to_datetime
@@ -323,8 +324,11 @@ ENCODERS = {
     "h264_nvenc": ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "{q}", "-b:v", "0"],
     "h264_qsv": ["-c:v", "h264_qsv", "-global_quality", "{q}", "-look_ahead", "0"],
     "h264_amf": ["-c:v", "h264_amf", "-quality", "speed", "-rc", "cqp", "-qp_i", "{q}", "-qp_p", "{q}"],
-    "libx264": ["-c:v", "libx264", "-preset", "veryfast", "-crf", "{q}"],
+    "libx264": ["-c:v", "libx264", "-preset", "veryfast", "-crf", "{q}", "-sc_threshold", "0"],
 }
+# 조각 이름은 상대 경로로만 준다 — ffmpeg 를 그 폴더(cwd)에서 돌린다.
+# 윈도우의 strftime 은 폴더 이름에 한글이 있으면 빈 이름을 돌려줘 녹화가 바로 멈춘다(2026-11-26 선릉 노트북 · 「앱 자료」 폴더).
+SEG_PATTERN = "%Y%m%d-%H%M%S.ts"
 
 
 def pick_encoder(cfg: dict) -> str:
@@ -357,16 +361,68 @@ def camera_input(cfg: dict) -> list[str]:
     return a + ["-i", cam or "/dev/video0"]
 
 
-def record_args(cfg: dict, enc: str, raw: Path, seconds: float | None = None) -> list[str]:
+def camera_app_running() -> bool:
+    """윈도우 카메라 앱(WindowsCamera.exe)이 떠 있나 — 떠 있으면 녹화 · 시험이 카메라를 못 잡는다."""
+    if platform.system() != "Windows":
+        return False
+    try:
+        r = subprocess.run(["tasklist", "/FI", "IMAGENAME eq WindowsCamera.exe", "/NH", "/FO", "CSV"],
+                           capture_output=True, text=True, timeout=15, creationflags=0x08000000)
+        return "windowscamera.exe" in (r.stdout or "").lower()
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def close_camera_app(quiet: bool = False) -> bool:
+    """윈도우 카메라 앱이 떠 있으면 닫는다(2026-12-01 대표님 승인 — 녹화 · 시험 · 앱 「지금 화면」 때). 닫았으면 True."""
+    if not camera_app_running():
+        return False
+    try:
+        subprocess.run(["taskkill", "/IM", "WindowsCamera.exe", "/F"], capture_output=True, text=True, timeout=15,
+                       creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    time.sleep(1.5)
+    if not quiet:
+        print("■ 윈도우 카메라 앱이 카메라를 잡고 있어서 닫았어요.")
+    return True
+
+
+def apply_camera_settings(cfg: dict) -> None:
+    """camera_settings.json 의 controls(줌 · 초점 · 화이트밸런스 · 깜빡임 …)를 녹화 전에 카메라에 다시 넣는다.
+    웹캠은 뽑았다 꽂거나 노트북을 다시 켜면 기본값으로 돌아가기 때문(윈도우 · camera_ctl.ps1 · 2026-11-30)."""
+    path, ctl = HERE / "camera_settings.json", HERE / "camera_ctl.ps1"
+    if platform.system() != "Windows" or not path.exists() or not ctl.exists() or not cfg.get("camera"):
+        return
+    try:
+        controls = [c for c in json.loads(path.read_text(encoding="utf-8")).get("controls", []) if c]
+    except ValueError:
+        print("[알림] camera_settings.json 을 읽지 못해 카메라 설정은 그대로 둡니다.")
+        return
+    if not controls:
+        return
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ctl), "set",
+                            ";".join(controls), cfg["camera"]], capture_output=True, text=True, timeout=90)
+        bad = [ln for ln in (r.stdout or "").splitlines() if ln.startswith("set ") and not ln.endswith("hr 0x0")]
+        if r.returncode != 0 or bad:
+            print(f"[알림] 카메라 설정 일부가 안 들어갔어요: {(bad or [r.stdout.strip()[:200]])[0]}")
+        else:
+            print(f"■ 카메라 설정 다시 넣음 ({len(controls)}개: {', '.join(c.split('=')[0].split(':')[1] for c in controls)})")
+    except (subprocess.SubprocessError, OSError) as e:
+        print(f"[알림] 카메라 설정을 넣지 못했어요: {e}")
+
+
+def record_args(cfg: dict, enc: str, seconds: float | None = None) -> list[str]:
+    """녹화 명령 — 조각을 쓸 폴더를 cwd 로 주고 돌린다(SEG_PATTERN 참고)."""
     q = str(cfg["quality"])
     a = ["ffmpeg", "-hide_banner", "-loglevel", "warning", *camera_input(cfg), "-an",
          "-map", "0:v:0", "-pix_fmt", "yuv420p", *[x.replace("{q}", q) for x in ENCODERS[enc]],
-         "-g", str(int(cfg["framerate"]) * 2), "-sc_threshold", "0"]
+         "-g", str(int(cfg["framerate"]) * 2)]
     if seconds:
         a += ["-t", str(seconds)]
     a += ["-f", "segment", "-segment_time", str(int(cfg["segment_minutes"]) * 60), "-segment_atclocktime", "1",
-          "-segment_format", "mpegts", "-reset_timestamps", "1", "-strftime", "1",
-          str(raw / "%Y%m%d-%H%M%S.ts")]
+          "-segment_format", "mpegts", "-reset_timestamps", "1", "-strftime", "1", SEG_PATTERN]
     return a
 
 
@@ -382,10 +438,12 @@ def cmd_record(args: argparse.Namespace) -> int:
     if free_gb < 20:
         print(f"[알림] 남은 디스크 {free_gb:.0f}GB — 하루 5시간이면 약 10GB를 써요.")
     enc = pick_encoder(cfg)
+    close_camera_app()
+    apply_camera_settings(cfg)
     print(f"■ 녹화 시작 — {cfg['video_size']} {cfg['framerate']}fps · 소리 없음 · {enc} · {cfg['segment_minutes']}분 조각 → {raw}")
     print("  끝내려면 이 창에서 Ctrl+C (조각은 그대로 남아요)")
     try:
-        return subprocess.run(record_args(cfg, enc, raw, args.seconds)).returncode
+        return subprocess.run(record_args(cfg, enc, args.seconds), cwd=raw).returncode
     except KeyboardInterrupt:
         print("\n■ 녹화를 멈췄어요.")
         return 0
@@ -397,8 +455,10 @@ def cmd_test_camera(args: argparse.Namespace) -> int:
     test_dir = HERE / "camera_test"
     test_dir.mkdir(exist_ok=True)
     enc = pick_encoder(cfg)
+    close_camera_app()
+    apply_camera_settings(cfg)
     print(f"■ 카메라 5초 시험 ({enc}) …")
-    r = subprocess.run(record_args(cfg, enc, test_dir, 5))
+    r = subprocess.run(record_args(cfg, enc, 5), cwd=test_dir)
     files = sorted(test_dir.glob("*.ts"))
     if r.returncode == 0 and files:
         print(f"✓ 됐어요: {files[-1]} — 열어서 화면이 링 전체를 담는지 보세요.")

@@ -104,10 +104,15 @@ describe("수업 도장 칸", () => {
     ]);
   });
 
-  it("오늘 레벨이 올랐으면 오늘 출석은 지난 레벨 몫 — 이번 레벨 칸에 「오늘」이 없다", () => {
+  it("코치 승인으로 오늘 레벨이 올랐으면 오늘 출석은 지난 레벨 몫 — 이번 레벨 칸에 「오늘」이 없다", () => {
     const s = questStamps({ ...base, level: 5, progressFloor: 0, progress: 0, attendedToday: true, leveledUpToday: true });
     expect(s.map((x) => x.state)).toEqual(["next", "todo", "todo"]);
     expect(s.map((x) => x.day)).toEqual([13, 14, 15]);
+  });
+
+  it("출석 자동 승급(2026-11-27~) — 승급시킨 오늘 출석이 새 레벨 첫 칸 「오늘」", () => {
+    const s = questStamps({ ...base, level: 5, progressFloor: 1, progress: 1, attendedToday: true, leveledUpToday: true });
+    expect(s.map((x) => x.state)).toEqual(["today", "next", "todo"]);
   });
 
   it("요건을 넘긴 진행도(심사 대기 중 더 온 출석)는 칸을 넘치지 않는다 · 다음 칸 없음", () => {
@@ -139,11 +144,15 @@ describe("오늘 레벨이 올랐나", () => {
     expect(leveledUpToday({ ...base, since: "2026-11-17T14:59:00.000Z" })).toBe(false);
   });
 
-  it("어제 올랐거나 · 처음 시작한 레벨 · 이번 레벨 출석이 있거나 · 오늘 안 왔으면 아니다", () => {
+  it("출석 자동 승급(2026-11-27~) — 승급시킨 오늘 출석이 새 레벨에 들어가 이번 레벨 출석 1이어도 오늘 레벨업", () => {
+    expect(leveledUpToday({ ...base, since: "2026-11-18T09:06:56+09:00", sessions: 1 })).toBe(true);
+  });
+
+  it("어제 올랐거나 · 처음 시작한 레벨 · 이번 레벨 출석이 오늘 것보다 많거나 · 오늘 안 왔으면 아니다", () => {
     const since = "2026-11-18T01:00:00.000Z";
     expect(leveledUpToday({ ...base, since: "2026-11-16T01:00:00.000Z" })).toBe(false);
     expect(leveledUpToday({ ...base, since, globalLevel: 1 })).toBe(false);
-    expect(leveledUpToday({ ...base, since, sessions: 1 })).toBe(false);
+    expect(leveledUpToday({ ...base, since, sessions: 2 })).toBe(false);
     expect(leveledUpToday({ ...base, since, attendedToday: false })).toBe(false);
     expect(leveledUpToday({ ...base, since: null })).toBe(false);
     expect(leveledUpToday({ ...base, since: "엉뚱한 값" })).toBe(false);
@@ -327,8 +336,8 @@ describe("v2 — 리그 막대 · 목표가 눈앞 · 마지막 도장", () => {
     expect(questNear({ ...base, meets: true })).toBe(false);
     expect(questNear({ ...base, pending: true })).toBe(false);
     expect(questNear({ ...base, revision: true })).toBe(false);
-    expect(lastStampTag(false)).toBe("레벨업 도장");
-    expect(lastStampTag(true)).toBe("마지막 도장");
+    expect(lastStampTag(false)).toBe("레벨업하는 날");
+    expect(lastStampTag(true)).toBe("심사 전 마지막 날");
   });
 });
 
@@ -350,7 +359,7 @@ describe("v2 — 오늘의 퀘스트 (실제로 받는 값만)", () => {
   it("오기 전 — 도장 +1 · 챔피언 머니 +100 · 마일리지(운영 설정)", () => {
     const q = dailyQuest(base);
     expect(q).toMatchObject({ done: false, title: "오늘의 퀘스트", note: "오면 받아요" });
-    expect(values(q)).toEqual(["도장 +1", "챔피언 머니 +100", "마일리지 +300"]);
+    expect(values(q)).toEqual(["트레이닝 +1일", "챔피언 머니 +100", "마일리지 +300"]);
   });
 
   it("도장을 다 모았으면 — 출석 리그는 「레벨업!」 · 심사 리그 · 심사 대기 · 레벨 10은 도장 칸 없이", () => {
@@ -363,14 +372,14 @@ describe("v2 — 오늘의 퀘스트 (실제로 받는 값만)", () => {
   it("오늘 왔으면 「받았어요」 — 오늘 칸이 찍힌 날 도장 +1 · 레벨업한 날 레벨업", () => {
     const q = dailyQuest({ ...base, attendedToday: true, stampedToday: true });
     expect(q).toMatchObject({ done: true, title: "오늘의 퀘스트 완료!", note: "받았어요" });
-    expect(values(q)).toEqual(["도장 +1", "챔피언 머니 +100", "마일리지 +300"]);
+    expect(values(q)).toEqual(["트레이닝 +1일", "챔피언 머니 +100", "마일리지 +300"]);
     expect(values(dailyQuest({ ...base, attendedToday: true, leveledUpToday: true }))[0]).toBe("레벨업 레벨업!");
     // 칸이 늘지 않은 날(심사 대기 등)은 도장 없이
     expect(values(dailyQuest({ ...base, attendedToday: true, pending: true }))).toEqual(["챔피언 머니 +100", "마일리지 +300"]);
   });
 
   it("마일리지를 끄거나 못 읽었으면 마일리지 칸 없이", () => {
-    expect(values(dailyQuest({ ...base, mileage: null }))).toEqual(["도장 +1", "챔피언 머니 +100"]);
+    expect(values(dailyQuest({ ...base, mileage: null }))).toEqual(["트레이닝 +1일", "챔피언 머니 +100"]);
     expect(values(dailyQuest({ ...base, mileage: { enabled: false, attendance: 300 } }))).toHaveLength(2);
     expect(values(dailyQuest({ ...base, mileage: { enabled: true, attendance: 0 } }))).toHaveLength(2);
   });

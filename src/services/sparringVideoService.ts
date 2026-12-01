@@ -325,6 +325,113 @@ export const attachVideo = (matchId: string, ref: string) =>
     "영상을 붙이지 못했어요",
   );
 
+// ── 링 카메라 확인 (2026-12-01 · ringcam_* — supabase/migrations/20261201145504_ring_camera.sql) ─────────
+// 노트북 도우미(external/sparring-recorder/ring_agent.py)가 4초마다 상태를 적고 「지금 화면」 요청을 가져가 사진을 올린다.
+// 볼 수 있는 사람은 서버가 정한다(ringcam_can_view — 처음엔 전체관리자만). 볼 카메라가 없으면 빈 목록.
+// 10초 영상(같은 날 · 20261201165115_ring_camera_clip.sql): 「10초 영상」 요청 → 도우미 1.2 가 720p mp4 를
+// Edge Function ring-clip 에 올림(비공개 저장소 ring-clips · 지점마다 최신 1개 · 하루 뒤 지움) → 앱은 ring-clip 에서 15분 주소를 받아 재생.
+export type RingRequestStatus = "pending" | "working" | "done" | "fail" | "expired";
+export type RingRequestKind = "snapshot" | "clip";
+
+export interface RingRequest {
+  id: number;
+  kind?: RingRequestKind;
+  status: RingRequestStatus;
+  requested_at: string;
+  picked_at?: string | null;
+  done_at: string | null;
+  note: string | null;
+}
+
+/** 최신 10초 영상(하루 안) — 파일 주소는 따로(useRingClipUrl) */
+export interface RingClip {
+  at: string;
+  source: string | null;
+  seconds: number | null;
+  bytes: number | null;
+  width: number | null;
+  height: number | null;
+}
+
+export interface RingCamera {
+  branch: string;
+  branch_code: string | null;
+  agent: string | null;
+  seen_at: string | null;
+  recording: boolean;
+  info: {
+    disk_free_gb?: number;
+    camera_app_open?: boolean;
+    segment?: string;
+    segment_age_s?: number;
+    last_error?: string;
+    camera?: { zoom?: string; focus?: string; exposure?: string; wb?: string; gain?: string; error?: string };
+  } | null;
+  snapshot_at: string | null;
+  snapshot_source: string | null;
+  snapshot_width: number | null;
+  snapshot?: string | null;
+  clip?: RingClip | null;
+  /** 마지막 요청 */
+  request: RingRequest | null;
+  /** 마지막 요청 4개(새것부터) — 사진 · 영상을 함께 눌러도 내 요청을 찾는다 */
+  requests?: RingRequest[];
+}
+
+/** 상태만(사진 빼고) — 기다리는 동안은 2초마다 */
+export const useRingCameras = (enabled: boolean, waiting: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "ringcam"],
+    enabled,
+    staleTime: 5_000,
+    refetchInterval: waiting ? 2_000 : 20_000,
+    retry: false,
+    queryFn: () => call<{ cameras: RingCamera[]; now: string }>("ringcam_view", { _with_image: false }, "링 카메라를 불러오지 못했어요"),
+  });
+
+/** 사진은 바뀌었을 때만 받는다(사진 시각이 열쇠) */
+export const useRingSnapshot = (branch: string | null, snapshotAt: string | null) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "ringcam-img", branch, snapshotAt],
+    enabled: !!branch && !!snapshotAt,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const r = await call<{ cameras: RingCamera[] }>("ringcam_view", { _with_image: true }, "사진을 불러오지 못했어요");
+      return r.cameras.find((c) => c.branch === branch)?.snapshot ?? null;
+    },
+  });
+
+export const requestRingSnapshot = (branch: string) =>
+  call<{ id: number; status: RingRequestStatus; requested_at: string; reused: boolean }>(
+    "ringcam_request",
+    { _branch: branch },
+    "지금 화면을 요청하지 못했어요",
+  );
+
+export const requestRingClip = (branch: string) =>
+  call<{ id: number; kind: RingRequestKind; status: RingRequestStatus; requested_at: string; reused: boolean }>(
+    "ringcam_request",
+    { _branch: branch, _kind: "clip" },
+    "10초 영상을 요청하지 못했어요",
+  );
+
+/** 10초 영상 볼 주소 — 영상 시각이 열쇠. 주소는 15분 동안만 열려서 10분 지나면 새로 받는다. */
+export const useRingClipUrl = (branch: string | null, clipAt: string | null) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "ringcam-clip", branch, clipAt],
+    enabled: !!branch && !!clipAt,
+    staleTime: 10 * 60_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.functions.invoke("ring-clip", { body: { action: "url", branch } });
+      if (error) throw new Error("영상을 불러오지 못했어요");
+      const d = (data ?? {}) as { ok?: boolean; url?: string | null; message?: string };
+      if (!d.ok) throw new Error(d.message || "영상을 불러오지 못했어요");
+      return d.url ?? null;
+    },
+  });
+
 export const createRecorderKey = (label: string) =>
   call<{ token: string; branch: string; branch_code: string }>(
     "sparvid_recorder_key_create",

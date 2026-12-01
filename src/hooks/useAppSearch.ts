@@ -94,6 +94,7 @@ export function useAppSearchEntries(enabled = true) {
       diet: !!profile?.diet_program_enabled,
       dm: dm?.enabled !== false,
       market,
+      superAdmin: role === "super_admin",
     }),
     [role, profile?.diet_program_enabled, dm?.enabled, market],
   );

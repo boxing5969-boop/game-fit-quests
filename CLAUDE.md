@@ -13,6 +13,7 @@
   - 메시지: "상대는 지난번의 나" · "복싱은 상대를 이기기 위해, 먼저 나와의 싸움에서 이겨야 하는 운동" · 마라토너처럼 1초를 당긴다
   - 탭 화면 (2026-10-30 대표님 "글만 보이는데 직관적으로 153 PB가 어떤 건지 — 하이록스 · 크로스핏 · 당근 · 토스처럼" → 「153 PB 탭 디자인 보고서」, "니가 추천하는 대로"): 위에서부터 ① 코스 지도 `Test153CourseMap`(8라운드 뱀 모양 · 점선 = 셀트런 · 원 = 종목 `mapName` 5글자 이하 · '상대는 지난번의 나'는 지도 아래 한 줄) ② 종목 카드 `Test153MoveRail`(셀트런 + 8장 가로 넘기기 · 누르면 영상 창 · 이전/다음) ③ 내 기록(큰 숫자 하나 · 구간 막대 16개 · 지난 기록은 접기) ④ 순위(오픈/스타터 · 우리 지점/전체 · 남녀·나이는 '거르기') ⑤ 안내(왜 · 규칙과 평가 · 1초 당기는 법). **기록이 있는 회원은 ③이 맨 위**. DB · 점수 · 순위 계산은 그대로.
   - 순위 · 레코드 (2026-11-05 대표님 "코치님들은 최초 레코드에 포함하지 말고 랭킹에만 넣어줘" · [20261105180052_test153_rank_staff.sql](supabase/migrations/20261105180052_test153_rank_staff.sql)): 순위(`test153_rankable` → `get_test153_ranking` · 내 순위 `get_test153_summary`) = 체험용 계정만 빼고 모두 — 코치님 · 운영진도 오른다. 화면은 `get_test153_ranking_v2` 의 `r_staff_label`(직함 '코치' · '지점장' 또는 '운영진')을 이름 옆에 · 그런 줄이 있으면 목록 아래 '코치님 · 운영진 기록은 순위에만' 한 줄. 153 레코드(최초 153 PB 완주 · 최초 153 PB 1위 — '오픈 남자/여자 회원 1위')와 한 달 창(`test153_top_window`)은 그대로 회원만(elig). 코치님 · 대표님 첫 기록 2개(11-05)는 총 시간만 DB 에 넣었다(구간 없음 → '구간 기록' 칸 안 보임 · 저장 함수의 25분 상한 밖 완주 1개 포함).
+- 레벨업 표현: **「트레이닝 1일차 · 2일차」** — 회원 글(화면 · 앱 업데이트 · 오삼코치 · 마케팅)에 '도장' · '출석하면 레벨업' · 레벨 진행 뜻의 '경험치'(XP 랭킹 점수와 겹침)를 쓰지 않는다 (2026-11-27 대표님 「도장이랑 표현도 너무 유아틱해」 · [문서 70](docs/features/70-레벨업-안내.md)). 운영 화면 · 기술 기록의 '출석'은 그대로.
 - 이름 읽기: **153 = '일오삼'** — 정식 명칭은 **'일오삼 복싱짐'** ('백오십삼'·'백오삼' 아님, 2026-10-19 대표님 "꼭 기억해"). 화면 글은 '153' 그대로 쓰고, 소리로 내보내는 글(휴대폰 음성 TTS · 녹음/내레이션 대본)은 `toSpokenKo()`([src/lib/spokenKo.ts](src/lib/spokenKo.ts))를 거치거나 처음부터 '일오삼'으로 쓴다. 휴대폰 음성은 그냥 두면 '백오십삼'이라 읽는다.
 
 ---
@@ -77,9 +78,10 @@ talktalk 변경은 별도 commit 으로 처리하고 prefix 는 `chore(talktalk)
   **저장소(storage.objects) 정책에는 authenticated 가 실행할 수 있는 함수만** 쓴다 — `has_role` · `_strategy_staff` 는 되고 `_strategy_hq` 같은 안쪽 함수는 안 된다. 정책 하나가 실행 권한 없는 함수를 부르면 저장소가 달라도 모든 올리기가 'permission denied for function …' 로 막힌다(넣기 정책은 저장소마다 나뉘지 않고 모두 검사된다 · 2026-11-13 카드 영상 저장소). 새 저장소 정책을 만들면 되돌림 시험에 **다른 저장소 올리기**를 꼭 넣는다.
   마이그레이션 파일 번호는 **지금 시각(KST, 초까지)** 으로 짓는다 — `…200000` 같은 둥근 번호 금지. 만들기 전 `ls supabase/migrations | grep <번호>` 로 겹침 확인.
 - **Edge Function**: 최신 main 을 받은 뒤의 파일로만 배포하고, 배포한 코드는 바로 커밋한다. **배포 전에 지금 배포본(Supabase MCP `get_edge_function`)과 저장소 파일을 비교** — 배포본에만 있는 수정이 있으면 먼저 저장소 파일에 살린 뒤 배포한다(그냥 배포하면 그 수정이 사라진다).
-  - 2026-10-20 점검(배포 시각 vs 마지막 커밋): 배포가 마지막 커밋보다 늦음(배포본에만 있는 수정이 있을 수 있음) — `coach-build` · 보호 영역 `payssam-inspect` · `qr-token-refresh` / 저장소에 폴더 없음 — `admin-migrate-legacy-assets` · `boxing-library` · `face-kiosk` · `gagyebu-ai`. 이 함수들은 고치기 전에 배포본부터 받는다. (`face-kiosk` 는 2026-11-25 저장소로 옮김 — 배포본 v5 + 153OS 지점 키 인정 = v6 → 출석 · 퇴장 버튼판 v7 · 63번 문서)
+  - 2026-10-20 점검(배포 시각 vs 마지막 커밋): 배포가 마지막 커밋보다 늦음(배포본에만 있는 수정이 있을 수 있음) — `coach-build` · 보호 영역 `payssam-inspect` · `qr-token-refresh` / 저장소에 폴더 없음 — `admin-migrate-legacy-assets` · `boxing-library` · `face-kiosk` · `gagyebu-ai`. 이 함수들은 고치기 전에 배포본부터 받는다. (`face-kiosk` 는 2026-11-25 저장소로 옮김 — 배포본 v5 + 153OS 지점 키 인정 = v6 → 출석 · 퇴장 버튼판 v7 → 출석 뒤 자동 승급 검사 v8 · 63번 문서)
   - 같은 날 맞춤: `auto-sync-members` · `bulk-import-members` 는 배포본을 저장소에 그대로 옮김(배포본 = 저장소, PC 에 남아 있던 사본과도 코드가 같음 확인) · `push-send` 는 10-19 아이폰(APNs) 판을 배포(웹 푸시 부분은 그대로).
   - 2026-11-20 배포(한글 AI 티 지우기 `koStyle.ts`): `chat-assistant` v30 · `coach-mind` v3 · `office-summary` v3 · `coach-build` v8 = main 9a368dd. 배포 전에 받은 배포본은 저장소와 같았다(`coach-build` 는 `_shared/claude.ts` 옛 판만 · `office-summary` summary.ts 는 정규식 글자 표기만 다름) — `coach-build` 는 이제 배포본 = 저장소. PC CLI 는 `node_modules\supabase\bin\supabase.exe` 를 바로 부른다 — `npx supabase` 는 `.bin\supabase.exe`(bun 껍데기 → 없는 `dist/supabase.js`)로 가서 멈춘다. `functions download` 는 `_shared` 를 함께 덮어쓰니 함수마다 다른 `--workdir` 로 받는다.
+  - 2026-11-27 `chat-assistant` v33 = main fd40de8d **커밋 고정 배포** — 배포본 index.ts 는 한 줄로 `https://raw.githubusercontent.com/boxing5969-boop/game-fit-quests/<커밋>/supabase/functions/chat-assistant/index.ts` 를 가져온다(배포 때 묶임 · 배포본 = 그 커밋). 배포본 비교 = 그 커밋이 main 에 있는지 + `git diff <커밋> origin/main -- supabase/functions/chat-assistant supabase/functions/_shared`. 저장소가 공개라 MCP 로 이 한 줄만 올려도 된다(파일 15만 자를 다시 보내지 않음 · main 에 푸시한 커밋으로만). PC CLI · MCP 전체 파일 배포도 그대로 된다.
 - **GitHub 자동 검사** (`.github/workflows/ci.yml` 「앱 자동 검사」): 어느 브랜치든 올리면 마이그레이션 번호 겹침 → 타입 검사 → 테스트 → 빌드. 빨간불이면 GitHub 이 메일로 알린다(배포는 막지 않음). 다음 작업 전에 먼저 고친다 — 다른 계정 커밋이 원인이어도 되돌리지 말고 고쳐서 올린다.
 - **DB 어긋남 점검** (`node scripts/check-db-drift.mjs` · GitHub 「DB 어긋남 점검」 매일 07:40 KST + 마이그레이션이 main 에 올라올 때): 운영 DB 함수 본문 지문(`public.repo_drift_fingerprints()`)과 저장소 정의를 비교한다. 기준선(`scripts/db-drift-baseline.json`)에 없는 **새** 어긋남이면 빨간불 — DB 함수를 고친 세션은 푸시 전에 한 번 돌린다. 어긋남을 고쳤으면 `--write-baseline` 으로 기준선을 다시 저장해 같은 커밋에 넣는다. (DO 블록 replace 덧대기는 '덧대기'로 알리기만 한다 — 그런 함수는 저장소 전체 본문이 옛것이니 고칠 때 DB 지금 정의 위에.) 공개 앱 키는 운영 사이트 첫 묶음부터 조각을 따라가며 찾는다(2026-11-21 — TV 가볍게로 첫 묶음이 키 없는 껍데기가 돼 「공개 앱 키를 못 찾음」 빨간불이 났던 것 고침) · 클라우드 작업 공간에서 돌릴 땐 `NODE_USE_ENV_PROXY=1 node scripts/check-db-drift.mjs`(Node fetch 가 프록시를 안 읽는다).
 - **큰 기능은 미리보기 먼저**: `preview/<이름>` 브랜치로 올리면 Cloudflare 가 `https://preview-<이름>.game-fit-quests.pages.dev` 를 만든다(자동 검사도 돈다) → 대표님 확인 → main 에 합친다. 미리보기도 **운영 DB · Edge Function 을 같이 쓴다** — 미리보기 단계의 DB 변경은 새 함수·새 칸 추가만(기존 함수 동작 바꾸기 금지) · 실회원 데이터로 쓰기 시험 금지 · 카카오 로그인은 미리보기 주소에서 안 될 수 있다(아이디 로그인으로 확인). 작은 수정·급한 고침은 지금처럼 main 으로.
@@ -181,8 +183,17 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [60 153 마켓 1단계 — 회원 용품 주문: 앱 주문 → 데스크…](docs/features/60-153-마켓-1단계.md) — `src/lib/market153.ts`
 - [61 Claude API 크레딧](docs/features/61-Claude-API-크레딧.md)
 - [62 보호자 계정 · 우리 아이 · 운동을 끝낼까요?](docs/features/62-보호자-계정.md) — `src/lib/guardian.ts`
-- [63 얼굴 출석 키오스크 — 출석 · 퇴장 버튼 · 10초 자동 출석](docs/features/63-얼굴-출석-키오스크.md) — `src/pages/FaceKioskPage.tsx`
-- [64 훈련 영상 — 회원 직접 올리기 · 스파링 1차 유튜브(카메라 준비 뒤) · 2차 자체 저장 대비](docs/features/64-스파링-영상.md) — `src/components/sparring/SparringVideoEntry.tsx`
+- [63 얼굴 출석 키오스크 — 출석 · 퇴장 버튼 · 10초 자동 출석 · 앱 셀카 등록(face-enroll) · 153OS 특징값 암호화](docs/features/63-얼굴-출석-키오스크.md) — `src/pages/FaceKioskPage.tsx` · `src/components/face/`
+- [64 훈련 · 스파링 영상 — 회원 직접 올리기 · 링 카메라(노트북 도우미 · 10초 영상) · 노트북 자동 올리기(우리 저장소 · 30일) · 미트 기록 · 처음 링 카메라는 대표님만](docs/features/64-스파링-영상.md) — `src/components/sparring/SparringVideoEntry.tsx` · `SparringRecorderPanel.tsx` · `RingCameraCard.tsx` · `external/sparring-recorder/ring_agent.py` · Edge `ring-clip`
+- [65 알림을 누르면 바로 그 화면 — PT 확인 필요 · 출근 그날 · 새 회원](docs/features/65-알림-바로-그-화면.md) — `src/lib/opsLink.ts`
+- [66 지도자 홈 — 코치 · 관장 · 관리자 홈 맨 위 · 신규 재등록률 · 기간 임박 · 재미 위험 신규 · 코치용 사진](docs/features/66-지도자-홈.md) — `src/components/leader/LeaderHome.tsx`
+- [67 라이브보드 TV 2번 「체육관 공지사항」 탭 — 마이복서153 ↔ 공지 1분씩](docs/features/67-라이브보드-TV-2번-체육관-공지사항.md) — `src/data/gymNotices.ts`
+- [68 코치 매일 리포트 · 오늘 미션 — 06:40 알림 · 내 시간 숫자 · 미션 3개 (12/1부터 · 그 전 관리자 미리보기)](docs/features/68-코치-매일-리포트.md) — `src/lib/coachDaily.ts`
+- [69 관장님 앱 — 관장님 홈 숫자 네 칸(재등록률 · 출석률 · 유효 회원 · 매출) · 153OS CRM 탭(할 일 · 회원 · 고객 · 회원 카드 · Edge os-crm) · AI 관장 모드 · 결정 8가지](docs/features/69-관장님-앱.md) — `src/lib/ownerKpi.ts` · `src/lib/crm153.ts`
+- [70 레벨업 안내 — 새 튜토리얼 5장 · 트레이닝 1일차 · 2일차 · 계정에 한 번 · 옛 오삼 5단계 · 7일 캠프 끔](docs/features/70-레벨업-안내.md) — `src/lib/levelGuide.ts`
+- [72 닉네임(앱 카드 · 체육관 TV 이름) 바꾸기 — 내정보 이름 ✏️ · 계정 · 정보 줄 · /mypage?nick=1 · 서버 규칙(12자 · 욕설 · 운영진처럼 보이는 말)](docs/features/72-닉네임-바꾸기.md) — `src/lib/nicknameRules.ts`
+- [73 사업자 가계부 — 사업자마다 통장 · 카드 내역 · 비용(지출 − 돌려받음) · 급여는 일한 달 · 자동 분류 · 통장 엑셀 올리기(같은 거래 한 번) · 순이익 연결(운영본부 비용을 가계부가 채움) · 153OS 월별 손익 자동 맞춤 · 대표님 · 회계매니저만](docs/features/73-사업자-가계부.md) — `src/lib/bizLedger.ts` · `src/components/ops/biz/` · Edge `biz-os-sync`
+- [74 수험생 할인 — 수험표 올리고 바로 할인 결제(가입 중에도) · 가격표 월 값 · 총 혜택 · 한 사람 한 번 · 결제 지킴 트리거 · 선릉역점 12/31까지](docs/features/74-수험생-할인.md) — `src/lib/examPromo.ts` · `src/components/membership/ExamPromoCard.tsx`
 
 ### Supabase 연결
 
