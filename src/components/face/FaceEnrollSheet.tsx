@@ -1,21 +1,24 @@
 /**
- * 😀 얼굴 출석 등록 창 — 동의 → 앞카메라 3장(자동 촬영) → 153OS 등록 (2026-12-01)
+ * 😀 얼굴 출석 등록 창 — 동의 → 앞카메라 정면 한 장(자동 촬영) → 153OS 등록 (2026-12-01)
  *   대표님 12/1 「수강권 등록할때 안면인식에 사용할 사진도 … 사진찍어서 같이 업로드 할수있게 하자 153os에 바로 등록되게」
- *   · 「앱 카메라로 바로 찍기만」 — 갤러리 사진은 받지 않는다.
+ *   · 「앱 카메라로 바로 찍기만」 — 갤러리 사진은 받지 않는다 · 12:47 「얼굴사진 3장이나 받지 말자 간편해야되」 → 한 장.
  *
  *   · 사진은 휴대폰 밖으로 나가지 않는다 — face-api(키오스크와 같은 0.22.2)로 특징값(숫자 128개)만 만들어 face-enroll 로.
- *   · 정면 · 왼쪽 · 오른쪽: 얼굴이 원 안에 맞고 자세가 맞으면 저절로 찍힌다. 4초가 지나도 안 찍히면 「지금 찍기」.
- *   · 세 장이 같은 사람이 아니면 다시 찍는다(서버도 한 번 더 본다). 만 14세 · 같은 얼굴 · 하루 5번은 서버가 막는다.
+ *   · 얼굴이 원 안에 맞고 정면이면 저절로 찍힌다. 4초가 지나도 안 찍히면 「지금 찍기」.
+ *   · 찍는 순간 0.3초 동안 화면 3개를 보고 평균 하나만 보낸다(그사이 다른 얼굴이 섞이면 다시). 만 14세 · 같은 얼굴 · 하루 5번은 서버가 막는다.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, ScanFace, ShieldCheck, X } from "lucide-react";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import {
+  FACE_BURST,
+  FACE_BURST_GAP_MS,
   FACE_CONSENT_LINES,
+  FACE_GUIDE,
   FACE_MANUAL_AFTER_MS,
-  FACE_SHOTS,
   FRAME_HINT,
+  averageDescriptor,
   cameraErrorText,
   frameCheck,
   poseHint,
@@ -41,14 +44,13 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
   const [prep, setPrep] = useState(true);
   const [hint, setHint] = useState("");
   const [frameOk, setFrameOk] = useState(false);
-  const [shots, setShots] = useState(0);
   const [flash, setFlash] = useState(false);
   const [manual, setManual] = useState(false);
   const [error, setError] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const faRef = useRef<FaceApiLite | null>(null);
-  const shotsRef = useRef<number[][]>([]);
+  const takenRef = useRef(false); // 한 장 찍고 저장으로 넘어갔나
   const stableRef = useRef(0);
   const busyRef = useRef(false);
   const shotStartRef = useRef(0);
@@ -74,32 +76,34 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
     }
   }, [qc, stopCamera]);
 
-  // 한 장 찍기 — 같은 순간의 화면에서 특징값을 만든다(원 안 · 얼굴 하나일 때만)
+  // 한 장 찍기 — 0.3초 동안 화면 3개에서 특징값을 만들어 평균 하나만 보낸다(회원에게는 한 번 찰칵)
   const capture = useCallback(async () => {
     const fa = faRef.current;
     const v = videoRef.current;
-    if (!fa || !v || v.readyState < 2) return;
-    const det = await fa
-      .detectSingleFace(v, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
-      .withFaceLandmarks()
-      .withFaceDescriptor();
-    if (!det?.descriptor) return;
-    shotsRef.current = [...shotsRef.current, Array.from(det.descriptor)];
-    stableRef.current = 0;
-    shotStartRef.current = Date.now();
-    setManual(false);
+    if (!fa || !v || v.readyState < 2 || takenRef.current) return;
+    takenRef.current = true;
     setFlash(true);
     window.setTimeout(() => setFlash(false), 180);
-    setShots(shotsRef.current.length);
-    if (shotsRef.current.length >= FACE_SHOTS.length) {
-      if (!shotsConsistent(shotsRef.current)) {
-        shotsRef.current = [];
-        setShots(0);
-        setHint("다른 얼굴이 섞인 것 같아요. 혼자 다시 찍을게요");
-        return;
-      }
-      void save(shotsRef.current);
+    const frames: number[][] = [];
+    for (let i = 0; i < FACE_BURST; i++) {
+      if (i > 0) await new Promise((r) => window.setTimeout(r, FACE_BURST_GAP_MS));
+      const det = await fa
+        .detectSingleFace(v, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+        .withFaceLandmarks()
+        .withFaceDescriptor();
+      if (det?.descriptor) frames.push(Array.from(det.descriptor));
     }
+    const avg = frames.length >= Math.min(2, FACE_BURST) && shotsConsistent(frames) ? averageDescriptor(frames) : null;
+    if (!avg) {
+      // 얼굴이 흔들렸거나 다른 얼굴이 섞임 — 다시 맞추면 또 찍는다
+      takenRef.current = false;
+      stableRef.current = 0;
+      shotStartRef.current = Date.now();
+      setManual(false);
+      setHint("혼자 화면에 나오게 하고 잠깐 멈춰 주세요");
+      return;
+    }
+    void save([avg]);
   }, [save]);
 
   // 카메라 + 모델 + 인식 고리
@@ -131,7 +135,7 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
         if (!alive) return;
         const fa = faRef.current;
         const v = videoRef.current;
-        if (fa && v && v.readyState >= 2 && !busyRef.current && shotsRef.current.length < FACE_SHOTS.length) {
+        if (fa && v && v.readyState >= 2 && !busyRef.current && !takenRef.current) {
           busyRef.current = true;
           try {
             const faces = await fa.detectAllFaces(v, new fa.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 })).withFaceLandmarks();
@@ -139,11 +143,10 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
             const fc = frameCheck(faces.map((f) => f.detection.box), v.videoWidth, v.videoHeight);
             const lm = faces.length === 1 ? faces[0].landmarks : null;
             const yaw = lm ? yawOf(lm.getLeftEye(), lm.getRightEye(), lm.getNose()) : null;
-            const shot = FACE_SHOTS[shotsRef.current.length];
             setFrameOk(fc === "ok");
-            setHint(fc !== "ok" ? FRAME_HINT[fc] : poseHint(shot.key, yaw));
+            setHint(fc !== "ok" ? FRAME_HINT[fc] : poseHint("front", yaw));
             setManual(fc === "ok" && Date.now() - shotStartRef.current > FACE_MANUAL_AFTER_MS);
-            stableRef.current = fc === "ok" && poseMatches(shot.key, yaw) ? stableRef.current + 1 : 0;
+            stableRef.current = fc === "ok" && poseMatches("front", yaw) ? stableRef.current + 1 : 0;
             if (stableRef.current >= 2) await capture();
           } catch {
             /* 한 장면 건너뛰기 */
@@ -159,14 +162,12 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
   }, [step, capture, stopCamera]);
 
   const restart = () => {
-    shotsRef.current = [];
-    setShots(0);
+    takenRef.current = false;
+    stableRef.current = 0;
     setError("");
     setPrep(true);
     setStep("camera");
   };
-
-  const shot = FACE_SHOTS[Math.min(shots, FACE_SHOTS.length - 1)];
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center" onClick={() => step !== "saving" && onClose()}>
@@ -191,7 +192,7 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
         {step === "consent" && (
           <div className="mt-3 space-y-3">
             <p className="text-body leading-relaxed text-foreground">
-              {branchName ? `${branchName} ` : ""}키오스크 앞에 서면 얼굴만으로 출석돼요. 휴대폰 카메라로 30초면 끝나요.
+              {branchName ? `${branchName} ` : ""}키오스크 앞에 서면 얼굴만으로 출석돼요. 정면 사진 한 장이면 끝나요.
             </p>
             <div className="space-y-2 rounded-xl bg-muted/50 p-3.5">
               <p className="flex items-center gap-1.5 text-label font-bold text-foreground">
@@ -238,13 +239,8 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
                 </div>
               )}
             </div>
-            <div className="flex items-center justify-center gap-2" aria-label={`${shots}장 찍음 · 모두 ${FACE_SHOTS.length}장`}>
-              {FACE_SHOTS.map((s, i) => (
-                <span key={s.key} className={cn("h-2.5 w-8 rounded-full", i < shots ? "bg-primary" : "bg-muted")} />
-              ))}
-            </div>
             <div className="text-center" aria-live="polite">
-              <p className="text-body font-black text-foreground">{shots + 1 > FACE_SHOTS.length ? "다 찍었어요" : `${shots + 1}/${FACE_SHOTS.length} · ${shot.guide}`}</p>
+              <p className="text-body font-black text-foreground">{FACE_GUIDE}</p>
               <p className="mt-1 min-h-[1.25rem] text-label text-muted-foreground">{prep ? "" : hint}</p>
             </div>
             {manual && (

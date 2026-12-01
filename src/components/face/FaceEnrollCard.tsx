@@ -1,5 +1,5 @@
 /**
- * 😀 수강권 화면 「얼굴 출석」 카드 (2026-12-01) — 등록 안 됨: [30초 만에 등록] · 등록됨: 날짜 + [다시 등록] [등록 해제]
+ * 😀 수강권 화면 「얼굴 출석」 카드 (2026-12-01) — 등록 안 됨: [사진 한 장으로 등록] · 등록됨: 날짜 + [다시 등록] [등록 해제]
  *   얼굴 키오스크가 있는 지점 회원 · 153OS 가 암호화 판일 때만 보인다(lib/faceEnroll showFaceCard).
  *   결제하고 돌아오면(highlight) 「다음 방문부터 얼굴로 출석」을 앞에 둔다.
  */
@@ -62,7 +62,7 @@ const FaceEnrollCard = ({ highlight = false }: { highlight?: boolean }) => {
             onClick={() => setOpen(true)}
             className="mt-3 w-full rounded-xl bg-primary py-3 text-body font-black text-primary-foreground transition-all active:scale-[0.99]"
           >
-            30초 만에 등록하기
+            사진 한 장으로 등록하기
           </button>
         )}
 

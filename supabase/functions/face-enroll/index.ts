@@ -2,7 +2,8 @@
 //   대표님 12/1 「수강권 등록할때 안면인식에 사용할 사진도 업로드 하거나 혹은 사진찍어서 같이 업로드 할수있게 하자
 //   153os에 바로 등록되게」 · 「앱 카메라로 바로 찍기만」
 //
-// 사진은 받지 않는다 — 휴대폰이 face-api 로 만든 특징값(숫자 128개 × 3장)만 받는다.
+// 사진은 받지 않는다 — 휴대폰이 face-api 로 만든 특징값(숫자 128개 · 정면 한 장)만 받는다.
+//   12:47 대표님 「얼굴사진 3장이나 받지 말자 간편해야되」 → 1장부터 받는다(예전 화면이 보내는 3장도 그대로 받음).
 //   1) 로그인한 앱 사용자 = 153OS 회원(members.ranking_app_user_id)을 서버가 찾는다. 화면이 보낸 회원 번호는 받지 않는다.
 //   2) 그 회원 지점의 키오스크 키(153OS internal_config face_kiosk_key:<지점>)로 153OS 워커 /api/face/enroll 에 넣는다
 //      → 워커가 암호화(AES-256-GCM)해서 저장 + 동의 기록(consent_records). 키가 없는 지점 = 아직 얼굴 출석을 안 쓰는 지점.
@@ -10,7 +11,7 @@
 //   4) 같은 지점에 다른 회원의 비슷한 얼굴(거리 0.5 미만 = 키오스크가 헷갈리는 거리)이 있으면 막고 데스크로 안내.
 //   5) 만 14세 미만은 법정대리인 동의가 필요해 앱에서 받지 않는다(데스크에서 보호자와).
 //   action status — 연결 · 지점 · 쓸 수 있음 · 등록됨(언제) · 14세 미만
-//          enroll — embeddings(3~5 × 128) · consent:true · consent_version
+//          enroll — embeddings(1~5 × 128) · consent:true · consent_version
 //          revoke — 내 얼굴 줄 지우기 + 동의 철회 기록(revoked_at)
 //   특징값 · 키 값은 로그에 남기지 않는다. 응답은 저장 금지(no-store).
 // verify_jwt = true.
@@ -29,7 +30,7 @@ const json = (b: unknown, s = 200) =>
 const KEY_PREFIX = "face_kiosk_key:"; // 153OS faceAccess.ts 와 같은 이름
 const CONSENT_VERSION = "face-2026-12-01"; // src/lib/faceEnroll.ts FACE_CONSENT_VERSION 과 같아야 한다
 const DIM = 128;
-const MIN_SHOTS = 3;
+const MIN_SHOTS = 1;
 const MAX_SHOTS = 5;
 const SAME_PERSON_MAX = 0.6; // 한 사람의 여러 장끼리 이보다 멀면 다른 얼굴이 섞인 것
 const OTHER_MEMBER_MIN = 0.5; // 키오스크 인식 거리(MATCH_DIST 0.5)와 같은 값 — 이보다 가까우면 헷갈린다

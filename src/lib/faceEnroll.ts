@@ -3,8 +3,10 @@
  *   대표님 12/1 「수강권 등록할때 안면인식에 사용할 사진도 … 사진찍어서 같이 업로드 할수있게 하자 153os에 바로 등록되게」
  *   · 「앱 카메라로 바로 찍기만」(갤러리 사진은 받지 않는다).
  *
- * 흐름: 생체정보 별도 동의 → 앞카메라 → 정면 · 왼쪽 · 오른쪽 3장(얼굴이 맞으면 자동 촬영) →
- *       휴대폰 안에서 특징값(숫자 128개)만 만들어 face-enroll(서버)로 → 153OS 가 암호화해 저장. 사진은 어디에도 저장하지 않는다.
+ * 흐름: 생체정보 별도 동의 → 앞카메라 → 정면 사진 한 장(얼굴이 원 안에 맞으면 자동 촬영) →
+ *       휴대폰 안에서 특징값(숫자 128개) 하나만 만들어 face-enroll(서버)로 → 153OS 가 암호화해 저장. 사진은 어디에도 저장하지 않는다.
+ *   12/1 12:47 대표님 「얼굴사진 3장이나 받지 말자 간편해야되」 → 정면 · 왼쪽 · 오른쪽 3장을 한 장으로.
+ *   한 장을 찍는 순간 0.3초 동안 화면 3개를 보고 평균 하나만 남긴다(흔들림 줄이기 · 회원은 한 번만 찍는다).
  * 서버 규칙(만 14세 · 같은 얼굴 · 하루 5번)은 supabase/functions/face-enroll — 여기 숫자와 같아야 하는 것은 표시해 둔다.
  */
 
@@ -13,19 +15,18 @@ export const FACE_CONSENT_VERSION = "face-2026-12-01";
 
 /** 동의 창에 보이는 줄(개인정보 보호법 제23조 별도 동의 — 항목 · 목적 · 보관 · 거부권) */
 export const FACE_CONSENT_LINES: { label: string; text: string }[] = [
-  { label: "수집 항목", text: "얼굴 특징값(숫자 128개). 사진과 영상은 저장하지 않아요." },
+  { label: "수집 항목", text: "얼굴 특징값(숫자 128개). 사진은 저장하지 않아요." },
   { label: "쓰는 곳", text: "체육관 얼굴 출석 · 출입 확인에만 써요." },
-  { label: "보관", text: "암호화해서 보관하고, 수강권이 모두 끝나고 1년이 지나면 자동으로 지워요." },
-  { label: "철회", text: "이 화면에서 언제든 등록을 해제하면 바로 지워요." },
+  { label: "보관", text: "암호화해서 보관하고, 수강권이 끝나고 1년 뒤 자동으로 지워요. 해제하면 바로 지워요." },
   { label: "거부", text: "동의하지 않아도 지금처럼 QR · 번호로 출석할 수 있어요." },
 ];
 
 export type FaceShotKey = "front" | "left" | "right";
-export const FACE_SHOTS: { key: FaceShotKey; guide: string }[] = [
-  { key: "front", guide: "정면을 바라봐 주세요" },
-  { key: "left", guide: "고개를 살짝 왼쪽으로 돌려 주세요" },
-  { key: "right", guide: "고개를 살짝 오른쪽으로 돌려 주세요" },
-];
+/** 찍는 사진은 정면 한 장 */
+export const FACE_GUIDE = "얼굴을 원 안에 맞추고 정면을 봐 주세요";
+/** 한 장을 찍는 순간 볼 화면 수 · 간격(ms) — 평균 하나만 저장 */
+export const FACE_BURST = 3;
+export const FACE_BURST_GAP_MS = 120;
 
 /** 같은 사람 여러 장끼리 이보다 멀면 다른 얼굴이 섞인 것(서버 SAME_PERSON_MAX 와 같음) */
 export const FACE_SAME_PERSON_MAX = 0.6;
@@ -46,6 +47,16 @@ export function descriptorDistance(a: ArrayLike<number>, b: ArrayLike<number>): 
     s += d * d;
   }
   return Math.sqrt(s);
+}
+
+/** 같은 순간의 화면 몇 개 → 평균 특징값 하나(길이가 다르거나 없으면 null) */
+export function averageDescriptor(frames: ArrayLike<number>[]): number[] | null {
+  if (!frames.length) return null;
+  const n = frames[0].length;
+  if (!n || frames.some((f) => f.length !== n)) return null;
+  const out = new Array<number>(n).fill(0);
+  for (const f of frames) for (let i = 0; i < n; i++) out[i] += f[i];
+  return out.map((v) => v / frames.length);
 }
 
 /** 찍은 장들이 모두 같은 사람인가 */

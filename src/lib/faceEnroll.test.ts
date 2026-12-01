@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   FACE_CONSENT_LINES,
   FACE_CONSENT_VERSION,
-  FACE_SHOTS,
+  FACE_BURST,
+  FACE_GUIDE,
   FRAME_HINT,
+  averageDescriptor,
   cameraErrorText,
   descriptorDistance,
   enrolledDayText,
@@ -27,6 +29,15 @@ describe("faceEnroll — 거리 · 같은 사람", () => {
     const a = vec(1);
     expect(shotsConsistent([a, near(a, 0.2), near(a, 0.3)])).toBe(true);
     expect(shotsConsistent([a, near(a, 0.2), near(a, 0.7)])).toBe(false);
+  });
+});
+
+describe("faceEnroll — 한 장을 찍는 순간의 평균", () => {
+  it("화면 여러 개의 평균 하나", () => {
+    expect(averageDescriptor([[0, 2], [2, 4]])).toEqual([1, 3]);
+    expect(averageDescriptor([[1, 1, 1]])).toEqual([1, 1, 1]);
+    expect(averageDescriptor([])).toBeNull();
+    expect(averageDescriptor([[1, 2], [1]])).toBeNull();
   });
 });
 
@@ -85,16 +96,17 @@ describe("faceEnroll — 카드 · 글", () => {
     expect(cameraErrorText("NotAllowedError")).toContain("권한");
     expect(cameraErrorText("Other")).toContain("키오스크");
   });
-  it("동의 글 · 3장 · 판 이름(서버와 같아야 함)", () => {
-    expect(FACE_SHOTS.map((s) => s.key)).toEqual(["front", "left", "right"]);
+  it("동의 글 · 사진 한 장 · 판 이름(서버와 같아야 함)", () => {
+    expect(FACE_GUIDE).toContain("정면");
+    expect(FACE_BURST).toBeGreaterThanOrEqual(1);
     expect(FACE_CONSENT_VERSION).toBe("face-2026-12-01");
     const all = FACE_CONSENT_LINES.map((l) => l.text).join(" ");
-    expect(all).toContain("사진과 영상은 저장하지 않아요");
+    expect(all).toContain("사진은 저장하지 않아요");
     expect(all).toContain("1년");
     expect(all).toContain("QR");
   });
   it("회원 글에 줄표(—) 없음", () => {
-    const texts = [...FACE_CONSENT_LINES.map((l) => l.text), ...FACE_SHOTS.map((s) => s.guide), ...Object.values(FRAME_HINT)];
+    const texts = [...FACE_CONSENT_LINES.map((l) => l.text), FACE_GUIDE, ...Object.values(FRAME_HINT)];
     expect(texts.some((t) => t.includes("—"))).toBe(false);
   });
 });
