@@ -147,7 +147,8 @@ footer a{color:var(--sub)}
   }
   function durText(sec) {
     if (typeof sec !== "number" || !(sec > 0)) return "";
-    var m = Math.floor(sec / 60), s = Math.round(sec % 60);
+    var t = Math.round(sec); // 먼저 반올림 — 119.6초가 「1분 60초」로 나오지 않게(앱 durationText 와 같은 고침)
+    var m = Math.floor(t / 60), s = t % 60;
     return m > 0 ? m + "분" + (s ? " " + s + "초" : "") : s + "초";
   }
 
