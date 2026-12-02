@@ -71,6 +71,10 @@ export interface FeedVideo {
   inVideo: boolean;
   canDownload: boolean;
   canShare: boolean;
+  /** 앱 밖 링크에 관계된 사람(나온 회원 + 잡아 준 코치님) — 설정 창에서 막기 (2026-12-03) */
+  publicPerson?: boolean;
+  /** 앱 밖 링크가 열려 있음 — 회원이 아닌 사람도 링크로 볼 수 있다 */
+  publicOpen?: boolean;
 }
 
 export interface FeedItem {

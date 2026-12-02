@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- 앱 밖 공개 링크 — 회원이 직접 연 미트 · 스파링 영상 (2026-12-03 대표님 「2단계 진행하자!」 · 문서 64)
+     주소 /watch/<token> → _redirects 가 이 페이지로 → Edge sparvid-public 이 영상 서명 주소(1시간)를 준다.
+     검색에 안 나오게(noindex) · 닉네임만 · 다운로드 단추 없음 · 아래는 그 지점 체험 문의(네이버 지도). -->
+<meta name="robots" content="noindex, nofollow">
+<title>153복싱짐 회원 영상</title>
+<meta name="description" content="153복싱짐 회원이 직접 공개한 미트 · 스파링 영상이에요.">
+<meta name="theme-color" content="#F6F6F4">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="153복싱짐">
+<meta property="og:title" content="153복싱짐 회원 영상">
+<meta property="og:description" content="회원이 직접 공개한 미트 · 스파링 영상이에요">
+<meta property="og:image" content="https://myboxer153.com/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="153복싱짐 회원 영상">
+<meta name="twitter:image" content="https://myboxer153.com/og-image.png">
+<link rel="icon" type="image/svg+xml" href="/myboxer-icon.svg">
+<link rel="icon" type="image/png" href="/myboxer-icon.png">
+<link rel="apple-touch-icon" href="/myboxer-icon.png">
+<link rel="preconnect" href="https://whnczhxyjmyywhlfbgsd.supabase.co" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* 라이트 단일 테마(153 안내 페이지 공통) · 큰 단추는 검정 · 글씨 13px 아래로 내리지 않는다 */
+:root{--bg:#F6F6F4;--card:#FFFFFF;--ink:#151617;--sub:#5F6368;--line:#E9E7E3;--accent:#E11D2E}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--ink);font-family:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh;display:flex;justify-content:center}
+.wrap{width:100%;max-width:560px;padding:16px 16px calc(env(safe-area-inset-bottom) + 24px)}
+header{display:flex;align-items:center;gap:8px;padding:6px 2px 14px}
+.logo{font-weight:900;font-size:20px;letter-spacing:-.02em}
+.logo b{color:var(--accent)}
+.tag{margin-left:auto;font-size:13px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:4px 10px;background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden}
+.frame{position:relative;background:#000;aspect-ratio:16/9}
+.frame video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.mark{position:absolute;left:10px;top:10px;padding:3px 8px;border-radius:8px;background:rgba(0,0,0,.45);color:#fff;font-size:13px;font-weight:800;pointer-events:none}
+.info{padding:16px}
+h1{font-size:22px;font-weight:900;letter-spacing:-.02em}
+.meta{margin-top:6px;font-size:15px;color:var(--sub);line-height:1.5}
+.state{padding:44px 20px;text-align:center}
+.state h1{font-size:20px}
+.state p{margin-top:8px;font-size:15px;color:var(--sub);line-height:1.6}
+.spin{width:28px;height:28px;margin:0 auto 14px;border:3px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+.cta{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;height:56px;border-radius:16px;background:var(--ink);color:#fff;font-size:17px;font-weight:800;text-decoration:none}
+.cta:active{transform:scale(.99)}
+.cta small{font-size:14px;font-weight:600;opacity:.8}
+.retry{margin-top:16px;height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font:inherit;font-size:15px;font-weight:700;color:var(--ink)}
+.note{margin-top:14px;font-size:13px;line-height:1.6;color:var(--sub)}
+footer{margin-top:18px;font-size:13px;color:var(--sub);line-height:1.6}
+footer a{color:var(--sub)}
+[hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="logo"><b>153</b>복싱짐</span>
+    <span class="tag">회원 영상</span>
+  </header>
+
+  <div class="card">
+    <div id="state" class="state">
+      <div class="spin" aria-hidden="true"></div>
+      <h1>영상을 불러오고 있어요</h1>
+    </div>
+    <div id="player" hidden>
+      <div class="frame">
+        <video id="video" controls playsinline preload="metadata" controlslist="nodownload noplaybackrate" disablepictureinpicture oncontextmenu="return false"></video>
+        <span class="mark">153복싱짐</span>
+      </div>
+      <div class="info">
+        <h1 id="title">미트 기록</h1>
+        <p id="meta" class="meta"></p>
+      </div>
+    </div>
+  </div>
+
+  <a id="cta" class="cta" href="https://map.naver.com/p/search/153%EB%B3%B5%EC%8B%B1%EC%A7%90" target="_blank" rel="noopener">
+    <span id="ctaText">153복싱짐 체험 문의하기</span>
+  </a>
+
+  <p class="note">회원이 직접 공개한 영상이에요. 내려받거나 다른 곳에 올리지 말아 주세요. 영상에 나온 분이 원하면 링크는 바로 닫혀요.</p>
+
+  <footer>
+    153 건강과 행복. 153복싱짐<br>
+    <a href="/privacy">개인정보처리방침</a>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var API = "https://whnczhxyjmyywhlfbgsd.supabase.co/functions/v1/sparvid-public";
+  var $ = function (id) { return document.getElementById(id); };
+  var match = location.pathname.match(/^\/watch\/([A-Za-z0-9_-]{10,40})\/?$/);
+  var token = match ? match[1] : "";
+  var retried = false;
+
+  var KIND = { mitt: "미트 기록", sparring: "스파링 기록" };
+  var STATES = {
+    not_found: ["링크를 찾을 수 없어요", "주소가 맞는지 한 번 더 확인해 주세요."],
+    closed: ["닫힌 링크예요", "영상을 올린 회원이 링크를 껐거나, 영상에 나온 분이 막았어요."],
+    expired: ["보관 기간이 끝난 영상이에요", "회원 영상은 30일 동안만 보관해요."],
+    error: ["잠깐 문제가 생겼어요", "조금 뒤에 다시 열어 주세요."]
+  };
+
+  function showState(reason) {
+    var s = STATES[reason] || STATES.error;
+    $("player").hidden = true;
+    var box = $("state");
+    box.hidden = false;
+    box.innerHTML = "";
+    var h = document.createElement("h1");
+    h.textContent = s[0];
+    var p = document.createElement("p");
+    p.textContent = s[1];
+    box.appendChild(h);
+    box.appendChild(p);
+    if (reason === "error") {
+      var b = document.createElement("button");
+      b.className = "retry";
+      b.type = "button";
+      b.textContent = "다시 불러오기";
+      b.onclick = function () { location.reload(); };
+      box.appendChild(b);
+    }
+    $("ctaText").textContent = "153복싱짐 알아보기";
+  }
+
+  function dateText(iso) {
+    try {
+      return new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", weekday: "short" });
+    } catch (_) { return ""; }
+  }
+  function durText(sec) {
+    if (typeof sec !== "number" || !(sec > 0)) return "";
+    var m = Math.floor(sec / 60), s = Math.round(sec % 60);
+    return m > 0 ? m + "분" + (s ? " " + s + "초" : "") : s + "초";
+  }
+
+  function render(d) {
+    if (!d || !d.ok) { showState(d && d.reason ? d.reason : "error"); return; }
+    var v = $("video");
+    if (d.poster) v.poster = d.poster;
+    v.src = d.url;
+    $("title").textContent = KIND[d.kind] || "훈련 영상";
+    $("meta").textContent = [d.names, dateText(d.recordedAt), durText(d.duration)].filter(Boolean).join(" · ");
+    var branch = d.branch || "153복싱짐";
+    $("ctaText").textContent = branch + " 체험 문의하기";
+    if (d.mapUrl) $("cta").href = d.mapUrl;
+    document.title = branch + " · " + (KIND[d.kind] || "회원 영상");
+    $("state").hidden = true;
+    $("player").hidden = false;
+  }
+
+  function load() {
+    if (!token) { showState("not_found"); return; }
+    fetch(API, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: token }),
+      cache: "no-store"
+    })
+      .then(function (r) { return r.json(); })
+      .then(render)
+      .catch(function () { showState("error"); });
+  }
+
+  // 서명 주소는 1시간 — 오래 열어 둔 뒤 끊기면 한 번 새로 받는다
+  $("video").addEventListener("error", function () {
+    if (retried || !token) return;
+    retried = true;
+    load();
+  });
+
+  load();
+})();
+</script>
+</body>
+</html>

@@ -127,6 +127,39 @@ export const useVideoRights = (videoId: string | null, enabled: boolean) =>
 export const setVideoRights = (videoId: string, download: string, share: string) =>
   call<VideoRights>("sparvid_rights_set", { _video_id: videoId, _download: download, _share: share }, "설정을 바꾸지 못했어요");
 
+// ── 앱 밖 공개 링크 (2026-12-03 · DB 20261203005422_video_public_links.sql) — 올린 회원이 열고 나온 다른 사람은 막기 ──
+export type VideoPublicReason = "ok" | "minor" | "blocked" | "expired" | "not_storage" | "hidden" | "gone";
+export interface VideoPublic {
+  /** 영상에 나온 회원 · 잡아 준 코치님 */
+  person: boolean;
+  is_author?: boolean;
+  /** 스위치가 켜졌거나 전체관리자 — 꺼져 있으면 열기 단추를 안 보인다 */
+  feature_on: boolean;
+  ok?: boolean;
+  reason?: VideoPublicReason | null;
+  author_name?: string | null;
+  my_block?: boolean;
+  link_open?: boolean;
+  /** 주소 — 올린 회원 · 전체관리자에게만 온다 */
+  link?: { token: string; opened_at: string; views: number } | null;
+}
+
+export const useVideoPublic = (videoId: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "public", videoId ?? ""],
+    enabled: enabled && !!videoId,
+    staleTime: 10_000,
+    retry: false,
+    queryFn: () => call<VideoPublic>("sparvid_public_get", { _video_id: videoId }, "앱 밖 링크를 불러오지 못했어요"),
+  });
+
+export const openVideoPublic = (videoId: string) =>
+  call<VideoPublic>("sparvid_public_open", { _video_id: videoId }, "앱 밖 링크를 만들지 못했어요");
+export const closeVideoPublic = (videoId: string) =>
+  call<VideoPublic>("sparvid_public_close", { _video_id: videoId }, "앱 밖 링크를 끄지 못했어요");
+export const blockVideoPublic = (videoId: string, block: boolean) =>
+  call<VideoPublic>("sparvid_public_block", { _video_id: videoId, _block: block }, "바꾸지 못했어요");
+
 /** 목록 포스터 여러 장을 한 번에 */
 export const usePosterUrls = (paths: string[]) =>
   useQuery({

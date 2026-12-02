@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   DOWNLOAD_HINT,
+  PUBLIC_REASON,
+  PUBLIC_WARN,
   RIGHT_LABEL,
   SHARE_HINT,
   VIDEO_DOWNLOAD_FROM,
   VIDEO_RIGHTS,
   durationText,
+  publicShareText,
+  publicWatchLink,
   shareText,
   videoDownloadOpen,
   videoFileName,
@@ -42,5 +46,25 @@ describe("커뮤니티 영상 — 권한 글 · 파일 이름 (2026-12-02)", () 
     expect(durationText(65)).toBe("1:05");
     expect(durationText(0)).toBe("");
     expect(durationText(null)).toBe("");
+  });
+});
+
+describe("앱 밖 공개 링크 — 주소 · 글 (2026-12-03)", () => {
+  it("주소는 /watch/<token>", () => {
+    expect(publicWatchLink("AbC123_-xyz")).toBe("https://myboxer153.com/watch/AbC123_-xyz");
+    expect(publicWatchLink("t0k3n00000", "http://localhost:8080")).toBe("http://localhost:8080/watch/t0k3n00000");
+  });
+
+  it("열 수 없는 까닭은 서버 reason 마다 한 줄 · 경고는 세 줄", () => {
+    for (const r of ["minor", "blocked", "expired", "not_storage", "hidden", "gone"]) expect(PUBLIC_REASON[r]).toBeTruthy();
+    expect(PUBLIC_REASON.minor).toContain("18세");
+    expect(PUBLIC_WARN).toHaveLength(3);
+    expect(PUBLIC_WARN.join(" ")).toContain("회원이 아니어도");
+  });
+
+  it("공유 글에 사람 이름은 없다", () => {
+    expect(publicShareText("mitt")).toBe("153복싱짐에서 찍은 제 미트 영상이에요");
+    expect(publicShareText("sparring")).toContain("스파링");
+    expect(publicShareText(null)).toContain("훈련");
   });
 });

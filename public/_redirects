@@ -21,4 +21,8 @@
 /goods/fleece   /goods/fleece/index.html   200
 /goods/fleece/  /goods/fleece/index.html   200
 
+# 앱 밖 공개 링크 — 회원이 연 영상 (2026-12-03 · 정적 HTML → Edge sparvid-public · 문서 64)
+/watch     /watch/index.html   200
+/watch/*   /watch/index.html   200
+
 /*  /index.html  200

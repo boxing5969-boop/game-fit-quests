@@ -408,7 +408,7 @@ const Body = ({ video, onClose }: Props) => {
             <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         )}
-        <VideoRightsSheet videoId={rightsOpen ? video.video_id : null} onClose={() => setRightsOpen(false)} />
+        <VideoRightsSheet videoId={rightsOpen ? video.video_id : null} kind={video.kind} onClose={() => setRightsOpen(false)} />
 
         {/* 신고 — 다른 회원 영상 · 코치진은 신고 대신 바로 내린다 */}
         {others && !staff && !hidden && !isLoading && confirm !== "report" && (

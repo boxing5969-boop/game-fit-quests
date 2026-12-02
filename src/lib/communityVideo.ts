@@ -65,3 +65,32 @@ export function durationText(sec: number | null | undefined): string {
   const s = Math.round(sec % 60);
   return `${m}:${String(s).padStart(2, "0")}`;
 }
+
+// ── 앱 밖 공개 링크 (2026-12-03 대표님 「2단계 진행하자!」 · DB 20261203005422_video_public_links.sql) ──
+//   대표님이 고른 것: 올린 회원만 연다(나온 다른 사람은 막기만) · 닉네임만 · 영상이 있는 동안(30일) · 체험 문의 단추
+
+/** 앱 밖 링크 주소 — 정적 페이지 public/watch/index.html */
+export const publicWatchLink = (token: string, origin = "https://myboxer153.com"): string => `${origin}/watch/${token}`;
+
+/** 열 수 없을 때 한 줄 — 서버 _sparvid_public_state 의 reason */
+export const PUBLIC_REASON: Record<string, string> = {
+  minor: "만 18세 미만이 나온 영상은 앱 밖 링크를 열 수 없어요",
+  blocked: "영상에 나온 분이 앱 밖 링크를 막아 두었어요",
+  expired: "보관 기간(30일)이 끝난 영상이에요",
+  not_storage: "앱에 올린 영상만 앱 밖 링크를 열 수 있어요",
+  hidden: "가려진 영상은 앱 밖 링크를 열 수 없어요",
+  gone: "지워진 영상이에요",
+};
+
+/** 열기 전에 꼭 보는 세 줄 */
+export const PUBLIC_WARN: readonly string[] = [
+  "링크를 받은 사람은 회원이 아니어도 볼 수 있어요",
+  "링크는 다른 곳으로 퍼질 수 있어요 · 끄면 그 링크는 바로 닫혀요",
+  "영상에 나온 다른 분도 언제든 막을 수 있어요 · 막으면 바로 닫혀요",
+];
+
+/** 공유 창 글 — 앱 밖 링크용(회원이 아닌 사람에게) */
+export function publicShareText(kind: string | null | undefined): string {
+  const word = KIND_WORD[kind ?? ""] ?? "훈련";
+  return `153복싱짐에서 찍은 제 ${word} 영상이에요`;
+}

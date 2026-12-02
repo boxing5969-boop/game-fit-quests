@@ -26,6 +26,7 @@ import {
   Eye,
   EyeOff,
   Flag,
+  Globe,
   Handshake,
   KeyRound,
   Lock,
@@ -307,7 +308,7 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
   const [showGrants, setShowGrants] = useState(false);
   // 커뮤니티 영상 · 저장 · 공유 (2026-12-02 대표님 「인스타그램처럼」)
   const [showSaved, setShowSaved] = useState(false);
-  const [rightsFor, setRightsFor] = useState<string | null>(null);
+  const [rightsFor, setRightsFor] = useState<{ id: string; kind: string } | null>(null);
   // 153 을 길게 누르면 그 동료에게 한마디 응원 (2026-10-27 커뮤니티 1단계)
   const [cheerTarget, setCheerTarget] = useState<CheerInitialTarget | null>(null);
   const onLong153 = (i: FeedItem) =>
@@ -532,7 +533,7 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
         {menuFor === i.id && (
           <div
             className={`absolute right-0 top-10 z-10 overflow-hidden rounded-xl border border-border bg-card shadow-lg ${
-              (i.isMine && i.type === "journal") || (i.type === "video" && i.video?.inVideo) ? "w-48" : "w-36"
+              (i.isMine && i.type === "journal") || (i.type === "video" && (i.video?.inVideo || i.video?.publicPerson)) ? "w-48" : "w-36"
             }`}
           >
             {/* 내 한 줄 — 공개 범위 바꾸기 (2026-10-18) */}
@@ -563,13 +564,13 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
                 })}
               </div>
             )}
-            {/* 영상에 나온 사람 — 다운로드 · 공유 설정 (2026-12-02) */}
-            {i.type === "video" && i.video?.inVideo && (
+            {/* 영상에 나온 사람 — 다운로드 · 공유 설정 (2026-12-02) · 잡아 준 코치님은 앱 밖 링크 막기만 (12/3) */}
+            {i.type === "video" && (i.video?.inVideo || i.video?.publicPerson) && (
               <button
                 type="button"
                 onClick={() => {
                   setMenuFor(null);
-                  if (i.video) setRightsFor(i.video.id);
+                  if (i.video) setRightsFor({ id: i.video.id, kind: i.video.kind });
                 }}
                 className="flex w-full items-center gap-2 border-b border-border px-3 py-3 text-left text-label font-bold text-foreground hover:bg-muted"
               >
@@ -975,6 +976,12 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
           {i.type === "video" && i.video ? (
             <>
               {i.video.names && <p className="mt-1 text-label text-muted-foreground">🎥 {i.video.names}</p>}
+              {/* 앱 밖 링크가 열린 영상 — 나온 사람 누구나 알 수 있게(막기는 ⋯ → 다운로드 · 공유 설정) (12/3) */}
+              {i.video.publicOpen && (
+                <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-micro font-bold text-emerald-700">
+                  <Globe className="h-3 w-3" aria-hidden /> 앱 밖 링크로도 보는 영상
+                </p>
+              )}
               <CommunityVideoBlock video={i.video} />
             </>
           ) : (
@@ -1001,7 +1008,7 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
       )}
 
       <PartnerJournalCommentSheet open={!!openEntry} entry={openEntry} onClose={() => setOpenEntry(null)} />
-      <VideoRightsSheet videoId={rightsFor} onClose={() => setRightsFor(null)} onSaved={refreshFeeds} />
+      <VideoRightsSheet videoId={rightsFor?.id ?? null} kind={rightsFor?.kind} onClose={() => setRightsFor(null)} onSaved={refreshFeeds} />
       <SavedCommunitySheet
         open={showSaved}
         onClose={() => setShowSaved(false)}
