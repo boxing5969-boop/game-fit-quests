@@ -28,12 +28,15 @@ export const NOTICE_BEATS = {
 
 /** 오른쪽 그림 — 공지마다 다른 틀(글은 데이터 파일에 · 그리기는 GymNoticeBoard) */
 export type GymNoticeVisual =
-  | { kind: "shower"; status: string }
+  /** 샤워실 — 보일러 제품 사진(정적 파일 · 흰 판 위) + 알약 한 줄 (2026-12-02 대표님 「불모양 이모티콘 대신 린나이 보일러 이미지」) */
+  | { kind: "shower"; status: string; photo: string; photoAlt: string; photoNote?: string }
   | { kind: "style"; title: string; bars: readonly { label: string; value: number }[]; foot: string }
   | { kind: "timer"; preset: string; clock: string; round: string; rounds: number; sub: string }
   | { kind: "pass"; nowLabel: string; nowSub: string; nextLabel: string; nextSub: string }
   /** 제휴 브랜드 — 흰 판 위 로고(정적 파일) + 알약 한 줄 + 작은 줄 */
-  | { kind: "brand"; logo: string; logoAlt: string; badge: string; sub: string };
+  | { kind: "brand"; logo: string; logoAlt: string; badge: string; sub: string }
+  /** 하루 행사(선수 방문 등) — 알약 · 큰 날짜 · 시간 · 장소 한 줄 */
+  | { kind: "event"; badge: string; date: string; time: string; sub: string };
 
 export interface GymNotice {
   /** 'YYYYMMDD-짧은-이름' — 한 번 정하면 바꾸지 않는다 */

@@ -71,7 +71,7 @@ import SurveyNudgeCard from "@/components/survey/SurveyNudgeCard";
 import GoodsNudgeCard from "@/components/goods/GoodsNudgeCard";
 import GuardianHomeCard from "@/components/guardian/GuardianHomeCard";
 import WorkoutFinishPrompt from "@/components/guardian/WorkoutFinishPrompt";
-import GoodsPopup from "@/components/goods/GoodsPopup";
+import GuestEventPopup from "@/components/notices/GuestEventPopup";
 import BirthdayCongratsCard from "@/components/home/BirthdayCongratsCard";
 import GrowthLessonCard from "@/components/home/GrowthLessonCard";
 import OfficeEntryCard from "@/components/office/OfficeEntryCard";
@@ -960,8 +960,9 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
       {/* 🏆 레벨 10 회원 — "타이틀매치로 다음 리그로" 팝업 + '타이틀미션 보기' (하루 한 번 · 신청 전 회원만, 2026-10-14) */}
       <TitleMatchInvitePopup />
 
-      {/* 🧥 153 플리스 집업 안내 팝업 — 신청을 받는 동안 · 아직 신청 전인 분께 · 「오늘 하루 보지 않기」 (2026-11-18 대표님) */}
-      <GoodsPopup />
+      {/* 🥊 하루 행사 안내 팝업 — 그 지점 회원 · 행사 끝나는 시각까지 · 「오늘 하루 보지 않기」 (2026-12-02 대표님 서민제 선수 방문)
+          · 🧥 플리스 집업 팝업(GoodsPopup)은 2026-12-02 대표님 「폴리스 집업 팝업은 이제 내리자」로 내림 — 홈 안내 카드는 그대로 */}
+      <GuestEventPopup />
 
       {/* ⏱ 「운동을 끝낼까요?」 — 보호자가 연결된 회원 · 미성년 회원, 출석 50분 뒤부터 (2026-11-23 대표님) */}
       <WorkoutFinishPrompt />

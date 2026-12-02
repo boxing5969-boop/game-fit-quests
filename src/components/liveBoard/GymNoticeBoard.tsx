@@ -10,7 +10,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { ArrowDown, Check, CheckCircle2, Droplet, Flame, ShieldCheck } from "lucide-react";
+import { ArrowDown, Check, CheckCircle2, Medal, ShieldCheck } from "lucide-react";
 
 import Tv2TabPills from "@/components/liveBoard/Tv2TabPills";
 import { REEL_SIGN } from "@/lib/appValueReel";
@@ -123,34 +123,52 @@ const Sample = () => (
 const NoticeVisual = ({ visual, level }: { visual: GymNoticeVisual; level: FitLevel }) => {
   switch (visual.kind) {
     case "shower":
-      // 물방울 + 불꽃 = 따뜻한 물 (샤워기 아이콘은 사선이 '금지' 표시처럼 보여서 쓰지 않는다 · 2026-11-26 화면 확인)
+      // 린나이 보일러 제품 사진(흰 판 위) + 알약 — 2026-12-02 대표님 「불모양 이모티콘 대신 린나이 보일러 이미지」
+      //  (그 전: 물방울 + 불꽃 아이콘 · 샤워기 아이콘은 사선이 '금지' 표시처럼 보여서 쓰지 않는다)
       return (
         <div className={cn(panel(level), "items-center text-center")}>
           <span
             className={cn(
-              "relative flex shrink-0 items-center justify-center rounded-full bg-primary/15 ring-2 ring-inset ring-primary/50",
-              level < 2 ? "h-40 w-40" : "h-32 w-32",
+              "relative flex w-full shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white",
+              level < 2 ? "h-[260px] p-4" : level === 2 ? "h-[210px] p-3" : "h-[170px] p-3",
             )}
           >
-            <Droplet className={cn("fill-primary/25 text-primary", level < 2 ? "h-24 w-24" : "h-20 w-20")} strokeWidth={1.75} />
-            <span
-              className={cn(
-                "absolute flex items-center justify-center rounded-full bg-primary ring-4 ring-gray-900",
-                level < 2 ? "-bottom-1 -right-1 h-14 w-14" : "-bottom-1 -right-1 h-12 w-12",
-              )}
-            >
-              <Flame className={cn("text-gray-950", level < 2 ? "h-8 w-8" : "h-7 w-7")} strokeWidth={2.5} />
-            </span>
+            <img src={visual.photo} alt={visual.photoAlt} className="h-full w-auto max-w-full object-contain" decoding="async" />
+            {visual.photoNote && (
+              <span className="absolute bottom-2 right-3 text-[20px] font-bold leading-none text-gray-400">{visual.photoNote}</span>
+            )}
           </span>
           <p
             className={cn(
               "inline-flex items-center gap-2 rounded-full bg-primary px-5 py-1.5 text-[32px] font-black leading-snug text-gray-950",
-              level < 2 ? "mt-6" : "mt-4",
+              level < 2 ? "mt-5" : "mt-3",
             )}
           >
             <Check className="h-8 w-8 shrink-0" strokeWidth={3} />
             {visual.status}
           </p>
+        </div>
+      );
+    case "event":
+      // 하루 행사(선수 방문) — 알약 · 큰 날짜 · 시간 · 장소
+      return (
+        <div className={cn(panel(level), "items-center text-center")}>
+          <p className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-1.5 text-[30px] font-black leading-snug text-gray-950">
+            <Medal className="h-8 w-8 shrink-0" strokeWidth={2.5} />
+            {visual.badge}
+          </p>
+          <p
+            className={cn(
+              "font-black leading-none text-white",
+              level === 0 ? "mt-5 text-[88px]" : level === 1 ? "mt-4 text-[76px]" : "mt-3 text-[64px]",
+            )}
+          >
+            {visual.date}
+          </p>
+          <p className={cn("font-black leading-snug text-primary", level < 2 ? "mt-3 text-[44px]" : "mt-2 text-[38px]")}>
+            {visual.time}
+          </p>
+          {level < 3 && <p className="mt-2 text-[28px] font-bold leading-snug text-gray-300">{visual.sub}</p>}
         </div>
       );
     case "style":
