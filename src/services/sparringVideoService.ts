@@ -654,7 +654,7 @@ export interface YtTestResult {
   channel?: string | null;
   video_id?: string;
   processing?: string;
-  /** off = 댓글 꺼짐 확인 · on = 켜짐 · 그 밖 = 확인 못 함(v6) */
+  /** off = 댓글 꺼짐 확인 · on = 켜짐(API 업로드는 늘 켜짐 → 크론이 1시간마다 숨김) · 그 밖 = 확인 못 함(v6) */
   comments?: string;
   deleted?: boolean;
   delete_error?: string | null;

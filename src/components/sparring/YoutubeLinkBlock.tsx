@@ -78,7 +78,7 @@ const YoutubeLinkBlock = () => {
     try {
       const r = await ytTest();
       const sec = Math.max(1, Math.round((r.ms ?? 0) / 1000));
-      const cmt = r.comments === "off" ? " · 댓글 꺼짐 확인" : r.comments === "on" ? " · 댓글이 켜져 있어요(채널 설정 확인)" : "";
+      const cmt = r.comments === "off" ? " · 댓글 꺼짐 확인" : r.comments === "on" ? " · 달린 댓글은 1시간마다 자동으로 숨겨요" : "";
       setTestLine(
         r.ok
           ? { ok: true, text: `시험 통과 · 올리기 → 유튜브 처리(${r.processing ?? "?"}) → 지우기 · ${sec}초${cmt}` }
