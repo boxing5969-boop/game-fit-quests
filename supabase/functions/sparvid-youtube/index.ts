@@ -11,6 +11,9 @@
 //                구글이 받아 주는지(가짜 코드로 토큰 주소를 두드려 invalid_grant = 맞음 · invalid_client = 틀림) (v2 · 12-02 저녁)
 //   · v2(2026-12-02 18시): 첫 연결이 「invalid_client」로 실패 → 비밀값 앞뒤 빈칸을 자르고(trim) ·
 //     state 는 연결이 끝까지 됐을 때만 쓴 것으로 표시(실패하면 같은 링크로 다시 할 수 있게) · check 추가.
+//   · v3(같은 날 18시 반): 첫 시험에서 올린 지 5초 뒤 상태 보기가 영상을 못 찾고(missing) 지우기가 404 였을 수 있어
+//     「지운 것」을 확인할 수 없었다 → test 는 유튜브가 영상을 보여 줄 때까지 기다렸다 지우고(204 확인) 다시 없어졌는지 본다 ·
+//     ⑦ probe {action:"probe", ids:[…]}(전체관리자 · x-auto-key) = 영상 몇 개의 지금 상태(missing = 없음).
 //   · verify_jwt = false (config.toml) — 구글이 돌려보내는 주소에는 로그인이 없다. 로그인 · 자동 열쇠는 이 함수가 직접 본다.
 //   · 클라이언트 비밀번호 = 비밀값 GOOGLE_YT_CLIENT_SECRET(대표님이 대시보드에 직접 · 2026-12-02 · 프런트에는 없음)
 //   · 리디렉션 주소는 구글 콘솔(myboxer153-video · OAuth 클라이언트 sparvid-youtube)에 등록한 그대로.
@@ -230,16 +233,22 @@ async function ytUpload(
   throw await googleError(put, "올리기");
 }
 
-async function ytDelete(token: string, id: string): Promise<void> {
+/** 지우기 — 204 지움 · 404 없음(그대로 돌려준다) · 그 밖은 오류 */
+async function ytDeleteCode(token: string, id: string): Promise<number> {
   const r = await fetch(`${YT}/videos?id=${encodeURIComponent(id)}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
   });
   if (r.status === 204 || r.status === 404) {
-    await r.body?.cancel(); // 404 = 이미 없음
-    return;
+    await r.body?.cancel();
+    return r.status;
   }
   throw await googleError(r, "지우기");
+}
+
+// 크론 지우기 대상은 이미 유튜브 처리가 끝났거나(보관 중) 실패한 영상이라 404 = 이미 없음
+async function ytDelete(token: string, id: string): Promise<void> {
+  await ytDeleteCode(token, id);
 }
 
 async function ytStatus(token: string, ids: string[]): Promise<Map<string, any>> {
@@ -480,21 +489,34 @@ async function test(): Promise<Response> {
   } catch (e) {
     return json({ ok: false, step: "upload", kind: (e as YtError)?.kind ?? null, message: msg(e), channel: link?.channel_title ?? null });
   }
-  let processing = "uploaded";
-  for (let i = 0; i < 12 && processing === "uploaded"; i++) {
+  // 유튜브가 영상을 보여 줄 때까지(처리 끝 · 실패) 5초마다 · 최대 1분 — 바로 지우면 아직 못 찾아 404 일 수 있다
+  const polls: string[] = [];
+  let processing = "missing";
+  for (let i = 0; i < 12; i++) {
     await sleep(5000);
     try {
-      processing = String((await ytStatus(token, [id])).get(id)?.status?.uploadStatus ?? "unknown");
-    } catch { /* 다음 번에 */ }
+      const it = (await ytStatus(token, [id])).get(id);
+      processing = it ? String(it.status?.uploadStatus ?? "?") : "missing";
+    } catch {
+      processing = "error";
+    }
+    polls.push(processing);
+    if (["processed", "failed", "rejected", "deleted"].includes(processing)) break;
   }
-  let deleted = false;
+  let deleteStatus = 0;
   let deleteError: string | null = null;
   try {
-    await ytDelete(token, id);
-    deleted = true;
+    deleteStatus = await ytDeleteCode(token, id);
   } catch (e) {
     deleteError = msg(e);
   }
+  await sleep(3000);
+  let after = "error";
+  try {
+    const it = (await ytStatus(token, [id])).get(id);
+    after = it ? String(it.status?.uploadStatus ?? "?") : "missing";
+  } catch { /* 그대로 */ }
+  const deleted = deleteStatus === 204 && after === "missing";
   if (deleted) {
     await app.from("sparvid_yt_link").update({ last_ok_at: new Date().toISOString(), last_error: null, last_error_at: null })
       .eq("id", 1);
@@ -505,9 +527,37 @@ async function test(): Promise<Response> {
     channel_id: link?.channel_id ?? null,
     video_id: id,
     processing,
+    polls,
+    delete_status: deleteStatus,
+    after,
     deleted,
     delete_error: deleteError,
     ms: Date.now() - t0,
+  });
+}
+
+// ⑦ 영상 몇 개의 지금 상태 — missing = 유튜브에 없음(또는 아직 못 찾음)
+async function probe(body: Record<string, unknown>): Promise<Response> {
+  const ids = (Array.isArray(body.ids) ? body.ids : [])
+    .map((v) => String(v))
+    .filter((v) => /^[A-Za-z0-9_-]{11}$/.test(v))
+    .slice(0, 50);
+  if (ids.length === 0) return json({ ok: false, code: "BAD_REQUEST" }, 400);
+  let token: string;
+  try {
+    token = await accessToken(admin());
+  } catch (e) {
+    return json({ ok: false, step: "token", message: msg(e) });
+  }
+  const m = await ytStatus(token, ids);
+  return json({
+    ok: true,
+    videos: Object.fromEntries(
+      ids.map((v) => {
+        const it = m.get(v);
+        return [v, it ? { upload: it.status?.uploadStatus ?? null, privacy: it.status?.privacyStatus ?? null } : "missing"];
+      }),
+    ),
   });
 }
 
@@ -575,14 +625,15 @@ Deno.serve(async (req) => {
       console.log("sparvid-youtube tick", JSON.stringify(res));
       return json(res);
     }
-    if (!["connect", "test", "disconnect", "check"].includes(action)) return json({ ok: false, code: "BAD_REQUEST" }, 400);
+    if (!["connect", "test", "disconnect", "check", "probe"].includes(action)) return json({ ok: false, code: "BAD_REQUEST" }, 400);
     const uid = await adminUid(req);
-    if (!uid && !((action === "test" || action === "check") && (await autoKeyOk(req)))) {
+    if (!uid && !(["test", "check", "probe"].includes(action) && (await autoKeyOk(req)))) {
       return json({ ok: false, code: "FORBIDDEN" }, 403);
     }
     if (action === "connect") return await connect(uid!, body);
     if (action === "test") return await test();
     if (action === "check") return await check();
+    if (action === "probe") return await probe(body);
     return await disconnect();
   } catch (e) {
     console.error("sparvid-youtube", e);
