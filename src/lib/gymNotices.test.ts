@@ -58,7 +58,7 @@ const visualText = (n: GymNotice): string[] => {
     case "brand":
       return [v.badge, v.sub];
     case "event":
-      return [v.badge, v.date, v.time, v.sub];
+      return [v.badge, v.date, v.time, v.sub, v.name];
   }
 };
 const allText = (n: GymNotice) => [n.tag, n.kicker, ...n.hook, n.answer, ...n.proofs, n.ease, ...(n.qr?.caption ?? []), ...visualText(n)];

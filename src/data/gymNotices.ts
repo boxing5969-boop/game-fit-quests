@@ -33,7 +33,8 @@ export const GYM_NOTICES: readonly GymNotice[] = [
     answer: "같이 운동하고 기술도 알려 줘요",
     proofs: ["2027년 복싱 국가대표 · 60kg급", "한국 복싱 12체급 석권 기록", "전국체전 금메달 2022 · 2024"],
     ease: "그 시간에 운동하러 오시면 돼요",
-    visual: { kind: "event", badge: "국가대표 선수 방문", date: "12월 4일 금", time: "저녁 7시~11시", sub: "153복싱짐 선릉역점" },
+    // photo: 선수 측이 보내 준(사용 허락받은) 사진이 오면 "/notices/seominje.webp" 를 넣는다 — 인터넷 기사 사진은 쓰지 않는다
+    visual: { kind: "event", badge: "국가대표 선수 방문", date: "12월 4일 금", time: "저녁 7시~11시", sub: "153복싱짐 선릉역점", name: "서민제" },
   },
   // ① 체육관 소식 — 샤워실 보일러 (대표님 말: 최신형 · 린나이 · 대용량 · 온수 끊김 해결 — 그 밖의 사양은 쓰지 않는다)
   {

@@ -17,6 +17,9 @@ export const GUEST_EVENTS: readonly GuestEvent[] = [
     showFrom: "2026-12-02T00:00:00+09:00",
     showUntil: "2026-12-04T23:00:00+09:00",
     chip: "선릉역점 안내",
+    heroName: "서민제",
+    heroLine: "2027 복싱 국가대표 · 60kg급",
+    // photo: 선수 측이 보내 준(사용 허락받은) 사진이 오면 "/notices/seominje.webp" — 인터넷 기사 사진은 쓰지 않는다
     title: "12월 4일 금요일, 서민제 선수가 선릉역점에 와요",
     lead: "2027년 복싱 국가대표 서민제 선수가 저녁 시간에 회원님들과 같이 운동하고 기술을 알려 줄 예정이에요.",
     facts: [
