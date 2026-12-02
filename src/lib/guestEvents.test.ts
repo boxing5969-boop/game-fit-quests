@@ -7,11 +7,11 @@ const SUN = "153복싱짐 선릉역점";
 const at = (iso: string) => Date.parse(iso);
 
 describe("하루 행사 안내 팝업", () => {
-  it("선릉역점만 · 12/2 0시부터 12/4 밤 11시 전까지", () => {
+  it("선릉역점만 · 12/2 0시부터 12/11 밤 11시 전까지", () => {
     expect(guestEventFor(SUN, at("2026-12-01T23:59:00+09:00"))).toBeNull();
-    expect(guestEventFor(SUN, at("2026-12-02T09:00:00+09:00"))?.id).toBe("20261204-guest-seominje");
-    expect(guestEventFor(` ${SUN} `, at("2026-12-04T22:59:00+09:00"))?.id).toBe("20261204-guest-seominje");
-    expect(guestEventFor(SUN, at("2026-12-04T23:00:00+09:00"))).toBeNull();
+    expect(guestEventFor(SUN, at("2026-12-02T09:00:00+09:00"))?.id).toBe("20261211-guest-seominje");
+    expect(guestEventFor(` ${SUN} `, at("2026-12-11T22:59:00+09:00"))?.id).toBe("20261211-guest-seominje");
+    expect(guestEventFor(SUN, at("2026-12-11T23:00:00+09:00"))).toBeNull();
     expect(guestEventFor("153복싱짐 칠금점", at("2026-12-03T12:00:00+09:00"))).toBeNull();
     expect(guestEventFor(null, at("2026-12-03T12:00:00+09:00"))).toBeNull();
   });

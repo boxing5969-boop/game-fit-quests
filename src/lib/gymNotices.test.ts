@@ -111,13 +111,13 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(gymNoticesFor(` ${SUNREUNG} `, TODAY)).toHaveLength(5);
   });
 
-  it("12월 2~4일 선릉역점: 서민제 선수 방문이 다른 공지 2개마다 한 번 · 나머지 5장 모두 돌고 · 12월 5일부터 원래대로", () => {
+  it("12월 2~11일 선릉역점: 서민제 선수 방문이 다른 공지 2개마다 한 번 · 나머지 5장 모두 돌고 · 12월 12일부터 원래대로", () => {
     expect(gymNoticesFor(SUNREUNG, "2026-12-01").map((n) => n.tag)[0]).toBe("샤워실");
     expect(gymNoticesFor(SUNREUNG, "2026-12-02").map((n) => n.tag)).toEqual([
       "선수 방문", "샤워실", "BOXRAW", "선수 방문", "성향 검사", "복싱 타이머", "선수 방문", "수강권 결제",
     ]);
-    expect(gymNoticesFor(SUNREUNG, "2026-12-04").map((n) => n.tag)[0]).toBe("선수 방문");
-    expect(gymNoticesFor(SUNREUNG, "2026-12-05").map((n) => n.tag)).toEqual(["샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
+    expect(gymNoticesFor(SUNREUNG, "2026-12-11").map((n) => n.tag)[0]).toBe("선수 방문");
+    expect(gymNoticesFor(SUNREUNG, "2026-12-12").map((n) => n.tag)).toEqual(["샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
     expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-03")).toEqual([]);
   });
 
@@ -219,8 +219,8 @@ describe("TV 2번 「체육관 공지사항」 — 글", () => {
   it("선수 방문 — 기사로 확인한 약력만(2027 국가대표 60kg급 · 12체급 석권 · 전국체전 금 2회) · 날짜 · 시간", () => {
     const n = GYM_NOTICES.find((x) => x.tag === "선수 방문")!;
     const text = allText(n).join(" ");
-    for (const w of ["서민제", "국가대표", "60kg", "최초 10체급", "12체급", "전국체전", "12월 4일", "7시", "11시"]) expect(text, w).toContain(w);
-    expect(n.until).toBe("2026-12-04");
+    for (const w of ["서민제", "국가대표", "60kg", "최초 10체급", "12체급", "전국체전", "12월 11일", "7시", "11시"]) expect(text, w).toContain(w);
+    expect(n.until).toBe("2026-12-11");
     expect(n.visual.kind).toBe("event");
   });
 
