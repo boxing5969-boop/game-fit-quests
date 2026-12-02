@@ -14,6 +14,8 @@
 //   · v3(같은 날 18시 반): 첫 시험에서 올린 지 5초 뒤 상태 보기가 영상을 못 찾고(missing) 지우기가 404 였을 수 있어
 //     「지운 것」을 확인할 수 없었다 → test 는 유튜브가 영상을 보여 줄 때까지 기다렸다 지우고(204 확인) 다시 없어졌는지 본다 ·
 //     ⑦ probe {action:"probe", ids:[…]}(전체관리자 · x-auto-key) = 영상 몇 개의 지금 상태(missing = 없음).
+//   · v5(같은 날 19시): 회원 영상 전용 채널로 옮기며 — 다른 채널로 다시 연결하면 옛 채널 열쇠를 구글에서 거둔다
+//     (같은 채널을 다시 연결할 때는 거두지 않는다 — 같은 허락이라 새 열쇠까지 막힌다).
 //   · verify_jwt = false (config.toml) — 구글이 돌려보내는 주소에는 로그인이 없다. 로그인 · 자동 열쇠는 이 함수가 직접 본다.
 //   · 클라이언트 비밀번호 = 비밀값 GOOGLE_YT_CLIENT_SECRET(대표님이 대시보드에 직접 · 2026-12-02 · 프런트에는 없음)
 //   · 리디렉션 주소는 구글 콘솔(myboxer153-video · OAuth 클라이언트 sparvid-youtube)에 등록한 그대로.
@@ -340,6 +342,9 @@ async function callback(url: URL): Promise<Response> {
     return back("nochannel", "이 계정에는 유튜브 채널이 없어요. 153 채널 계정(브랜드 계정)을 골라 다시 연결해 주세요.");
   }
   const title = String(ch.snippet?.title ?? ch.id);
+  // 옛 연결 — 다른 채널로 바꾸면 저장 뒤 옛 열쇠를 거둔다
+  const { data: prevLink } = await app.from("sparvid_yt_link").select("channel_id").eq("id", 1).maybeSingle();
+  const { data: prevRefresh } = await app.rpc("_sparvid_yt_token");
   const { error } = await app.rpc("_sparvid_yt_save_token", {
     _channel_id: String(ch.id),
     _channel_title: title,
@@ -349,6 +354,15 @@ async function callback(url: URL): Promise<Response> {
   });
   if (error) return back("error", "열쇠를 저장하지 못했어요: " + short(error.message));
   await app.rpc("_sparvid_yt_state_take", { _state: state }); // 이제 쓴 링크로 표시
+  if (prevRefresh && prevLink?.channel_id && prevLink.channel_id !== String(ch.id)) {
+    const rv = await fetch("https://oauth2.googleapis.com/revoke", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ token: String(prevRefresh) }),
+    }).catch(() => null);
+    await rv?.body?.cancel();
+    console.log("sparvid-youtube 옛 채널 열쇠 거둠", prevLink.channel_id, rv?.status ?? "fail");
+  }
   return back("ok", `✅ 유튜브 채널 「${title}」이(가) 연결됐어요.`);
 }
 
