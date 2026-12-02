@@ -6,7 +6,7 @@
 //   ③ tick       POST {action:"tick"} · x-auto-key · 크론 sparvid-youtube-tick(_sparvid_yt_kick · 할 일이 있을 때만)
 //                → 지우기(내림 · 1년 · 동의 거둠) → 처리 확인(끝나면 앱 영상을 유튜브 영상으로) → 올리기(한 번에 2개 · 일부공개)
 //   ④ test       POST {action:"test"} · 로그인(전체관리자) 또는 x-auto-key → 5초짜리 시험 영상 올리기 → 처리 확인 →
-//                댓글 상태(v6) · 시험 댓글 숨기기(v7) → 지우기
+//                댓글 상태(v6) → 지우기
 //   ⑤ disconnect POST {action:"disconnect"} · 로그인(전체관리자) → 구글 열쇠 거두기 · Vault 지우기
 //   ⑥ check      POST {action:"check"} · 로그인(전체관리자) 또는 x-auto-key → 비밀값을 보여 주지 않고 모양 · 끝 4자 ·
 //                구글이 받아 주는지(가짜 코드로 토큰 주소를 두드려 invalid_grant = 맞음 · invalid_client = 틀림) (v2 · 12-02 저녁)
@@ -19,7 +19,7 @@
 //     (같은 채널을 다시 연결할 때는 거두지 않는다 — 같은 허락이라 새 열쇠까지 막힌다).
 //   · v6(같은 날 19시): test 가 댓글 상태를 본다 → 새 채널 시험에서 comments=on(채널 「댓글 꺼짐」 기본값이 API 업로드엔 안 걸림).
 //   · v7(같은 날 19시 반): ⑧ comments {action:"comments"}(x-auto-key · 전체관리자) = 공개 댓글 검토 보류 · 크론 1시간마다.
-//     v7.1: 시험 댓글이 목록에 나오기까지 기다렸다 숨기고(첫 시험 before=false) 빠질 때까지 · 검토 대기 목록도 본다.
+//     v7.1 · v7.2: 주인 이름 시험 댓글은 숨기기가 안 걸려(204 · 공개 그대로) test 의 숨기기 확인은 뺐다.
 //   · verify_jwt = false (config.toml) — 구글이 돌려보내는 주소에는 로그인이 없다. 로그인 · 자동 열쇠는 이 함수가 직접 본다.
 //   · 클라이언트 비밀번호 = 비밀값 GOOGLE_YT_CLIENT_SECRET(대표님이 대시보드에 직접 · 2026-12-02 · 프런트에는 없음)
 //   · 리디렉션 주소는 구글 콘솔(myboxer153-video · OAuth 클라이언트 sparvid-youtube)에 등록한 그대로.
@@ -586,39 +586,8 @@ async function test(): Promise<Response> {
       comments = "error";
     }
   }
-  // v7: 댓글 숨기기 — 시험 영상에 채널 이름으로 댓글을 달아 공개 목록에 보이는지 → 검토 보류 → 공개 목록에서 빠졌는지(약 100단위)
-  let hide = "skip";
-  if (comments === "on") {
-    try {
-      const r = await fetch(`${YT}/commentThreads?part=snippet`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ snippet: { videoId: id, topLevelComment: { snippet: { textOriginal: "연결 시험 댓글이에요 · 곧 숨겨요" } } } }),
-      });
-      if (!r.ok) throw await googleError(r, "시험 댓글 달기");
-      const j = await r.json();
-      const cid = String(j?.snippet?.topLevelComment?.id ?? j?.id ?? "");
-      if (!cid) throw new Error("시험 댓글 번호 없음");
-      const ch = String(link?.channel_id ?? "");
-      // v7.1: 단 댓글이 목록에 나오기까지 몇 초 걸린다(첫 시험 before=false) → 보일 때까지 기다렸다 숨기고, 빠질 때까지 본다
-      let before = false;
-      for (let i = 0; i < 10 && !before; i++) {
-        await sleep(2000);
-        before = (await ytPublishedComments(token, ch, id, true)).includes(cid);
-      }
-      await ytHoldComments(token, [cid]);
-      let after = true;
-      let held = false;
-      for (let i = 0; i < 8 && after; i++) {
-        await sleep(3000);
-        after = (await ytPublishedComments(token, ch, id, true)).includes(cid);
-        held = (await ytPublishedComments(token, ch, id, true, "heldForReview")).includes(cid);
-      }
-      hide = before && !after ? "ok" : `before=${before} after=${after} held=${held}`;
-    } catch (e) {
-      hide = "fail: " + msg(e);
-    }
-  }
+  // v7.2: 채널 주인 이름으로 단 시험 댓글은 검토 보류가 204 로 받아지지만 공개 그대로였다(12-02 · 24초 지켜봄 · 검토 대기에도 안 감)
+  //   → 주인 댓글로는 숨기기를 시험할 수 없어 test 에서 뺐다. 숨기기는 남이 단 댓글에 크론(⑧)이 한다(주인 댓글은 원래 건너뜀).
   let deleteStatus = 0;
   let deleteError: string | null = null;
   try {
@@ -645,7 +614,6 @@ async function test(): Promise<Response> {
     processing,
     polls,
     comments,
-    hide,
     delete_status: deleteStatus,
     after,
     deleted,
