@@ -36,7 +36,7 @@ export type GymNoticeVisual =
   /** 제휴 브랜드 — 흰 판 위 로고(정적 파일) + 알약 한 줄 + 작은 줄 */
   | { kind: "brand"; logo: string; logoAlt: string; badge: string; sub: string }
   /** 하루 행사(선수 방문 등) — 알약 · 큰 날짜 · 시간 · 장소 한 줄 */
-  | { kind: "event"; badge: string; date: string; time: string; sub: string };
+  | { kind: "event"; badge: string; date: string; time: string; sub: string; name: string; photo?: string; photoAlt?: string };
 
 export interface GymNotice {
   /** 'YYYYMMDD-짧은-이름' — 한 번 정하면 바꾸지 않는다 */

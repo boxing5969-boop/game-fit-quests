@@ -150,25 +150,58 @@ const NoticeVisual = ({ visual, level }: { visual: GymNoticeVisual; level: FitLe
         </div>
       );
     case "event":
-      // 하루 행사(선수 방문) — 알약 · 큰 날짜 · 시간 · 장소
+      // 하루 행사(선수 방문) — 금빛 테두리 카드 · 선수 사진(허락받은 사진이 있을 때) 또는 메달 엠블럼 · 큰 날짜 · 시간 · 장소
       return (
-        <div className={cn(panel(level), "items-center text-center")}>
-          <p className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-1.5 text-[30px] font-black leading-snug text-gray-950">
-            <Medal className="h-8 w-8 shrink-0" strokeWidth={2.5} />
+        <div
+          className={cn(
+            "relative flex h-full min-h-0 flex-col items-center justify-center overflow-hidden rounded-3xl text-center",
+            "bg-[radial-gradient(120%_90%_at_50%_0%,rgba(251,191,36,0.28),rgba(15,23,42,0.2)_55%,transparent)] ring-2 ring-inset ring-amber-300/60",
+            level === 0 ? "p-5" : "p-4",
+          )}
+        >
+          <span aria-hidden className="pointer-events-none absolute -left-10 top-10 h-40 w-40 rounded-full bg-primary/20 blur-3xl" />
+          <span aria-hidden className="pointer-events-none absolute -right-10 bottom-6 h-40 w-40 rounded-full bg-amber-400/25 blur-3xl" />
+          {level < 3 &&
+            (visual.photo ? (
+              <img
+                src={visual.photo}
+                alt={visual.photoAlt ?? visual.name}
+                decoding="async"
+                className={cn(
+                  "relative shrink-0 rounded-full object-cover object-top ring-4 ring-amber-300 shadow-[0_0_40px_rgba(251,191,36,0.45)]",
+                  level < 2 ? "h-40 w-40" : "h-32 w-32",
+                )}
+              />
+            ) : (
+              <span
+                className={cn(
+                  "relative flex shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-amber-200 to-amber-500 ring-4 ring-amber-100/40 shadow-[0_0_40px_rgba(251,191,36,0.5)]",
+                  level < 2 ? "h-32 w-32" : "h-24 w-24",
+                )}
+              >
+                <Medal className={cn("text-gray-950", level < 2 ? "h-16 w-16" : "h-12 w-12")} strokeWidth={2.25} />
+              </span>
+            ))}
+          <p
+            className={cn(
+              "relative inline-flex items-center gap-2 rounded-full bg-amber-300 px-5 py-1 text-[28px] font-black leading-snug text-gray-950",
+              level < 3 ? "mt-4" : "",
+            )}
+          >
             {visual.badge}
           </p>
           <p
             className={cn(
-              "whitespace-nowrap font-black leading-none text-white",
-              level === 0 ? "mt-6 text-[72px]" : level === 1 ? "mt-5 text-[66px]" : "mt-4 text-[58px]",
+              "relative whitespace-nowrap font-black leading-none text-white [text-shadow:0_0_24px_rgba(251,191,36,0.35)]",
+              level === 0 ? "mt-4 text-[68px]" : level === 1 ? "mt-3 text-[60px]" : "mt-3 text-[54px]",
             )}
           >
             {visual.date}
           </p>
-          <p className={cn("font-black leading-snug text-primary", level < 2 ? "mt-3 text-[44px]" : "mt-2 text-[38px]")}>
+          <p className={cn("relative font-black leading-snug text-primary", level < 2 ? "mt-2 text-[42px]" : "mt-1 text-[36px]")}>
             {visual.time}
           </p>
-          {level < 3 && <p className="mt-2 text-[28px] font-bold leading-snug text-gray-300">{visual.sub}</p>}
+          {level < 2 && <p className="relative mt-1 text-[28px] font-bold leading-snug text-gray-300">{visual.sub}</p>}
         </div>
       );
     case "style":

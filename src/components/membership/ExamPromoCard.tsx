@@ -8,6 +8,9 @@
  *     올리자마자 결제할 수 있고, 관장님은 관리자 홈에서 사진을 보고 확인 · 반려한다. 처음 오는 날 데스크가 원본을 보고 증정품을 준다.
  *   · 받을 수 있나는 서버가 센다(my_promo_status) — 결제 때도 같은 함수로 다시 본다(payment_orders 트리거).
  *   · 열려 있는 행사가 없거나 다른 지점 회원이면 아무것도 안 보인다(코치진은 미리 본다).
+ *   · (2026-12-02 대표님 「수능 이벤트는 전체 공개 하지말고 수험생인가요? 물어보고 수험표 업로드를 한 회원에게만 가격표를 공개」)
+ *     수험표를 아직 안 낸 회원(반려 포함)에게는 가격 없이 「수험생인가요?」 판만 — 「네, 수험표 올리기」로 사진을 내면 그때 가격표가 열린다.
+ *     「아니에요」는 이번에 앱을 연 동안 이 칸을 접는다. 코치진은 늘 가격표까지 본다(미리 보기).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -109,6 +112,15 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, class
     }
   }, [autoOpen, status]);
 
+  // 「아니에요」 — 이번에 앱을 연 동안 접기
+  const [notExam, setNotExam] = useState(() => {
+    try {
+      return window.sessionStorage.getItem("153promo:not-exam") === "1";
+    } catch {
+      return false;
+    }
+  });
+
   if (!campaign || promo.length === 0) return null;
 
   const end = campaignEndText(campaign);
@@ -156,7 +168,7 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, class
       const next = sheet.productId;
       setSheet(null);
       setFile(null);
-      toast.success("수험표를 받았어요. 지금 바로 할인 가격으로 결제할 수 있어요");
+      toast.success("수험표를 받았어요. 수험생 가격표가 열렸어요");
       if (next) onBuy(next);
     } catch (e) {
       toast.error((e as Error)?.message || "수험표를 올리지 못했어요. 다시 해 주세요");
@@ -166,6 +178,18 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, class
   };
 
   const picked = sheet?.productId ? options.find((o) => o.product.id === sheet.productId) ?? null : null;
+
+  // 가격표는 수험표를 낸 회원(확인 중 · 확인됨 · 할인 받음)과 코치진에게만
+  const gated = !isStaff && (!status || needProof);
+  if (gated && notExam) return null;
+  const sayNotExam = () => {
+    setNotExam(true);
+    try {
+      window.sessionStorage.setItem("153promo:not-exam", "1");
+    } catch {
+      /* 저장이 막혀도 이번 화면은 접힌다 */
+    }
+  };
 
   return (
     <section
@@ -177,9 +201,32 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, class
           <p className="text-body font-black text-foreground">🎓 {campaign.title}</p>
           <span className="shrink-0 rounded-full bg-background px-2.5 py-1 text-micro font-bold text-reward">{end}</span>
         </div>
-        <p className="mt-1 text-label leading-snug text-muted-foreground">{headline}</p>
+        <p className="mt-1 text-label leading-snug text-muted-foreground">
+          {gated ? (blocked === "rejected" ? headline : "수험표를 올린 분께만 수험생 전용 가격표가 열려요") : headline}
+        </p>
       </div>
 
+      {gated ? (
+        <div className="p-4 pt-3">
+          <p className="text-body font-black text-foreground">수험생인가요?</p>
+          <p className="mt-0.5 text-label text-muted-foreground">
+            올해 수능 수험표 사진을 올리면 바로 가격표를 보고 결제할 수 있어요.
+          </p>
+          <button
+            onClick={() => (user ? setSheet({ productId: null }) : undefined)}
+            disabled={loading || !user}
+            className="mt-3 w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-40"
+          >
+            {loading ? "확인 중..." : "네, 수험표 올리기"}
+          </button>
+          <button
+            onClick={sayNotExam}
+            className="mt-2 w-full rounded-xl bg-muted py-2.5 text-label font-bold text-muted-foreground active:scale-95"
+          >
+            아니에요
+          </button>
+        </div>
+      ) : (
       <div className="p-4 pt-3">
         {passes.length > 1 && (
           <div role="tablist" aria-label="횟수" className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1">
@@ -273,6 +320,7 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, class
           {end.replace("까지", "")} 결제분까지
         </p>
       </div>
+      )}
 
       {sheet && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center" onClick={closeSheet}>
@@ -337,7 +385,7 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, class
               disabled={sending || !file}
               className="mt-3 w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-40"
             >
-              {sending ? "올리는 중..." : picked ? "올리고 결제하기" : "올리기"}
+              {sending ? "올리는 중..." : picked ? "올리고 결제하기" : "올리고 가격표 보기"}
             </button>
             <button
               onClick={closeSheet}

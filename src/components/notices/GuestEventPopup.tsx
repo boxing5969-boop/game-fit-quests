@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import { CalendarDays, Check } from "lucide-react";
+import { CalendarDays, Check, Medal } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOnboardingState } from "@/hooks/useOnboardingState";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
@@ -106,7 +106,28 @@ const GuestEventPopup = () => {
         className="flex max-h-full w-full max-w-sm flex-col overflow-hidden rounded-3xl bg-card shadow-elev-3 animate-slide-up"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4 pt-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {/* 머리 그림 — 금빛 · 민트 빛 + 선수 사진(허락받은 사진) 또는 메달 엠블럼 */}
+          <div className="relative flex items-center gap-4 overflow-hidden bg-gradient-to-br from-gray-950 via-gray-900 to-amber-900 px-5 py-5">
+            <span aria-hidden className="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-amber-400/30 blur-2xl" />
+            <span aria-hidden className="pointer-events-none absolute -bottom-10 left-10 h-28 w-28 rounded-full bg-primary/25 blur-2xl" />
+            {ev.photo ? (
+              <img
+                src={ev.photo}
+                alt={`${ev.heroName} 선수`}
+                className="relative h-20 w-20 shrink-0 rounded-full object-cover object-top ring-4 ring-amber-300 shadow-[0_0_24px_rgba(251,191,36,0.5)]"
+              />
+            ) : (
+              <span className="relative flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-gradient-to-b from-amber-200 to-amber-500 ring-4 ring-amber-100/30 shadow-[0_0_24px_rgba(251,191,36,0.5)]">
+                <Medal className="h-10 w-10 text-gray-950" strokeWidth={2.25} aria-hidden="true" />
+              </span>
+            )}
+            <div className="relative min-w-0">
+              <p className="text-micro font-bold text-amber-300">{ev.heroLine}</p>
+              <p className="mt-0.5 text-title font-black text-white">{ev.heroName} 선수</p>
+            </div>
+          </div>
+          <div className="px-5 pb-4 pt-4">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-micro font-bold text-primary">
             <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
             {ev.chip}
@@ -136,6 +157,7 @@ const GuestEventPopup = () => {
           </ul>
 
           <p className="mt-4 text-label text-muted-foreground [text-wrap:pretty]">{ev.foot}</p>
+          </div>
         </div>
 
         <div className="grid shrink-0 grid-cols-2 border-t border-border">

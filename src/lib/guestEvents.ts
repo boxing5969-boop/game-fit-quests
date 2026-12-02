@@ -15,6 +15,10 @@ export interface GuestEvent {
   /** 이때가 지나면 안 띄운다 = 행사가 끝나는 시각 */
   showUntil: string;
   chip: string;
+  /** 머리 그림 — 선수 이름(큰 글자) · 사진(사용 허락받은 것만 · 없으면 메달 엠블럼) */
+  heroName: string;
+  heroLine: string;
+  photo?: string;
   title: string;
   lead: string;
   /** 일시 · 장소 · 내용 */
