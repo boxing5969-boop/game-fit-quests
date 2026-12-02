@@ -7,6 +7,10 @@
 //                → 지우기(내림 · 1년 · 동의 거둠) → 처리 확인(끝나면 앱 영상을 유튜브 영상으로) → 올리기(한 번에 2개 · 일부공개)
 //   ④ test       POST {action:"test"} · 로그인(전체관리자) 또는 x-auto-key → 3초짜리 시험 영상 올리기 → 처리 확인 → 지우기
 //   ⑤ disconnect POST {action:"disconnect"} · 로그인(전체관리자) → 구글 열쇠 거두기 · Vault 지우기
+//   ⑥ check      POST {action:"check"} · 로그인(전체관리자) 또는 x-auto-key → 비밀값을 보여 주지 않고 모양 · 끝 4자 ·
+//                구글이 받아 주는지(가짜 코드로 토큰 주소를 두드려 invalid_grant = 맞음 · invalid_client = 틀림) (v2 · 12-02 저녁)
+//   · v2(2026-12-02 18시): 첫 연결이 「invalid_client」로 실패 → 비밀값 앞뒤 빈칸을 자르고(trim) ·
+//     state 는 연결이 끝까지 됐을 때만 쓴 것으로 표시(실패하면 같은 링크로 다시 할 수 있게) · check 추가.
 //   · verify_jwt = false (config.toml) — 구글이 돌려보내는 주소에는 로그인이 없다. 로그인 · 자동 열쇠는 이 함수가 직접 본다.
 //   · 클라이언트 비밀번호 = 비밀값 GOOGLE_YT_CLIENT_SECRET(대표님이 대시보드에 직접 · 2026-12-02 · 프런트에는 없음)
 //   · 리디렉션 주소는 구글 콘솔(myboxer153-video · OAuth 클라이언트 sparvid-youtube)에 등록한 그대로.
@@ -15,7 +19,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CLIENT_ID = "588248704757-rh58mprpk4m47c4rs5i074ddunlnot15.apps.googleusercontent.com";
-const CLIENT_SECRET = Deno.env.get("GOOGLE_YT_CLIENT_SECRET") ?? "";
+const CLIENT_SECRET = (Deno.env.get("GOOGLE_YT_CLIENT_SECRET") ?? "").trim();
 const REDIRECT_URI = "https://whnczhxyjmyywhlfbgsd.supabase.co/functions/v1/sparvid-youtube/callback";
 const SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
 const BUCKET = "member-videos";
@@ -272,8 +276,12 @@ async function connect(uid: string, body: Record<string, unknown>): Promise<Resp
 async function callback(url: URL): Promise<Response> {
   const app = admin();
   const state = url.searchParams.get("state") ?? "";
-  const { data: rows } = state ? await app.rpc("_sparvid_yt_state_take", { _state: state }) : { data: null };
-  const st = (Array.isArray(rows) ? rows[0] : null) as { user_id: string; return_to: string | null } | null;
+  // state 는 먼저 보기만 한다(30분 · 아직 안 씀) — 연결이 끝까지 됐을 때만 쓴 것으로 표시해서, 중간에 실패하면 같은 링크로 다시
+  const { data: peek } = /^[0-9a-f]{32,128}$/.test(state)
+    ? await app.from("sparvid_yt_oauth_states").select("user_id, return_to, created_at, used_at").eq("state", state).maybeSingle()
+    : { data: null };
+  const fresh = !!peek && !peek.used_at && Date.parse(String(peek.created_at)) > Date.now() - 30 * 60_000;
+  const st = fresh ? ({ user_id: String(peek!.user_id), return_to: (peek!.return_to as string | null) ?? null }) : null;
   const back = (code: string, line: string) => {
     if (st?.return_to) {
       const u = new URL(st.return_to);
@@ -300,7 +308,10 @@ async function callback(url: URL): Promise<Response> {
   const tok = await tr.json().catch(() => ({}));
   if (!tr.ok || !tok.access_token) {
     console.error("sparvid-youtube token", tr.status, tok?.error);
-    return back("error", `구글 열쇠를 받지 못했어요(${tok?.error ?? tr.status}). 「연결하기」를 다시 눌러 주세요.`);
+    if (tok?.error === "invalid_client") {
+      return back("error", "구글이 우리 앱 비밀번호를 받지 않았어요(invalid_client). 클로드에게 알려 주세요 — 비밀값을 고친 뒤 같은 링크로 다시 하면 돼요.");
+    }
+    return back("error", `구글 열쇠를 받지 못했어요(${tok?.error ?? tr.status}). 같은 링크로 다시 해 주세요.`);
   }
   if (!String(tok.scope ?? "").includes("youtube")) {
     return back("noscope", "유튜브 권한 체크가 빠졌어요. 다시 연결하면서 유튜브 항목에 체크해 주세요.");
@@ -328,6 +339,7 @@ async function callback(url: URL): Promise<Response> {
     _by: st.user_id,
   });
   if (error) return back("error", "열쇠를 저장하지 못했어요: " + short(error.message));
+  await app.rpc("_sparvid_yt_state_take", { _state: state }); // 이제 쓴 링크로 표시
   return back("ok", `✅ 유튜브 채널 「${title}」이(가) 연결됐어요.`);
 }
 
@@ -499,6 +511,38 @@ async function test(): Promise<Response> {
   });
 }
 
+// ⑥ 열쇠 점검 — 비밀값은 보여 주지 않는다(길이 · 빈칸 · GOCSPX- 모양 · 끝 4자 · 구글 대답만)
+async function check(): Promise<Response> {
+  const raw = Deno.env.get("GOOGLE_YT_CLIENT_SECRET") ?? "";
+  const trimmed = raw.trim();
+  let google: string | null = null;
+  if (trimmed) {
+    const r = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code: "4/0-sparvid-check",
+        client_id: CLIENT_ID,
+        client_secret: trimmed,
+        redirect_uri: REDIRECT_URI,
+        grant_type: "authorization_code",
+      }),
+    });
+    const j = await r.json().catch(() => ({}));
+    google = `${r.status} ${j.error ?? ""}`.trim(); // 400 invalid_grant = 클라이언트 맞음 · 401 invalid_client = 비밀번호 틀림
+  }
+  return json({
+    ok: true,
+    set: raw.length > 0,
+    length: trimmed.length,
+    had_space: raw !== trimmed,
+    gocspx: trimmed.startsWith("GOCSPX-"),
+    tail: trimmed.slice(-4),
+    google,
+    client_ok: google?.includes("invalid_grant") ?? false,
+  });
+}
+
 // ⑤ 연결 끊기
 async function disconnect(): Promise<Response> {
   const app = admin();
@@ -531,11 +575,14 @@ Deno.serve(async (req) => {
       console.log("sparvid-youtube tick", JSON.stringify(res));
       return json(res);
     }
-    if (!["connect", "test", "disconnect"].includes(action)) return json({ ok: false, code: "BAD_REQUEST" }, 400);
+    if (!["connect", "test", "disconnect", "check"].includes(action)) return json({ ok: false, code: "BAD_REQUEST" }, 400);
     const uid = await adminUid(req);
-    if (!uid && !(action === "test" && (await autoKeyOk(req)))) return json({ ok: false, code: "FORBIDDEN" }, 403);
+    if (!uid && !((action === "test" || action === "check") && (await autoKeyOk(req)))) {
+      return json({ ok: false, code: "FORBIDDEN" }, 403);
+    }
     if (action === "connect") return await connect(uid!, body);
     if (action === "test") return await test();
+    if (action === "check") return await check();
     return await disconnect();
   } catch (e) {
     console.error("sparvid-youtube", e);
