@@ -11,7 +11,7 @@
 export type InviteShareResult = "shared" | "copied" | "cancelled" | "failed";
 
 /** 초대 링크는 늘 공식 주소로 — 다른 주소(미리보기 등)에서 보내도 받는 사람이 같은 앱으로 들어오게 */
-const APP_ORIGIN = "https://myboxer153.com";
+export const APP_ORIGIN = "https://myboxer153.com";
 export const INVITE_PARAM = "inv";
 const INVITE_STORE = "153_invite_code";
 /** 링크를 누르고 30일 안에 처음 로그인하면 인정 */

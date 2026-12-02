@@ -20,6 +20,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  Bookmark,
   Building2,
   Check,
   Eye,
@@ -31,6 +32,8 @@ import {
   MessageCircle,
   MoreHorizontal,
   PartyPopper,
+  Share2,
+  SlidersHorizontal,
   Sprout,
   Target,
   Users,
@@ -49,6 +52,9 @@ import {
   reportCommunityEntry,
   setJournalEntryVisibility,
   toggle153,
+  toggleCommunitySave,
+  communityEntryLink,
+  COMMUNITY_SAVED_KEY,
   type CommunityFeed as Feed,
   type FeedItem,
   type JournalVisibility,
@@ -63,6 +69,12 @@ import { shortBranchName } from "@/services/communityHubService";
 import { useAuth } from "@/contexts/AuthContext";
 import NameBadge from "@/components/badges/NameBadge";
 import PartnerJournalCommentSheet from "./PartnerJournalCommentSheet";
+import CommunityVideoBlock from "./CommunityVideoBlock";
+import VideoDownloadButton from "./VideoDownloadButton";
+import VideoRightsSheet from "./VideoRightsSheet";
+import SavedCommunitySheet from "./SavedCommunitySheet";
+import { copyText } from "@/lib/appInvite";
+import { shareText, videoDownloadOpen } from "@/lib/communityVideo";
 
 const FEED_KEY = ["community-feed"] as const;
 const NEXT_LEAGUE: Record<string, string> = { white: "blue", blue: "red", red: "black" };
@@ -293,6 +305,9 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
   const [goalDraft, setGoalDraft] = useState<string | null>(null);
   const [branchFilter, setBranchFilter] = useState<string | null>(null);
   const [showGrants, setShowGrants] = useState(false);
+  // 커뮤니티 영상 · 저장 · 공유 (2026-12-02 대표님 「인스타그램처럼」)
+  const [showSaved, setShowSaved] = useState(false);
+  const [rightsFor, setRightsFor] = useState<string | null>(null);
   // 153 을 길게 누르면 그 동료에게 한마디 응원 (2026-10-27 커뮤니티 1단계)
   const [cheerTarget, setCheerTarget] = useState<CheerInitialTarget | null>(null);
   const onLong153 = (i: FeedItem) =>
@@ -324,6 +339,44 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
     },
     onSettled: refreshFeeds,
   });
+
+  // 저장(북마크) — 바로 바뀐 것처럼 보이고, 실패하면 되돌린다
+  const save = useMutation({
+    mutationFn: (i: FeedItem) => toggleCommunitySave(i.id),
+    onMutate: async (i) => {
+      await qc.cancelQueries({ queryKey: activeKey });
+      const prev = qc.getQueryData<Feed>(activeKey);
+      qc.setQueryData<Feed>(activeKey, (old) =>
+        old ? { ...old, items: old.items.map((x) => (x.id === i.id && x.type === i.type ? { ...x, saved: !x.saved } : x)) } : old,
+      );
+      return { prev };
+    },
+    onError: (e, _i, ctx) => {
+      if (ctx?.prev) qc.setQueryData(activeKey, ctx.prev);
+      toast.error((e as Error).message);
+    },
+    onSuccess: (r) => toast.success(r.saved ? "저장함에 담았어요" : "저장함에서 뺐어요"),
+    onSettled: () => {
+      refreshFeeds();
+      qc.invalidateQueries({ queryKey: COMMUNITY_SAVED_KEY });
+    },
+  });
+
+  /** 공유 — 휴대폰 공유 창(앱 링크 · 우리 지점 회원만 열림) · 없으면 링크 복사 */
+  const shareItem = async (i: FeedItem) => {
+    const url = communityEntryLink(i.id);
+    const text = i.video ? shareText(i.video.names, i.video.kind) : `${i.nickname}님의 한 줄 · 마이복서153 커뮤니티`;
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({ title: "마이복서153", text, url });
+        return;
+      }
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+    }
+    if (await copyText(`${text}\n${url}`)) toast.success("링크를 복사했어요 · 우리 지점 회원만 열 수 있어요");
+    else toast.error("링크를 복사하지 못했어요");
+  };
 
   const hide = useMutation({
     mutationFn: (i: FeedItem) => hideCommunityEntry(i.id),
@@ -422,13 +475,17 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
   useEffect(() => {
     if (!openEntryId || !data || handledEntry.current === openEntryId) return;
     handledEntry.current = openEntryId;
-    const it = data.items.find((x) => x.id === openEntryId && (x.type === "journal" || x.type === "goal"));
+    const it = data.items.find((x) => x.id === openEntryId && (x.type === "journal" || x.type === "goal" || x.type === "video"));
     if (it) openComments(it);
     onEntryHandled?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openEntryId, data]);
 
-  /** 글 아래 줄 — 153 · 댓글 · ⋯(숨기기/신고) */
+  /** 공유 단추 — 영상 글은 권한(canShare) · 한 줄은 숨김 아님 + 내 글 또는 전체 공개 */
+  const canShareItem = (i: FeedItem) =>
+    i.type === "video" ? !!i.video?.canShare && !i.hidden : i.type === "journal" && !i.hidden && (i.isMine || i.visibility === "branch");
+
+  /** 글 아래 줄 — 153 · 댓글 · 공유 · 저장 · (영상) 다운로드 · ⋯(숨기기/신고 · 영상 설정) */
   const actions = (i: FeedItem) => (
     <div className="mt-2.5 flex items-center gap-2">
       <Btn153 item={i} onToggle={onToggle} onLongPress={onLong153} />
@@ -440,6 +497,29 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
         <MessageCircle className="h-4 w-4" />
         {i.comments > 0 ? `댓글 ${i.comments}` : "댓글"}
       </button>
+      {/* 공유 · 저장 · 다운로드 (2026-12-02 대표님 「인스타그램처럼」) — 영상은 나온 사람들이 정한 권한대로 */}
+      {canShareItem(i) && (
+        <button
+          type="button"
+          aria-label="공유"
+          onClick={() => void shareItem(i)}
+          className="flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground active:scale-95"
+        >
+          <Share2 className="h-4 w-4" />
+        </button>
+      )}
+      {(i.type === "journal" || i.type === "video") && (
+        <button
+          type="button"
+          aria-label={i.saved ? "저장 취소" : "저장"}
+          aria-pressed={!!i.saved}
+          onClick={() => save.mutate(i)}
+          className={`flex h-10 w-10 items-center justify-center rounded-full active:scale-95 ${i.saved ? "text-primary" : "text-muted-foreground"}`}
+        >
+          <Bookmark className="h-4 w-4" fill={i.saved ? "currentColor" : "none"} />
+        </button>
+      )}
+      {i.type === "video" && i.video?.canDownload && videoDownloadOpen(hqRole) && <VideoDownloadButton video={i.video} />}
       <div className="relative ml-auto">
         <button
           type="button"
@@ -452,7 +532,7 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
         {menuFor === i.id && (
           <div
             className={`absolute right-0 top-10 z-10 overflow-hidden rounded-xl border border-border bg-card shadow-lg ${
-              i.isMine && i.type === "journal" ? "w-44" : "w-36"
+              (i.isMine && i.type === "journal") || (i.type === "video" && i.video?.inVideo) ? "w-48" : "w-36"
             }`}
           >
             {/* 내 한 줄 — 공개 범위 바꾸기 (2026-10-18) */}
@@ -482,6 +562,19 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
                   );
                 })}
               </div>
+            )}
+            {/* 영상에 나온 사람 — 다운로드 · 공유 설정 (2026-12-02) */}
+            {i.type === "video" && i.video?.inVideo && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuFor(null);
+                  if (i.video) setRightsFor(i.video.id);
+                }}
+                className="flex w-full items-center gap-2 border-b border-border px-3 py-3 text-left text-label font-bold text-foreground hover:bg-muted"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" /> 다운로드 · 공유 설정
+              </button>
             )}
             {(i.isMine || data?.is_staff) && !i.hidden ? (
               <button
@@ -579,6 +672,20 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
 
   return (
     <div className="space-y-3">
+      {/* 저장함 (2026-12-02) · 영상 글을 회원에게 켜기 전이면 전체관리자에게 한 줄 */}
+      <div className="flex items-center justify-end gap-2">
+        {data?.video_on === false && allItems.some((x) => x.type === "video") && (
+          <p className="mr-auto text-micro font-bold text-amber-700">🎥 영상 글은 아직 전체관리자에게만 보여요</p>
+        )}
+        <button
+          type="button"
+          onClick={() => setShowSaved(true)}
+          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-pill border border-border bg-card px-3 text-label font-bold text-foreground active:scale-95"
+        >
+          <Bookmark className="h-3.5 w-3.5" /> 저장함
+        </button>
+      </div>
+
       {/* 회원 화면으로 보는 중 — 그 지점 일반 회원에게 보이는 그대로 (2026-10-18).
           앱 전체 '회원으로 보기' 중엔 회원 화면 그대로라 이 안내도 숨긴다 (2026-10-21) */}
       {memberView && !forcedMemberView && (
@@ -865,13 +972,20 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
           </div>
           {i.prompt && <p className="mt-3 text-label font-bold text-primary">{i.prompt}</p>}
           <p className="mt-3 whitespace-pre-wrap text-body leading-relaxed text-foreground">{i.content}</p>
-          {i.photoUrl && (
-            <img
-              src={i.photoUrl}
-              alt={`${i.nickname}님이 올린 사진`}
-              loading="lazy"
-              className="mt-3 max-h-[420px] w-full rounded-xl object-cover"
-            />
+          {i.type === "video" && i.video ? (
+            <>
+              {i.video.names && <p className="mt-1 text-label text-muted-foreground">🎥 {i.video.names}</p>}
+              <CommunityVideoBlock video={i.video} />
+            </>
+          ) : (
+            i.photoUrl && (
+              <img
+                src={i.photoUrl}
+                alt={`${i.nickname}님이 올린 사진`}
+                loading="lazy"
+                className="mt-3 max-h-[420px] w-full rounded-xl object-cover"
+              />
+            )
           )}
           {actions(i)}
         </article>
@@ -887,6 +1001,15 @@ const CommunityFeed = ({ openEntryId = null, onEntryHandled }: CommunityFeedProp
       )}
 
       <PartnerJournalCommentSheet open={!!openEntry} entry={openEntry} onClose={() => setOpenEntry(null)} />
+      <VideoRightsSheet videoId={rightsFor} onClose={() => setRightsFor(null)} onSaved={refreshFeeds} />
+      <SavedCommunitySheet
+        open={showSaved}
+        onClose={() => setShowSaved(false)}
+        onComments={(it) => {
+          setShowSaved(false);
+          openComments(it);
+        }}
+      />
       <SecondCheerSheet open={!!cheerTarget} onClose={() => setCheerTarget(null)} initialTarget={cheerTarget} />
     </div>
   );

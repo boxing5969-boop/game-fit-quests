@@ -18,9 +18,11 @@ export interface SparringPlayerHandle {
 interface Props {
   provider: string;
   externalId: string;
+  /** 커뮤니티 영상 카드(2026-12-02)처럼 표지를 누른 뒤 열 때 — 휴대폰이 허락하면 바로 재생 */
+  autoPlay?: boolean;
 }
 
-const SparringVideoPlayer = forwardRef<SparringPlayerHandle, Props>(({ provider, externalId }, ref) => {
+const SparringVideoPlayer = forwardRef<SparringPlayerHandle, Props>(({ provider, externalId, autoPlay = false }, ref) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- YT.Player
   const playerRef = useRef<any>(null);
@@ -120,7 +122,15 @@ const SparringVideoPlayer = forwardRef<SparringPlayerHandle, Props>(({ provider,
     return (
       <div className="relative flex min-h-[200px] w-full items-center justify-center overflow-hidden rounded-2xl bg-black">
         {src ? (
-          <video ref={videoRef} src={src} controls playsInline preload="metadata" className="max-h-[62vh] w-full object-contain" />
+          <video
+            ref={videoRef}
+            src={src}
+            controls
+            playsInline
+            autoPlay={autoPlay}
+            preload="metadata"
+            className="max-h-[62vh] w-full object-contain"
+          />
         ) : (
           <p className="text-label text-white/70">{failed ? "영상을 열지 못했어요" : "영상을 불러오는 중…"}</p>
         )}

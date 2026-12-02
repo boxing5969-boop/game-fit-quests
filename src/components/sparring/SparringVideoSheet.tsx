@@ -10,7 +10,7 @@
 import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Flag, MessageSquarePlus, X } from "lucide-react";
+import { ChevronRight, Flag, MessageSquarePlus, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,7 @@ import {
   useVideoComments,
 } from "@/services/sparringVideoService";
 import SparringVideoPlayer, { type SparringPlayerHandle } from "./SparringVideoPlayer";
+import VideoRightsSheet from "@/components/engagement/VideoRightsSheet";
 
 export interface SheetVideo {
   video_id: string;
@@ -107,6 +108,8 @@ const Body = ({ video, onClose }: Props) => {
   const comments = data?.comments ?? [];
 
   const [share, setShare] = useState<boolean>(!!video.my_share_ok);
+  // 다운로드 · 공유 설정 (2026-12-02 대표님 「누구나 · 파트너만 · 본인만」) — 내가 나온 영상만
+  const [rightsOpen, setRightsOpen] = useState(false);
   const [draftAt, setDraftAt] = useState<number | null | undefined>(undefined); // undefined = 글쓰기 닫힘
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -390,6 +393,22 @@ const Body = ({ video, onClose }: Props) => {
             </span>
           </button>
         )}
+
+        {video.is_mine === true && (
+          <button
+            type="button"
+            onClick={() => setRightsOpen(true)}
+            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card p-3 text-left active:scale-[0.99]"
+          >
+            <SlidersHorizontal className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-body font-bold text-foreground">다운로드 · 공유 설정</span>
+              <span className="block text-label text-muted-foreground">누구나 · 짝꿍만 · 나만 · 처음엔 다운로드는 나만</span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        )}
+        <VideoRightsSheet videoId={rightsOpen ? video.video_id : null} onClose={() => setRightsOpen(false)} />
 
         {/* 신고 — 다른 회원 영상 · 코치진은 신고 대신 바로 내린다 */}
         {others && !staff && !hidden && !isLoading && confirm !== "report" && (

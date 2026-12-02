@@ -17,6 +17,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { translateError } from "@/lib/errorMessages";
 import { compressImage } from "@/lib/imageCompression";
+import { APP_ORIGIN } from "@/lib/appInvite";
 
 type SbResult<T> = { data: T | null; error: { message: string } | null };
 
@@ -31,7 +32,7 @@ async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> 
   return data as T;
 }
 
-export type FeedItemType = "goal" | "promotion" | "journal" | "checkin";
+export type FeedItemType = "goal" | "promotion" | "journal" | "checkin" | "video";
 export type ReactTarget = "journal" | "checkin" | "promotion";
 
 /** 한 줄 공개 범위 (2026-10-18) */
@@ -50,6 +51,27 @@ export const VISIBILITY_HINT: Record<JournalVisibility, string> = {
 };
 /** 운영진 안내 — 본사 · 권한 받은 지점장·코치는 공개 범위와 상관없이 본다 */
 export const VISIBILITY_STAFF_NOTE = "운영진은 커뮤니티 운영을 위해 모든 글을 볼 수 있어요.";
+
+/**
+ * 커뮤니티 영상 글 (2026-12-02 대표님 「공개하면 커뮤니티에서도 … 인스타그램처럼」 · DB 20261202220311_community_video_posts.sql)
+ * 영상에 나온 사람이 모두 「우리 지점 공개」를 켜면 서버가 글을 만든다 — 153 · 댓글은 'journal' 글과 같은 길.
+ * canDownload · canShare 는 영상에 나온 사람 모두의 설정(누구나 · 짝꿍만 · 나만) 중 가장 좁은 쪽 · 18세 미만이 나오면 다운로드 없음.
+ */
+export interface FeedVideo {
+  id: string;
+  kind: "sparring" | "mitt" | "other";
+  provider: string;
+  externalId: string;
+  posterPath: string | null;
+  durationSec: number | null;
+  recordedAt: string;
+  isUpload: boolean;
+  names: string | null;
+  /** 내가 나온 영상 — 다운로드 · 공유 설정을 바꿀 수 있다 */
+  inVideo: boolean;
+  canDownload: boolean;
+  canShare: boolean;
+}
 
 export interface FeedItem {
   type: FeedItemType;
@@ -79,6 +101,10 @@ export interface FeedItem {
   comments: number;
   count153: number;
   reacted: boolean;
+  /** 내 저장함에 담았나 (2026-12-02 · 한 줄 · 영상 글) */
+  saved?: boolean;
+  /** 영상 글이면 영상 한 덩어리 */
+  video?: FeedVideo | null;
   /** 새 식구 카드 — 받은 환영 인사 수 · 내가 남겼는지 (2026-10-18) */
   welcomes?: number;
   welcomedByMe?: boolean;
@@ -94,6 +120,8 @@ export interface CommunityFeed {
   /** 회원 화면으로 보기 — 전체관리자가 고른 지점의 일반 회원 피드 (get_community_feed_member_view) */
   member_view?: boolean;
   is_staff: boolean;
+  /** 커뮤니티 영상 글을 회원에게도 켰나(스위치 · 2026-12-02) — 끄면 전체관리자만 본다 */
+  video_on?: boolean;
   items: FeedItem[];
 }
 
@@ -108,8 +136,22 @@ export interface ViewGrantStaff {
   granted_at: string | null;
 }
 
-/** 피드 글(목표 포함)의 153 대상 종류 */
-export const reactTargetOf = (t: FeedItemType): ReactTarget => (t === "goal" ? "journal" : t);
+/** 피드 글(목표 · 영상 글 포함)의 153 대상 종류 — 영상 글도 한 줄과 같은 글 표(journal) */
+export const reactTargetOf = (t: FeedItemType): ReactTarget => (t === "goal" || t === "video" ? "journal" : t);
+
+/** 저장(북마크) — 한 줄 · 영상 글 */
+export const toggleCommunitySave = (entryId: string) =>
+  rpc<{ success: boolean; saved: boolean }>("toggle_community_save", { p_entry_id: entryId });
+
+/** 저장함 목록 캐시 열쇠 */
+export const COMMUNITY_SAVED_KEY = ["community-saved"] as const;
+
+/** 내 저장함 — 저장한 순서(최근 먼저) · 지금 볼 수 없는 글은 빠진다 */
+export const getMySavedCommunity = (limit = 60) =>
+  rpc<{ success: boolean; items: FeedItem[] }>("get_my_saved_community", { p_limit: limit });
+
+/** 공유 주소 — 앱 회원만 열린다(로그인 · 그 글을 볼 수 있는 사람) · 아이폰 · 안드로이드 앱에서도 같은 주소 */
+export const communityEntryLink = (entryId: string) => `${APP_ORIGIN}/myboxer/community?entry=${entryId}`;
 
 export const getCommunityFeed = (limit = 40) => rpc<CommunityFeed>("get_community_feed", { p_limit: limit });
 

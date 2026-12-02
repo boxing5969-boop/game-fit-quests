@@ -693,6 +693,11 @@ const Body = ({
                         <p className="rounded-2xl bg-secondary px-4 py-3 text-label leading-relaxed text-foreground">
                           코치님과 미트를 시작할 때 눌러 주세요 · 누르는 순간부터 링 카메라 영상이 남아요
                         </p>
+                        {/* 소리가 먼저(12-02 라이브 확인 — 코치님 목록 11줄 밑에 묻혀 있었다) · 코치님은 두 줄 칸으로 짧게 */}
+                        <p className={cn("px-1 text-label font-bold", audioPreview.on ? "text-primary" : "text-muted-foreground")}>
+                          {audioPreview.text}
+                        </p>
+                        <MittSoundRow />
                         {coaches.length > 0 && (
                           <div>
                             <p className="mb-1.5 text-label font-bold text-foreground">
@@ -703,25 +708,31 @@ const Body = ({
                                 찾는 이름이 없어요
                               </p>
                             ) : (
-                              <ul className="space-y-1.5">
-                                {shownCoaches.map((c) => (
-                                  <PersonRow
-                                    key={c.user_id}
-                                    name={c.name}
-                                    side={c.audio_ok ? "🔊 소리 동의" : c.title}
-                                    coach
-                                    on={holder?.user_id === c.user_id}
-                                    onClick={() => setHolder(holder?.user_id === c.user_id ? null : c)}
-                                  />
-                                ))}
-                              </ul>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                {shownCoaches.map((c) => {
+                                  const on = holder?.user_id === c.user_id;
+                                  return (
+                                    <button
+                                      key={c.user_id}
+                                      type="button"
+                                      aria-pressed={on}
+                                      onClick={() => setHolder(on ? null : c)}
+                                      className={cn(
+                                        "flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-left transition-all",
+                                        on ? "border-primary bg-primary/10" : "border-border bg-card",
+                                      )}
+                                    >
+                                      {on && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
+                                      <span className="min-w-0 flex-1 truncate text-label font-bold text-foreground">{c.name}</span>
+                                      <span className="shrink-0 text-micro text-muted-foreground">{c.audio_ok ? "🔊" : c.title}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             )}
+                            <p className="mt-1.5 text-micro text-muted-foreground">🔊 = 미트 소리에 동의한 코치님</p>
                           </div>
                         )}
-                        <p className={cn("px-1 text-label font-bold", audioPreview.on ? "text-primary" : "text-muted-foreground")}>
-                          {audioPreview.text}
-                        </p>
-                        <MittSoundRow />
                       </div>
                     )}
                     <p className="text-micro leading-relaxed text-muted-foreground">

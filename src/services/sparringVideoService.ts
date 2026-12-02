@@ -97,6 +97,36 @@ export async function signedUrlOf(path: string): Promise<string | null> {
   return data?.signedUrl ?? null;
 }
 
+/** 휴대폰에 저장하는 주소(10분 · 파일 이름을 붙여 내려받기) — 버튼은 권한 있는 사람에게만 보인다(서버 canDownload) */
+export async function downloadUrlOf(path: string, filename: string): Promise<string | null> {
+  const { data } = await supabase.storage.from(MEMBER_VIDEO_BUCKET).createSignedUrl(path, 600, { download: filename });
+  return data?.signedUrl ?? null;
+}
+
+// ── 다운로드 · 공유 권한 (2026-12-02 · DB 20261202220311_community_video_posts.sql) — 영상에 나온 사람마다 ──
+export interface VideoRights {
+  in_video: boolean;
+  download: "anyone" | "partners" | "self" | null;
+  share: "anyone" | "partners" | "self" | null;
+  people: number;
+  /** 만 18세 미만이 나온 영상 — 다운로드 없음 */
+  minor: boolean;
+  can_download: boolean;
+  can_share: boolean;
+}
+
+export const useVideoRights = (videoId: string | null, enabled: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "rights", videoId ?? ""],
+    enabled: enabled && !!videoId,
+    staleTime: 10_000,
+    retry: false,
+    queryFn: () => call<VideoRights>("sparvid_rights_get", { _video_id: videoId }, "설정을 불러오지 못했어요"),
+  });
+
+export const setVideoRights = (videoId: string, download: string, share: string) =>
+  call<VideoRights>("sparvid_rights_set", { _video_id: videoId, _download: download, _share: share }, "설정을 바꾸지 못했어요");
+
 /** 목록 포스터 여러 장을 한 번에 */
 export const usePosterUrls = (paths: string[]) =>
   useQuery({
