@@ -570,3 +570,99 @@ export const selfCancel = (requestId: string) =>
 /** 끝(두 사람 누구나) · cancel = 잘못 눌렀을 때 영상 안 만들기 */
 export const selfEnd = (matchId: string, cancel = false) =>
   call<{ ok: boolean; status: string; film_ok?: boolean }>("sparvid_self_end", { _match: matchId, _cancel: cancel }, "촬영을 끝내지 못했어요");
+
+// ── ▶ 유튜브 자동 보관 (2026-12-02 · DB 20261202170512_sparvid_youtube.sql · 20261202171811_sparvid_youtube_member.sql ·
+//    Edge sparvid-youtube) — 회원: 내 켜기 · 끄기 / 전체관리자: 채널 연결 · 시험 · 끊기 ──────────────────
+
+export interface YtMyConsent {
+  /** 153 채널이 연결돼 돌아가는 중 */
+  live: boolean;
+  /** 켤 수 있음 — 촬영 동의 · 만 18세 이상 */
+  can: boolean;
+  on: boolean;
+  /** 유튜브에 보관 중인 내 영상 수 */
+  videos: number;
+}
+
+export const useYtMyConsent = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "yt-me"],
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: () => call<YtMyConsent>("sparvid_yt_my_consent", undefined, "유튜브 보관 상태를 읽지 못했어요"),
+  });
+
+export const setYtConsent = (ok: boolean) =>
+  call<{ ok: boolean; on: boolean; changed: boolean }>(
+    "sparvid_yt_consent_set",
+    { _ok: ok },
+    ok ? "유튜브 보관을 켜지 못했어요" : "유튜브 보관을 끄지 못했어요",
+  );
+
+export interface YtAdminStatus {
+  can: boolean;
+  status?: "off" | "ok" | "error";
+  channel_id?: string | null;
+  channel_title?: string | null;
+  connected_at?: string | null;
+  last_ok_at?: string | null;
+  last_error?: string | null;
+  last_error_at?: string | null;
+  paused_until?: string | null;
+  kinds?: string[];
+  /** 올릴 차례인 영상 */
+  waiting?: number;
+  /** 오늘(태평양 시간) 올리기 시도 — 하루 90개까지 */
+  today?: number;
+  jobs?: { uploading: number; processing: number; done: number; failed: number; deleted: number };
+  recent_error?: string | null;
+  /** 유튜브 보관을 켠 회원 수 */
+  consented?: number;
+}
+
+export const useYtAdminStatus = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "yt-admin"],
+    enabled,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: () => call<YtAdminStatus>("sparvid_yt_admin_status", undefined, "유튜브 연결 상태를 읽지 못했어요"),
+  });
+
+async function ytFn<T>(body: Record<string, unknown>, fallback: string): Promise<T> {
+  const { data, error } = await supabase.functions.invoke("sparvid-youtube", { body });
+  if (error) throw new Error(fallback);
+  return (data ?? {}) as T;
+}
+
+/** 구글 로그인 주소 — 돌아올 곳(지금 화면)을 같이 보낸다 */
+export async function ytConnectUrl(returnTo: string): Promise<string> {
+  const d = await ytFn<{ ok?: boolean; url?: string; message?: string }>(
+    { action: "connect", return_to: returnTo },
+    "연결 주소를 받지 못했어요",
+  );
+  if (!d.ok || !d.url) throw new Error(d.message && /[가-힣]/.test(d.message) ? d.message : "연결 주소를 받지 못했어요");
+  return d.url;
+}
+
+export interface YtTestResult {
+  ok: boolean;
+  step?: string;
+  kind?: string | null;
+  message?: string;
+  channel?: string | null;
+  video_id?: string;
+  processing?: string;
+  deleted?: boolean;
+  delete_error?: string | null;
+  ms?: number;
+}
+
+/** 3초짜리 시험 영상을 일부공개로 올렸다가 바로 지운다(회원 영상 아님) */
+export const ytTest = () => ytFn<YtTestResult>({ action: "test" }, "시험 올리기를 하지 못했어요");
+
+export async function ytDisconnect(): Promise<void> {
+  const d = await ytFn<{ ok?: boolean; message?: string | null }>({ action: "disconnect" }, "연결을 끊지 못했어요");
+  if (!d.ok) throw new Error("연결을 끊지 못했어요");
+}

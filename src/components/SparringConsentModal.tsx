@@ -3,7 +3,7 @@ import { X, ShieldAlert, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
-import { SPARRING_CAMERA_ON } from "@/lib/sparringVideo";
+import { SPARRING_CAMERA_ON, YT_KEEP_POINTS, YT_KEEP_RULE, ytKeepOpen } from "@/lib/sparringVideo";
 
 export interface SparringConsentRow {
   id: string;
@@ -18,8 +18,11 @@ interface SparringConsentModalProps {
   onSigned: (row: SparringConsentRow) => void;
 }
 
-/** 영상 동의 문구 판 — 문구를 바꾸면 올린다(DB video_terms) · sv2 = 2026-12-01 유튜브 → 앱 서버(서울) · 30일 · 미트 */
-export const SPARRING_VIDEO_TERMS = "sv2";
+/**
+ * 영상 동의 문구 판 — 문구를 바꾸면 올린다(DB video_terms) · sv2 = 2026-12-01 유튜브 → 앱 서버(서울) · 30일 · 미트
+ * · sv3 = 2026-12-02 「유튜브(미국 Google) 1년 보관」 따로 고르기(video_youtube_ok · 만 18세 이상 · 국외 이전 알림 YT_KEEP_POINTS)
+ */
+export const SPARRING_VIDEO_TERMS = "sv3";
 
 // 스파링 영상 (v2 · 2026-11-25 스파링 영상 1차 — docs/features/64-스파링-영상.md). 선택 동의: 안 해도 스파링은 한다.
 // sv2(2026-12-01 ③ 노트북 자동 올리기): 보관을 지점 유튜브(일부공개 · 미국)에서 마이복서153 앱 서버(서울 · 비공개)로 · 30일 뒤 자동 삭제 · 미트 포함
@@ -54,12 +57,17 @@ const SparringConsentModal = ({ participantDefaultName = "", onClose, onSigned }
   const [under14, setUnder14] = useState(false);
   const [videoChoice, setVideoChoice] = useState<"yes" | "no" | null>(null);
   const [videoShare, setVideoShare] = useState(false);
+  const [ytKeep, setYtKeep] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // 만 14세 미만은 찍지 않는다(1차 유튜브 때 정함 · 앱 서버로 옮긴 sv2 도 그대로)
   const videoBlocked = isMinor && under14;
   // 노트북 · 카메라 준비 전(SPARRING_CAMERA_ON=false)에는 영상 칸을 숨기고 묻지 않는다 (2026-11-26)
   const videoOk = SPARRING_CAMERA_ON && videoChoice === "yes" && !videoBlocked;
+  // 유튜브 1년 보관(sv3 · 2026-12-02) — 촬영에 동의한 만 18세 이상만 따로 고른다(서버도 18세 미만은 올리지 않는다)
+  //   처리방침 새 판 시행일(YT_KEEP_FROM) 전에는 칸을 보이지 않는다
+  const ytShow = videoOk && !isMinor && ytKeepOpen();
+  const ytOk = ytShow && ytKeep;
 
   const healthValid = healthChoice === "none" || (healthChoice === "note" && healthNote.trim().length > 0);
   const guardianValid =
@@ -102,6 +110,7 @@ const SparringConsentModal = ({ participantDefaultName = "", onClose, onSigned }
         video_share_ok: videoOk && videoShare,
         video_terms: SPARRING_CAMERA_ON ? SPARRING_VIDEO_TERMS : null,
         video_agreed_at: videoOk ? new Date().toISOString() : null,
+        video_youtube_ok: ytOk,
       })
       .select("id,status")
       .single();
@@ -110,7 +119,13 @@ const SparringConsentModal = ({ participantDefaultName = "", onClose, onSigned }
       toast.error("동의서 제출에 실패했습니다. 다시 시도해 주세요");
       return;
     }
-    toast.success(videoOk ? "스파링 동의 완료 · 영상 촬영도 동의하셨어요" : "스파링 동의가 완료되었습니다");
+    toast.success(
+      ytOk
+        ? "스파링 동의 완료 · 영상 촬영과 유튜브 1년 보관에도 동의하셨어요"
+        : videoOk
+          ? "스파링 동의 완료 · 영상 촬영도 동의하셨어요"
+          : "스파링 동의가 완료되었습니다",
+    );
     onSigned({ id: data.id, status: data.status, form_version: "v2", video_ok: videoOk });
   };
 
@@ -291,8 +306,33 @@ const SparringConsentModal = ({ participantDefaultName = "", onClose, onSigned }
               </span>
             </button>
           )}
+          {ytShow && (
+            <div className="mt-2 rounded-xl border border-border bg-card p-3">
+              <button type="button" onClick={() => setYtKeep((v) => !v)} className="flex w-full items-start gap-2.5 text-left">
+                <span
+                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md ${
+                    ytKeep ? "bg-primary text-primary-foreground" : "bg-muted"
+                  }`}
+                >
+                  {ytKeep && <CheckCircle2 className="h-3.5 w-3.5" />}
+                </span>
+                <span className="text-label font-bold leading-relaxed text-foreground">
+                  유튜브에 1년 보관하는 데 동의합니다 <span className="font-normal text-muted-foreground">(선택 · 국외 이전)</span>
+                </span>
+              </button>
+              <ul className="mt-2 space-y-1 pl-7">
+                {YT_KEEP_POINTS.map((p) => (
+                  <li key={p.k} className="text-micro leading-relaxed text-muted-foreground">
+                    <span className="font-bold text-foreground">{p.k}</span> {p.v}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 pl-7 text-micro leading-relaxed text-muted-foreground">{YT_KEEP_RULE}</p>
+            </div>
+          )}
           <p className="mt-2 text-micro leading-relaxed text-muted-foreground">
             보관: 마이복서153 앱 서버(Supabase · 서울 리전) · 스파링 · 미트 영상 · 30일 뒤 자동 삭제 · 거부하면 촬영하지 않음
+            {ytOk ? " · 유튜브 보관을 골라 스파링 영상은 미국 Google LLC(유튜브)에 일부공개로 1년" : ""}
           </p>
         </div>
         )}

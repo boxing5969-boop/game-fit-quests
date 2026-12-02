@@ -7,6 +7,7 @@
  *     → 15분짜리 주소로 바로 재생(소리 없음 · 휴대폰에서 부드럽게). 녹화 중이면 녹화 파일의 마지막 10초.
  *   볼 수 있는 사람은 서버가 정한다(ringcam_can_view — 처음엔 전체관리자만). 볼 카메라가 없거나 오류면 아무것도 안 그린다.
  *   사진 · 영상은 최신 1개씩만 · 하루 지나면 서버가 지운다.
+ *   2026-12-02 유튜브 자동 보관(대표님 「이거진행하자」) — 카드 맨 아래 YoutubeLinkBlock(전체관리자만 · 채널 연결 · 시험 · 끊기).
  */
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -37,6 +38,7 @@ import {
   useRingSnapshot,
   type RingCamera,
 } from "@/services/sparringVideoService";
+import YoutubeLinkBlock from "./YoutubeLinkBlock";
 
 const CameraBlock = ({
   cam,
@@ -217,12 +219,14 @@ const RingCameraCard = () => {
     }
   };
 
-  if (q.isError || cams.length === 0) return null;
+  // 유튜브 자동 보관(2026-12-02)은 카메라가 안 보여도 전체관리자에게 보인다(스스로 숨김)
+  if (q.isError || cams.length === 0) return <YoutubeLinkBlock />;
   return (
     <div className="space-y-2">
       {cams.map((c) => (
         <CameraBlock key={c.branch} cam={c} now={now} waiting={wait?.branch === c.branch ? (wait.what ?? "snapshot") : null} onAsk={ask} />
       ))}
+      <YoutubeLinkBlock />
     </div>
   );
 };

@@ -24,6 +24,10 @@ import {
   selfLivePhase,
   selfPairLabel,
   selfRoundsLine,
+  YT_KEEP_POINTS,
+  ytKeepOpen,
+  ytLinkLine,
+  ytResultText,
 } from "./sparringVideo";
 
 describe("youtubeIdOf — DB sparvid_attach_video 와 같은 규칙", () => {
@@ -186,3 +190,38 @@ describe("회원 셀프 촬영 (2026-12-02)", () => {
   });
 });
 
+describe("유튜브 자동 보관 (2026-12-02)", () => {
+  it("국외 이전 알림 — 법이 묻는 여섯 가지 + 끄는 법", () => {
+    const keys = YT_KEEP_POINTS.map((p) => p.k);
+    expect(keys).toEqual(["무엇을", "어디로", "언제 · 어떻게", "왜 · 얼마나", "누가 보나", "안 하면", "끄려면"]);
+    expect(YT_KEEP_POINTS.find((p) => p.k === "어디로")?.v).toContain("Google LLC");
+    expect(YT_KEEP_POINTS.find((p) => p.k === "어디로")?.v).toContain("googlekrsupport@google.com");
+    expect(YT_KEEP_POINTS.find((p) => p.k === "왜 · 얼마나")?.v).toContain("1년");
+  });
+
+  it("연결 상태 한 마디", () => {
+    const now = Date.parse("2026-12-02T08:00:00Z");
+    expect(ytLinkLine(null).tone).toBe("off");
+    expect(ytLinkLine({ status: "off" }).text).toBe("연결 안 됨");
+    expect(ytLinkLine({ status: "error" }, now)).toEqual({ text: "다시 연결해 주세요", tone: "warn" });
+    expect(ytLinkLine({ status: "ok", channel_title: "153복싱" }, now)).toEqual({ text: "연결됨 · 153복싱", tone: "ok" });
+    // 한도로 쉬는 중 — 태평양 자정 + 5분 = 서울 17:05
+    expect(ytLinkLine({ status: "ok", paused_until: "2026-12-03T08:05:00Z" }, now)).toEqual({
+      text: "오늘 올리기 한도 · 17:05부터 다시",
+      tone: "warn",
+    });
+    expect(ytLinkLine({ status: "ok", paused_until: "2026-12-01T08:05:00Z" }, now).tone).toBe("ok");
+  });
+
+  it("회원이 고를 수 있는 날 — 방침 시행일(12/9 서울 0시)부터", () => {
+    expect(ytKeepOpen(Date.parse("2026-12-08T14:59:59Z"))).toBe(false);
+    expect(ytKeepOpen(Date.parse("2026-12-08T15:00:00Z"))).toBe(true);
+  });
+
+  it("구글에서 돌아온 결과", () => {
+    expect(ytResultText(null)).toBeNull();
+    expect(ytResultText("ok")).toEqual({ ok: true, text: "유튜브 채널이 연결됐어요" });
+    expect(ytResultText("cancel")?.ok).toBe(false);
+    expect(ytResultText("이상한값")?.text).toBe("연결하지 못했어요 · 다시 눌러 주세요");
+  });
+});

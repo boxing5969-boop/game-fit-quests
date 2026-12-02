@@ -3817,6 +3817,7 @@ export type Database = {
           video_ok: boolean
           video_share_ok: boolean
           video_terms: string | null
+          video_youtube_ok: boolean
         }
         Insert: {
           agreed_rules?: boolean
@@ -3841,6 +3842,7 @@ export type Database = {
           video_ok?: boolean
           video_share_ok?: boolean
           video_terms?: string | null
+          video_youtube_ok?: boolean
         }
         Update: {
           agreed_rules?: boolean
@@ -3865,6 +3867,7 @@ export type Database = {
           video_ok?: boolean
           video_share_ok?: boolean
           video_terms?: string | null
+          video_youtube_ok?: boolean
         }
         Relationships: []
       }

@@ -243,3 +243,66 @@ export function myVideoTitle(
 export function consentFixable(block: string | null | undefined): boolean {
   return !!block && block !== "14세 미만";
 }
+
+// ── 유튜브 자동 보관 (2026-12-02 대표님 「이거진행하자」 · 동의서 sv3 · docs/features/64-스파링-영상.md 「유튜브 자동 보관」) ──
+
+/**
+ * 국외 이전 알림(개인정보 보호법 제28조의8 — 항목 · 나라 · 때와 방법 · 받는 곳과 연락처 · 목적과 기간 · 거부하는 법과 결과).
+ * 동의서(SparringConsentModal) · 「내 영상」 켜기 창(YoutubeKeepRow)이 같은 글을 쓴다 — 처리방침(public/privacy) 5조와 맞출 것.
+ */
+export const YT_KEEP_POINTS: readonly { k: string; v: string }[] = [
+  { k: "무엇을", v: "내가 나온 링 카메라 스파링 영상 (소리 없음)" },
+  { k: "어디로", v: "미국 Google LLC(유튜브) · 문의 googlekrsupport@google.com" },
+  { k: "언제 · 어떻게", v: "영상이 만들어지면 암호화된 인터넷으로 153 유튜브 채널에 일부공개로 올려요" },
+  { k: "왜 · 얼마나", v: "30일 뒤에도 다시 보려고 · 1년 뒤 저절로 지워요" },
+  { k: "누가 보나", v: "앱에서는 나와 같이 나온 회원 · 코치님만 봐요. 유튜브 링크를 아는 사람은 볼 수 있어요" },
+  { k: "안 하면", v: "앱 서버(서울)에 30일만 두고 지워요. 스파링과 촬영은 그대로 해요" },
+  { k: "끄려면", v: "「훈련 영상 › 내 영상」에서 언제든 꺼요. 끄면 유튜브에 올라간 내 영상도 지워요" },
+];
+
+/**
+ * 회원이 유튜브 보관을 고를 수 있는 날 — 개인정보처리방침(public/privacy 12조) 새 판이 시행되는 날과 같게.
+ * 방침을 바꾸면 시행 7일 전에 앱 공지로 알리므로, 미리보기를 main 에 합친 날 + 7일보다 이르면 이 날짜와 방침 날짜를 함께 미룬다.
+ * 그 전에는 동의서 · 「내 영상」에 유튜브 칸이 안 보인다(이미 켠 회원의 끄기는 늘 보인다 · 대표님 채널 연결 · 시험은 언제든).
+ */
+export const YT_KEEP_FROM = "2026-12-09T00:00:00+09:00";
+export const ytKeepOpen = (now: number = Date.now()): boolean => now >= Date.parse(YT_KEEP_FROM);
+
+/** 같이 나온 회원 모두가 켠 스파링 영상만 · 만 18세 이상만 (서버 _sparvid_yt_video_ok 와 같은 말) */
+export const YT_KEEP_RULE = "같이 나온 회원도 켠 스파링 영상만 올려요 · 만 18세 이상만 켤 수 있어요";
+
+/** 관리 줄 — 연결 상태 한 마디 */
+export function ytLinkLine(
+  s: { status?: string | null; channel_title?: string | null; paused_until?: string | null } | null | undefined,
+  now: number = Date.now(),
+): { text: string; tone: "ok" | "warn" | "off" } {
+  if (!s || !s.status || s.status === "off") return { text: "연결 안 됨", tone: "off" };
+  if (s.status === "error") return { text: "다시 연결해 주세요", tone: "warn" };
+  const until = s.paused_until ? Date.parse(s.paused_until) : NaN;
+  if (Number.isFinite(until) && until > now) return { text: `오늘 올리기 한도 · ${hhmmOf(s.paused_until)}부터 다시`, tone: "warn" };
+  return { text: s.channel_title ? `연결됨 · ${s.channel_title}` : "연결됨", tone: "ok" };
+}
+
+/** 구글에서 돌아온 결과(?yt=) — Edge sparvid-youtube callback 이 붙인다 */
+export function ytResultText(code: string | null | undefined): { ok: boolean; text: string } | null {
+  switch (code) {
+    case null:
+    case undefined:
+    case "":
+      return null;
+    case "ok":
+      return { ok: true, text: "유튜브 채널이 연결됐어요" };
+    case "cancel":
+      return { ok: false, text: "연결을 취소했어요" };
+    case "expired":
+      return { ok: false, text: "연결 시간이 지났어요 · 다시 눌러 주세요" };
+    case "noscope":
+      return { ok: false, text: "유튜브 권한 체크가 빠졌어요 · 다시 연결하면서 체크해 주세요" };
+    case "norefresh":
+      return { ok: false, text: "구글이 오래 쓰는 열쇠를 주지 않았어요 · 구글 계정 보안에서 앱 연결을 지우고 다시 연결해 주세요" };
+    case "nochannel":
+      return { ok: false, text: "고른 계정에 유튜브 채널이 없어요 · 153 채널 계정을 골라 주세요" };
+    default:
+      return { ok: false, text: "연결하지 못했어요 · 다시 눌러 주세요" };
+  }
+}

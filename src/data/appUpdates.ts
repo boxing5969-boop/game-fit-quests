@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261202-youtube-keep",
+    date: "2026-12-02",
+    title: "12월 9일부터 스파링 영상을 1년 보관해요",
+    lines: [
+      "원하는 회원님만 유튜브 일부공개로 1년 보관해요",
+      "같이 나온 회원님도 고른 영상만 · 안 고르면 지금처럼 30일",
+      "그날부터 개인정보처리방침에 유튜브 보관(국외 이전)이 더해져요",
+    ],
+    link: { to: "/missions?sparvid=1", label: "훈련 영상 열기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261202-self-record",
     date: "2026-12-02",
     title: "내 스파링 · 미트를 직접 찍어요",

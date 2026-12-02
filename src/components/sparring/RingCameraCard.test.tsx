@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RingCamera } from "@/services/sparringVideoService";
 
@@ -12,6 +13,8 @@ const state = vi.hoisted(() => ({
   clipUrl: null as string | null,
   asked: [] as string[],
   askedClip: [] as string[],
+  yt: null as unknown,
+  ytTested: 0,
 }));
 
 vi.mock("@/services/sparringVideoService", () => ({
@@ -27,6 +30,14 @@ vi.mock("@/services/sparringVideoService", () => ({
     state.askedClip.push(branch);
     return { id: 10, kind: "clip", status: "pending", requested_at: new Date().toISOString(), reused: false };
   },
+  // 유튜브 자동 보관(2026-12-02) — 카드 맨 아래 · 전체관리자만
+  useYtAdminStatus: () => ({ data: state.yt }),
+  ytConnectUrl: async () => "https://accounts.google.com/o/oauth2/v2/auth?x=1",
+  ytTest: async () => {
+    state.ytTested += 1;
+    return { ok: true, processing: "processed", deleted: true, ms: 21_000 };
+  },
+  ytDisconnect: async () => undefined,
 }));
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -50,7 +61,9 @@ const cam = (over: Partial<RingCamera> = {}): RingCamera => ({
 const show = () =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <RingCameraCard />
+      <MemoryRouter>
+        <RingCameraCard />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 
@@ -62,6 +75,8 @@ describe("링 카메라 카드", () => {
     state.clipUrl = null;
     state.asked = [];
     state.askedClip = [];
+    state.yt = null;
+    state.ytTested = 0;
   });
 
   it("볼 카메라가 없거나 오류면 아무것도 안 그린다", () => {
@@ -168,5 +183,36 @@ describe("링 카메라 카드", () => {
     ];
     show();
     expect(screen.getByText("도우미 켜짐")).toBeInTheDocument();
+  });
+
+  it("유튜브 자동 보관 — 전체관리자만 · 카메라가 없어도 · 시험 올리기", async () => {
+    state.yt = { can: false };
+    const hidden = show();
+    expect(hidden.container).toBeEmptyDOMElement();
+    hidden.unmount();
+
+    state.yt = { can: true, status: "off" };
+    const off = show();
+    expect(screen.getByText("유튜브 자동 보관")).toBeInTheDocument();
+    expect(screen.getByText("연결 안 됨")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "153 채널 연결하기" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "시험 올리기" })).toBeNull();
+    off.unmount();
+
+    state.yt = {
+      can: true,
+      status: "ok",
+      channel_title: "153복싱",
+      waiting: 2,
+      today: 3,
+      consented: 4,
+      jobs: { uploading: 0, processing: 1, done: 5, failed: 0, deleted: 0 },
+    };
+    show();
+    expect(screen.getByText("연결됨 · 153복싱")).toBeInTheDocument();
+    expect(screen.getByText(/올릴 영상 2 · 처리 중 1 · 보관 중 5 · 실패 0/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "시험 올리기" }));
+    await waitFor(() => expect(screen.getByText(/시험 통과/)).toBeInTheDocument());
+    expect(state.ytTested).toBe(1);
   });
 });
