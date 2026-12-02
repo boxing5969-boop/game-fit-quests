@@ -62,7 +62,7 @@ sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 import match_upload as mu  # noqa: E402  1.3 경기 영상 자동 올리기
 
-VERSION = "1.6 · 2026-12-02"
+VERSION = "1.6.1 · 2026-12-02"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -72,7 +72,8 @@ RECLOG = HERE / "record.log"   # 1.4 도우미가 켠 녹화 프로그램의 출
 STOP = HERE / "agent_stop"
 PROBE_OK = {"cam_zoomfix.py", "cam_shutter.py", "cam_zoom.py", "cam_refresh.py", "cam_view.py", "cam_tune.py", "check_apply.py",
             "motion_scan.py", "enc_test.py", "cut_test.py",   # 12-01 밤: 원본 움직임 수치 · H.265 · 자르기 시험(숫자만)
-            "audio_test.py"}   # 12-02 마이크 이름 · 소리 크기 · 조각 소리 확인(숫자만)
+            "audio_test.py",   # 12-02 마이크 이름 · 소리 크기 · 조각 소리 확인(숫자만)
+            "presence_check.py"}   # 12-02 사람 있을 때만 남기기 — 2분 조각마다 움직임 수 · 남음/지움(숫자만)
 WIN = sys.platform == "win32"
 NO_WINDOW = 0x08000000 if WIN else 0  # CREATE_NO_WINDOW — 손자 프로세스(powershell · ffmpeg)도 숨은 콘솔을 물려받아 창이 번쩍이지 않음
 SYNC_EVERY = 4        # 앱 「지금 화면」 요청을 가져가는 간격(초)
