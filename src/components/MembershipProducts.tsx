@@ -25,7 +25,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import PromoBanner from "@/components/PromoBanner";
 import PayssamInspectPanel from "@/components/PayssamInspectPanel";
-import { calcRefund, normalDailyRate, SIM_MONTHS } from "@/lib/refundPolicy";
+import { calcRefund, SIM_MONTHS } from "@/lib/refundPolicy";
 import { useMyMileage } from "@/hooks/useMileage";
 import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
 import { isOfflinePayBranch } from "@/lib/branchPayment";
@@ -630,14 +630,13 @@ const MembershipProducts = () => {
           const hasRentals = lines.some((l) => l.kind !== "membership");
           const total = checkoutTotal(c);
           const memMonths = isMem && p ? membershipMonths(p.duration_days) : 0;
-          const nd = isMem && p ? normalDailyRate(p.normal_price, p.duration_days) : 0;
           const months = memMonths;
           const off = p?.normal_price && p.normal_price > p.price ? Math.round((1 - p.price / p.normal_price) * 100) : 0;
           const discountAmt = isMem && p?.normal_price && p.normal_price > p.price ? p.normal_price - p.price : 0;
           // 행사 상품(수험생 할인) — 증정품 값은 환불할 때 뺀다
           const promoGift = isMem && p?.promo ? Math.max(0, p.gift_value ?? 0) : 0;
           const rows = isMem && p
-            ? SIM_MONTHS.filter((m) => m * 30 < p.duration_days).map((m) => ({ m, ...calcRefund({ paid: p.price, normalDaily: nd, elapsedDays: m * 30, giftDeduct: promoGift }) }))
+            ? SIM_MONTHS.filter((m) => m * 30 < p.duration_days).map((m) => ({ m, ...calcRefund({ paid: p.price, totalDays: p.duration_days, elapsedDays: m * 30, giftDeduct: promoGift }) }))
             : [];
           const maxUse = maxMileageUse(mileageBalance, checkoutMileageBase(c));
           const usePts = clampMileageUse(mileagePts, maxUse);
@@ -745,10 +744,11 @@ const MembershipProducts = () => {
                   <p className="mt-4 text-body font-black text-foreground">환불 규정</p>
                 )}
 
-                {discountAmt > 0 && (
-                  <div className="mt-3 rounded-xl border border-[#f97316]/40 bg-[#f97316]/10 p-3">
-                    <p className="text-body font-bold text-[#f97316]">⚠️ 중도 해지 시 손해가 발생합니다</p>
-                    <p className="mt-1 text-label leading-relaxed text-foreground">이용하신 기간은 <b>할인 전 정상가</b>로 재산정됩니다. 지금 받으신 할인 혜택 <b>{won(discountAmt)}</b>이 사라져, 조기 환불 시 돌려받는 금액이 크게 줄어듭니다.</p>
+                {rows.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-border bg-muted/40 p-3">
+                    <p className="text-label leading-relaxed text-foreground">
+                      중도에 그만두면 <b>결제하신 금액을 날짜로 나눠</b> 이용하신 날만큼 빼고, 위약금(결제금액의 10%){promoGift > 0 ? " · 무료로 받은 장비 값" : ""}을 뺀 금액을 돌려 드려요.
+                    </p>
                   </div>
                 )}
 
