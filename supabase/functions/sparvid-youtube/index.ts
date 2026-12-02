@@ -521,6 +521,21 @@ async function test(): Promise<Response> {
     // 한 번 보였다가 사라지면 = 유튜브가 처리를 그만둔 것(스튜디오 「처리 중단됨」) — 더 기다리지 않는다
     if (processing === "missing" && polls.includes("uploaded")) break;
   }
+  // 댓글 — 채널 「새 콘텐츠의 댓글: 꺼짐」이 API 로 올린 영상에도 걸리는지(commentThreads 403 commentsDisabled = 꺼짐 · 1단위)
+  let comments = "unknown";
+  if (processing === "processed") {
+    try {
+      const r = await fetch(`${YT}/commentThreads?part=id&maxResults=1&videoId=${id}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.ok) comments = "on";
+      else {
+        const j = await r.json().catch(() => null);
+        const reason = String(j?.error?.errors?.[0]?.reason ?? j?.error?.status ?? r.status);
+        comments = reason === "commentsDisabled" ? "off" : "?" + short(reason);
+      }
+    } catch {
+      comments = "error";
+    }
+  }
   let deleteStatus = 0;
   let deleteError: string | null = null;
   try {
@@ -546,6 +561,7 @@ async function test(): Promise<Response> {
     video_id: id,
     processing,
     polls,
+    comments,
     delete_status: deleteStatus,
     after,
     deleted,
