@@ -135,9 +135,14 @@ footer a{color:var(--sub)}
     $("ctaText").textContent = "153복싱짐 알아보기";
   }
 
+  // 「2026년 12월 2일 (수)」 — 한국 시각
   function dateText(iso) {
     try {
-      return new Date(iso).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "long", day: "numeric", weekday: "short" });
+      var parts = {};
+      new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", weekday: "short" })
+        .formatToParts(new Date(iso))
+        .forEach(function (p) { parts[p.type] = p.value; });
+      return parts.year && parts.month && parts.day ? parts.year + "년 " + parts.month + "월 " + parts.day + "일" + (parts.weekday ? " (" + parts.weekday + ")" : "") : "";
     } catch (_) { return ""; }
   }
   function durText(sec) {
