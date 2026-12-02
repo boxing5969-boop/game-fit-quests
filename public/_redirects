@@ -22,7 +22,7 @@
 /goods/fleece/  /goods/fleece/index.html   200
 
 # 앱 밖 공개 링크 — 회원이 연 영상 (2026-12-03 · 정적 HTML → Edge sparvid-public · 문서 64)
-/watch     /watch/index.html   200
-/watch/*   /watch/index.html   200
+# 대상은 /watch/ (끝 '/') — /watch/index.html 로 쓰면 Pages 가 그 주소를 /watch/ 로 308 보내 버려 이 줄이 안 먹고 SPA 로 떨어진다(12/3 확인)
+/watch/*   /watch/   200
 
 /*  /index.html  200
