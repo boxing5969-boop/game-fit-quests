@@ -101,3 +101,7 @@ verify_jwt = false
 # 노트북 경기 영상 올리기 · 보관 끝난 영상 지우기 — 녹화 노트북 열쇠 · 크론(x-auto-key)을 함수 안에서 확인 (2026-12-01)
 [functions.sparvid-recorder]
 verify_jwt = false
+
+# 스파링 영상 유튜브 자동 보관 — 구글이 돌려보내는 주소(로그인 없음) · 크론(x-auto-key) · 앱 로그인(전체관리자)을 함수 안에서 확인 (2026-12-02)
+[functions.sparvid-youtube]
+verify_jwt = false
