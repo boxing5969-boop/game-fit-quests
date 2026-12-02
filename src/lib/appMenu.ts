@@ -20,8 +20,9 @@ export interface AppMenuItem {
    *  office: 지점 회의실이 켜진 지점의 지도진 · 대표님 (서버 office_me) ·
    *  market: 우리 지점 153 마켓이 켜져 있다 (서버 market_home — 2026-11-17) ·
    *  crm: 관장 · 지점장 · 본사이고 CRM 켠 지점 (서버 crm_scope — 2026-11-27) ·
-   *  money: 돈을 보는 분 — 대표님 · 회계매니저 (서버 biz_home — 2026-11-28 사업자 가계부) */
-  requires?: "diet" | "staff" | "office" | "market" | "crm" | "money";
+   *  money: 돈을 보는 분 — 대표님 · 회계매니저 (서버 biz_home — 2026-11-28 사업자 가계부) ·
+   *  ringcam: 볼 수 있는 링 카메라가 있는 분 (서버 ringcam_view — 처음엔 대표님만 · 2026-12-02) */
+  requires?: "diet" | "staff" | "office" | "market" | "crm" | "money" | "ringcam";
 }
 
 /**
@@ -53,6 +54,9 @@ export const APP_MENU: readonly AppMenuEntry[] = [
   // 사업자 가계부 — 153운영본부 「매출」 › 사업자 가계부 바로가기(사업자마다 통장 · 카드 내역 · 비용 · 순이익 연결). 대표님 · 회계매니저만
   //   2026-11-28 대표님 「전체 메뉴에 사업자 별로 153복싱짐 칠금점 153복싱짐 선릉역점 등등 사업자 가계부 내역을 만들고 따로 관리할수있는 도록 메뉴 만들어줘」
   { path: "/office?tab=sales&view=ledger", label: "사업자 가계부", glyph: "ledger", requires: "money" },
+  // 링 카메라 — 링 위 지금 화면 · 10초 영상 · 경기 영상 · 유튜브 보관 연결. 볼 수 있는 카메라가 있는 분만(처음엔 대표님)
+  //   2026-12-02 대표님 「타이머쪽에 배치말고 따로 메뉴만들어서 볼수있게 해줘」 → 타이머 「스파링 기록」 맨 위 카드를 이 칸으로(훈련 탭 + ?ringcam=1)
+  { path: "/missions?ringcam=1", label: "링 카메라", glyph: "camera", requires: "ringcam" },
   // 로드맵 — 랭크업(/rank-up): 40단계 길 · 리그별 레벨업 기준 · 타이틀매치 · 단증 도전.
   //   2026-10-10 하단 '랭크업' 탭을 뺀 뒤 MY복서 라이센스 카드 승급 막대로만 들어갈 수 있었다.
   //   2026-10-30 대표님 "로드맵 메뉴가 안 보여" → 회원 메뉴 2번째 칸(코치진은 153운영본부 다음).
@@ -144,6 +148,7 @@ export const buildAppMenu = (opts: {
   market?: boolean;
   crm?: boolean;
   money?: boolean;
+  ringcam?: boolean;
   hide?: (path: string) => boolean;
 }): AppMenuEntry[] => {
   const visible = (m: AppMenuItem) =>
@@ -153,6 +158,7 @@ export const buildAppMenu = (opts: {
     (m.requires !== "market" || opts.market === true) &&
     (m.requires !== "crm" || opts.crm === true) &&
     (m.requires !== "money" || opts.money === true) &&
+    (m.requires !== "ringcam" || opts.ringcam === true) &&
     !opts.hide?.(m.path);
   const out: AppMenuEntry[] = [];
   for (const e of APP_MENU) {
@@ -168,5 +174,13 @@ export const buildAppMenu = (opts: {
 };
 
 /** 펼친 목록 — 묶음 안의 메뉴까지 한 줄로 (검색·테스트용) */
-export const flatAppMenu = (opts: { diet: boolean; staff?: boolean; office?: boolean; market?: boolean; crm?: boolean; money?: boolean }): AppMenuItem[] =>
+export const flatAppMenu = (opts: {
+  diet: boolean;
+  staff?: boolean;
+  office?: boolean;
+  market?: boolean;
+  crm?: boolean;
+  money?: boolean;
+  ringcam?: boolean;
+}): AppMenuItem[] =>
   buildAppMenu(opts).flatMap((e) => (isMenuFolder(e) ? [...e.items] : [e]));

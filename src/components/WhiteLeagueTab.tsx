@@ -54,6 +54,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import SparringConsentModal, { type SparringConsentRow } from "@/components/SparringConsentModal";
 import SparringVideoEntry from "@/components/sparring/SparringVideoEntry";
+import RingCameraEntry from "@/components/sparring/RingCameraEntry";
 import { SPARRING_CAMERA_ON } from "@/lib/sparringVideo";
 import { toGlobalLevel } from "@/lib/rankLabels";
 
@@ -163,6 +164,8 @@ const WhiteLeagueTab = ({ onOpenMissionVideos, warmups, onOpenWarmup }: WhiteLea
             <BoxingTimerEntry />
             {/* 🎥 훈련 영상 (2026-11-25 · 레벨 상관없이 · 11-26 회원이 직접 올리기 — 늘 한 줄 · ?sparvid= 로 열린다) */}
             <SparringVideoEntry />
+            {/* 📷 링 카메라 창 (2026-12-02 · 줄 없이 전체 메뉴 「링 카메라」 칸 ?ringcam=1 로만 열린다) */}
+            <RingCameraEntry />
           </>
         }
         // ② 내 레벨 — 레벨업까지 카드 · 레벨 n 훈련 자세히 보기 (코치 카드 안) → 아래 레벨 미션 영상 전체 · 전체 레벨 지도

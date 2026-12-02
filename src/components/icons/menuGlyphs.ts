@@ -34,7 +34,8 @@ export type MenuGlyphName =
   | "survey"
   | "roadmap"
   | "market"
-  | "ledger";
+  | "ledger"
+  | "camera";
 
 type GradientKey = "mint" | "mintD" | "gold" | "goldD" | "ink" | "paper" | "skin";
 
@@ -262,4 +263,13 @@ export const MENU_GLYPHS: Record<SvgGlyphName, (p: string) => string> = {
 <circle cx="34.5" cy="34.5" r="8.5" fill="url(#${p}gold)"/>
 <circle cx="34.5" cy="34.5" r="5.7" fill="url(#${p}goldD)"/>
 <path d="M31.6 31.7l1.3 5.4 1.6-4 1.6 4 1.3-5.4M31 34.3h7" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`,
+
+  /** 링 카메라 — 먹색 캠코더 몸통 + 민트 렌즈 + 금색 녹화 불 (2026-12-02) */
+  camera: (p) => `${defs(p, ["ink", "mint", "gold"])}
+<rect x="4.5" y="13" width="30" height="23" rx="6.5" fill="url(#${p}ink)"/>
+<path d="M34.5 21l7.3-4.4c.9-.5 1.9.1 1.9 1.2v12.4c0 1.1-1 1.7-1.9 1.2l-7.3-4.4Z" fill="url(#${p}ink)"/>
+<circle cx="18" cy="24.5" r="7.5" fill="url(#${p}mint)"/>
+<circle cx="18" cy="24.5" r="3.2" fill="#fff" opacity=".9"/>
+<circle cx="28.8" cy="18.2" r="2.3" fill="url(#${p}gold)"/>
+<path d="M9 18a4.5 4.5 0 0 1 4.5-4.5h7" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round" fill="none"/>`,
 };

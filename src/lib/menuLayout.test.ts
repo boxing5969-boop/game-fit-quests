@@ -234,3 +234,17 @@ describe("고치기", () => {
     );
   });
 });
+
+// 링 카메라 칸 (2026-12-02 대표님 「타이머쪽에 배치말고 따로 메뉴만들어서」) — 볼 수 있는 카메라가 있는 분만
+describe("링 카메라 칸", () => {
+  const paths = (ringcam: boolean) =>
+    buildAppMenu({ diet: false, staff: true, ringcam }).flatMap((e) => (isMenuFolder(e) ? e.items.map((i) => i.path) : [e.path]));
+  it("카메라를 볼 수 없으면 안 보인다", () => {
+    expect(paths(false)).not.toContain("/missions?ringcam=1");
+  });
+  it("볼 수 있으면 단독 칸으로 보인다", () => {
+    expect(paths(true)).toContain("/missions?ringcam=1");
+    const top = buildAppMenu({ diet: false, staff: true, ringcam: true }).map((e) => (isMenuFolder(e) ? e.folder : e.path));
+    expect(top).toContain("/missions?ringcam=1");
+  });
+});
