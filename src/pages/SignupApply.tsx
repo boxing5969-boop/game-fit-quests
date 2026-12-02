@@ -661,13 +661,31 @@ const SignupApply = () => {
           {examCampaign && examOpts.length > 0 && (
             <div className="rounded-2xl border border-reward/40 bg-reward/10 p-3.5">
               <p className="text-body font-black text-foreground">🎓 수험생이세요?</p>
-              <p className="mt-0.5 text-label text-muted-foreground">수험표 사진을 올리면 할인 가격으로 결제돼요 · {campaignEndText(examCampaign)}</p>
+              <p className="mt-0.5 text-label text-muted-foreground">수험표 사진을 올리면 수험생 전용 가격표가 열려요 · {campaignEndText(examCampaign)}</p>
               <p className="mt-1 text-label font-bold text-foreground [text-wrap:pretty]">
                 이 가입은 수험생 본인 계정이에요. 학부모님이 아이 몫으로 결제하시려면{" "}
                 <button type="button" onClick={() => navigate(GUARDIAN_SELF_PATH)} className="text-primary underline underline-offset-2">
                   학부모로 가입하기
                 </button>
               </p>
+              {/* (2026-12-02 대표님 「수험생인가요? 물어보고 수험표 업로드를 한 회원에게만 가격표를 공개」) — 사진을 고르기 전엔 가격을 안 보인다 */}
+              <input
+                ref={examFileRef}
+                type="file"
+                accept={HOLD_DOC_ACCEPT}
+                className="hidden"
+                onChange={(e) => setExamFile(e.target.files?.[0] ?? null)}
+              />
+              <button
+                onClick={() => examFileRef.current?.click()}
+                className={`mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-3.5 text-body font-bold transition-all active:scale-[0.99] ${examFile ? "border-primary bg-card text-foreground" : "border-border bg-card text-foreground"}`}
+              >
+                {examFile ? <><Check className="h-4 w-4 text-primary" /> <span className="truncate">{examFile.name}</span></> : "네, 수험표 사진 올리고 가격표 보기"}
+              </button>
+              <p className="mt-1.5 px-0.5 text-micro leading-relaxed text-muted-foreground">
+                수능 수험표는 이름만 보이면 돼요(수험번호는 가려도 괜찮아요). 사진은 관장님이 확인하면 바로 지워요. 처음 오시는 날 데스크에 원본을 보여 주세요.
+              </p>
+              {examFile && (
               <div className="mt-2.5 space-y-2">
                 {examOpts.map((o) => (
                   <button
@@ -689,25 +707,6 @@ const SignupApply = () => {
                   </button>
                 ))}
               </div>
-              {pickedExam && (
-                <div className="mt-3">
-                  <input
-                    ref={examFileRef}
-                    type="file"
-                    accept={HOLD_DOC_ACCEPT}
-                    className="hidden"
-                    onChange={(e) => setExamFile(e.target.files?.[0] ?? null)}
-                  />
-                  <button
-                    onClick={() => examFileRef.current?.click()}
-                    className={`flex w-full items-center justify-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-3.5 text-body font-bold transition-all active:scale-[0.99] ${examFile ? "border-primary bg-card text-foreground" : "border-border bg-card text-foreground"}`}
-                  >
-                    {examFile ? <><Check className="h-4 w-4 text-primary" /> <span className="truncate">{examFile.name}</span></> : "수험표 사진 찍기 · 고르기"}
-                  </button>
-                  <p className="mt-1.5 px-0.5 text-micro leading-relaxed text-muted-foreground">
-                    수능 수험표는 이름만 보이면 돼요(수험번호는 가려도 괜찮아요). 사진은 관장님이 확인하면 바로 지워요. 처음 오시는 날 데스크에 원본을 보여 주세요.
-                  </p>
-                </div>
               )}
             </div>
           )}

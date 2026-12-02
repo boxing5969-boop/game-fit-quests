@@ -5,7 +5,8 @@
 //                → return_to 가 있으면 앱으로(?yt=ok|cancel|…) · 없으면 글 한 줄(supabase.co 주소는 HTML 을 못 보여 준다)
 //   ③ tick       POST {action:"tick"} · x-auto-key · 크론 sparvid-youtube-tick(_sparvid_yt_kick · 할 일이 있을 때만)
 //                → 지우기(내림 · 1년 · 동의 거둠) → 처리 확인(끝나면 앱 영상을 유튜브 영상으로) → 올리기(한 번에 2개 · 일부공개)
-//   ④ test       POST {action:"test"} · 로그인(전체관리자) 또는 x-auto-key → 3초짜리 시험 영상 올리기 → 처리 확인 → 지우기
+//   ④ test       POST {action:"test"} · 로그인(전체관리자) 또는 x-auto-key → 5초짜리 시험 영상 올리기 → 처리 확인 →
+//                댓글 상태(v6) → 지우기
 //   ⑤ disconnect POST {action:"disconnect"} · 로그인(전체관리자) → 구글 열쇠 거두기 · Vault 지우기
 //   ⑥ check      POST {action:"check"} · 로그인(전체관리자) 또는 x-auto-key → 비밀값을 보여 주지 않고 모양 · 끝 4자 ·
 //                구글이 받아 주는지(가짜 코드로 토큰 주소를 두드려 invalid_grant = 맞음 · invalid_client = 틀림) (v2 · 12-02 저녁)
@@ -16,6 +17,9 @@
 //     ⑦ probe {action:"probe", ids:[…]}(전체관리자 · x-auto-key) = 영상 몇 개의 지금 상태(missing = 없음).
 //   · v5(같은 날 19시): 회원 영상 전용 채널로 옮기며 — 다른 채널로 다시 연결하면 옛 채널 열쇠를 구글에서 거둔다
 //     (같은 채널을 다시 연결할 때는 거두지 않는다 — 같은 허락이라 새 열쇠까지 막힌다).
+//   · v6(같은 날 19시): test 가 댓글 상태를 본다 → 새 채널 시험에서 comments=on(채널 「댓글 꺼짐」 기본값이 API 업로드엔 안 걸림).
+//   · v7(같은 날 19시 반): ⑧ comments {action:"comments"}(x-auto-key · 전체관리자) = 공개 댓글 검토 보류 · 크론 1시간마다.
+//     v7.1 · v7.2: 주인 이름 시험 댓글은 숨기기가 안 걸려(204 · 공개 그대로) test 의 숨기기 확인은 뺐다.
 //   · verify_jwt = false (config.toml) — 구글이 돌려보내는 주소에는 로그인이 없다. 로그인 · 자동 열쇠는 이 함수가 직접 본다.
 //   · 클라이언트 비밀번호 = 비밀값 GOOGLE_YT_CLIENT_SECRET(대표님이 대시보드에 직접 · 2026-12-02 · 프런트에는 없음)
 //   · 리디렉션 주소는 구글 콘솔(myboxer153-video · OAuth 클라이언트 sparvid-youtube)에 등록한 그대로.
@@ -260,6 +264,52 @@ async function ytStatus(token: string, ids: string[]): Promise<Map<string, any>>
   if (!r.ok) throw await googleError(r, "상태 보기");
   const j = await r.json();
   return new Map(((j.items ?? []) as any[]).map((it) => [String(it.id), it]));
+}
+
+// 댓글 숨기기 = 검토 보류(공개에서 빠지고 스튜디오 「검토 대기」에 남는다 · 대표님이 되살릴 수 있음) · 204 = 됨 · 50단위
+async function ytHoldComments(token: string, ids: string[]): Promise<void> {
+  const u = new URL(`${YT}/comments/setModerationStatus`);
+  u.searchParams.set("id", ids.join(","));
+  u.searchParams.set("moderationStatus", "heldForReview");
+  const r = await fetch(u, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+  if (r.status === 204) {
+    await r.body?.cancel();
+    return;
+  }
+  throw await googleError(r, "댓글 숨기기");
+}
+
+// 공개 중인(status 를 주면 그 상태인) 맨 위 댓글 번호 — videoId 가 있으면 그 영상만 · 없으면 채널 영상 모두 ·
+// 채널 주인 댓글은 뺀다(includeOwn 이면 넣음)
+async function ytPublishedComments(
+  token: string,
+  channelId: string,
+  videoId?: string,
+  includeOwn = false,
+  status: "published" | "heldForReview" = "published",
+): Promise<string[]> {
+  const ids: string[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 5; page++) {
+    const u = new URL(`${YT}/commentThreads`);
+    u.searchParams.set("part", "snippet");
+    if (videoId) u.searchParams.set("videoId", videoId);
+    else u.searchParams.set("allThreadsRelatedToChannelId", channelId);
+    u.searchParams.set("moderationStatus", status);
+    u.searchParams.set("maxResults", "100");
+    if (pageToken) u.searchParams.set("pageToken", pageToken);
+    const r = await fetch(u, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw await googleError(r, "댓글 목록");
+    const j = await r.json();
+    for (const t of (j.items ?? []) as any[]) {
+      const top = t?.snippet?.topLevelComment;
+      const author = String(top?.snippet?.authorChannelId?.value ?? "");
+      if (top?.id && (includeOwn || author !== channelId)) ids.push(String(top.id));
+    }
+    pageToken = String(j.nextPageToken ?? "");
+    if (!pageToken) break;
+  }
+  return ids;
 }
 
 // ① 연결 시작
@@ -536,6 +586,8 @@ async function test(): Promise<Response> {
       comments = "error";
     }
   }
+  // v7.2: 채널 주인 이름으로 단 시험 댓글은 검토 보류가 204 로 받아지지만 공개 그대로였다(12-02 · 24초 지켜봄 · 검토 대기에도 안 감)
+  //   → 주인 댓글로는 숨기기를 시험할 수 없어 test 에서 뺐다. 숨기기는 남이 단 댓글에 크론(⑧)이 한다(주인 댓글은 원래 건너뜀).
   let deleteStatus = 0;
   let deleteError: string | null = null;
   try {
@@ -568,6 +620,36 @@ async function test(): Promise<Response> {
     delete_error: deleteError,
     ms: Date.now() - t0,
   });
+}
+
+// ⑧ 댓글 자동 숨기기(v7 · 2026-12-02 저녁 대표님 「추천대로」) — 자동으로 올린 영상에는 채널 「댓글 꺼짐」 기본값이
+//   안 걸리고(시험 comments=on) Data API 로는 영상 댓글을 끌 수 없다 → 크론 sparvid-youtube-comments(1시간마다 ·
+//   보관 영상이 있을 때만 · _sparvid_yt_comments_kick)가 채널 영상의 공개 댓글(채널 주인 댓글 빼고)을 검토 보류로 바꾼다.
+//   목록 1단위 + 숨기기 50단위(50개씩) — 하루 10,000 에 거의 안 닿는다. 연결 상태는 열쇠가 막혔을 때만 바꾼다.
+async function sweepComments(): Promise<Record<string, unknown>> {
+  const t0 = Date.now();
+  const app = admin();
+  const { data: link } = await app.from("sparvid_yt_link").select("status, channel_id").eq("id", 1).maybeSingle();
+  if (link?.status !== "ok" || !link?.channel_id) return { ok: false, skip: "not_connected" };
+  let token: string;
+  try {
+    token = await accessToken(app);
+  } catch (e) {
+    if (e instanceof YtError && e.kind === "auth") await app.rpc("_sparvid_yt_link_error", { _error: e.message, _auth: true });
+    return { ok: false, step: "token", message: msg(e) };
+  }
+  try {
+    const ids = await ytPublishedComments(token, String(link.channel_id));
+    let held = 0;
+    for (let i = 0; i < ids.length; i += 50) {
+      const batch = ids.slice(i, i + 50);
+      await ytHoldComments(token, batch);
+      held += batch.length;
+    }
+    return { ok: true, found: ids.length, held, ms: Date.now() - t0 };
+  } catch (e) {
+    return { ok: false, step: "comments", kind: (e as YtError)?.kind ?? null, message: msg(e) };
+  }
 }
 
 // ⑦ 영상 몇 개의 지금 상태 — missing = 유튜브에 없음(또는 아직 못 찾음)
@@ -657,6 +739,12 @@ Deno.serve(async (req) => {
       if (!(await autoKeyOk(req))) return json({ ok: false, code: "FORBIDDEN" }, 403);
       const res = await tick();
       console.log("sparvid-youtube tick", JSON.stringify(res));
+      return json(res);
+    }
+    if (action === "comments") {
+      if (!(await autoKeyOk(req)) && !(await adminUid(req))) return json({ ok: false, code: "FORBIDDEN" }, 403);
+      const res = await sweepComments();
+      console.log("sparvid-youtube comments", JSON.stringify(res));
       return json(res);
     }
     if (!["connect", "test", "disconnect", "check", "probe"].includes(action)) return json({ ok: false, code: "BAD_REQUEST" }, 400);

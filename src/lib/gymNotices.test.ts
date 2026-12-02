@@ -57,6 +57,8 @@ const visualText = (n: GymNotice): string[] => {
       return [v.nowLabel, v.nowSub, v.nextLabel, v.nextSub];
     case "brand":
       return [v.badge, v.sub];
+    case "event":
+      return [v.badge, v.date, v.time, v.sub, v.name];
   }
 };
 const allText = (n: GymNotice) => [n.tag, n.kicker, ...n.hook, n.answer, ...n.proofs, n.ease, ...(n.qr?.caption ?? []), ...visualText(n)];
@@ -109,6 +111,14 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(gymNoticesFor(` ${SUNREUNG} `, TODAY)).toHaveLength(5);
   });
 
+  it("12월 2~4일 선릉역점: 서민제 선수 방문이 맨 앞 · 5장 상한이라 수강권 결제가 잠시 빠지고 · 12월 5일부터 원래대로", () => {
+    expect(gymNoticesFor(SUNREUNG, "2026-12-01").map((n) => n.tag)[0]).toBe("샤워실");
+    expect(gymNoticesFor(SUNREUNG, "2026-12-02").map((n) => n.tag)).toEqual(["선수 방문", "샤워실", "BOXRAW", "성향 검사", "복싱 타이머"]);
+    expect(gymNoticesFor(SUNREUNG, "2026-12-04").map((n) => n.tag)[0]).toBe("선수 방문");
+    expect(gymNoticesFor(SUNREUNG, "2026-12-05").map((n) => n.tag)).toEqual(["샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
+    expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-03")).toEqual([]);
+  });
+
   it("다른 지점 · 지점을 모르면 공지 없음(TV 2번은 예전 그대로)", () => {
     expect(gymNoticesFor("153복싱짐 칠금점", TODAY)).toEqual([]);
     expect(gymNoticesFor("153복싱짐 잠실점", TODAY)).toEqual([]);
@@ -117,7 +127,7 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
   });
 
   it("기간 — from · until 은 그날 포함 · 지난 공지는 빠지고 6장째부터는 잘린다", () => {
-    const base = GYM_NOTICES[0];
+    const { from: _f, until: _u, ...base } = GYM_NOTICES.find((n) => n.tag === "샤워실")!;
     const list: GymNotice[] = [
       { ...base, id: "a", from: "2026-11-27" },
       { ...base, id: "b", until: "2026-11-25" },
@@ -150,7 +160,9 @@ describe("TV 2번 「체육관 공지사항」 — 글", () => {
   it("153 금칙 · 긴 줄표 · 보이지 않는 문자 · '원' 금액 없음", () => {
     for (const n of GYM_NOTICES) {
       for (const t of allText(n)) {
-        expect(t, `${n.id}: ${t}`).not.toMatch(BANNED);
+        // 손님 선수 소개(선수 방문)는 그 선수의 실제 경력이라 「국가대표 · 메달」만 허용 — 153 코치 · 체육관 자랑에는 여전히 금칙
+        const banned = n.tag === "선수 방문" ? new RegExp(BANNED.source.replace("국가대표|", "").replace("메달|", "")) : BANNED;
+        expect(t, `${n.id}: ${t}`).not.toMatch(banned);
         expect(t, `${n.id}: ${t}`).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/);
         expect(t, `${n.id}: ${t}`).not.toMatch(/[0-9,]+ ?원/);
         expect(t.trim(), `${n.id}: 앞뒤 빈칸`).toBe(t);
@@ -183,6 +195,17 @@ describe("TV 2번 「체육관 공지사항」 — 글", () => {
     const text = allText(n).join(" ");
     for (const w of ["최신형", "린나이", "대용량", "온수", "끊기지 않아요"]) expect(text).toContain(w);
     expect(n.qr).toBeUndefined();
+    // 불꽃 아이콘 대신 린나이 보일러 사진(public 정적 파일)
+    expect(n.visual.kind).toBe("shower");
+    if (n.visual.kind === "shower") expect(n.visual.photo).toMatch(/^\/notices\/.+\.(webp|png|jpg)$/);
+  });
+
+  it("선수 방문 — 기사로 확인한 약력만(2027 국가대표 60kg급 · 12체급 석권 · 전국체전 금 2회) · 날짜 · 시간", () => {
+    const n = GYM_NOTICES.find((x) => x.tag === "선수 방문")!;
+    const text = allText(n).join(" ");
+    for (const w of ["서민제", "국가대표", "60kg", "최초 10체급", "12체급", "전국체전", "12월 4일", "7시", "11시"]) expect(text, w).toContain(w);
+    expect(n.until).toBe("2026-12-04");
+    expect(n.visual.kind).toBe("event");
   });
 
   it("BOXRAW — 대표님 말 그대로(MOU · 명품 브랜드 · 대표 미팅 · 인터뷰 · 사전 심사 · 300만 원 · 샌드백 · 트레이닝복) · 코드 · QR 전용 링크", () => {
