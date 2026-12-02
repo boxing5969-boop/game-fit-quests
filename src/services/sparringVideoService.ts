@@ -654,12 +654,14 @@ export interface YtTestResult {
   channel?: string | null;
   video_id?: string;
   processing?: string;
+  /** off = 댓글 꺼짐 확인 · on = 켜짐 · 그 밖 = 확인 못 함(v6) */
+  comments?: string;
   deleted?: boolean;
   delete_error?: string | null;
   ms?: number;
 }
 
-/** 3초짜리 시험 영상을 일부공개로 올렸다가 바로 지운다(회원 영상 아님) */
+/** 5초짜리 시험 영상을 일부공개로 올렸다가 지운다(회원 영상 아님) · 댓글 꺼짐도 확인 */
 export const ytTest = () => ytFn<YtTestResult>({ action: "test" }, "시험 올리기를 하지 못했어요");
 
 export async function ytDisconnect(): Promise<void> {

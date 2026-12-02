@@ -78,9 +78,10 @@ const YoutubeLinkBlock = () => {
     try {
       const r = await ytTest();
       const sec = Math.max(1, Math.round((r.ms ?? 0) / 1000));
+      const cmt = r.comments === "off" ? " · 댓글 꺼짐 확인" : r.comments === "on" ? " · 댓글이 켜져 있어요(채널 설정 확인)" : "";
       setTestLine(
         r.ok
-          ? { ok: true, text: `시험 통과 · 올리기 → 유튜브 처리(${r.processing ?? "?"}) → 지우기 · ${sec}초` }
+          ? { ok: true, text: `시험 통과 · 올리기 → 유튜브 처리(${r.processing ?? "?"}) → 지우기 · ${sec}초${cmt}` }
           : { ok: false, text: `시험 실패(${r.step ?? (r.deleted === false ? "지우기" : "?")}) · ${r.message ?? r.delete_error ?? ""}` },
       );
       void qc.invalidateQueries({ queryKey: YT_ADMIN_KEY });
