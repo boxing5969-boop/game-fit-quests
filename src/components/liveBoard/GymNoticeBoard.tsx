@@ -130,7 +130,7 @@ const NoticeVisual = ({ visual, level }: { visual: GymNoticeVisual; level: FitLe
           <span
             className={cn(
               "relative flex w-full shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white",
-              level < 2 ? "h-[260px] p-4" : level === 2 ? "h-[210px] p-3" : "h-[170px] p-3",
+              level < 2 ? "h-[400px] p-5" : level === 2 ? "h-[320px] p-4" : "h-[250px] p-3",
             )}
           >
             <img src={visual.photo} alt={visual.photoAlt} className="h-full w-auto max-w-full object-contain" decoding="async" />
@@ -159,8 +159,8 @@ const NoticeVisual = ({ visual, level }: { visual: GymNoticeVisual; level: FitLe
           </p>
           <p
             className={cn(
-              "font-black leading-none text-white",
-              level === 0 ? "mt-5 text-[88px]" : level === 1 ? "mt-4 text-[76px]" : "mt-3 text-[64px]",
+              "whitespace-nowrap font-black leading-none text-white",
+              level === 0 ? "mt-6 text-[72px]" : level === 1 ? "mt-5 text-[66px]" : "mt-4 text-[58px]",
             )}
           >
             {visual.date}
