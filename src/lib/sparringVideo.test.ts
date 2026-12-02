@@ -14,6 +14,9 @@ import {
   youtubeIdOf,
   isMittMatch,
   uploadState,
+  UPLOAD_WAIT_TEXT,
+  MITT_AUDIO_POINTS,
+  mittAudioPreview,
   SELF_DEFAULTS,
   SELF_REQUEST_SEC,
   SELF_ROUNDS,
@@ -120,7 +123,8 @@ describe("미트 기록 · 노트북 자동 올리기 (2026-12-01 ③)", () => {
     expect(isMittMatch({ b_id: "u2" })).toBe(false);
   });
   it("촬영 · 끝남 · 영상 없음일 때만 올리는 중 한 줄 · 40분 넘으면 노트북 확인", () => {
-    expect(uploadState(base, now)).toEqual({ text: "노트북이 영상을 잘라서 올리는 중이에요 · 끝나고 5분쯤 걸려요", late: false });
+    expect(uploadState(base, now)).toEqual({ text: `노트북이 영상을 잘라서 올리는 중이에요 · ${UPLOAD_WAIT_TEXT}`, late: false });
+    expect(UPLOAD_WAIT_TEXT).toContain("7분");
     expect(uploadState({ ...base, ended_at: "2026-12-01T09:10:00Z" }, now)?.late).toBe(true);
     expect(uploadState({ ...base, video_id: "v1" }, now)).toBeNull();
     expect(uploadState({ ...base, film_ok: false }, now)).toBeNull();
@@ -223,5 +227,27 @@ describe("유튜브 자동 보관 (2026-12-02)", () => {
     expect(ytResultText("ok")).toEqual({ ok: true, text: "유튜브 채널이 연결됐어요" });
     expect(ytResultText("cancel")?.ok).toBe(false);
     expect(ytResultText("이상한값")?.text).toBe("연결하지 못했어요 · 다시 눌러 주세요");
+  });
+});
+
+describe("미트 소리 (2026-12-02 · 회원 + 잡아 주는 코치님 동의)", () => {
+  it("내 동의가 없으면 소리 없음", () => {
+    expect(mittAudioPreview(false, null).on).toBe(false);
+    expect(mittAudioPreview(undefined, { name: "박성현", audio_ok: true }).on).toBe(false);
+  });
+  it("잡아 주는 코치님이 동의 전이면 소리 없음 · 이름을 말해 준다", () => {
+    const r = mittAudioPreview(true, { name: "박성현", audio_ok: false });
+    expect(r.on).toBe(false);
+    expect(r.text).toContain("박성현 코치님");
+  });
+  it("나만 동의(코치님 안 고름) · 둘 다 동의면 소리 담김", () => {
+    expect(mittAudioPreview(true, null)).toEqual({ on: true, text: "🔊 미트 소리도 담겨요" });
+    expect(mittAudioPreview(true, { name: "박성현", audio_ok: true }).on).toBe(true);
+  });
+  it("동의 알림 — 스파링에는 소리를 넣지 않는다 · 원본 7일 · 끄는 법", () => {
+    const all = MITT_AUDIO_POINTS.map((p) => p.v).join(" ");
+    expect(all).toContain("스파링 영상에는 소리를 넣지 않아요");
+    expect(all).toContain("7일");
+    expect(MITT_AUDIO_POINTS.some((p) => p.k === "끄려면")).toBe(true);
   });
 });

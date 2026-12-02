@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({ user: { id: "u1" } as { id: string } | null })
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: state.user }) }));
 vi.mock("./RingCameraCard", () => ({ default: () => <div>카메라 카드</div> }));
+vi.mock("./MittSoundRow", () => ({ default: ({ who }: { who?: string }) => <div>소리 동의 {who}</div> }));
 
 import RingCameraEntry from "./RingCameraEntry";
 
@@ -38,6 +39,7 @@ describe("RingCameraEntry", () => {
     renderAt("/missions?ringcam=1");
     expect(await screen.findByRole("dialog", { name: "링 카메라" })).toBeInTheDocument();
     expect(screen.getByText("카메라 카드")).toBeInTheDocument();
+    expect(screen.getByText("소리 동의 coach")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId("where").textContent).not.toContain("ringcam"));
   });
 
@@ -47,11 +49,11 @@ describe("RingCameraEntry", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "링 카메라" })).toBeNull());
   });
 
-  it("[경기 영상 보기]는 창을 닫고 훈련 영상(?sparvid=1)으로 넘긴다", async () => {
+  it("[경기 영상 보기]는 창을 닫고 스파링 기록 › 오늘 경기(?timer=spar)로 넘긴다", async () => {
     renderAt("/missions?ringcam=1");
     fireEvent.click(await screen.findByRole("button", { name: /경기 영상 보기/ }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "링 카메라" })).toBeNull());
-    expect(screen.getByTestId("where").textContent).toContain("sparvid=1");
+    expect(screen.getByTestId("where").textContent).toContain("timer=spar");
   });
 
   it("로그인 전이면 열지 않는다", () => {

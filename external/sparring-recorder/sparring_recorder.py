@@ -16,6 +16,8 @@
     고정(밤에 자동 노출은 셔터를 늘려 펀치가 번진다). 녹화 중 1분마다 낮/밤을 보고 바뀌면 넣는다 · 밤 값은 15분 조각마다
     다시 넣는다. 끄기 = config.json "night_shutter": false · 시험 = light_force.txt 에 day 또는 night · 확인 = light 명령.
   녹화 멈추기: 이 폴더에 record_stop 파일을 만들면 조각을 마무리하고 끝난다(도우미 record 명령이 쓴다).
+  소리(2026-12-02): config "audio": true + "audio_device" 면 조각에 카메라 마이크 소리도 남긴다(같은 dshow 입력 · AAC 모노).
+    회원 영상에 소리를 넣는 건 서버가 경기마다 정한다(audio — 소리 동의한 회원의 미트만). 10초 영상 · 사진은 늘 소리 없음.
   필요한 것: Python 3.9+ (표준 라이브러리만) · FFmpeg(ffmpeg · ffprobe)
 """
 from __future__ import annotations
@@ -75,6 +77,12 @@ DEFAULTS = {
     "presence_min_hits": 5,         # 한 조각에서 넘은 순간이 5번(10초) 이상이면 사람 있음
     "disk_floor_gb": 20,            # 남은 디스크가 이 아래면 가장 오래된 원본부터 지움(도우미)
     "record_schedule": {"on": False, "start": "06:50", "end": "23:10"},   # 도우미가 매일 켜고 끔
+    # 소리(2026-12-02 대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게」 → 「소리 일단 켜지게 해줘」)
+    #   녹화 조각에는 카메라 마이크 소리를 함께 남기고(AAC 모노), 회원 영상에는 서버가 audio=true 라고 준 경기만 소리를 넣는다
+    #   (소리 동의한 회원의 미트 · 잡아 주는 코치님도 동의). 10초 영상 · 사진은 늘 소리 없음. 끄기 = "audio": false
+    "audio": False,
+    "audio_device": "",             # dshow 마이크 이름(또는 Alternative name @device_cm_…) — 도우미 probe audio_test.py list
+    "audio_kbps": 96,
 }
 MOTION_RE = re.compile(r"^motion-(\d{8})-(\d{6})\.log$")
 LIGHT_FORCE = HERE / "light_force.txt"   # 시험용: 첫 줄이 day 또는 night 면 시각과 상관없이 그 값
@@ -212,7 +220,8 @@ def windows(match: dict, cfg: dict, skew: float) -> tuple[dt.datetime, dt.dateti
     return a, b
 
 
-def cut_one(parts: list[Segment], a: dt.datetime, b: dt.datetime, out: Path) -> bool:
+def cut_one(parts: list[Segment], a: dt.datetime, b: dt.datetime, out: Path, audio: bool = False) -> bool:
+    """audio=True 면 조각에 있는 소리도 함께(없으면 그냥 화면만) — 서버가 audio=true 라고 준 경기만(12-02)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     lst = out.with_suffix(".txt")
     lines = []
@@ -232,7 +241,8 @@ def cut_one(parts: list[Segment], a: dt.datetime, b: dt.datetime, out: Path) -> 
     tmp = out.with_name(out.stem + ".part.mp4")
     r = subprocess.run(
         ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
-         "-map", "0:v:0", "-c", "copy", "-an", "-movflags", "+faststart", str(tmp)],
+         "-map", "0:v:0", *(["-map", "0:a:0?"] if audio else []), "-c", "copy", *([] if audio else ["-an"]),
+         "-movflags", "+faststart", str(tmp)],
         capture_output=True,
         text=True,
     )
@@ -371,13 +381,22 @@ def pick_encoder(cfg: dict) -> str:
     return "libx264"
 
 
-def camera_input(cfg: dict) -> list[str]:
+def audio_on(cfg: dict) -> bool:
+    """녹화 조각에 소리를 남기나(12-02) — 윈도우 · audio 켬 · 마이크 이름이 있을 때만"""
+    return platform.system() == "Windows" and bool(cfg.get("audio")) and bool(str(cfg.get("audio_device") or "").strip())
+
+
+def camera_input(cfg: dict, with_audio: bool = False) -> list[str]:
+    """with_audio = 같은 dshow 입력에서 카메라 + 마이크(한 그래프 · 같은 시계라 소리와 화면이 맞는다). 녹화만 쓴다."""
     size, fps, fmt, cam = cfg["video_size"], str(cfg["framerate"]), cfg.get("input_format") or "", cfg["camera"]
     sysname = platform.system()
     if sysname == "Windows":
         a = ["-f", "dshow", "-rtbufsize", "512M", "-video_size", size, "-framerate", fps]
         if fmt:
             a += ["-vcodec", fmt]
+        if with_audio and audio_on(cfg):
+            # 소리 버퍼 기본 500ms 는 소리가 늦게 붙는다 → 50ms
+            return a + ["-audio_buffer_size", "50", "-i", f"video={cam}:audio={str(cfg['audio_device']).strip()}"]
         return a + ["-i", f"video={cam}"]
     if sysname == "Darwin":
         return ["-f", "avfoundation", "-framerate", fps, "-video_size", size, "-i", f"{cam or '0'}:none"]
@@ -580,17 +599,22 @@ def record_args(cfg: dict, enc: str, seconds: float | None = None, motion_log: s
     motion_log 를 주면 같은 ffmpeg 가 링 가운데 움직임(2초마다 · 320px 흑백 · YDIF)을 그 파일에 바로바로 적는다."""
     q = str(cfg["quality"])
     hw, chain = video_chain(cfg, enc)
-    cam = camera_input(cfg)
+    aud = audio_on(cfg)
+    cam = camera_input(cfg, with_audio=aud)
     if seconds:   # -t 는 입력 쪽에 — 출력이 둘(조각 · 움직임)이어도 카메라 읽기가 끝나면 같이 끝난다
         i = cam.index("-i")
         cam = cam[:i] + ["-t", str(seconds)] + cam[i:]
-    a = ["ffmpeg", "-hide_banner", "-loglevel", "warning", *hw, *cam, "-an"]
+    a = ["ffmpeg", "-hide_banner", "-loglevel", "warning", *hw, *cam]
+    if not aud:
+        a += ["-an"]
     if motion_log:
         det = (f"fps=0.5,scale=320:-2,format=gray,{cfg.get('motion_roi') or DEFAULTS['motion_roi']},signalstats,"
                f"metadata=mode=print:key=lavfi.signalstats.YDIF:file={motion_log}:direct=1")
         a += ["-filter_complex", f"[0:v]split=2[r][d];[r]{chain}[rec];[d]{det}[det]", "-map", "[rec]"]
     else:
         a += ["-map", "0:v:0", "-vf", chain]
+    if aud:   # 12-02 소리 — AAC 모노(조각 2분에 약 1.4MB 더)
+        a += ["-map", "0:a:0?", "-c:a", "aac", "-b:a", f"{int(cfg.get('audio_kbps') or 96)}k", "-ac", "1"]
     a += [*[x.replace("{q}", q) for x in ENCODERS[enc]], "-g", str(int(cfg["framerate"]) * 2),
           "-f", "segment", "-segment_time", str(int(cfg["segment_minutes"]) * 60), "-segment_atclocktime", "1",
           "-segment_format", "mpegts", "-reset_timestamps", "1", "-strftime", "1", SEG_PATTERN]
@@ -620,7 +644,7 @@ def cmd_record(args: argparse.Namespace) -> int:
     seconds = args.seconds if args.seconds else until_seconds(getattr(args, "until", None))
     RECORD_STOP.unlink(missing_ok=True)   # 지난번 멈춤 요청이 남아 있으면 지운다
     end_txt = f" · {(dt.datetime.now(KST) + dt.timedelta(seconds=seconds)):%H:%M}까지" if seconds else ""
-    print(f"■ 녹화 시작 — {cfg['video_size']} {cfg['framerate']}fps · 소리 없음 · {enc} · {cfg['segment_minutes']}분 조각{end_txt} → {raw}", flush=True)
+    print(f"■ 녹화 시작 — {cfg['video_size']} {cfg['framerate']}fps · {'소리 녹음(' + str(cfg['audio_device'])[:40] + ')' if audio_on(cfg) else '소리 없음'} · {enc} · {cfg['segment_minutes']}분 조각{end_txt} → {raw}", flush=True)
     print("  끝내려면 이 창에서 Ctrl+C 또는 이 폴더에 record_stop 파일 (조각은 그대로 남아요)", flush=True)
     mlog = f"motion-{dt.datetime.now(KST):%Y%m%d-%H%M%S}.log" if cfg.get("motion_log") else None
     if mlog:

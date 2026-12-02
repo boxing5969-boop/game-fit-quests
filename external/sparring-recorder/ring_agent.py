@@ -30,6 +30,9 @@
   2초마다 motion-*.log 에 적고, 도우미가 1분마다 읽어 움직임 있던 2분 조각 + 앞뒤 1개만 남기고 빈 조각을 지운다(presence_keep_only ·
   올릴 경기 앞뒤 · 기록 없는 조각은 남김) · 매일 녹화 켜기(record_schedule · 손으로 끄면 그날은 안 켬) · 디스크 바닥(disk_floor_gb).
   밤 셔터 자체는 녹화 프로그램(sparring_recorder.py)이 한다 — 해 진 뒤 30분 ~ 해 뜨기 30분 전 1/128초 · 게인 5.
+7단계(1.6 · 12-02 대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게」 「소리 일단 켜지게 해줘」): 녹화 조각에 카메라 마이크 소리
+  (config audio · audio_device) · 앱 카드 상태에 audio · 마이크 시험 probe audio_test.py(list · rec · seg — 숫자만, 녹음 파일은 지움).
+  회원 영상 소리는 서버 경기 목록 audio=true(소리 동의한 회원의 미트)만 match_upload.py 가 넣는다. 10초 영상 · 사진은 늘 소리 없음.
 
 켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기 · --wait 면 자리가 빌 때까지 2분 기다림)
 끄기: 이 폴더에 agent_stop 파일을 만들면 몇 초 안에 꺼진다(또는 작업 관리자에서 pythonw).
@@ -59,7 +62,7 @@ sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 import match_upload as mu  # noqa: E402  1.3 경기 영상 자동 올리기
 
-VERSION = "1.5 · 2026-12-02"
+VERSION = "1.6 · 2026-12-02"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -68,7 +71,8 @@ LOGF = HERE / "agent.log"
 RECLOG = HERE / "record.log"   # 1.4 도우미가 켠 녹화 프로그램의 출력
 STOP = HERE / "agent_stop"
 PROBE_OK = {"cam_zoomfix.py", "cam_shutter.py", "cam_zoom.py", "cam_refresh.py", "cam_view.py", "cam_tune.py", "check_apply.py",
-            "motion_scan.py", "enc_test.py", "cut_test.py"}   # 12-01 밤: 원본 움직임 수치 · H.265 · 자르기 시험(숫자만)
+            "motion_scan.py", "enc_test.py", "cut_test.py",   # 12-01 밤: 원본 움직임 수치 · H.265 · 자르기 시험(숫자만)
+            "audio_test.py"}   # 12-02 마이크 이름 · 소리 크기 · 조각 소리 확인(숫자만)
 WIN = sys.platform == "win32"
 NO_WINDOW = 0x08000000 if WIN else 0  # CREATE_NO_WINDOW — 손자 프로세스(powershell · ffmpeg)도 숨은 콘솔을 물려받아 창이 번쩍이지 않음
 SYNC_EVERY = 4        # 앱 「지금 화면」 요청을 가져가는 간격(초)
@@ -200,7 +204,8 @@ def status_payload(cfg: dict) -> dict:
         DETAIL.update(at=t, data=d)
     if not rec and t - CAMVALS["at"] > DUMP_EVERY:
         CAMVALS.update(at=t, data=camera_values())
-    p = {"agent": VERSION, "recording": rec, **DETAIL["data"], "camera": CAMVALS["data"], "agent_started": STATE["started"], "pc_time": now()}
+    p = {"agent": VERSION, "recording": rec, **DETAIL["data"], "camera": CAMVALS["data"], "agent_started": STATE["started"], "pc_time": now(),
+         "audio": sr.audio_on(cfg)}   # 1.6 녹화 조각에 소리를 남기는 중인지
     if f is not None:
         try:
             p["segment"] = f.name

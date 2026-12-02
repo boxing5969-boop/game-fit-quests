@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { keepScreenOn } from "@/features/myboxer-visualization/mindAudio";
 import { settingsLine, type TimerSettings } from "@/lib/boxingTimer";
 import { filmBadge, filmBlockLine, hhmmOf, isMittMatch, seqLabel, uploadState } from "@/lib/sparringVideo";
+import MittSoundRow from "./MittSoundRow";
 import {
   SPARVID_KEY,
   createRecorderKey,
@@ -318,6 +319,8 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
               )}
             </div>
           )}
+          {/* 12-02 미트 소리 — 회원님과 시작한 코치님이 모두 켜면 미트 영상에 소리 */}
+          {kind === "mitt" && <MittSoundRow who="coach" className="mt-3" />}
         </div>
 
         <div className="relative">

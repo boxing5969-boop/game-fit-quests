@@ -488,6 +488,10 @@ export interface SelfLive {
   started_via: "coach" | "member";
   /** 회원이 시작한 촬영만 회원이 끝낸다(코치 기록은 코치가) */
   can_end: boolean;
+  /** 12-02 미트 소리 — 이 촬영 영상에 소리가 들어가나(회원 · 잡아 주는 코치님 모두 소리 동의) */
+  audio?: boolean;
+  /** 12-02 잡아 주는 코치님(「박성현 코치님」) · 없으면 null */
+  holder_name?: string | null;
 }
 
 export interface SelfStatus {
@@ -497,6 +501,10 @@ export interface SelfStatus {
   checked_in?: boolean;
   /** 내 촬영이 막힌 까닭(동의서 없음 · 영상 동의 없음 · 14세 미만 …) · 없으면 null */
   my_block?: string | null;
+  /** 12-02 우리 지점 코치님 · 운영진 */
+  staff?: boolean;
+  /** 12-02 내 미트 소리 동의(켜져 있음 · 만 18세 이상) */
+  audio_me?: boolean;
   incoming?: SelfIncoming[];
   outgoing?: SelfOutgoing | null;
   live?: SelfLive | null;
@@ -519,14 +527,29 @@ export interface SelfPartner {
   checked_in_at: string;
 }
 
-/** 같이 찍을 상대 — 오늘 같은 지점에 출석한 회원(나도 출석했어야 한다) */
+/** 12-02 우리 지점 코치님(출석 없이 고를 수 있다) — 스파링 상대 · 미트 잡아 주는 코치님 */
+export interface SelfCoach {
+  user_id: string;
+  name: string;
+  /** 직함(코치 · 지점장 · 대표) */
+  title: string;
+  /** 미트 소리에 동의했나 */
+  audio_ok: boolean;
+}
+
+/** 같이 찍을 상대 — 오늘 같은 지점에 출석한 회원 + 우리 지점 코치님(나는 출석했어야 한다) */
 export const useSelfPartners = (enabled: boolean) =>
   useQuery({
     queryKey: [...SPARVID_KEY, "self-partners"],
     enabled,
     staleTime: 20_000,
     retry: false,
-    queryFn: () => call<{ branch: string; people: SelfPartner[] }>("sparvid_self_partners", {}, "오늘 출석한 회원을 불러오지 못했어요"),
+    queryFn: () =>
+      call<{ branch: string; people: SelfPartner[]; coaches?: SelfCoach[] }>(
+        "sparvid_self_partners",
+        {},
+        "오늘 출석한 회원을 불러오지 못했어요",
+      ),
   });
 
 export interface SelfMatch {
@@ -559,6 +582,34 @@ export const selfRequest = (kind: "sparring" | "mitt", partner: string | null, r
     "sparvid_self_request",
     { _kind: kind, _partner: partner, _rounds: rounds, _round_sec: roundSec, _rest_sec: restSec },
     "촬영을 시작하지 못했어요",
+  );
+
+// ── 🔊 미트 소리 동의 (2026-12-02 대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게 해줘」 · DB 20261202214328_sparvid_mitt_audio.sql)
+//    회원 · 코치님 한 사람 한 줄 · 만 18세 이상 · 미트 영상에만(잡아 주는 코치님도 동의해야) · 스파링 영상은 늘 소리 없음
+export interface AudioMy {
+  on: boolean;
+  can: boolean;
+  /** 켤 수 없는 까닭(보호자 계정 · 만 18세 미만) */
+  reason?: string | null;
+  /** 우리 지점 코치님 · 운영진 */
+  staff?: boolean;
+  agreed_at?: string | null;
+}
+
+export const useAudioMy = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "audio-me"],
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: () => call<AudioMy>("sparvid_audio_my", undefined, "소리 동의를 읽지 못했어요"),
+  });
+
+export const setAudioConsent = (ok: boolean) =>
+  call<{ ok: boolean; on: boolean; changed: boolean }>(
+    "sparvid_audio_set",
+    { _ok: ok },
+    ok ? "소리 동의를 켜지 못했어요" : "소리 동의를 끄지 못했어요",
   );
 
 export const selfRespond = (requestId: string, accept: boolean) =>

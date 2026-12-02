@@ -143,8 +143,11 @@ export function uploadState(
   const end = new Date(m.ended_at ?? m.ends_at_est ?? "").getTime();
   const mins = Number.isFinite(end) ? (now - end) / 60_000 : 0;
   if (mins > 40) return { text: "영상이 아직 안 올라왔어요 · 링 카메라 노트북이 켜져 있는지 봐 주세요", late: true };
-  return { text: "노트북이 영상을 잘라서 올리는 중이에요 · 끝나고 5분쯤 걸려요", late: false };
+  return { text: `노트북이 영상을 잘라서 올리는 중이에요 · ${UPLOAD_WAIT_TEXT}`, late: false };
 }
+
+/** 끝나고 영상이 올라올 때까지 — 12-02 실제: 4분 미트 3분쯤 · 13분 미트 6분 반(자르기 · 720p · 올리기) */
+export const UPLOAD_WAIT_TEXT = "짧으면 3분 · 긴 미트는 7분쯤 걸려요";
 
 /** 경기 번호에서 "#07" */
 export function seqLabel(seq: number | null | undefined): string {
@@ -305,4 +308,28 @@ export function ytResultText(code: string | null | undefined): { ok: boolean; te
     default:
       return { ok: false, text: "연결하지 못했어요 · 다시 눌러 주세요" };
   }
+}
+
+// ── 🔊 미트 소리 (2026-12-02 대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게 해줘」 → 「소리 일단 켜지게 해줘」) ──
+// 링 카메라는 소리도 녹음한다(노트북 원본 · 7일). 회원 영상에 소리를 넣는 건 미트 영상뿐 — 회원과 잡아 주는 코치님이 모두 동의했을 때.
+// 서버 _sparvid_audio_ok 와 같은 말(DB 20261202214328_sparvid_mitt_audio.sql). 동의 글 판 sa1 — 글을 바꾸면 DB terms 도 함께 올린다.
+
+/** 소리 동의 알림 — MittSoundRow(회원 · 코치님)가 쓴다. 처리방침(public/privacy) 수집 항목과 맞출 것 */
+export const MITT_AUDIO_POINTS: readonly { k: string; v: string }[] = [
+  { k: "무엇을", v: "링 카메라 마이크에 담긴 미트 소리와 목소리(나 · 잡아 주는 코치님 · 옆 사람 말소리가 작게 들어갈 수 있어요)" },
+  { k: "어디에", v: "내 미트 영상(앱 「내 영상」 30일) · 코치님 피드백. 스파링 영상에는 소리를 넣지 않아요" },
+  { k: "누가 듣나", v: "나와 우리 지점 코치님 · 「우리 지점 공개」를 켜면 우리 지점 회원" },
+  { k: "언제까지", v: "영상과 함께 30일 뒤 저절로 지워요 · 링 카메라 원본(소리 포함)은 노트북에서 7일 안에 지워요" },
+  { k: "안 하면", v: "미트 영상이 소리 없이 와요. 미트와 촬영은 그대로 해요" },
+  { k: "끄려면", v: "언제든 꺼요. 끄면 다음 영상부터 소리 없이 와요 · 이미 올라간 영상은 「내 영상」에서 지울 수 있어요" },
+];
+
+/** 미트를 시작하기 전 — 이번 영상에 소리가 들어갈까(잡아 주는 코치님을 골랐으면 그분 동의도) */
+export function mittAudioPreview(
+  audioMe: boolean | null | undefined,
+  holder: { name: string; audio_ok: boolean } | null | undefined,
+): { on: boolean; text: string } {
+  if (!audioMe) return { on: false, text: "소리 없이 찍어요 · 아래에서 소리 동의를 켜면 미트 소리도 담겨요" };
+  if (holder && !holder.audio_ok) return { on: false, text: `${holder.name} 코치님이 아직 소리 동의 전이라 이번엔 소리 없이 찍어요` };
+  return { on: true, text: holder ? `🔊 미트 소리도 담겨요 · ${holder.name} 코치님도 동의했어요` : "🔊 미트 소리도 담겨요" };
 }

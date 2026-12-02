@@ -9,6 +9,7 @@
  *   · 2026-12-02 회원 셀프 촬영(대표님 「셀프 촬영 만들어」): 링 카메라가 있는 지점이면 [● 촬영](SelfRecordSheet) ·
  *     받은 요청 · 촬영 중 · 기다림은 줄 아래 띠 · `?selfrec=<요청 id>` · `?selfrec=live` · `?selfrec=1` → 촬영 창.
  *   · 2026-12-02 유튜브 자동 보관(대표님 「이거진행하자」): 링 카메라 지점의 「내 영상」 맨 위 YoutubeKeepRow(켜기 · 끄기).
+ *   · 2026-12-02 미트 소리(대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게」): 그 아래 MittSoundRow(소리 동의 켜기 · 끄기).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -35,6 +36,7 @@ import {
 } from "@/services/sparringVideoService";
 import SelfRecordSheet from "./SelfRecordSheet";
 import YoutubeKeepRow from "./YoutubeKeepRow";
+import MittSoundRow from "./MittSoundRow";
 import SparringVideoSheet, { type SheetVideo } from "./SparringVideoSheet";
 import VideoUploadSheet from "./VideoUploadSheet";
 
@@ -278,6 +280,7 @@ const ListSheet = ({
         )}
 
         {tab === "mine" && onSelfRec && <YoutubeKeepRow />}
+        {tab === "mine" && onSelfRec && <MittSoundRow className="mb-3" />}
         {tab === "mine" &&
           (mine.length === 0 ? (
             <Empty>아직 내 영상이 없어요 · 미트 · 스파링 영상을 올리고 코치님 피드백을 받아 보세요</Empty>

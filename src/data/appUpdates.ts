@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261202-mitt-sound",
+    date: "2026-12-02",
+    title: "미트 영상에 소리도 담을 수 있어요",
+    lines: [
+      "「미트 소리」에 동의하면 미트 소리와 코치님 목소리가 함께 와요",
+      "[촬영] › 미트에서 잡아 주는 코치님을 이름으로 찾아 고를 수 있어요",
+      "스파링 영상은 소리 없이 와요 · 동의는 「내 영상」에서 언제든 꺼요",
+    ],
+    link: { to: "/missions?selfrec=1", label: "영상 촬영하기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261202-youtube-keep",
     date: "2026-12-02",
     title: "12월 9일부터 스파링 영상을 1년 보관해요",

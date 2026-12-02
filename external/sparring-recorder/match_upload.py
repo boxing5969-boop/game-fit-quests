@@ -9,7 +9,8 @@
   한 경기 흐름
     1) sparvid_recorder_feed_v2(열쇠) — 촬영 동의 · 끝남 · 아직 안 올림 · 끝난 지 60초 지남
     2) 원본 조각(raw/*.ts)에서 그 시간만 자른다(앞 5초 · 뒤 10초 여유 = config pad_*). sparring_recorder.cut_one 그대로
-    3) 720p 30fps H.264 · 소리 없음 · faststart · 50MB 아래가 되게 비트레이트 상한 + 포스터 jpg(640px)
+    3) 720p 30fps H.264 · faststart · 50MB 아래가 되게 비트레이트 상한 + 포스터 jpg(640px)
+       소리는 서버 경기 목록의 audio=true(소리 동의한 회원의 미트 · 12-02)만 AAC 96k 모노 · 그 밖은 소리 없음
     4) Edge Function sparvid-recorder begin → 서명된 주소로 PUT(영상 · 포스터) → done (회원 알림은 서버가)
     5) 노트북 사본(자른 파일 · 720p · 포스터)은 지운다. 원본 조각은 7일 정리 규칙 그대로.
   상태는 out/upload_state.json(경기마다 uploaded · missing · failed · skip · 시도 횟수)
@@ -37,6 +38,7 @@ CLIP_FPS = 30
 SETTLE_SEC = 60                 # 경기가 끝나고(여유 포함) 이만큼 지나야 자른다 — 녹화 조각에 다 쌓이게
 RETRY_MIN = 10                  # 원본 없음 · 실패면 이 분 뒤 다시
 MAX_TRIES = 3
+AUDIO_KBPS = 96                 # 12-02 소리 허락된 경기(서버 feed audio=true)만
 
 
 def state_path(cfg: dict) -> Path:
@@ -146,14 +148,26 @@ def media_seconds(path: Path) -> float | None:
     return d
 
 
-def transcode(src: Path, dst: Path, poster: Path, duration: float) -> tuple[bool, str]:
-    """720p30 · 50MB 아래 · 포스터 — 크기가 넘으면 비트레이트를 낮춰 한 번 더"""
-    rate = min(3000, int(MAX_BYTES * 8 / 1000 / max(duration, 1) * 0.9))     # kbps
+def has_audio(path: Path) -> bool:
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                              "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=60).stdout
+        return bool(out.strip())
+    except subprocess.SubprocessError:
+        return False
+
+
+def transcode(src: Path, dst: Path, poster: Path, duration: float, audio: bool = False) -> tuple[bool, str]:
+    """720p30 · 50MB 아래 · 포스터 — 크기가 넘으면 비트레이트를 낮춰 한 번 더.
+    audio=True(서버가 소리 허락한 경기 · 12-02) 면 소리를 AAC 96k 모노로 — 그만큼 화면 비트레이트를 줄인다."""
+    snd = audio and has_audio(src)
+    rate = min(3000, int(MAX_BYTES * 8 / 1000 / max(duration, 1) * 0.9) - (AUDIO_KBPS if snd else 0))     # kbps
     for attempt in (1, 2):
+        aud = ["-c:a", "aac", "-b:a", f"{AUDIO_KBPS}k", "-ac", "1", "-ar", "48000"] if snd else ["-an"]
         args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
                 "-vf", f"scale=-2:{CLIP_HEIGHT}", "-r", str(CLIP_FPS), "-c:v", "libx264", "-preset", "veryfast",
                 "-crf", "26", "-maxrate", f"{rate}k", "-bufsize", f"{rate * 2}k", "-pix_fmt", "yuv420p",
-                "-profile:v", "main", "-g", str(CLIP_FPS * 2), "-movflags", "+faststart", "-an", "-threads", "4", str(dst)]
+                "-profile:v", "main", "-g", str(CLIP_FPS * 2), "-movflags", "+faststart", *aud, "-threads", "4", str(dst)]
         r = subprocess.run(args, capture_output=True, text=True, timeout=max(600, int(duration * 4)))
         if r.returncode != 0 or not dst.exists():
             return False, (r.stderr or "")[-300:]
@@ -197,17 +211,19 @@ def process(cfg: dict, m: dict, skew: float, day: dt.date, dry: bool) -> dict:
     cut = work / f"{c}.mp4"
     small = work / f"{c}.720.mp4"
     poster = work / f"{c}.jpg"
+    want_audio = bool(m.get("audio"))   # 서버가 정함 — 소리 동의한 회원의 미트(잡아 주는 코치님도 동의)
     try:
-        if not sr.cut_one(parts, a, b, cut):
+        if not sr.cut_one(parts, a, b, cut, audio=want_audio):
             return {"status": "failed", "text": "자르지 못했어요"}
         dur = media_seconds(cut) or (b - a).total_seconds()
-        ok, err = transcode(cut, small, poster, dur)
+        ok, err = transcode(cut, small, poster, dur, audio=want_audio)
         if not ok:
             return {"status": "failed", "text": f"720p 만들기 실패 {err}"}
         size = small.stat().st_size
         dur = media_seconds(small) or dur
+        snd = "소리 있음" if want_audio and has_audio(small) else ("소리 없음(원본에 소리 없음)" if want_audio else "소리 없음")
         if dry:
-            return {"status": "dry", "text": f"{dur:.0f}초 · {size / 1e6:.1f}MB (올리지 않음)"}
+            return {"status": "dry", "text": f"{dur:.0f}초 · {size / 1e6:.1f}MB · {snd} (올리지 않음)"}
         code, bg = edge(cfg, {"action": "begin", "code": c})
         if code != 200 or not bg.get("ok"):
             kind = bg.get("code")
@@ -222,7 +238,7 @@ def process(cfg: dict, m: dict, skew: float, day: dt.date, dry: bool) -> dict:
             kind = dn.get("code")
             st = "skip" if kind in ("ALREADY", "NO_CONSENT") else "failed"
             return {"status": st, "text": f"올린 뒤 등록 {code} {kind}"}
-        return {"status": "uploaded", "text": f"{m.get('kind')} · {dur:.0f}초 · {size / 1e6:.1f}MB", "video_id": dn.get("video_id")}
+        return {"status": "uploaded", "text": f"{m.get('kind')} · {dur:.0f}초 · {size / 1e6:.1f}MB · {snd}", "video_id": dn.get("video_id")}
     finally:
         if not dry:
             for f in (cut, small, poster):

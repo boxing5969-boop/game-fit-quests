@@ -12,7 +12,7 @@
 | 카메라 | USB 유선 광각 웹캠 · 1080p 30fps(MJPEG) · 링 옆 가슴 높이 · 링 전체가 들어오게 |
 | 노트북 | 윈도우 10/11 · 남은 디스크 100GB 이상(하루 5시간 ≈ 10GB, 원본 7일 보관) · 전원 꽂아 두기 · 절전 끄기 |
 | 프로그램 | Python 3.9 이상 `winget install Python.Python.3.12` · FFmpeg `winget install Gyan.FFmpeg` (설치 뒤 새 창) |
-| 소리 | **녹음하지 않습니다**(마이크 입력을 아예 안 받음) |
+| 소리 | **녹음합니다**(2026-12-02 밤 대표님 「소리 일단 켜지게 해줘」 · config `audio: true` · `audio_device` = OBSBOT 마이크 · 같은 dshow 입력 · AAC 96k 모노). 회원 영상에 소리를 넣는 건 서버가 경기마다 정한 `audio=true`(소리 동의한 회원의 미트 · 잡아 주는 코치님도 동의)만 · 스파링 영상 · 10초 영상 · 사진은 늘 소리 없음. 끄기 = `audio: false` 뒤 녹화 다시 켜기 · 마이크 시험 = 도우미 probe `audio_test.py list | rec 5 "<마이크>" | seg` |
 
 ## 처음 한 번
 
@@ -114,7 +114,7 @@ python selftest.py                        카메라 없이 설치 점검(시험 
 
 ## 경기 영상 자동 올리기 — 회원님 「내 영상」 (도우미 1.3 · `match_upload.py` · 2026-12-01 대표님 ③ 「다음가자」)
 - 코치가 앱 타이머 「🥊 스파링 기록」에서 경기(두 명) 또는 **미트(회원 한 명)** 를 시작하고 끝내면, 도우미가 1분마다 서버 경기 목록(`sparvid_recorder_feed_v2`)을 보고 **촬영 동의 · 끝남 · 아직 안 올림 · 끝나고 1분 지남** 인 경기를 `match_upload.py` 로 넘긴다(창 없이 · 낮은 우선순위 · 한 번에 한 경기).
-- `match_upload.py`: 원본 조각에서 그 시간만 자르기(앞 5초 · 뒤 10초) → 720p 30fps H.264(소리 없음 · faststart · 50MB 아래가 되게 비트레이트 상한) + 포스터 jpg → Edge Function `sparvid-recorder` begin → 서명된 주소로 바로 올리기(저장소 `member-videos/rec/<경기 번호>.mp4`) → done(회원 알림 · 30일 보관은 서버가) → 노트북 사본은 지움(원본 조각은 7일 정리 그대로).
+- `match_upload.py`: 원본 조각에서 그 시간만 자르기(앞 5초 · 뒤 10초) → 720p 30fps H.264(소리는 서버 `audio=true` 경기만 AAC 96k 모노 · 그 밖은 없음 · faststart · 50MB 아래가 되게 비트레이트 상한) + 포스터 jpg → Edge Function `sparvid-recorder` begin → 서명된 주소로 바로 올리기(저장소 `member-videos/rec/<경기 번호>.mp4`) → done(회원 알림 · 30일 보관은 서버가) → 노트북 사본은 지움(원본 조각은 7일 정리 그대로).
 - 동의가 없거나 그사이 거둔 경기 · 취소한 경기는 올리지 않는다(서버가 다시 확인). 원본이 없거나 실패하면 10분 뒤 다시 · 3번까지. 상태는 `out/upload_state.json` · 기록은 `agent.log`(`auto …` 줄) · 앱 카드 상태 `info.auto`.
 - 손으로: `python match_upload.py --code sunreung-261201-03`(그 경기만) · `--dry-run`(자르고 720p 까지만 · out 에 남김) · `--date 2026-12-01`.
 - 확인(12-01): 시험 계정(왕눈이복서) 미트 `sunreung-261201-01` · 합성 영상 58초 → 12.3MB · 자르기 · 720p · 올리기 · 등록 16초(리눅스 시험기) · 회원 알림 · 30일.
