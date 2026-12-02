@@ -4,6 +4,8 @@
  *   · 60초까지 · 휴대폰에서 720p 로 줄여(videoCompress · keepIfSmall) 비공개 저장소 member-videos 의 내 폴더에 → sparvid_upload_register
  *   · 종류(미트 · 스파링 · 쉐도우·샌드백) · 한 줄 글 · 「우리 지점에 공개 / 나만 보기」 · 「코치님 피드백 받기」
  *   · 「영상에 나온 다른 회원에게 허락받았어요」 확인이 있어야 올린다(서버도 막음) · 만 14세 미만은 서버가 나만 보기로
+ *   · 2026-12-02 대표님 「안전한 방법으로 진행하자」(미트 소리) — 링 카메라는 소리를 녹음하지 않고(개인정보보호법 25조 5항),
+ *     소리까지 남기는 길은 이 올리기(휴대폰 영상 · 소리 그대로). 「소리도 함께」 안내 · 허락 확인에 「목소리가 담긴 사람」을 넣었다.
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -206,7 +208,7 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
           >
             <Film className="h-8 w-8 text-primary" />
             <span className="text-body font-bold">영상 고르기</span>
-            <span className="text-label text-muted-foreground">{UPLOAD_MAX_SEC}초까지 · 휴대폰에서 알맞게 줄여서 올려요</span>
+            <span className="text-label text-muted-foreground">{UPLOAD_MAX_SEC}초까지 · 소리도 함께 · 휴대폰에서 알맞게 줄여서 올려요</span>
           </button>
         )}
 
@@ -259,7 +261,7 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
             {othersOk && <CheckCircle2 className="h-3.5 w-3.5" />}
           </span>
           <span className="text-label leading-relaxed text-foreground">
-            영상에 나온 다른 회원이 있다면 올려도 된다고 허락받았어요 <span className="text-muted-foreground">(필수 · 허락 없이 찍힌 영상은 신고되면 바로 가려져요)</span>
+            영상에 나오거나 목소리가 담긴 다른 사람이 있다면 올려도 된다고 허락받았어요 <span className="text-muted-foreground">(필수 · 허락 없이 찍힌 영상은 신고되면 바로 가려져요)</span>
           </span>
         </button>
         <p className="text-micro leading-relaxed text-muted-foreground">

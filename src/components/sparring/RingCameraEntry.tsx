@@ -43,6 +43,10 @@ const RingCameraWindow = ({ onClose, onMatches }: { onClose: () => void; onMatch
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
         </button>
+        {/* 2026-12-02 대표님 「안전한 방법으로 진행하자」 — 고정 카메라는 녹음하지 않는다(개인정보보호법 25조 5항) */}
+        <p className="px-1 text-micro text-muted-foreground">
+          링 카메라는 소리를 녹음하지 않아요. 미트 소리까지 들으려면 회원님이 휴대폰으로 찍어 「훈련 영상 › + 올리기」로 올린 영상을 보세요.
+        </p>
       </div>
     </div>,
     document.body,
