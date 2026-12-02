@@ -384,6 +384,10 @@ export const FEATURES: readonly SearchEntry[] = [
   f("kiosk-keys", "키오스크 키 · 얼굴 출석", "전체 관리 — 지점별 키 보기 · 복사 · 새로 발급", "idcard", go("/admin?tab=kiosk_keys"),
     ["키오스크", "키오스크 키", "얼굴 출석", "얼굴 인식", "안면 인식", "패드", "태블릿", "출석 키", "키 발급", "키 확인", "kiosk"],
     { staffOnly: true, superAdminOnly: true }),
+  // 관리자 대시보드 「앱 결제」 칸 — 마이복서153에서 결제한 회원 · 결제 시각 (2026-12-02 대표님 「결제한 회원정보와 언제 결제했는지 … 관리자가」)
+  f("app-pays", "앱 결제 내역 · 결제한 회원", "전체 관리 — 누가 언제 무엇을 얼마에 결제했는지", "ledger", go("/admin?tab=app_pays"),
+    ["앱 결제", "결제 내역", "결제한 회원", "결제 회원", "결제 기록", "앱 매출", "카드 결제", "결제 확인", "결제선생"],
+    { staffOnly: true, superAdminOnly: true }),
   // 옛 「루틴 만들기」는 접음(2026-11-14) — 코치님 내 수업 = 전략 회의 「153 콘텐츠 카드」의 내 수업 칸 · 회원님이 보여 준 수업
   f("routine-builder", "내 수업 · 회원님이 보여준 수업", "153 콘텐츠 카드로 짠 수업 · 코치 한마디", "clipboard", go("/office?tab=strategy&s=video&shelf=mine"),
     ["루틴 만들기", "루틴 빌더", "수업 만들기", "내 수업", "회원 수업", "보여준 수업", "한마디"], { staffOnly: true }),

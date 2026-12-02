@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, BarChart3, Users, Bell, Settings2, ArrowRightLeft, AlertTriangle, Download, ClipboardList, ShoppingBag, KeyRound } from "lucide-react";
+import { ArrowLeft, BarChart3, Users, Bell, Settings2, ArrowRightLeft, AlertTriangle, Download, ClipboardList, ShoppingBag, KeyRound, CreditCard } from "lucide-react";
 import BranchCompareReport from "@/components/BranchCompareReport";
 import TransferApprovalCenter from "@/components/TransferApprovalCenter";
 import BroadcastNotification from "@/components/BroadcastNotification";
@@ -12,12 +12,13 @@ import RegistrationReportPanel from "@/components/RegistrationReportPanel";
 import GoodsOrdersPanel from "@/components/admin/GoodsOrdersPanel";
 import MarketOrdersPanel from "@/components/admin/MarketOrdersPanel";
 import FaceKioskKeysPanel from "@/components/admin/FaceKioskKeysPanel";
+import AppPayReportPanel from "@/components/admin/AppPayReportPanel";
 import { formatRankShort } from "@/lib/rankLabels";
 import { fetchAllRows, inChunks } from "@/lib/supabasePaging";
 import { toast } from "sonner";
 
-type AdminTab = "overview" | "branches" | "transfers" | "broadcast" | "at_risk" | "settings" | "registrations" | "goods" | "market" | "kiosk_keys";
-const ADMIN_TABS: readonly AdminTab[] = ["overview", "branches", "transfers", "broadcast", "at_risk", "settings", "registrations", "goods", "market", "kiosk_keys"];
+type AdminTab = "overview" | "branches" | "transfers" | "broadcast" | "at_risk" | "settings" | "registrations" | "app_pays" | "goods" | "market" | "kiosk_keys";
+const ADMIN_TABS: readonly AdminTab[] = ["overview", "branches", "transfers", "broadcast", "at_risk", "settings", "registrations", "app_pays", "goods", "market", "kiosk_keys"];
 /** 전체관리자에게만 있는 탭 */
 const SUPER_ONLY_TABS: readonly AdminTab[] = ["registrations", "kiosk_keys"];
 /** /admin?tab=kiosk_keys — 검색에서 바로 그 탭으로 (2026-11-30) */
@@ -122,6 +123,8 @@ const SuperAdminDashboard = () => {
     { key: "at_risk", label: "위험 회원", icon: <AlertTriangle className="h-4 w-4" /> },
     { key: "transfers", label: "이전 승인", icon: <ArrowRightLeft className="h-4 w-4" /> },
     { key: "broadcast", label: "공지", icon: <Bell className="h-4 w-4" /> },
+    // 앱 결제 — 마이복서153에서 결제한 회원 · 결제 시각 · 상품 · 금액 (2026-12-02 대표님 「결제한 회원정보와 언제 결제했는지 … 관리자가」)
+    { key: "app_pays", label: "앱 결제", icon: <CreditCard className="h-4 w-4" /> },
     // 굿즈 사전예약 신청 — 플리스 집업 (2026-11-12 대표님 「마이복서에 올려서 판매신청받고」)
     { key: "goods", label: "굿즈", icon: <ShoppingBag className="h-4 w-4" /> },
     // 153 마켓 — 주문함 · 상품(도매가 · 회원가 · 최저가) · 요청 (2026-11-17 대표님 「앱에 마켓 기능도 넣어서」)
@@ -214,6 +217,7 @@ const SuperAdminDashboard = () => {
       {tab === "transfers" && <TransferApprovalCenter />}
       {tab === "broadcast" && <BroadcastNotification />}
       {tab === "registrations" && role === "super_admin" && <RegistrationReportPanel />}
+      {tab === "app_pays" && <AppPayReportPanel />}
       {tab === "goods" && <GoodsOrdersPanel />}
       {tab === "market" && <MarketOrdersPanel />}
       {tab === "kiosk_keys" && role === "super_admin" && <FaceKioskKeysPanel />}
