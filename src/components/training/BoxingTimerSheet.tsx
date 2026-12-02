@@ -517,10 +517,22 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
     setS(v);
     saveSettings(v);
   };
+  // 경기 중에 타이머를 닫으면(X · 뒤로가기 · Esc) 그 경기를 「끝」으로 기록한다 — 안 그러면 경기가 촬영 중으로 남아
+  //   회원 셀프 촬영이 막히고 「● 촬영 중」 띠가 계속 보였다 (2026-12-03 검수 · 서버 자동 닫기는 회원 셀프 경기만 닫음)
+  const matchRef = useRef<MatchStarted | null>(null);
+  matchRef.current = match;
   const close = useCallback(() => {
     releaseLoud();
+    const m = matchRef.current;
+    if (m) {
+      matchRef.current = null;
+      void endMatch(m.id, false)
+        .then(() => toast.success(`${seqLabel(m.seq)} 경기를 끝으로 기록했어요`))
+        .catch(() => undefined)
+        .finally(() => void qc.invalidateQueries({ queryKey: SPARVID_KEY }));
+    }
     onClose();
-  }, [onClose]);
+  }, [onClose, qc]);
   useModalDismiss(true, close, { back: true });
   useEffect(() => () => releaseLoud(), []);
 

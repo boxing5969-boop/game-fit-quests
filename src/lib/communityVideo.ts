@@ -61,8 +61,9 @@ export function shareText(names: string | null | undefined, kind: string | null 
 /** 초 → 「1:05」 */
 export function durationText(sec: number | null | undefined): string {
   if (!sec || sec <= 0) return "";
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
+  const t = Math.round(sec); // 먼저 반올림 — 59.5초가 「0:60」으로 나오던 것 (2026-12-03 검수)
+  const m = Math.floor(t / 60);
+  const s = t % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 

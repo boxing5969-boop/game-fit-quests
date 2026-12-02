@@ -38,6 +38,15 @@
 //     (서버 키 OS_SERVICE_KEY — payssam-sync-cancels 와 같은 길). 미리 결제(이어서)도 같이 맞춰진다(예전엔 153OS 가 오늘부터로 겹쳐 잡았다).
 //     결과는 주문 raw._os_start — 못 옮겼으면 payssam-sync-cancels 가 30분마다 다시 해 본다.
 //   · 예전 주문(항목 없음)은 수강권 상품일 때만 153OS 에 보낸다 — 예전엔 운동복 · 1일권 같은 것도 '1개월 수강권'으로 들어갔다.
+//
+// 2026-12-03 검수(풀파워) 수정:
+//   ① 위조 막기 — apiKey 가 없이 온 콜백은 IP(x-forwarded-for 첫 주소 · 위조 가능)만 믿지 않고 결제선생 /bill/read 로
+//      그 청구서의 실제 상태(F 승인 · C 취소)와 금액을 다시 조회해 맞을 때만 반영한다. apiKey 가 맞게 실려 온 실결제 콜백은 그대로.
+//   ② 상태 바꾸기를 조건부로 — 승인은 paid · canceled 가 아닌 주문만(취소된 주문이 승인 콜백으로 되살아나 일수가 다시 더해지던 것,
+//      같은 승인 콜백 두 번에 예전 주문 일수가 두 번 더해지던 것), 금액이 다른 승인 콜백은 이미 paid · canceled 인 주문을 'failed' 로 덮지 않는다
+//      (덮으면 뒤의 진짜 취소가 되돌리기를 건너뛰었다), 취소도 읽은 상태 그대로일 때만.
+//   ③ 수험생 할인 두 번 — 행사 상품 주문이 paid 가 될 때 같은 회원 · 같은 행사의 다른 paid 주문이 있으면 raw._promo_dup 표시 + 경고 로그
+//      (돈은 이미 결제됐으니 막지 않고 관장님이 환불 · 정리).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 type OrderItem = { kind: string; product_name: string; months: number; amount: number; duration_days: number };
@@ -92,6 +101,43 @@ const scrub = (v: unknown): unknown => {
   return v;
 };
 
+/** 결제선생 /bill/read — 청구서의 지금 상태. 실패하면 null (payssam-sync-cancels 와 같은 요청) */
+async function readBill(billId: string, userId: string): Promise<{ state: string; price: number | null } | null> {
+  const key = Deno.env.get("PAYSSAM_API_KEY") || "";
+  const merchant = Deno.env.get("PAYSSAM_MERCHANT") || "";
+  const member = Deno.env.get("PAYSSAM_MEMBER") || userId;
+  const base = Deno.env.get("PAYSSAM_BASE_URL") || "https://sandbox.paymint.co.kr/partner";
+  if (!key || !merchant) return null;
+  try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    const res = await fetch(`${base}/bill/read`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKey: key, member, merchant, bill: { billId } }),
+      signal: ac.signal,
+    });
+    clearTimeout(timer);
+    const out = await res.json().catch(() => ({}));
+    if (String(out?.code ?? "") !== "0000" || !out?.data || typeof out.data !== "object") return null;
+    const d = out.data as Record<string, unknown>;
+    const state = String(d.apprState ?? d.appr_state ?? "").toUpperCase();
+    const pr = d.apprPrice ?? d.appr_price ?? d.price;
+    const price = pr == null || String(pr) === "" ? null : Number(pr);
+    return { state, price: Number.isFinite(price as number) ? (price as number) : null };
+  } catch {
+    return null;
+  }
+}
+
+/** 상수 시간 문자열 비교 */
+const sameText = (a: string, b: string): boolean => {
+  if (a.length !== b.length) return false;
+  let x = 0;
+  for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+};
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -107,9 +153,11 @@ Deno.serve(async (req) => {
     const apprPrice = pick(body, "apprPrice", "appr_price");
 
     // 인증 1 — apiKey 가 실려 온 경우엔 반드시 일치해야 한다.
-    if (PAYSSAM_API_KEY && apiKey && apiKey !== PAYSSAM_API_KEY) {
+    if (PAYSSAM_API_KEY && apiKey && !sameText(apiKey, PAYSSAM_API_KEY)) {
       return json({ code: "9999", message: "invalid apiKey" }, 401);
     }
+    // apiKey 가 맞게 실려 왔는가 — 없으면 아래에서 결제선생에 다시 물어본다(①)
+    const keyOk = !!PAYSSAM_API_KEY && !!apiKey && sameText(apiKey, PAYSSAM_API_KEY);
 
     // 인증 2 — 발신지 IP.
     //   · 정상 호출이 막히면 PAYSSAM_ALLOWED_IPS 에 그 IP 를 추가하면 즉시 풀린다.
@@ -145,19 +193,38 @@ Deno.serve(async (req) => {
     // 장바구니 주문이면 항목 (2026-10-27) — 없으면 예전 주문
     const { data: itemRows } = await admin
       .from("payment_order_items")
-      .select("kind, product_name, months, amount, duration_days")
+      .select("kind, product_name, months, amount, duration_days, product_id")
       .eq("order_id", order.id);
     const items = (itemRows || []) as OrderItem[];
     const memItem = items.find((i) => i.kind === "membership") || null;
 
+    // ① apiKey 없이 온 승인 · 취소 콜백은 결제선생에 그 청구서 상태를 다시 묻는다 — 맞지 않으면 반영하지 않는다
+    if (!keyOk && (apprState === "F" || apprState === "C")) {
+      const real = await readBill(billId, String(order.user_id));
+      if (real) {
+        const stateOk = apprState === "F" ? real.state === "F" : ["C", "PC", "CANCEL", "CANCELED", "CANCELLED"].includes(real.state);
+        const priceOk = apprState !== "F" || real.price == null || real.price === Number(order.amount);
+        if (!stateOk || !priceOk) {
+          console.error(
+            `[payssam-callback] 차단 — apiKey 없이 온 ${apprState} 콜백이 결제선생 조회와 다름. bill_id=${billId} order_id=${order.id} 조회=${JSON.stringify(real)}`,
+          );
+          return json({ code: "9999", message: "unverified" }, 403);
+        }
+      } else {
+        // 조회가 안 되면(설정 · 네트워크) 예전처럼 IP 확인만으로 — 진짜 결제가 반영되지 않는 일이 더 크다. 기록은 남긴다.
+        console.warn(`[payssam-callback] apiKey 없음 · 결제선생 조회 실패 — IP 확인만으로 반영. bill_id=${billId} order_id=${order.id} ip_ok=${ipOk}`);
+      }
+    }
+
     if (apprState === "F") {
-      // 금액 검증
+      // 금액 검증 — 이미 paid · canceled 인 주문은 'failed' 로 덮지 않는다(②)
       if (apprPrice && Number(apprPrice) !== Number(order.amount)) {
-        await admin.from("payment_orders").update({ status: "failed", raw: safeRaw }).eq("id", order.id);
+        await admin.from("payment_orders").update({ status: "failed", raw: safeRaw }).eq("id", order.id).not("status", "in", "(paid,canceled)");
         return json(OK);
       }
-      if (order.status !== "paid") {
-        await admin
+      if (order.status !== "paid" && order.status !== "canceled") {
+        // ② 조건부로 paid — 같은 콜백이 동시에 두 번 와도 한 번만 반영된다
+        const { data: won } = await admin
           .from("payment_orders")
           .update({
             status: "paid",
@@ -166,7 +233,35 @@ Deno.serve(async (req) => {
             appr_card: pick(body, "apprIssuer", "appr_issuer", "apprCardType", "appr_card_type", "apprPayType", "appr_pay_type"),
             raw: safeRaw,
           })
-          .eq("id", order.id);
+          .eq("id", order.id)
+          .not("status", "in", "(paid,canceled)")
+          .select("id");
+        if (!won || won.length === 0) return json(OK);
+
+        // ③ 수험생 할인 두 번 — 같은 회원 · 같은 행사의 다른 paid 주문이 있으면 표시 · 경고(막지는 않는다)
+        try {
+          const pids = [order.product_id, ...(itemRows || []).map((i: { product_id?: string }) => i.product_id)].filter(Boolean);
+          const { data: promoRows } = pids.length
+            ? await admin.from("membership_products").select("id, promo").in("id", pids as string[]).not("promo", "is", null)
+            : { data: [] as { id: string; promo: string }[] };
+          for (const pr of (promoRows || []) as { id: string; promo: string }[]) {
+            const { data: sameIds } = await admin.from("membership_products").select("id").eq("promo", pr.promo);
+            const ids = ((sameIds || []) as { id: string }[]).map((x) => x.id);
+            const { count } = await admin
+              .from("payment_orders")
+              .select("id", { count: "exact", head: true })
+              .eq("user_id", order.user_id)
+              .eq("status", "paid")
+              .neq("id", order.id)
+              .in("product_id", ids);
+            if ((count ?? 0) > 0) {
+              console.error(`[payssam-callback] ⚠️ 수험생 할인 두 번 결제 — 관장님 확인 · 환불 필요. order_id=${order.id} promo=${pr.promo}`);
+              await admin.from("payment_orders").update({ raw: { ...safeRaw, _promo_dup: pr.promo } }).eq("id", order.id);
+            }
+          }
+        } catch (e) {
+          console.error("[payssam-callback] 할인 중복 확인 실패:", e);
+        }
 
         const { data: prof } = await admin
           .from("profiles")
@@ -274,10 +369,14 @@ Deno.serve(async (req) => {
       if (order.status === "canceled") return json(OK);
       const wasPaid = order.status === "paid";
 
-      await admin
+      // ② 읽은 상태 그대로일 때만 취소 — 같은 취소가 동시에 두 번 와도 한 번만 되돌린다
+      const { data: cut } = await admin
         .from("payment_orders")
         .update({ status: "canceled", raw: safeRaw })
-        .eq("id", order.id);
+        .eq("id", order.id)
+        .eq("status", order.status)
+        .select("id");
+      if (!cut || cut.length === 0) return json(OK);
 
       if (wasPaid) {
         if (items.length > 0) {

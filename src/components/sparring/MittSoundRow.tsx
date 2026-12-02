@@ -15,13 +15,15 @@ import { MITT_AUDIO_POINTS } from "@/lib/sparringVideo";
 import { cn } from "@/lib/utils";
 import { SPARVID_KEY, setAudioConsent, useAudioMy } from "@/services/sparringVideoService";
 
-const MittSoundRow = ({ who = "member", className }: { who?: "member" | "coach"; className?: string }) => {
+const MittSoundRow = ({ who: whoProp = "member", className }: { who?: "member" | "coach"; className?: string }) => {
   const qc = useQueryClient();
   const q = useAudioMy(true);
   const [open, setOpen] = useState<null | "on" | "off">(null);
   const [busy, setBusy] = useState(false);
   const d = q.data;
   if (!d) return null;
+  // 코치용 줄은 서버가 우리 지점 코치님 · 운영진이라고 한 분에게만 — 회원이 옛 링크로 링 카메라 창을 열어도 회원 문구로 (2026-12-03 검수)
+  const who = whoProp === "coach" && d.staff ? "coach" : "member";
 
   const run = async (ok: boolean) => {
     if (busy) return;

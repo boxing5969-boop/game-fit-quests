@@ -245,6 +245,8 @@ const MembershipProducts = () => {
   // 결제 전 확인 창 — 수강권: '환불 규정 확인'(환불 억제) + 운동복 · 락카 담기 + 마일리지 / PT·용품·1일권: 마일리지만 (2026-10-21)
   //   수강권은 지난번에 고른 운동복 · 락카를 그대로 켜 둔다(이 수강권 개월에 맞춰) — 취소하고 다시 열어도 꺼지지 않게 (2026-10-27)
   const askConfirm = (p: Product | null, rentals?: Record<RentalKind, number>) => {
+    // 결제 링크를 만드는 동안에는 다시 열지 않는다 — 연타로 결제 링크가 두 개 생기던 것 (2026-12-03 검수)
+    if (paying) return;
     setConfirmAgree(false);
     setMileagePts(0);
     let r = rentals ?? NO_RENTALS;
@@ -501,6 +503,7 @@ const MembershipProducts = () => {
             isStaff={isStaff}
             pass={cat?.key === "m3" ? "주3회" : "주5회"}
             autoOpen={examAutoOpen}
+            busy={!!paying}
             onBuy={(id) => {
               const p = memberAll.find((x) => x.id === id);
               if (p) askConfirm(p);
