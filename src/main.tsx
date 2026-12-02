@@ -6,6 +6,7 @@ import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
 import { applyTextScale, readTextScale } from "@/lib/textScale";
 import { mountTvShell, shouldUseTvShell } from "@/lib/tvShell";
 import { applyTvLite, captureLiteFromUrl } from "@/lib/tvLite";
+import { chunkUrlsFromError, chunkUrlsFromFactory, repairChunkCache } from "@/lib/chunkCacheRepair";
 
 // 화면 파일을 다 받았다는 표시 — index.html 의 '뒤로가기 흰 화면 복구'는 이 표시가 없을 때(첫 화면 파일을
 // 못 받았을 때)만 새로 받는다. 그 뒤 화면별 파일 실패는 lazyWithRetry 가 맡는다 (2026-11-13).
@@ -56,13 +57,19 @@ if (shouldUseTvShell()) {
     captureLiteFromUrl();
     applyTvLite();
   }
-  import("./App.tsx")
+  const loadApp = () => import("./App.tsx");
+  loadApp()
     .then(({ default: App }) => {
       (window as unknown as { __mb153Booted?: boolean }).__mb153Booted = true;
       createRoot(rootEl).render(<App />);
     })
-    .catch(() => {
-      // 첫 화면 파일을 못 받음(그 사이 새로 배포 등) — index.html 과 같은 규칙으로 한 번만 새로 받는다(30초 안 두 번째면 멈춤)
+    .catch(async (err: unknown) => {
+      // 첫 화면 파일을 못 받음(그 사이 새로 배포 등).
+      // ① HTML 로 4시간 캐시된 화면 파일이면 새로고침만으로 안 풀린다 → 앱 파일과 딸린 파일을 살펴 다시 받는다 (2026-12-03 · 문서 43)
+      await repairChunkCache([...chunkUrlsFromError(err), ...chunkUrlsFromFactory(loadApp, import.meta.url)]).catch(
+        () => undefined,
+      );
+      // ② index.html 과 같은 규칙으로 한 번만 새로 받는다(30초 안 두 번째면 멈춤)
       try {
         const KEY = "mb153:asset-reload";
         const last = Number(sessionStorage.getItem(KEY)) || 0;

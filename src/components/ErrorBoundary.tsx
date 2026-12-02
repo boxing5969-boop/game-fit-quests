@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { isChunkLoadError } from "@/lib/lazyWithRetry";
+import { chunkUrlsFromError, recallFailedChunks, repairChunkCache } from "@/lib/chunkCacheRepair";
 
 interface Props {
   children: ReactNode;
@@ -8,6 +9,8 @@ interface Props {
 interface State {
   error: Error | null;
   info: ErrorInfo | null;
+  /** 「잠깐 연결이 끊겼어요」 새로고침 — 잘못 캐시된 화면 파일을 고치는 중 */
+  repairing?: boolean;
 }
 
 /**
@@ -33,6 +36,16 @@ export default class ErrorBoundary extends Component<Props, State> {
     window.location.reload();
   };
 
+  // 화면 파일을 못 받은 경우 — HTML 로 4시간 캐시된 화면 파일이면 새로고침만으로 안 풀린다(2026-12-03 · 문서 43).
+  // 오류에 적힌 주소 + lazyWithRetry 가 남긴 주소에서 딸린 파일까지 살펴 다시 받은 뒤 새로고침.
+  handleChunkReload = async () => {
+    if (this.state.repairing) return;
+    this.setState({ repairing: true });
+    const starts = [...chunkUrlsFromError(this.state.error), ...recallFailedChunks()];
+    await repairChunkCache(starts).catch(() => undefined);
+    window.location.reload();
+  };
+
   render() {
     const { error, info } = this.state;
     if (!error) return this.props.children;
@@ -54,10 +67,11 @@ export default class ErrorBoundary extends Component<Props, State> {
               계속 이러면 데스크에 말씀해주세요.
             </p>
             <button
-              onClick={this.handleReload}
-              className="w-full rounded-2xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98]"
+              onClick={this.handleChunkReload}
+              disabled={this.state.repairing}
+              className="w-full rounded-2xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-70"
             >
-              새로고침
+              {this.state.repairing ? "다시 받는 중…" : "새로고침"}
             </button>
           </div>
         </div>

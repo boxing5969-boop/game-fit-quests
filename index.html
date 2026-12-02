@@ -11,10 +11,33 @@
          그 사이 새로 배포했으면 아래 /assets/ 화면 파일이 지금 배포에 없어(없는 파일은 이 HTML 로 답함) 하얗게 멈춘다.
          → 첫 화면 파일을 못 받은 순간 한 번 새로 받는다. 30초 안에 또 실패하면(서버 문제) 멈춘다 — 끝없이 새로 받지 않게.
          저장 공간을 못 쓰는 창(시크릿 등)에서는 새로 받지 않는다(같은 까닭).
-         앱이 뜬 뒤(src/main.tsx 가 __mb153Booted 를 켬)의 화면별 파일 실패는 lazyWithRetry 가 다시 시도한다 — 여기서는 손대지 않는다. -->
+         앱이 뜬 뒤(src/main.tsx 가 __mb153Booted 를 켬)의 화면별 파일 실패는 lazyWithRetry 가 다시 시도한다 — 여기서는 손대지 않는다.
+         (2026-12-03) 운영 주소는 .js 를 4시간 캐시해서, 없는 파일 대신 받은 이 HTML 도 그 .js 주소로 4시간 남는다 → 새로고침만으로 안 풀림.
+         → 새로 받기 전에 못 받은 파일(0.3초 안에 실패한 것 모두 · 10개까지)을 캐시를 건너뛰고 다시 받아 같은 캐시 칸을 덮는다(길어야 3초 · 문서 43). -->
     <script>
       (function () {
         var KEY = "mb153:asset-reload";
+        var urls = [];
+        var timer = 0;
+        function go() {
+          var done = false;
+          function reload() {
+            if (done) return;
+            done = true;
+            location.reload();
+          }
+          setTimeout(reload, 3000);
+          try {
+            if (typeof fetch !== "function") return reload();
+            Promise.all(
+              urls.map(function (u) {
+                return fetch(u, { cache: "reload", credentials: "same-origin" }).then(null, function () {});
+              })
+            ).then(reload, reload);
+          } catch (_) {
+            reload();
+          }
+        }
         window.addEventListener(
           "error",
           function (e) {
@@ -23,6 +46,10 @@
             if (!el || (el.tagName !== "SCRIPT" && el.tagName !== "LINK")) return;
             var url = el.src || el.href || "";
             if (url.indexOf("/assets/") === -1) return;
+            if (timer) {
+              if (urls.indexOf(url) === -1 && urls.length < 10) urls.push(url);
+              return;
+            }
             try {
               var last = Number(sessionStorage.getItem(KEY)) || 0;
               if (Date.now() - last < 30000) return;
@@ -30,7 +57,8 @@
             } catch (_) {
               return;
             }
-            location.reload();
+            urls.push(url);
+            timer = setTimeout(go, 300);
           },
           true
         );

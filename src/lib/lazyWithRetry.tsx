@@ -1,4 +1,5 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
+import { chunkUrlsFromError, chunkUrlsFromFactory, rememberFailedChunks, repairChunkCache } from "@/lib/chunkCacheRepair";
 
 /**
  * 화면(청크) 불러오기 실패를 스스로 복구하는 lazy 래퍼.
@@ -11,8 +12,9 @@ import { lazy, type ComponentType, type LazyExoticComponent } from "react";
  *   둘 다 회원 잘못이 아니고, 둘 다 다시 시도하면 해결된다.
  *
  * 복구 순서:
- *   ① 0.4초 뒤 재시도 → ② 1.2초 뒤 재시도 → ③ 그래도 안 되면 새로고침 1회
- *   ③ 은 sessionStorage 로 딱 한 번만. 안 그러면 무한 새로고침에 빠진다.
+ *   ① 0.4초 뒤 재시도 → ② 1.2초 뒤 재시도 → ③ HTML 로 캐시된 화면 파일 다시 받기(chunkCacheRepair · 12/3)
+ *   → ④ 그래도 안 되면 새로고침 1회
+ *   ④ 는 sessionStorage 로 딱 한 번만. 안 그러면 무한 새로고침에 빠진다.
  */
 
 const RELOAD_FLAG = "mb153:chunk-reload";
@@ -48,7 +50,13 @@ export function lazyWithRetry<T extends ComponentType<never>>(
       }
     }
 
-    // 재시도로도 안 되면 — 새 버전이 배포됐을 가능성이 크다. 딱 한 번만 새로고침.
+    // 재시도로도 안 되면 — 캐시에 HTML 로 잘못 남은 화면 파일(운영 주소 .js 4시간 캐시)을 먼저 고친다 (2026-12-03 · 문서 43).
+    // 새로고침만으로는 안 풀리는 경우라서. 정말 없는 옛 파일이면 덮을 게 없고 아래 새로고침이 새 index 를 받는다.
+    const starts = [...chunkUrlsFromError(lastError), ...chunkUrlsFromFactory(factory, import.meta.url)];
+    rememberFailedChunks(starts);
+    await repairChunkCache(starts).catch(() => undefined);
+
+    // 그다음 — 새 버전이 배포됐을 가능성이 크다. 딱 한 번만 새로고침.
     let alreadyReloaded = false;
     try { alreadyReloaded = sessionStorage.getItem(RELOAD_FLAG) === "1"; } catch { /* noop */ }
 
