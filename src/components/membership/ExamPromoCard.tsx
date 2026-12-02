@@ -49,10 +49,12 @@ interface Props {
   onBuy: (productId: string) => void;
   /** 주소에 ?exam=1 — 가입 · 공지에서 바로 사진 창으로 */
   autoOpen?: boolean;
+  /** 결제 링크를 만드는 중 — 단추를 막는다 */
+  busy?: boolean;
   className?: string;
 }
 
-const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, className }: Props) => {
+const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, busy, className }: Props) => {
   const { user, profile } = useAuth();
   const qc = useQueryClient();
   const [tab, setTab] = useState<Pass>(pass);
@@ -283,7 +285,7 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, class
                 </dl>
                 <button
                   onClick={() => buy(o)}
-                  disabled={!canBuy && !needProof}
+                  disabled={busy || (!canBuy && !needProof)}
                   className="mt-3 w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-40"
                 >
                   {buyLabel(o)}
@@ -305,7 +307,7 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, class
                 </div>
                 <button
                   onClick={() => buy(o)}
-                  disabled={!canBuy && !needProof}
+                  disabled={busy || (!canBuy && !needProof)}
                   className="mt-3 w-full rounded-xl border border-primary bg-background py-2.5 text-body font-bold text-primary transition-all active:scale-[0.98] disabled:opacity-40"
                 >
                   {buyLabel(o)}

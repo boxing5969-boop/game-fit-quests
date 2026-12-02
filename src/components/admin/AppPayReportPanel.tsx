@@ -129,7 +129,9 @@ const AppPayReportPanel = () => {
   const q = useQuery({ queryKey: ["admin-app-pays", period], queryFn: () => loadAppPays(period), staleTime: 30_000 });
 
   const branches = useMemo(() => [...new Set((q.data ?? []).map((r) => r.branch).filter(Boolean))].sort(), [q.data]);
-  const inBranch = useMemo(() => (q.data ?? []).filter((r) => branch === "all" || r.branch === branch), [q.data, branch]);
+  // 기간을 바꿔 고른 지점이 목록에서 빠지면 「전 지점」으로 (2026-12-03 검수 — 선택칸이 숨으면 빠져나올 수 없던 것)
+  const b = branches.includes(branch) ? branch : "all";
+  const inBranch = useMemo(() => (q.data ?? []).filter((r) => b === "all" || r.branch === b), [q.data, b]);
   const sum = useMemo(() => sumAppPay(inBranch), [inBranch]);
   const rows = useMemo(() => inBranch.filter((r) => showPending || r.status !== "sent"), [inBranch, showPending]);
 
@@ -167,7 +169,7 @@ const AppPayReportPanel = () => {
 
       {branches.length > 1 && (
         <select
-          value={branch}
+          value={b}
           onChange={(e) => setBranch(e.target.value)}
           className="w-full rounded-xl border border-border bg-card px-3 py-2 text-label text-foreground"
         >
@@ -179,12 +181,12 @@ const AppPayReportPanel = () => {
       )}
 
       <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-2xl bg-card p-3 shadow-card">
+        <div className="rounded-2xl bg-card p-3 shadow-elev-1">
           <p className="text-micro font-bold text-muted-foreground">결제 금액</p>
           <p className="mt-0.5 text-title font-black text-foreground">{won(sum.paidAmount)}</p>
           <p className="text-micro text-muted-foreground">{sum.paidCount}건 · 회원 {sum.members}명</p>
         </div>
-        <div className="rounded-2xl bg-card p-3 shadow-card">
+        <div className="rounded-2xl bg-card p-3 shadow-elev-1">
           <p className="text-micro font-bold text-muted-foreground">마일리지 사용 · 취소</p>
           <p className="mt-0.5 text-body font-black text-foreground">{won(sum.mileage)}</p>
           <p className="text-micro text-muted-foreground">
@@ -212,7 +214,7 @@ const AppPayReportPanel = () => {
             <li key={r.id}>
               <button
                 onClick={() => navigate(`/manager/member/${r.userId}`)}
-                className="w-full rounded-2xl bg-card p-3 text-left shadow-card transition-all active:scale-[0.99]"
+                className="w-full rounded-2xl bg-card p-3 text-left shadow-elev-1 transition-all active:scale-[0.99]"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">

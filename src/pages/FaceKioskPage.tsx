@@ -654,15 +654,23 @@ const FaceKioskPage = () => {
         }
         const fa = (window as any).faceapi;
         // 모델 로드 + 등록 명단 + 카메라를 병렬로 (시작 시간 단축)
-        const [, listRes, stream] = await Promise.all([
-          Promise.all([
-            fa.nets.tinyFaceDetector.loadFromUri(`${BASE}/weights`),
-            fa.nets.faceLandmark68Net.loadFromUri(`${BASE}/weights`),
-            fa.nets.faceRecognitionNet.loadFromUri(`${BASE}/weights`),
-          ]),
-          osApi("list", {}),
-          navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } }),
-        ]);
+        //   카메라 약속은 따로 들고 있다가 모델 · 명단이 실패하면 켜진 카메라를 끈다 (2026-12-03 검수 — 재시도 때 「카메라 사용 중」)
+        const camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 480 } });
+        let listRes: Awaited<ReturnType<typeof osApi>>;
+        try {
+          [, listRes] = await Promise.all([
+            Promise.all([
+              fa.nets.tinyFaceDetector.loadFromUri(`${BASE}/weights`),
+              fa.nets.faceLandmark68Net.loadFromUri(`${BASE}/weights`),
+              fa.nets.faceRecognitionNet.loadFromUri(`${BASE}/weights`),
+            ]),
+            osApi("list", {}),
+          ]);
+        } catch (err) {
+          camP.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => undefined);
+          throw err;
+        }
+        const stream = await camP;
         if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
         streamRef.current = stream;
         if (listRes.status === 401) {

@@ -26,6 +26,7 @@ const Body = ({ onClose, onComments }: { onClose: () => void; onComments: (i: Fe
       toast.success("저장함에서 뺐어요");
       void qc.invalidateQueries({ queryKey: COMMUNITY_SAVED_KEY });
       void qc.invalidateQueries({ queryKey: ["community-feed"] });
+      void qc.invalidateQueries({ queryKey: ["community-feed-mv"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });

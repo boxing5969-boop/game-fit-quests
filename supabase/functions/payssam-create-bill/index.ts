@@ -260,6 +260,36 @@ Deno.serve(async (req) => {
     if (paidBy) cartKey = `g:${paidBy}:${cartKey}`;
     const echo = paidBy ? { for_member: memberId } : {};
 
+    // 수험생 할인 등 행사 상품 — 한 사람 한 번 (2026-12-03 검수: DB 트리거는 새 주문을 넣을 때 결제 끝난 것만 세서,
+    //   결제 전 링크를 여러 개 만들거나 아래 24시간 재사용 링크로 마감 뒤에 결제하는 길이 있었다)
+    if (orderProductId) {
+      const { data: pp } = await admin.from("membership_products").select("promo").eq("id", orderProductId).maybeSingle();
+      const promo = (pp as { promo?: string | null } | null)?.promo ?? null;
+      if (promo) {
+        const { data: sameRows } = await admin.from("membership_products").select("id").eq("promo", promo);
+        const ids = ((sameRows || []) as { id: string }[]).map((x) => x.id);
+        const { data: openRows } = await admin
+          .from("payment_orders")
+          .select("id, status, cart_key, created_at")
+          .eq("user_id", memberId)
+          .in("product_id", ids)
+          .in("status", ["paid", "sent", "created"]);
+        const rows = (openRows || []) as { status: string; cart_key: string | null; created_at: string }[];
+        if (rows.some((r) => r.status === "paid")) {
+          return json({ error: "수험생 할인은 한 사람 한 번만 받을 수 있어요. 이미 결제하셨어요.", code: "PROMO_USED" }, 403);
+        }
+        const fresh = Date.now() - REUSE_MS;
+        if (rows.some((r) => r.cart_key !== cartKey && Date.parse(r.created_at) >= fresh)) {
+          return json({ error: "결제 중인 수험생 할인 링크가 있어요. 그 링크로 결제하시거나 내일 다시 해 주세요.", code: "PROMO_OPEN" }, 409);
+        }
+        // 행사 기간 · 수험표 판정은 DB 가 한다 — 재사용 링크도 먼저 확인(마감 뒤 재사용 막기)
+        const { data: blk, error: bErr } = await admin.rpc("_promo_block_reason", { _uid: memberId, _key: promo, _branch: profile?.branch_name ?? null });
+        if (!bErr && typeof blk === "string" && blk) {
+          return json({ error: "지금은 수험생 할인을 받을 수 없어요.", code: `PROMO_${blk.toUpperCase()}` }, 403);
+        }
+      }
+    }
+
     // 같은 장바구니 · 같은 상품을 24시간 안에 다시 누르면 아까 링크 (링크 하나에 50원)
     const { data: recent } = await admin
       .from("payment_orders")

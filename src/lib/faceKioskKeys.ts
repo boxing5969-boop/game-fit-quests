@@ -67,7 +67,8 @@ const ERROR_TEXT: Record<string, string> = {
   os_write_failed: "새 키를 저장하지 못했어요. 지금 키는 그대로예요",
   os_not_configured: "153OS 연결 설정이 없어요",
 };
-export const kioskKeyErrorText = (code: string): string => ERROR_TEXT[code] ?? "처리하지 못했어요. 잠시 뒤 다시 눌러 주세요";
+export const kioskKeyErrorText = (code: string): string =>
+  (Object.prototype.hasOwnProperty.call(ERROR_TEXT, code) ? ERROR_TEXT[code] : undefined) ?? "처리하지 못했어요. 잠시 뒤 다시 눌러 주세요";
 
 /** invoke 오류 → 화면 말. 함수는 막을 때 4xx 와 {error: 코드} 를 준다(supabase-js 는 본문을 error.context 에 둔다) */
 export async function kioskKeyInvokeError(error: unknown): Promise<string> {

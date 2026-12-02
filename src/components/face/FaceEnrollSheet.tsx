@@ -85,13 +85,18 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
     setFlash(true);
     window.setTimeout(() => setFlash(false), 180);
     const frames: number[][] = [];
-    for (let i = 0; i < FACE_BURST; i++) {
-      if (i > 0) await new Promise((r) => window.setTimeout(r, FACE_BURST_GAP_MS));
-      const det = await fa
-        .detectSingleFace(v, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
-        .withFaceLandmarks()
-        .withFaceDescriptor();
-      if (det?.descriptor) frames.push(Array.from(det.descriptor));
+    try {
+      for (let i = 0; i < FACE_BURST; i++) {
+        if (i > 0) await new Promise((r) => window.setTimeout(r, FACE_BURST_GAP_MS));
+        const det = await fa
+          .detectSingleFace(v, new fa.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }))
+          .withFaceLandmarks()
+          .withFaceDescriptor();
+        if (det?.descriptor) frames.push(Array.from(det.descriptor));
+      }
+    } catch {
+      // 감지 도중 오류(그래픽 끊김 등) — 굳지 않게 다시 찍을 수 있는 상태로 (2026-12-03 검수)
+      frames.length = 0;
     }
     const avg = frames.length >= Math.min(2, FACE_BURST) && shotsConsistent(frames) ? averageDescriptor(frames) : null;
     if (!avg) {
@@ -113,10 +118,16 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
     let timer = 0;
     (async () => {
       try {
-        const [fa, stream] = await Promise.all([
-          loadFaceApi(),
-          navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false }),
-        ]);
+        // 카메라 약속을 따로 들고 있다가, 모델 받기가 실패해도 켜진 카메라를 끈다 (2026-12-03 검수 — 카메라가 켜진 채 남던 것)
+        const camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        let fa: Awaited<ReturnType<typeof loadFaceApi>>;
+        try {
+          fa = await loadFaceApi();
+        } catch (err) {
+          camP.then((st) => st.getTracks().forEach((t) => t.stop())).catch(() => undefined);
+          throw err;
+        }
+        const stream = await camP;
         if (!alive) { stream.getTracks().forEach((t) => t.stop()); return; }
         faRef.current = fa;
         streamRef.current = stream;

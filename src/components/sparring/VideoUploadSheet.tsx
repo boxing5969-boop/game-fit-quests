@@ -122,6 +122,8 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
       setBusy({ step: "올리는 중", pct: 0 });
       const path = uploadPathOf(user.id, extOf(type, file.name), new Date(), Math.random());
       const poster = videoRef.current ? await capturePoster(videoRef.current) : null;
+      // 창을 닫으면(취소) 올리기 · 등록을 멈춘다 — 회원은 취소했는데 영상이 올라가던 것 (2026-12-03 검수)
+      if (ac.signal.aborted) return;
       await putMemberFile(path, blob, type);
       let posterPath: string | null = null;
       if (poster) {
@@ -132,6 +134,7 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
           posterPath = null;
         }
       }
+      if (ac.signal.aborted) return;
       setBusy({ step: "등록하는 중", pct: 100 });
       const r = await registerUpload({
         path,
