@@ -380,8 +380,8 @@ const Body = ({ video, onClose }: Props) => {
               <span className="block text-body font-bold text-foreground">우리 지점 회원에게 보여도 돼요</span>
               <span className="block text-label text-muted-foreground">
                 {upload
-                  ? "켜면 같은 지점 회원들이 「우리 지점」에서 봐요"
-                  : `같이 나온 사람도 켜야 「우리 지점 영상」에 올라가요${
+                  ? "켜면 같은 지점 회원들이 「우리 지점」 · 커뮤니티에서 봐요"
+                  : `같이 나온 사람도 켜야 「우리 지점 영상」 · 커뮤니티에 올라가요${
                       video.others_share_ok == null ? "" : video.others_share_ok ? " · 상대는 켰어요" : " · 상대는 아직"
                     }`}
               </span>

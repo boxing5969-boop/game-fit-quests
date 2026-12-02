@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261203-community-video",
+    date: "2026-12-03",
+    title: "커뮤니티에서 훈련 영상을 같이 봐요",
+    lines: [
+      "공개를 켠 미트 · 스파링 영상이 커뮤니티에도 올라와요",
+      "댓글 · 153 · 저장 · 공유를 그대로 쓸 수 있어요",
+      "앱 밖 링크로 친구에게도 보내요 · 같이 나온 분은 막을 수 있어요",
+    ],
+    link: { to: "/myboxer/community", label: "커뮤니티 열기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261202-video-download-notice",
     date: "2026-12-02",
     title: "12월 9일부터 훈련 영상을 휴대폰에 저장할 수 있어요",
