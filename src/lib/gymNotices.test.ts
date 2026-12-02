@@ -111,12 +111,28 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(gymNoticesFor(` ${SUNREUNG} `, TODAY)).toHaveLength(5);
   });
 
-  it("12월 2~4일 선릉역점: 서민제 선수 방문이 맨 앞 · 5장 상한이라 수강권 결제가 잠시 빠지고 · 12월 5일부터 원래대로", () => {
+  it("12월 2~4일 선릉역점: 서민제 선수 방문이 다른 공지 2개마다 한 번 · 나머지 5장 모두 돌고 · 12월 5일부터 원래대로", () => {
     expect(gymNoticesFor(SUNREUNG, "2026-12-01").map((n) => n.tag)[0]).toBe("샤워실");
-    expect(gymNoticesFor(SUNREUNG, "2026-12-02").map((n) => n.tag)).toEqual(["선수 방문", "샤워실", "BOXRAW", "성향 검사", "복싱 타이머"]);
+    expect(gymNoticesFor(SUNREUNG, "2026-12-02").map((n) => n.tag)).toEqual([
+      "선수 방문", "샤워실", "BOXRAW", "선수 방문", "성향 검사", "복싱 타이머", "선수 방문", "수강권 결제",
+    ]);
     expect(gymNoticesFor(SUNREUNG, "2026-12-04").map((n) => n.tag)[0]).toBe("선수 방문");
     expect(gymNoticesFor(SUNREUNG, "2026-12-05").map((n) => n.tag)).toEqual(["샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
     expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-03")).toEqual([]);
+  });
+
+  it("공지가 5장보다 많으면 분마다 이어서 돈다 — 8장 순서를 공지 분 두 번에 걸쳐 빠짐없이", () => {
+    const seen: number[] = [];
+    // 공지 분 = 홀수 분. 첫 공지 분(1분) · 둘째(3분) · 셋째(5분)
+    for (const minute of [1, 3, 5]) {
+      for (let k = 0; k < 5; k++) {
+        const turn = tv2TurnAt(minute * 60_000 + k * 12_000 + 100, 8);
+        if (turn.tab !== "notice") throw new Error("공지 분이어야 함");
+        expect(turn.ms).toBe(12_000);
+        seen.push(turn.index);
+      }
+    }
+    expect(seen).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6]);
   });
 
   it("다른 지점 · 지점을 모르면 공지 없음(TV 2번은 예전 그대로)", () => {

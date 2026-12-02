@@ -27,6 +27,8 @@ export const GYM_NOTICES: readonly GymNotice[] = [
     branches: SEOLLEUNG,
     from: "2026-12-02",
     until: "2026-12-04",
+    // 2026-12-02 대표님 「서민재 선수 공지를 광고 2개마다 1번씩 나오게 배치하자」 — 그동안 수강권 결제 공지도 다시 돈다(5장 상한은 나머지에만)
+    repeatEvery: 2,
     tag: "선수 방문",
     kicker: "12월 4일 금요일 저녁 7시~11시",
     hook: ["국가대표 서민제 선수,", "선릉역점에 와요"],

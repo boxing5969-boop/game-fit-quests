@@ -60,11 +60,15 @@ export interface GymNotice {
   /** 의심 해소 · 맺는 한 줄 */
   ease: string;
   visual: GymNoticeVisual;
+  /** 다른 공지 N개마다 한 번씩 다시 나오기(행사 공지 · 2026-12-02 대표님 「서민재 선수 공지를 광고 2개마다 1번씩」) — 한 지점에 하나만 */
+  repeatEvery?: number;
   /** QR 하나 — 앱 화면 경로('/…') 또는 제휴 공식몰 주소('https://…' 그대로 · BOXRAW 전용 링크) · 체육관 소식(샤워실 등)은 없음 */
   qr?: { path: string; caption: readonly [string, string] };
 }
 
-/** 오늘 이 지점 TV 에 돌릴 공지 — 지점 · 기간이 맞는 것만, 적은 차례대로 4장까지 */
+/** 오늘 이 지점 TV 에 돌릴 공지 — 지점 · 기간이 맞는 것만, 적은 차례대로 5장까지.
+ *  `repeatEvery` 공지(행사)가 있으면 5장 상한은 나머지 공지에만 걸고, 순서는 [행사, 공지, 공지, 행사, 공지, 공지, …]
+ *  (마지막 묶음이 모자라면 그대로 — 다음 바퀴가 이어서 돈다). 한 분에 5장씩 · 분이 바뀌어도 순서는 이어진다(tv2TurnAt). */
 export function gymNoticesFor(
   branch: string | null | undefined,
   today: string,
@@ -72,9 +76,15 @@ export function gymNoticesFor(
 ): GymNotice[] {
   const name = branch?.trim();
   if (!name) return [];
-  return list
-    .filter((n) => n.branches.includes(name) && (!n.from || n.from <= today) && (!n.until || today <= n.until))
-    .slice(0, NOTICE_MAX);
+  const live = list.filter((n) => n.branches.includes(name) && (!n.from || n.from <= today) && (!n.until || today <= n.until));
+  const feat = live.find((n) => (n.repeatEvery ?? 0) > 0);
+  if (!feat) return live.slice(0, NOTICE_MAX);
+  const rest = live.filter((n) => n !== feat).slice(0, NOTICE_MAX);
+  if (rest.length === 0) return [feat];
+  const every = Math.max(1, Math.floor(feat.repeatEvery!));
+  const seq: GymNotice[] = [];
+  for (let i = 0; i < rest.length; i += every) seq.push(feat, ...rest.slice(i, i + every));
+  return seq;
 }
 
 /** 지금 TV 2번 왼쪽 칸이 보여 줄 것 */
@@ -90,8 +100,11 @@ export function tv2TurnAt(nowMs: number, count: number): Tv2Turn {
   const n = Math.min(count, NOTICE_MAX);
   const ms = NOTICE_TAB_MS / n;
   const offset = t % NOTICE_TAB_MS;
-  const index = Math.min(n - 1, Math.floor(offset / ms));
-  return { tab: "notice", index, startedAt: t - offset + index * ms, ms };
+  const slot = Math.min(n - 1, Math.floor(offset / ms));
+  // 공지가 5장보다 많으면(행사 공지가 끼어 순서가 길어짐) 분마다 이어서 — 지난 공지 분까지 본 장 수만큼 앞으로
+  const round = (minute - 1) / 2;
+  const index = (round * n + slot) % count;
+  return { tab: "notice", index, startedAt: t - offset + slot * ms, ms };
 }
 
 /** 다음에 화면이 바뀔 때까지 남은 ms — 분이 바뀔 때 · 공지가 넘어갈 때 */
