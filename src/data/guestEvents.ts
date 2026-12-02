@@ -18,8 +18,8 @@ export const GUEST_EVENTS: readonly GuestEvent[] = [
     showUntil: "2026-12-04T23:00:00+09:00",
     chip: "선릉역점 안내",
     heroName: "서민제",
-    heroLine: "2027 복싱 국가대표 · 60kg급",
-    // photo: 선수 측이 보내 준(사용 허락받은) 사진이 오면 "/notices/seominje.webp" — 인터넷 기사 사진은 쓰지 않는다
+    heroLine: "2027 국가대표 · 국내 최초 10체급 석권",
+    photo: "/notices/seominje.webp", // 2026-12-02 대표님이 채팅으로 준 사진
     title: "12월 4일 금요일, 서민제 선수가 선릉역점에 와요",
     lead: "2027년 복싱 국가대표 서민제 선수가 저녁 시간에 회원님들과 같이 운동하고 기술을 알려 줄 예정이에요.",
     facts: [
@@ -30,7 +30,7 @@ export const GUEST_EVENTS: readonly GuestEvent[] = [
     profileTitle: "서민제 선수 약력",
     profile: [
       "2027년 복싱 국가대표 (남자 60kg급)",
-      "한국 복싱 12체급 석권 기록",
+      "국내 최초 10체급 석권 (지금은 12체급)",
       "전국체전 금메달 (2022 · 2024)",
       "김해시체육회 복싱단 소속",
     ],

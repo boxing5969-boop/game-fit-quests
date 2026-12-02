@@ -203,7 +203,7 @@ describe("TV 2번 「체육관 공지사항」 — 글", () => {
   it("선수 방문 — 기사로 확인한 약력만(2027 국가대표 60kg급 · 12체급 석권 · 전국체전 금 2회) · 날짜 · 시간", () => {
     const n = GYM_NOTICES.find((x) => x.tag === "선수 방문")!;
     const text = allText(n).join(" ");
-    for (const w of ["서민제", "국가대표", "60kg", "12체급", "전국체전", "12월 4일", "7시", "11시"]) expect(text, w).toContain(w);
+    for (const w of ["서민제", "국가대표", "60kg", "최초 10체급", "12체급", "전국체전", "12월 4일", "7시", "11시"]) expect(text, w).toContain(w);
     expect(n.until).toBe("2026-12-04");
     expect(n.visual.kind).toBe("event");
   });
