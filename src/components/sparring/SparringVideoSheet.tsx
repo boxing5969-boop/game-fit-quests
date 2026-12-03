@@ -385,6 +385,10 @@ const Body = ({ video, onClose }: Props) => {
                       video.others_share_ok == null ? "" : video.others_share_ok ? " · 상대는 켰어요" : " · 상대는 아직"
                     }`}
               </span>
+              {/* 12-03 끝나고 받은 영상은 처음엔 나만 — 링 카메라 영상엔 다른 회원이 같이 찍힐 수 있다 */}
+              {!upload && (
+                <span className="mt-0.5 block text-label font-bold text-amber-700">다른 회원이 함께 나오면 켜지 말아 주세요</span>
+              )}
             </span>
             <span className={cn("relative h-7 w-12 shrink-0 rounded-full transition-colors", share ? "bg-primary" : "bg-muted")}>
               <span

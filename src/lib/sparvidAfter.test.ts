@@ -1,73 +1,80 @@
 import { describe, expect, it } from "vitest";
 import {
   AFTER_MAX_SEC,
-  afterChips,
+  afterBestSpan,
   afterDayLabel,
-  afterDefaultSel,
-  afterPick,
-  afterRange,
-  afterSelCheck,
+  afterSpanCheck,
+  afterSpanMove,
+  afterSpanRange,
   afterStatusText,
+  afterTakenSpans,
   afterWhen,
+  blockLenSec,
   minutesText,
   sparAudioPreview,
   type AfterBlock,
   type AfterItem,
+  type AfterMine,
 } from "./sparvidAfter";
 
 // 2026-12-03 19:40:00 KST = 10:40:00Z
 const T0 = Date.parse("2026-12-03T10:40:00Z") / 1000;
-const block = (n: number, lv = 3): AfterBlock => ({
+const block = (lvs: number[]): AfterBlock => ({
   start: new Date(T0 * 1000).toISOString(),
-  end: new Date((T0 + n * 120) * 1000).toISOString(),
-  segs: Array.from({ length: n }, (_, i) => [T0 + i * 120, 120, i === 2 ? 0 : lv] as [number, number, number]),
+  end: new Date((T0 + lvs.length * 120) * 1000).toISOString(),
+  segs: lvs.map((lv, i) => [T0 + i * 120, 120, lv] as [number, number, number]),
+});
+const got = (a: number, b: number, state: AfterMine["state"] = "making"): AfterMine => ({
+  start: new Date((T0 + a) * 1000).toISOString(),
+  end: new Date((T0 + b) * 1000).toISOString(),
+  kind: "mitt",
+  state,
 });
 
-describe("운동 끝나고 받기 — 2분 칸", () => {
-  it("덩어리 → 칸(시각 · 세기)", () => {
-    const c = afterChips(block(4));
-    expect(c).toHaveLength(4);
-    expect(c[0].label).toBe("19:40");
-    expect(c[3].label).toBe("19:46");
-    expect(c[2].lv).toBe(0);
-    expect(c[0].taken).toBeNull();
+describe("운동 끝나고 받기 — 시간 막대(손잡이 두 개)", () => {
+  // 20분 덩어리 — 2분 조각 세기
+  const b20 = block([2, 3, 3, 0, 3, 1, 3, 3, 2, 3]);
+
+  it("덩어리 길이 · 구간 → 시각", () => {
+    expect(blockLenSec(b20)).toBe(1200);
+    expect(afterSpanRange(b20, { a: 480, b: 1080 })).toEqual({ start: (T0 + 480) * 1000, end: (T0 + 1080) * 1000, sec: 600 });
+    expect(afterSpanRange(b20, null)).toBeNull();
+    expect(afterSpanRange(b20, { a: 300, b: 300 })).toBeNull();
   });
 
-  it("이미 받은 구간이 칸의 절반 넘게 덮으면 그 칸은 받음", () => {
-    const mine = [{ start: new Date((T0 + 100) * 1000).toISOString(), end: new Date((T0 + 300) * 1000).toISOString(), kind: "mitt" as const, state: "making" as const }];
-    const c = afterChips(block(4), mine);
-    expect(c[0].taken).toBeNull(); // 20초만 겹침
-    expect(c[1].taken?.kind).toBe("mitt"); // 120~240 다 겹침
-    expect(c[2].taken).toBeNull(); // 240~300 60초 = 절반이면 아님
+  it("처음 구간 = 가장 많이 움직인 10분(같으면 앞쪽) · 10분 안 덩어리는 전체", () => {
+    expect(afterBestSpan(b20)).toEqual({ a: 480, b: 1080 });
+    expect(afterBestSpan(block([3, 3, 3]))).toEqual({ a: 0, b: 360 });
+    expect(afterBestSpan(block([]))).toBeNull();
   });
 
-  it("칸 누르기 — 처음 · 끝 · 다시 누르면 새로 · 한 칸 다시 누르면 풀기", () => {
-    let s = afterPick(null, 3);
-    expect(s).toEqual({ a: 3, b: 3 });
-    s = afterPick(s, 1);
-    expect(s).toEqual({ a: 1, b: 3 });
-    s = afterPick(s, 5);
-    expect(s).toEqual({ a: 5, b: 5 });
-    expect(afterPick(s, 5)).toBeNull();
+  it("받은 구간은 피한다 · 빈 곳이 짧으면 그만큼 · 다 받았으면 null", () => {
+    expect(afterBestSpan(b20, [got(600, 900)])).toEqual({ a: 0, b: 600 });
+    expect(afterBestSpan(b20, [got(0, 300), got(500, 1200)])).toEqual({ a: 300, b: 500 });
+    expect(afterBestSpan(b20, [got(0, 1200)])).toBeNull();
+    expect(afterTakenSpans(b20, [got(-60, 120), got(1100, 1500)])).toEqual([
+      { a: 0, b: 120, state: "making" },
+      { a: 1100, b: 1200, state: "making" },
+    ]);
   });
 
-  it("고른 구간 · 30분 넘으면 막기 · 받은 칸 막기", () => {
-    const c = afterChips(block(20));
-    expect(afterRange(c, { a: 0, b: 4 })).toEqual({ start: T0 * 1000, end: (T0 + 600) * 1000, sec: 600 });
-    expect(afterSelCheck(c, { a: 0, b: 14 }).ok).toBe(true); // 30분
-    expect(afterSelCheck(c, { a: 0, b: 15 }).reason).toContain("30분까지");
-    expect(afterSelCheck(c, null).ok).toBe(false);
-    const mine = [{ start: new Date((T0 + 240) * 1000).toISOString(), end: new Date((T0 + 360) * 1000).toISOString(), kind: "sparring" as const, state: "pending" as const }];
-    const c2 = afterChips(block(6), mine);
-    expect(afterSelCheck(c2, { a: 0, b: 5 }).reason).toContain("이미 받은 칸");
-    expect(afterSelCheck(c2, { a: 3, b: 5 }).ok).toBe(true);
-  });
-
-  it("열었을 때 — 30분 안이면 전체 · 넘으면 안 고름", () => {
-    expect(afterDefaultSel(afterChips(block(10)))).toEqual({ a: 0, b: 9 });
-    expect(afterDefaultSel(afterChips(block(16)))).toBeNull();
-    expect(afterDefaultSel([])).toBeNull();
+  it("받을 수 있나 — 30초 ~ 30분 · 받은 구간과 절반 넘게 겹치면 막기", () => {
+    expect(afterSpanCheck(b20, [], { a: 0, b: 600 }).ok).toBe(true);
+    expect(afterSpanCheck(b20, [], { a: 0, b: 20 }).reason).toContain("30초");
+    expect(afterSpanCheck(block(Array(20).fill(3)), [], { a: 0, b: 1830 }).reason).toContain("30분까지");
+    expect(afterSpanCheck(b20, [got(0, 400)], { a: 0, b: 600 }).reason).toContain("이미 받은");
+    expect(afterSpanCheck(b20, [got(0, 200)], { a: 0, b: 600 }).ok).toBe(true); // 1/3 만 겹침
+    expect(afterSpanCheck(b20, [], null).ok).toBe(false);
     expect(AFTER_MAX_SEC).toBe(1800);
+  });
+
+  it("손잡이 — 30분 넘으면 다른 손잡이를 같이 · 30초보다 좁아지지 않게", () => {
+    const len = 3600;
+    expect(afterSpanMove({ a: 600, b: 1200 }, [600, 3000], len)).toEqual({ a: 1200, b: 3000 }); // 끝을 늘림 → 처음이 따라옴
+    expect(afterSpanMove({ a: 1200, b: 3000 }, [0, 3000], len)).toEqual({ a: 0, b: 1800 }); // 처음을 당김 → 끝이 따라옴
+    expect(afterSpanMove({ a: 600, b: 1200 }, [1200, 1200], len)).toEqual({ a: 1170, b: 1200 }); // 처음을 끝에 붙임
+    expect(afterSpanMove({ a: 600, b: 1200 }, [600, 600], len)).toEqual({ a: 600, b: 630 });
+    expect(afterSpanMove(null, [0, 600], len)).toEqual({ a: 0, b: 600 });
   });
 });
 

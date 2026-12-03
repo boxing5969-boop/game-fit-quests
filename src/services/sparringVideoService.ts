@@ -531,6 +531,8 @@ export interface SelfIncoming {
   kind: "sparring";
   /** 12-03 'after' = 운동 끝나고 받기 확인 요청(하루 안) · 없으면 옛 라이브 촬영 요청(3분) */
   mode?: "live" | "after";
+  /** 12-03 밤 'live' = 「지금 찍기」로 같이 찍고 끝난 스파링 확인(하루) · 'after' = 끝나고 받기 */
+  origin?: "after" | "live" | "coach";
   start_at?: string | null;
   end_at?: string | null;
   rounds: number;
@@ -551,7 +553,11 @@ export interface SelfOutgoing {
 
 export interface SelfLive {
   id: string;
-  match_code: string;
+  /** 12-03 밤 'mark' = 「지금 찍기」 표시(sparvid_live_marks · 끝은 liveEnd) · 'match' = 경기 촬영(코치님 기록 · 옛 라운드 촬영) */
+  source?: "match" | "mark";
+  match_code: string | null;
+  /** 코치님이 회원 미트를 찍는 중(a_name = 회원 · holder_name = 코치님) */
+  for_member?: boolean;
   kind: "sparring" | "mitt";
   started_at: string;
   rounds: number;
@@ -609,6 +615,8 @@ export interface SelfPartner {
   checked_in_at: string;
   /** 12-03 스파링 소리 동의(sa2) */
   audio_all?: boolean;
+  /** 12-03 밤 영상 촬영 동의가 있나(코치님 「누구 미트?」에서 동의 전 회원은 흐리게) */
+  film_ok?: boolean;
 }
 
 /** 12-02 우리 지점 코치님(출석 없이 고를 수 있다) — 스파링 상대 · 미트 잡아 주는 코치님 */
@@ -782,6 +790,47 @@ export const afterRequest = (kind: "sparring" | "mitt", start: string, end: stri
     { _kind: kind, _start: start, _end: end, _partner: partner },
     "영상을 받지 못했어요",
   );
+
+/** 코치님 · 끝나고 받기 「누구 미트?」 — 그 회원 영상으로(잡아 준 코치님 = 나 · 처음엔 그 회원만) */
+export const afterMittFor = (member: string, start: string, end: string) =>
+  call<{ ok: true; status: "done"; match: SelfMatch & { audio?: boolean; holder_name?: string | null }; when?: string; member_name?: string }>(
+    "sparvid_after_mitt_for",
+    { _member: member, _start: start, _end: end },
+    "회원 미트 영상을 보내지 못했어요",
+  );
+
+// ── ● 지금 찍기 (2026-12-03 밤 · DB 20261203205424_sparvid_live_marks_simple.sql) ─────────────────────────
+// 시작 · 끝 시각만 남긴다(링 카메라는 늘 녹화) — 미트 = 바로 · 스파링 = 상대 고르고 바로(끝난 뒤 상대 확인 · 자동 받기면 바로)
+// 코치님은 member 로 「누구 미트?」 회원을 고른다(그 회원 영상 · 잡아 주는 코치님 = 나).
+export type LiveStartResult = { ok: true; status: "live"; id: string; started_at: string } | SelfNeedConsent;
+export type LiveEndResult =
+  | { ok: true; status: "cancelled"; short?: boolean }
+  | {
+      ok: true;
+      status: "done";
+      kind?: "mitt" | "sparring";
+      match?: SelfMatch & { audio?: boolean; holder_name?: string | null };
+      when?: string;
+      member_name?: string | null;
+      partner_name?: string;
+      auto?: boolean;
+      by_partner?: boolean;
+    }
+  | { ok: true; status: "pending"; kind?: "sparring"; request_id: string; partner_name: string; when?: string };
+
+export const liveStart = (
+  kind: "sparring" | "mitt",
+  opts: { partner?: string | null; member?: string | null; holder?: string | null } = {},
+) =>
+  call<LiveStartResult>(
+    "sparvid_live_start",
+    { _kind: kind, _partner: opts.partner ?? null, _member: opts.member ?? null, _holder: opts.holder ?? null },
+    "찍기를 시작하지 못했어요",
+  );
+
+/** 끝(시작한 사람 · 상대 · 코치님이 찍는 미트의 회원) · cancel = 잘못 눌렀을 때 영상 안 만들기 */
+export const liveEnd = (id: string, cancel = false) =>
+  call<LiveEndResult>("sparvid_live_end", { _id: id, _cancel: cancel }, "찍기를 끝내지 못했어요");
 
 /** 같이 찍힌 스파링 영상 자동으로 받기 */
 export const setAfterAuto = (on: boolean) =>
