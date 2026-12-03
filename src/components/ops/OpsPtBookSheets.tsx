@@ -965,7 +965,7 @@ export const PtMembersSheet = ({
         ))}
       </ul>
     )}
-    {rows.length > 0 && <p className="mt-3 text-label text-muted-foreground">남은 횟수는 브로제이 기준이에요 · 하루 이틀 늦게 맞춰질 수 있어요</p>}
+    {rows.length > 0 && <p className="mt-3 text-label text-muted-foreground">남은 횟수는 브로제이 기준이에요 · 차감 뒤 1시간쯤 늦게 맞춰질 수 있어요</p>}
   </OpsSheet>
 );
 

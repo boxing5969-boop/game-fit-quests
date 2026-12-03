@@ -786,7 +786,7 @@ const TodoList = ({
                 ? `${r.name} · ${PT_KIND_LABEL[r.s.kind]} — 앱에 이어지지 않은 회원이에요`
                 : `${r.name} · ${PT_KIND_LABEL[r.s.kind]} — 브로제이에서 차감해 주세요`
             }
-            sub={r.untracked ? "지점장님이 브로제이를 확인하고 차감을 직접 넣어요" : "차감하면 하루 이틀 안에 여기서 사라져요"}
+            sub={r.untracked ? "지점장님이 브로제이를 확인하고 차감을 직접 넣어요" : "차감하면 1시간쯤 안에 여기서 사라져요"}
             footer={onReport ? <PtReportLink onClick={() => onReport(reportFromRow(r))} /> : undefined}
             note={
               r.untracked
@@ -1384,8 +1384,8 @@ const OpsPtRecord = ({ branch, manage = false, coachId, month, demo = false, pay
       )}
       <p className="mt-3 text-label text-muted-foreground">
         {auto
-          ? "수업은 브로제이에서 차감만 — 앱이 하루 이틀 안에 그날 입장과 맞춰 적어요 · 노쇼 · 당일취소 · 일정 변경은 직접 적어 주세요"
-          : "수업권 차감은 지금처럼 브로제이에서 해 주세요 — 앱은 차감을 하루 이틀 안에 읽어 기록과 맞춰 봐요"}
+          ? "수업은 브로제이에서 차감만 — 앱이 1시간쯤 안에 그날 입장과 맞춰 적어요 · 노쇼 · 당일취소 · 일정 변경은 직접 적어 주세요"
+          : "수업권 차감은 지금처럼 브로제이에서 해 주세요 — 앱은 차감을 1시간쯤 안에 읽어 기록과 맞춰 봐요"}
       </p>
       {sheetEl}
       {reportSheets}

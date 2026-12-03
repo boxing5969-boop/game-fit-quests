@@ -273,7 +273,7 @@ const OpsPtPanel = ({
         </ul>
       )}
       <p className="mt-3 text-label text-muted-foreground">
-        브로제이 남은 횟수는 회원마다 하루~이틀에 한 번 확인해요 — 차감 날짜가 하루 이틀 늦게 잡힐 수 있어요
+        PT 회원 남은 횟수는 1시간마다 브로제이에서 확인해요 — 차감은 보통 1시간 안에 잡혀요(새로 산 수업권은 하루까지 걸릴 수 있어요)
       </p>
     </div>
   );

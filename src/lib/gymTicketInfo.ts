@@ -2,11 +2,11 @@
  * 수강권 화면 — PT 남은 횟수 · 락카 번호 (2026-10-19 대표님:
  * "PT 회원님들 수강권 들어가면 몇회 남았는지 락카번호 몇번인지 확인할수있게 해줘").
  *
- * 원본은 브로제이다. 153OS 가 회원별 이용권을 확인할 때 기록하고(회원마다 하루에 한 번쯤),
- * sync-pt-members(매시 40분)가 전화번호로 profiles 에 옮긴다:
+ * 원본은 브로제이다. 153OS 가 회원별 이용권을 확인할 때 기록하고(PT 회원은 매시 25분 · 2026-12-03 153OS 50단계, 나머지는 하루에 한 번쯤),
+ * sync-pt-members(매시 45분)가 전화번호로 profiles 에 옮긴다:
  *   · pt_ticket · pt_remaining · pt_end_date · pt_checked_at — 대표 PT 수업권 (pt_until 은 '배지 유효일'이라 실제 기한과 다르다)
  *   · locker_label · locker_updated_at — 락카 ("개인락카 / 11"). 153OS 가 브로제이 락카를 읽지 않아 지금은 데스크가 회원 상세에서 넣는다
- * 확인이 하루쯤 늦을 수 있어 화면에는 '언제 기준'을 같이 보여 준다.
+ * 확인이 늦을 수 있어(PT 회원 최대 1시간 · 새 수업권은 하루까지) 화면에는 '언제 기준'을 같이 보여 준다.
  */
 import { kstToday } from "@/lib/levelPractice";
 import { isPtMember } from "@/lib/ptMember";

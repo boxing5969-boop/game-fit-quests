@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261203-pt-hourly",
+    date: "2026-12-03",
+    title: "근무 — PT 차감이 1시간 안에 잡혀요",
+    lines: [
+      "브로제이에서 차감하면 1시간쯤 안에 PT 기록 · 수당에 들어와요",
+      "전엔 회원마다 하루에 한 번 읽어 하루 늦게 잡힐 때가 있었어요",
+      "밤늦은 차감 · 새로 산 수업권의 첫 차감은 다음 날 잡힐 수 있어요",
+    ],
+    link: { to: "/office?tab=work", label: "근무 탭 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261203-scheduler-menu",
     date: "2026-12-03",
     title: "운동 달력은 이제 전체 메뉴 「스케줄러」에",
