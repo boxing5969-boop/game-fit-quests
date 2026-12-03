@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261203-pt-team-class",
+    date: "2026-12-03",
+    title: "근무 — 단체 PT 는 기록하면 수당 줄까지",
+    lines: [
+      "PT 기록에서 「목록에 없는 회원」 › 「단체 PT」를 골라 적어요",
+      "수업 한 번 = 팀 1회 수당 줄이 함께 생기고, 기록을 지우면 함께 빠져요",
+      "차감을 뺄 때는 까닭을 꼭 적어요 — 브로제이 로그기록부터 확인해요",
+    ],
+    link: { to: "/office?tab=work", label: "근무 탭 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261203-ring-live",
     date: "2026-12-03",
     title: "링 영상, 지금 바로 찍을 수도 있어요",

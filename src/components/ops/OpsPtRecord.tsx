@@ -50,7 +50,7 @@ import {
   type PtUnrecorded,
 } from "@/lib/opsPtRecord";
 import { ptPayMonth, ptPayMonthCovered } from "@/lib/opsPtPay";
-import { ptModeSizeAt } from "@/lib/opsPt";
+import { isPerClassTicket, ptModeSizeAt, ptPerClassTicket, PT_TEAM_CLASS_NAME, PT_TEAM_CLASS_SESSIONS, PT_TEAM_CLASS_SIZES } from "@/lib/opsPt";
 import { PT_SAMPLE_COACH, PT_SAMPLE_RATES } from "@/lib/opsPtRecordSample";
 import { ptAskFor, ptOpenAsks, type PtAskTarget } from "@/lib/opsPtAsk";
 import { PT_REPORT_KIND_LABEL, emptyPtReportDraft, ptReportFixReply, type PtReport, type PtReportFix } from "@/lib/opsPtReport";
@@ -236,6 +236,11 @@ const RecordSheet = ({
   const lateNote = isUseKind(draft.kind) && draft.session_date < today && !manage;
   const set = (p: Partial<PtDraft>) => setDraft((d) => ({ ...d, ...p }));
   const busy = actions.save.isPending || actions.remove.isPending;
+  // 단체 PT(2026-12-03) — 이름만 기록 + 「단체 PT n인 m회 (수업당)」 → 서버가 같은 날 수당 줄(차감)을 함께 남긴다
+  const teamClass = !draft.member_user_id && isPerClassTicket(draft.ticket_name);
+  const teamSize = Number(draft.ticket_name?.match(/(\d+)\s*인/)?.[1] ?? PT_TEAM_CLASS_SIZES[0]);
+  const teamSessions = Number(draft.ticket_name?.match(/(\d+)\s*회/)?.[1] ?? PT_TEAM_CLASS_SESSIONS[0]);
+  const setTeam = (size: number, sessions: number) => set({ ticket_name: ptPerClassTicket(size, sessions) });
 
   const save = () => {
     const err = ptDraftError(draft, { today, hasEntry });
@@ -245,7 +250,17 @@ const RecordSheet = ({
     }
     actions.save.mutate(ptDraftPayload(branch, { ...draft, no_entry_reason: needReason ? draft.no_entry_reason : null, coach_staff_id: manage ? coachId : undefined }), {
       onSuccess: () => {
-        toast.success(editing ? "고쳤어요" : isUseKind(draft.kind) ? "기록했어요 — 브로제이 차감도 해 주세요" : "기록했어요");
+        toast.success(
+          editing
+            ? "고쳤어요"
+            : teamClass
+              ? draft.kind === "lesson"
+                ? "기록했어요 — 단체 PT 수당 줄도 함께 넣었어요"
+                : "기록했어요"
+              : isUseKind(draft.kind)
+                ? "기록했어요 — 브로제이 차감도 해 주세요"
+                : "기록했어요",
+        );
         init?.onSaved?.();
         onClose();
       },
@@ -386,7 +401,7 @@ const RecordSheet = ({
                             aria-pressed={on}
                             onClick={() => {
                               setTyping(false);
-                              set({ member_user_id: m.user_id, member_name: m.name });
+                              set({ member_user_id: m.user_id, member_name: m.name, ticket_name: null });
                             }}
                             className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left active:bg-secondary/60"
                           >
@@ -416,20 +431,56 @@ const RecordSheet = ({
                 })}
               </ul>
               {typing ? (
-                <input
-                  className={cn(opsInput, "mt-2")}
-                  value={draft.member_name}
-                  onChange={(e) => set({ member_user_id: null, member_name: e.target.value })}
-                  placeholder="회원 이름"
-                  maxLength={40}
-                  aria-label="회원 이름"
-                />
+                <>
+                  <input
+                    className={cn(opsInput, "mt-2")}
+                    value={draft.member_name}
+                    onChange={(e) => set({ member_user_id: null, member_name: e.target.value })}
+                    placeholder={teamClass ? "단체 이름 (예: 단체피티 · 저녁 단체)" : "회원 이름"}
+                    maxLength={40}
+                    aria-label="회원 이름"
+                  />
+                  {/* 단체 PT(2026-12-03) — 팀 수업권이 브로제이에 없는 단체 수업을 수업 한 번 = 한 줄로 */}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <OpsChip
+                      on={teamClass}
+                      onClick={() =>
+                        teamClass
+                          ? set({ ticket_name: null })
+                          : set({
+                              ticket_name: ptPerClassTicket(PT_TEAM_CLASS_SIZES[0], PT_TEAM_CLASS_SESSIONS[0]),
+                              kind: "lesson",
+                              member_name: draft.member_name.trim() ? draft.member_name : PT_TEAM_CLASS_NAME,
+                            })
+                      }
+                    >
+                      단체 PT
+                    </OpsChip>
+                    {teamClass &&
+                      PT_TEAM_CLASS_SIZES.map((n) => (
+                        <OpsChip key={`size-${n}`} on={teamSize === n} onClick={() => setTeam(n, teamSessions)}>
+                          {n}인
+                        </OpsChip>
+                      ))}
+                    {teamClass &&
+                      PT_TEAM_CLASS_SESSIONS.map((n) => (
+                        <OpsChip key={`ses-${n}`} on={teamSessions === n} onClick={() => setTeam(teamSize, n)}>
+                          {n}회권
+                        </OpsChip>
+                      ))}
+                  </div>
+                  {teamClass && (
+                    <p className="mt-1.5 text-label text-muted-foreground">
+                      팀 수업권이 브로제이에 없는 단체 PT 예요. 「수업」으로 기록하면 수당 줄(수업 한 번 = 팀 1회 수당)이 함께 생기고, 기록을 지우면 함께 빠져요.
+                    </p>
+                  )}
+                </>
               ) : (
                 <button
                   type="button"
                   onClick={() => {
                     setTyping(true);
-                    set({ member_user_id: null, member_name: "" });
+                    set({ member_user_id: null, member_name: "", ticket_name: null });
                   }}
                   className="mt-2 text-label font-bold text-muted-foreground underline underline-offset-2"
                 >

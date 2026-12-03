@@ -3,13 +3,24 @@
  *   2026-10-29 대표님 "재우가 와서 PT를 소진하면 어떤 사람 PT를 했고 PT 횟수 얼마나 남았는지 볼 수 있도록 월급 정산할 때 같이"
  *   계산은 src/lib/opsPt.ts
  */
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { fmtWon } from "@/lib/opsWork";
-import { classifyTicket, ptGroupWord, withholding33, type OpsPtEvent, type OpsPtSummary } from "@/lib/opsPt";
+import {
+  classifyTicket,
+  isPerClassTicket,
+  ptExcludeReasonError,
+  ptGroupWord,
+  PT_EXCLUDE_REASONS,
+  PT_LOG_HINT,
+  withholding33,
+  type OpsPtEvent,
+  type OpsPtSummary,
+} from "@/lib/opsPt";
 import { useOpsPtEventSet } from "@/services/opsService";
-import { OpsLabel, fmtDay } from "./OpsParts";
+import { OpsChip, OpsLabel, fmtDay, opsInput } from "./OpsParts";
 
 export const ptTicketLabel = (ticket: string | null) => {
   if (!ticket) return "";
@@ -26,47 +37,118 @@ const STATUS: Record<OpsPtEvent["status"], { label: string; cls: string }> = {
 };
 
 /**
+ * 「빼기」 까닭 칸 (2026-12-03 대표님 「또다시 이런일 발생하지않도록 하자」) — 11/11 에 브로제이 로그를 보지 않고
+ *   「10월 보정분」으로 뺀 차감이 11/10 수업이었다 → 빼기 전에 로그기록을 보라는 안내 + 까닭 한 줄(서버도 2자 미만이면 막는다).
+ */
+const PtExcludeForm = ({ e, onDone, onCancel }: { e: OpsPtEvent; onDone: () => void; onCancel: () => void }) => {
+  const set = useOpsPtEventSet();
+  const [reason, setReason] = useState("");
+  const save = () => {
+    const err = ptExcludeReasonError(reason);
+    if (err) {
+      toast.error(err);
+      return;
+    }
+    set.mutate(
+      { id: e.id, status: "excluded", reason: reason.trim() },
+      {
+        onSuccess: () => {
+          toast.success("수당에서 뺐어요 — 까닭은 메모에 남아요");
+          onDone();
+        },
+        onError: (err2) => toast.error((err2 as Error).message),
+      },
+    );
+  };
+  return (
+    <div className="mt-2 rounded-xl border border-border bg-background p-3">
+      <p className="text-label font-bold text-foreground">왜 빼나요?</p>
+      <p className="mt-0.5 text-label text-muted-foreground">{PT_LOG_HINT}</p>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {PT_EXCLUDE_REASONS.map((r) => (
+          <OpsChip key={r} on={reason === r} onClick={() => setReason(r)}>
+            {r}
+          </OpsChip>
+        ))}
+      </div>
+      <input
+        className={cn(opsInput, "mt-2")}
+        value={reason}
+        onChange={(ev) => setReason(ev.target.value)}
+        placeholder="예: 로그기록 11/10 19:47 두 번 찍고 11/11 하나 되돌림"
+        maxLength={120}
+        aria-label="빼는 까닭"
+      />
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          disabled={set.isPending}
+          onClick={onCancel}
+          className="h-10 rounded-xl border border-border bg-background text-label font-black text-foreground active:scale-[0.98] disabled:opacity-50"
+        >
+          돌아가기
+        </button>
+        <button
+          type="button"
+          disabled={set.isPending || reason.trim().length < 2}
+          onClick={save}
+          className="h-10 rounded-xl bg-foreground text-label font-black text-background active:scale-[0.98] disabled:opacity-50"
+        >
+          빼기
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/**
  * 확인할 차감 — 수업권이 끝난 기록(마지막 수업이면 '수업으로', 기한 만료 · 환불이면 '빼기')
  *   + 2026-12-03: 새 수업권을 앱이 처음 봤을 때 이미 쓴 횟수 · 브로제이에서 되돌린 차감(kind used · 서버 _ops_pt_capture)
+ *   + 빼기는 까닭을 적어야 한다(PtExcludeForm)
  */
 export const PtCheckItem = ({ e }: { e: OpsPtEvent }) => {
   const ended = e.kind === "ended";
   const set = useOpsPtEventSet();
-  const run = (status: "confirmed" | "excluded") =>
+  const [excluding, setExcluding] = useState(false);
+  const confirm = () =>
     set.mutate(
-      { id: e.id, status },
+      { id: e.id, status: "confirmed" },
       {
-        onSuccess: () => toast.success(status === "confirmed" ? "PT 수업으로 넣었어요" : "수당에서 뺐어요"),
+        onSuccess: () => toast.success("PT 수업으로 넣었어요"),
         onError: (err) => toast.error((err as Error).message),
       },
     );
   return (
     <li className="rounded-xl bg-amber-50 p-3">
       <p className="text-label font-bold text-amber-800">
-        {ended ? "PT 수업권 끝남" : "PT 차감 확인"} · {fmtDay(e.work_date)}
+        {ended ? "PT 수업권 끝남" : isPerClassTicket(e.ticket_name) ? "단체 PT 수업 확인" : "PT 차감 확인"} · {fmtDay(e.work_date)}
       </p>
       <p className="mt-0.5 text-body text-foreground">
         {e.member_name} · {ptTicketLabel(e.ticket_name)} · {ended ? `남은 ${e.before ?? e.used}회` : `차감 ${e.used}회`}
       </p>
       {e.note && <p className="text-label text-muted-foreground">{e.note}</p>}
-      <div className="mt-2 grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          disabled={set.isPending}
-          onClick={() => run("excluded")}
-          className="h-10 rounded-xl border border-border bg-background text-label font-black text-foreground active:scale-[0.98] disabled:opacity-50"
-        >
-          빼기
-        </button>
-        <button
-          type="button"
-          disabled={set.isPending}
-          onClick={() => run("confirmed")}
-          className="h-10 rounded-xl bg-primary text-label font-black text-primary-foreground active:scale-[0.98] disabled:opacity-50"
-        >
-          수업 {e.used}회로
-        </button>
-      </div>
+      {excluding ? (
+        <PtExcludeForm e={e} onDone={() => setExcluding(false)} onCancel={() => setExcluding(false)} />
+      ) : (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={set.isPending}
+            onClick={() => setExcluding(true)}
+            className="h-10 rounded-xl border border-border bg-background text-label font-black text-foreground active:scale-[0.98] disabled:opacity-50"
+          >
+            빼기
+          </button>
+          <button
+            type="button"
+            disabled={set.isPending}
+            onClick={confirm}
+            className="h-10 rounded-xl bg-primary text-label font-black text-primary-foreground active:scale-[0.98] disabled:opacity-50"
+          >
+            수업 {e.used}회로
+          </button>
+        </div>
+      )}
     </li>
   );
 };
@@ -88,11 +170,15 @@ const OpsPtPanel = ({
   const money = showPay && summary.gross != null;
   const set = useOpsPtEventSet();
   const tax = summary.gross != null ? withholding33(summary.gross) : null;
-  const toggle = (e: OpsPtEvent) =>
-    set.mutate(
-      { id: e.id, status: e.status === "excluded" ? "auto" : "excluded" },
-      { onError: (err) => toast.error((err as Error).message) },
-    );
+  // 되돌리기는 바로 · 빼기는 까닭 칸을 연다(2026-12-03)
+  const [excludingId, setExcludingId] = useState<string | null>(null);
+  const toggle = (e: OpsPtEvent) => {
+    if (e.status !== "excluded") {
+      setExcludingId(e.id);
+      return;
+    }
+    set.mutate({ id: e.id, status: "auto" }, { onError: (err) => toast.error((err as Error).message) });
+  };
 
   return (
     <div>
@@ -157,25 +243,30 @@ const OpsPtPanel = ({
       ) : (
         <ul className="space-y-1.5">
           {events.map((e) => (
-            <li key={e.id} className="flex items-center gap-2 rounded-xl bg-secondary/60 px-3 py-2">
-              <span className="min-w-0 flex-1 truncate text-label text-foreground">
-                {fmtDay(e.work_date)} · {e.member_name} · {e.used}회
-                {e.before != null && e.after != null ? ` (${e.before}→${e.after})` : e.kind === "manual" ? " (직접 넣음)" : ""}
-              </span>
-              {STATUS[e.status].label && (
-                <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-micro font-bold", STATUS[e.status].cls)}>
-                  {STATUS[e.status].label}
+            <li key={e.id} className="rounded-xl bg-secondary/60 px-3 py-2">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-label text-foreground">
+                  {fmtDay(e.work_date)} · {e.member_name} · {e.used}회
+                  {e.before != null && e.after != null ? ` (${e.before}→${e.after})` : e.kind === "manual" ? " (직접 넣음)" : ""}
                 </span>
-              )}
-              {manage && e.status !== "check" && (
-                <button
-                  type="button"
-                  disabled={set.isPending}
-                  onClick={() => toggle(e)}
-                  className="shrink-0 text-label font-bold text-muted-foreground underline underline-offset-2"
-                >
-                  {e.status === "excluded" ? "되돌리기" : "빼기"}
-                </button>
+                {STATUS[e.status].label && (
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-micro font-bold", STATUS[e.status].cls)}>
+                    {STATUS[e.status].label}
+                  </span>
+                )}
+                {manage && e.status !== "check" && excludingId !== e.id && (
+                  <button
+                    type="button"
+                    disabled={set.isPending}
+                    onClick={() => toggle(e)}
+                    className="shrink-0 text-label font-bold text-muted-foreground underline underline-offset-2"
+                  >
+                    {e.status === "excluded" ? "되돌리기" : "빼기"}
+                  </button>
+                )}
+              </div>
+              {manage && excludingId === e.id && (
+                <PtExcludeForm e={e} onDone={() => setExcludingId(null)} onCancel={() => setExcludingId(null)} />
               )}
             </li>
           ))}

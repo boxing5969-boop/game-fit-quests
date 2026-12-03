@@ -222,7 +222,8 @@ export const useOpsPtMonth = (branch: string | null, month: string, enabled = tr
 export const useOpsPtEventSet = () => {
   const invalidate = useInvalidate();
   return useMutation({
-    mutationFn: (v: { id: string; status?: OpsPtStatus; coach_staff_id?: string | null; used?: number; work_date?: string; note?: string }) => {
+    // reason — 「빼기」(excluded)는 까닭 2자 이상이 있어야 서버가 받는다(2026-12-03 · 메모에 「뺀 까닭(날짜): …」)
+    mutationFn: (v: { id: string; status?: OpsPtStatus; coach_staff_id?: string | null; used?: number; work_date?: string; note?: string; reason?: string }) => {
       const { id, ...p } = v;
       return call<void>("ops_pt_event_set", { p_id: id, p }, "저장하지 못했어요");
     },

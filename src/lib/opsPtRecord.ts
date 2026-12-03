@@ -617,6 +617,11 @@ export interface PtDraft {
   no_entry_reason: PtNoEntryReason | null;
   note: string;
   coach_staff_id?: string | null;
+  /**
+   * 이름만 기록(앱 계정 없음)의 수업권 — 「단체 PT 4인 10회 (수업당)」이면 서버가 같은 날 차감 줄을 함께 남긴다
+   *   (2026-12-03 · _ops_pt_team_class_sync). 회원을 고른 기록은 서버가 그 회원의 수업권을 쓴다.
+   */
+  ticket_name?: string | null;
 }
 
 /** 넣기 전 검사 — 서버(ops_pt_session_save)와 같은 말. 문제가 없으면 null */
@@ -647,4 +652,5 @@ export const ptDraftPayload = (branch: string, d: PtDraft) => ({
   no_entry_reason: d.kind === "lesson" ? d.no_entry_reason : null,
   note: d.note.trim(),
   ...(d.coach_staff_id ? { coach_staff_id: d.coach_staff_id } : {}),
+  ...(!d.member_user_id && d.ticket_name ? { ticket_name: d.ticket_name } : {}),
 });

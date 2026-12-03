@@ -153,6 +153,26 @@ export const perUseRate = (rates: OpsPtRate[], ticket: string | null, date: stri
 /** 단체 PT 를 수업 한 번 = 한 줄로 직접 넣을 때 쓰는 수업권 이름 — "단체 PT 4인 10회 (수업당)" */
 export const ptPerClassTicket = (teamSize: number, sessions: number) => `단체 PT ${teamSize}인 ${sessions}회 (수업당)`;
 
+/**
+ * 단체 PT 기록(2026-12-03 대표님 「또다시 이런일 발생하지않도록 하자」 → 「다음가자」) — 팀 수업권이 브로제이에 없어
+ *   팀원 차감이 안 잡히는 단체 PT 를 PT 기록에서 「단체 PT」로 적으면 서버(_ops_pt_team_class_sync)가 같은 날 차감 줄을 함께 남긴다.
+ *   이름 기본값 · 고를 수 있는 정원과 횟수(수당표 ops_pt_rates 의 팀 줄과 같게).
+ */
+export const PT_TEAM_CLASS_NAME = "단체피티";
+export const PT_TEAM_CLASS_SIZES = [4, 5] as const;
+export const PT_TEAM_CLASS_SESSIONS = [10, 20] as const;
+export const isPerClassTicket = (ticket: string | null | undefined) => classifyTicket(ticket).perClass === true;
+
+/**
+ * 차감 「빼기」 — 까닭 없이 빼지 않는다(2026-12-03: 11/11 에 브로제이 로그를 보지 않고 「10월 보정분」으로 뺀 차감이 11/10 수업이었다).
+ *   서버(ops_pt_event_set)도 p.reason 이 2자 미만이면 막고 메모에 「뺀 까닭(날짜): …」를 붙인다.
+ */
+export const PT_EXCLUDE_REASONS = ["브로제이에서 되돌린 차감", "지난달 수업 · 이미 지급", "잘못 찍은 차감", "환불 · 정지 · 기한 끝"] as const;
+export const PT_LOG_HINT =
+  "먼저 브로제이 CRM › 고객관리 › 회원 › 로그기록에서 차감한 날짜와 시각을 확인해 주세요. 앱의 날짜는 브로제이를 확인한 때라 실제 차감과 다를 수 있어요.";
+export const ptExcludeReasonError = (reason: string): string | null =>
+  reason.trim().length < 2 ? "뺄 때는 까닭을 적어 주세요" : null;
+
 /** 수당에 셀 기록 — 빼기(excluded)와 확인 전(check)은 세지 않는다 */
 export const countsForPay = (e: OpsPtEvent) => e.status === "auto" || e.status === "confirmed";
 
