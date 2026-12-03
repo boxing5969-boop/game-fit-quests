@@ -354,6 +354,26 @@
  * See docs/rankingup-design-system.md for the spec they encode.
  * ───────────────────────────────────────────────────────────── */
 @layer components {
+  /* ── 설정 한 줄 칸 (2026-12-03 대표님 「설정탭 너무 복잡해 … 심플하게」 · components/settings/SettingsList) ──
+     펼침 칸 안 카드가 아무것도 그리지 않으면(그 계정엔 해당 없음) 칸도 숨긴다.
+     칸 안에 넣은 카드는 바깥 테두리 · 첫 제목을 뺀다 — 칸 이름이 제목이다. */
+  .settings-row:has(> .settings-body:empty) {
+    display: none;
+  }
+  .settings-embed > :first-child {
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    animation: none !important;
+  }
+  .settings-embed > :first-child > h2:first-child,
+  .settings-embed > :first-child > h3:first-child,
+  .settings-embed [data-embed-hide] {
+    display: none;
+  }
+
   /* ── Layout containers ── */
   .app-shell {
     @apply min-h-screen bg-background text-foreground;

@@ -20,6 +20,28 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261203-settings-simple",
+    date: "2026-12-03",
+    title: "설정 화면을 한 줄씩 깔끔하게 정리했어요",
+    lines: [
+      "내 계정 · 화면 · 알림 · 기타로 나눠 한눈에 찾아요",
+      "칸을 누르면 그 자리에서 자세한 설정이 열려요",
+    ],
+    link: { to: "/settings", label: "설정 열기" },
+  },
+  {
+    id: "20261203-manager-simple",
+    date: "2026-12-03",
+    title: "회원관리 화면이 가벼워졌어요",
+    lines: [
+      "맨 위 「오늘」 카드에 출석 · 신규 · 대기 · 회원 숫자를 모았어요",
+      "회원 목록이 바로 보이고, 나머지 기능은 아래 「바로가기」 칸에 있어요",
+      "출석 숫자나 「운영」 탭을 누르면 운영 보드로 바로 가요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+  },
+  {
     id: "20261203-community-video",
     date: "2026-12-03",
     title: "커뮤니티에서 훈련 영상을 같이 봐요",

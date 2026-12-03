@@ -4,10 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { GOODS_FLEECE_SLUG, deadlineLabel } from "@/lib/goodsPreorder";
 import { getGoodsCampaign } from "@/services/goodsService";
+import { QuickTile } from "@/components/admin/QuickTile";
 
 const SHOW_AFTER_CLOSE_MS = 45 * 24 * 3600 * 1000;
 
-const GoodsAdminEntryCard = ({ onOpen }: { onOpen: () => void }) => {
+/** variant="tile" — 회원관리 「바로가기」 칸 (2026-12-03) */
+const GoodsAdminEntryCard = ({ onOpen, variant = "card" }: { onOpen: () => void; variant?: "card" | "tile" }) => {
   const { data: c } = useQuery({
     queryKey: ["goods-campaign", GOODS_FLEECE_SLUG],
     queryFn: () => getGoodsCampaign(GOODS_FLEECE_SLUG),
@@ -16,6 +18,7 @@ const GoodsAdminEntryCard = ({ onOpen }: { onOpen: () => void }) => {
   });
   if (!c?.ok) return null;
   if (!c.open && Date.now() - new Date(c.closes_at).getTime() > SHOW_AFTER_CLOSE_MS) return null;
+  if (variant === "tile") return <QuickTile icon="tshirt" label="굿즈" onClick={onOpen} />;
   return (
     <button
       type="button"

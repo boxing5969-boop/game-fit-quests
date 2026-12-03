@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { Fragment, useState, useMemo, useEffect } from "react";
 import CoachLevelReviewInbox from "@/components/CoachLevelReviewInbox";
 import DailyOperationsBoard from "@/components/DailyOperationsBoard";
 import AtRiskMembersPanel from "@/components/AtRiskMembersPanel";
@@ -19,8 +19,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Search, Users, User, ChevronRight, Inbox, UserCheck, UserX, Download, AlertTriangle, BarChart3 } from "lucide-react";
-import { formatRank, RANK_ICONS, isManagerRole } from "@/lib/rankLabels";
+import { Search, Users, User, ChevronRight, Inbox, UserCheck, UserX, AlertTriangle } from "lucide-react";
+import { formatRankShort, RANK_ICONS, isManagerRole } from "@/lib/rankLabels";
 import { fetchAllRows, inChunks } from "@/lib/supabasePaging";
 import { isStaffProfile, staffChampionLine } from "@/lib/staffDisplay";
 import { Input } from "@/components/ui/input";
@@ -29,8 +29,8 @@ import BulkMemberImport from "@/components/admin/BulkMemberImport";
 import DmHeaderButton from "@/components/dm/DmHeaderButton";
 import NotificationBellButton from "@/components/notifications/NotificationBellButton";
 import PushOptInCard from "@/components/notifications/PushOptInCard";
-import LeaderHome from "@/components/leader/LeaderHome";
 import { ViewAsMemberButton } from "@/components/admin/ViewAsMember";
+import { QuickTile, QuickTileGrid } from "@/components/admin/QuickTile";
 import { toast } from "sonner";
 
 const RANK_ORDER_MAP: Record<string, number> = { white: 0, blue: 1, red: 2, black: 3 };
@@ -106,7 +106,6 @@ const BranchManagerHome = () => {
     if (!tabParam) return;
     if (tabParam === "members") setMainTab("members");
     else openTab(tabParam, true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabParam]);
   // 수강권 홀딩·양도·환불 신청 알림(/manager?focus=membership · 2026-11-30) → 신청 칸으로 내려 준다.
   // 칸은 신청 목록을 받은 뒤에야 그려지므로 0.25초마다 최대 4초 찾는다(화면 두 벌 중 보이는 쪽).
@@ -483,19 +482,19 @@ const BranchManagerHome = () => {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-bold text-foreground truncate">{m.nickname || m.name}</span>
+                      <span className="truncate text-body font-bold text-foreground">{m.nickname || m.name}</span>
                       {staff ? (
-                        <span className="shrink-0 rounded-full bg-reward/20 px-1.5 py-0.5 text-[9px] font-bold text-reward">{staffChampionLine(m)}</span>
+                        <span className="shrink-0 rounded-full bg-reward/20 px-2 py-0.5 text-micro font-bold text-reward">{staffChampionLine(m)}</span>
                       ) : (m as any).memberRole === "branch_manager" || (m as any).memberRole === "coach" ? (
-                        <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px] font-bold text-primary">관장님</span>
+                        <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-micro font-bold text-primary">관장님</span>
                       ) : null}
                       {!isApproved && (
-                        <span className="shrink-0 rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-600">
+                        <span className="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-micro font-bold text-amber-600">
                           승인대기
                         </span>
                       )}
                       {isApproved && m.pendingCount > 0 && (
-                        <span className="shrink-0 rounded-full bg-status-pending/20 px-1.5 py-0.5 text-[9px] font-bold text-status-pending">
+                        <span className="shrink-0 rounded-full bg-status-pending/20 px-2 py-0.5 text-micro font-bold text-status-pending">
                           {m.pendingCount}건 대기
                         </span>
                       )}
@@ -504,49 +503,38 @@ const BranchManagerHome = () => {
                         const b = bodyEntered?.get(m.user_id);
                         if (!b) return null;
                         return (
-                          <span className="shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-400">
-                            신체 정보 {kstMonthDay(b.at)}
+                          <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-micro font-bold text-emerald-700 dark:text-emerald-400">
+                            신체 {kstMonthDay(b.at)}
                           </span>
                         );
                       })()}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground">
-                      {isSuperAdmin && m.branch_name && (
-                        <>
-                          <span className="font-medium text-primary/70">{m.branch_name}</span>
-                          <span>·</span>
-                        </>
-                      )}
-                      <span className="text-[10px]">{(m as any).signupProvider === "google" ? "Google" : (m as any).signupProvider === "apple" ? "Apple" : "일반"}</span>
-                      <span>·</span>
-                      {m.prog && (
-                        <>
-                          <span className="font-medium">{formatRank(m.prog.current_rank, m.prog.current_level)}</span>
-                          <span>·</span>
-                          <span>{m.globalLevel}/40</span>
-                        </>
-                      )}
-                      {m.phone_number && (
-                        <>
-                          <span>·</span>
-                          <span>{m.phone_number.replace(/(\d{3})\d{4}(\d{4})/, "$1****$2")}</span>
-                        </>
-                      )}
-                      {staff && (
-                        <>
-                          <span>·</span>
-                          <span className="font-medium text-reward">무제한</span>
-                        </>
-                      )}
-                      {memEnd && (
-                        <>
-                          <span>·</span>
-                          <span className={memDdays !== null && memDdays < 0 ? "font-medium text-destructive" : memDdays !== null && memDdays <= 7 ? "font-medium text-status-pending" : ""}>
-                            {memDdays !== null && memDdays < 0 ? `D+${-memDdays}` : `D-${memDdays}`}
+                    {/* 한 줄로 (2026-12-03 대표님 「너무 많은 글」) — 지점(본사만) · 남은 기간 · 리그 레벨 · 구글/애플 가입만.
+                        예전엔 '일반' 가입 · 같은 레벨 숫자 두 번(29/40) · 가린 전화번호까지 한 줄에 몰려 글자가 세로로 꺾였다.
+                        전화번호는 검색으로 찾고, 회원 상세에서 본다 */}
+                    <p className="mt-0.5 truncate text-label text-muted-foreground">
+                      {[
+                        isSuperAdmin && m.branch_name ? (
+                          <span key="b" className="font-medium text-primary/80">{m.branch_name.replace(/^153복싱짐\s*/, "")}</span>
+                        ) : null,
+                        staff ? (
+                          <span key="u" className="font-medium text-reward">무제한</span>
+                        ) : memEnd && memDdays !== null ? (
+                          <span key="d" className={memDdays < 0 ? "font-medium text-destructive" : memDdays <= 7 ? "font-medium text-status-pending" : ""}>
+                            {memDdays < 0 ? `D+${-memDdays}` : `D-${memDdays}`}
                           </span>
-                        </>
-                      )}
-                    </div>
+                        ) : null,
+                        m.prog ? <span key="r">{formatRankShort(m.prog.current_rank, m.prog.current_level)}</span> : null,
+                        (m as any).signupProvider === "google" ? <span key="s">Google</span> : (m as any).signupProvider === "apple" ? <span key="s">Apple</span> : null,
+                      ]
+                        .filter(Boolean)
+                        .map((part, i) => (
+                          <Fragment key={i}>
+                            {i > 0 && " · "}
+                            {part}
+                          </Fragment>
+                        ))}
+                    </p>
                   </div>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </div>
@@ -595,87 +583,26 @@ const BranchManagerHome = () => {
       </>
       )}
 
-      {/* Quick action: live board + member app + admin */}
-      <div className="mt-6 space-y-2">
-        <button
-          onClick={() => navigate("/manager/live-board")}
-          className="w-full rounded-2xl border border-primary/30 bg-primary/5 p-4 text-left shadow-elev-1 transition-all active:scale-[0.98]"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">📺</span>
-              <div>
-                <p className="text-sm font-bold text-foreground">라이브보드</p>
-                <p className="text-xs text-muted-foreground">TV 화면 1 · 2 · 3 · 4 골라서 바로 보기</p>
-              </div>
-            </div>
-            <ChevronRight className="h-5 w-5 text-primary" />
-          </div>
-        </button>
-        {isSuperAdmin && (
-          <button
-            onClick={() => navigate("/admin")}
-            className="w-full rounded-2xl border border-reward/30 bg-reward/5 p-4 text-left shadow-elev-1 transition-all active:scale-[0.98]"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <span className="text-2xl">📊</span>
-                <div>
-                  <p className="text-sm font-bold text-foreground">전체관리자 대시보드</p>
-                  <p className="text-xs text-muted-foreground">지점 비교 · 위험 회원 · 공지 · 이전 승인</p>
-                </div>
-              </div>
-              <ChevronRight className="h-5 w-5 text-reward-foreground" />
-            </div>
-          </button>
-        )}
-        <button
-          onClick={handleExportCsv}
-          className="w-full rounded-2xl border border-border bg-card p-4 text-left shadow-elev-1 transition-all active:scale-[0.98]"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Download className="h-5 w-5 text-muted-foreground" />
-              <div>
-                <p className="text-sm font-bold text-foreground">회원 목록 CSV 내보내기</p>
-                <p className="text-xs text-muted-foreground">현재 필터 적용된 회원 목록 다운로드</p>
-              </div>
-            </div>
-            <ChevronRight className="h-5 w-5 text-muted-foreground" />
-          </div>
-        </button>
-        <button
-          onClick={() => setShowImport(true)}
-          className="w-full rounded-2xl border border-primary/30 bg-primary/5 p-4 text-left shadow-elev-1 transition-all active:scale-[0.98]"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">📥</span>
-              <div>
-                <p className="text-sm font-bold text-foreground">회원 엑셀 일괄 등록</p>
-                <p className="text-xs text-muted-foreground">브로제이 고객목록 .xlsx → 자동 승인</p>
-              </div>
-            </div>
-            <ChevronRight className="h-5 w-5 text-primary" />
-          </div>
-        </button>
-        <button
-          onClick={() => navigate("/home")}
-          className="w-full rounded-2xl border border-border bg-card p-4 text-left shadow-elev-1 transition-all active:scale-[0.98]"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <span className="text-2xl">📱</span>
-              <div>
-                <p className="text-sm font-bold text-foreground">회원 앱으로 보기</p>
-                <p className="text-xs text-muted-foreground">내 회원 화면 확인하기</p>
-              </div>
-            </div>
-            <ChevronRight className="h-5 w-5 text-muted-foreground" />
-          </div>
-        </button>
-      </div>
     </>
+  );
+
+  // ── 바로가기 (2026-12-03 대표님 「회원관리탭 너무 복잡해 … 심플하게」) ──
+  // 예전엔 기능마다 설명 줄이 붙은 큰 카드가 회원 목록 위아래로 쌓여 있었다 → 그림 + 이름 칸으로 맨 아래에 모은다.
+  // 마켓 · 굿즈 · 리뷰 미션 칸은 그 기능이 켜져 있을 때만 보인다(카드가 스스로 숨는다). 할 일 숫자는 위 「할 일」 카드에.
+  const renderQuickTiles = (layout: "mobile" | "desktop") => (
+    <QuickTileGrid>
+      <QuickTile icon="stopwatch" label="PB 측정" onClick={() => openTab("test153")} />
+      {canBroadcast && <QuickTile icon="megaphone" label="단체 메시지" onClick={() => navigate("/messages?tab=broadcast")} />}
+      <QuickTile icon="brain" label="전략 회의" onClick={() => navigate("/office?tab=strategy")} />
+      <QuickTile icon="tv" label="라이브보드" onClick={() => navigate("/manager/live-board")} />
+      <MarketAdminEntryCard variant="tile" onOpen={() => openTab("market")} />
+      <GoodsAdminEntryCard variant="tile" onOpen={() => openTab("goods")} />
+      <ReviewMissionAdminCard layout={layout} variant="tile" />
+      {isSuperAdmin && <QuickTile icon="chart" label="대시보드" onClick={() => navigate("/admin")} />}
+      <QuickTile icon="inbox" label="엑셀 등록" onClick={() => setShowImport(true)} />
+      <QuickTile icon="arrow_down" label="CSV 받기" onClick={handleExportCsv} />
+      <QuickTile icon="phone" label="회원 앱" onClick={() => navigate("/home")} />
+    </QuickTileGrid>
   );
 
   // ── Desktop Right Panel (iframe preview) ──
@@ -791,94 +718,32 @@ const BranchManagerHome = () => {
           </div>
         </div>
 
-        {/* 🧭 지도자 홈 — 맨 위 (2026-11-26 · 켠 지점 지도진 · 본사에게만) */}
-        <LeaderHome className="mb-4" />
+        {/* 지도자 홈은 홈 첫 화면에 있다 — 회원관리에서는 뺐다 (2026-12-03 대표님 「회원관리탭 너무 복잡해」) */}
 
         {/* 💳 앱 결제 알림 — 이 기기 휴대폰 알림 켜기 (켜져 있으면 안 보인다 · 2026-10-01) */}
         <PushOptInCard variant="manager" className="mb-4" />
 
-        {/* 일일 운영 리포트 (홈 진입 카드) */}
+        {/* 오늘 — 숫자 4칸 (출석 · 신규 · 대기 · 회원). 예전 '전체 회원 · 승인대기' 숫자 칸과 합쳤다 (2026-12-03) */}
         <DailyReportCard
           branchName={branchName}
           isSuperAdmin={isSuperAdmin}
           enabled={isManagerRole(role)}
           pendingCount={stats?.pending_count}
           todaySubmissions={stats?.today_submissions}
-          onOpenOperations={() => openTab("operations")}
-          onOpenLiveBoard={() => navigate("/manager/live-board")}
+          totalMembers={stats?.total_members}
+          weeklyLevelups={stats?.weekly_levelups}
           onOpenAttendance={() => openTab("operations")}
           onOpenNewToday={() => openTab("today_new")}
-          onOpenSubmissionsToday={() => openTab("today_submissions")}
           onOpenApprovals={() => openTab("inbox")}
+          onOpenMembers={() => openTab("members")}
+          onOpenSubmissionsToday={() => openTab("today_submissions")}
         />
 
-        {/* 수강권 홀딩·환불 신청 처리 (신청 있을 때만 노출) */}
+        {/* 할 일 — 있을 때만 보인다: 수강권 신청 · 오삼코치 검수 · 마켓 주문 · 리뷰 인증 */}
         <MembershipRequestsInbox />
-
-        {/* 🥊 오삼코치 오늘 메시지 검수 (초안 있을 때만 노출 · 2026-10-15) */}
         <CoachDraftsInbox />
-
-        {/* ⏱ 153 PB 측정 — 코치가 회원 체력테스트를 재는 화면 (2026-10-15) */}
-        <button
-          type="button"
-          onClick={() => openTab("test153")}
-          className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-left active:scale-[0.99]"
-        >
-          <span className="text-2xl">⏱</span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-black text-foreground">153 PB 측정</span>
-            <span className="block text-xs text-muted-foreground">셀트런 + 8종목 · 코치가 재는 공식 기록</span>
-          </span>
-          <ChevronRight className="h-4 w-4 text-muted-foreground" />
-        </button>
-
-        {/* 🧥 굿즈 신청 — 데스크 결제 · 받음 처리 · 업체 발주표 (2026-11-12, 사전예약 기간에만) */}
-        <GoodsAdminEntryCard onOpen={() => openTab("goods")} />
-
-        {/* 🛍 153 마켓 주문함 — 결제 확인 · 발주 · 전달 (2026-11-17, 우리 지점 마켓이 켜져 있을 때만) */}
-        <MarketAdminEntryCard onOpen={() => openTab("market")} />
-        {/* ⭐ 리뷰 미션 — 인증 확인 · 승인 · 주소 · 마일리지 (2026-11-21) */}
-        <ReviewMissionAdminCard layout="mobile" />
-
-        {/* 🧠 전략 회의 — 코치진 지시·전략 · 오늘 프로그램 · 수업 기록 · 영상 (2026-10-16 대표님 · 10-29 지점 회의실 '전략 회의' 탭으로 옮김) */}
-        <button
-          type="button"
-          onClick={() => navigate("/office?tab=strategy")}
-          className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-foreground/15 bg-foreground/[0.03] px-4 py-3 text-left active:scale-[0.99]"
-        >
-          <span className="text-2xl">🧠</span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-black text-foreground">153운영본부 · 전략 회의</span>
-            <span className="block text-xs text-muted-foreground">코치진 지시·운영 원칙 · 오늘 프로그램 · 수업 기록 · 드릴 영상</span>
-          </span>
-          <ChevronRight className="h-4 w-4 text-muted-foreground" />
-        </button>
-
-        {canBroadcast && (
-          <button
-            type="button"
-            onClick={() => navigate("/messages?tab=broadcast")}
-            className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left active:scale-[0.99]"
-          >
-            <span className="text-2xl">📢</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-black text-foreground">단체 메시지</span>
-              <span className="block text-xs text-muted-foreground">유효회원·전체·만료·PT 회원에게 DM 으로 한 번에</span>
-            </span>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </button>
-        )}
-
-
-        {/* Stats Cards */}
-        <div className="mb-5 grid grid-cols-2 gap-2.5">
-          <StatCard icon="👥" label="전체 회원" value={stats?.total_members ?? "-"} />
-          <button onClick={() => setMainTab("inbox")} className="text-left">
-            <StatCard icon="⏳" label="승인대기" value={stats?.pending_count ?? "-"} highlight />
-          </button>
-          <StatCard icon="🔥" label="이번 주 승격" value={stats?.weekly_levelups ?? "-"} />
-          <StatCard icon="📝" label="오늘 제출" value={stats?.today_submissions ?? "-"} />
-        </div>
+        <MarketAdminEntryCard variant="todo" onOpen={() => openTab("market")} />
+        <ReviewMissionAdminCard layout="mobile" variant="todo" />
 
         {/* Main Tab Switch */}
         <div data-manager-tabs className="mb-4 scroll-mt-4 flex gap-1.5 rounded-2xl border border-border bg-muted/30 p-1">
@@ -952,6 +817,8 @@ const BranchManagerHome = () => {
             onOpenApprovals={() => openTab("inbox")}
           />
         )}
+
+        {renderQuickTiles("mobile")}
       </div>
 
       {/* ── Desktop 2-Column Layout (>= lg) ── */}
@@ -971,76 +838,29 @@ const BranchManagerHome = () => {
             </div>
           </div>
 
-          {/* 🧭 지도자 홈 — 맨 위 (2026-11-26 · 켠 지점 지도진 · 본사에게만) */}
-          <LeaderHome className="mb-4" />
-
           {/* 💳 앱 결제 알림 — 데스크 PC 도 크롬이면 알림을 받을 수 있다 */}
           <PushOptInCard variant="manager" className="mb-4" />
 
-          {/* 일일 운영 리포트 (홈 진입 카드) */}
+          {/* 오늘 — 숫자 4칸 (PC 판엔 운영 탭이 없어 출석 칸은 누르지 않는다) */}
           <DailyReportCard
             branchName={branchName}
             isSuperAdmin={isSuperAdmin}
             enabled={isManagerRole(role)}
             pendingCount={stats?.pending_count}
             todaySubmissions={stats?.today_submissions}
-            onOpenLiveBoard={() => navigate("/manager/live-board")}
+            totalMembers={stats?.total_members}
+            weeklyLevelups={stats?.weekly_levelups}
             onOpenNewToday={() => openTab("today_new")}
-            onOpenSubmissionsToday={() => openTab("today_submissions")}
             onOpenApprovals={() => openTab("inbox")}
+            onOpenMembers={() => openTab("members")}
+            onOpenSubmissionsToday={() => openTab("today_submissions")}
           />
 
-          {/* 수강권 홀딩·환불 신청 처리 (신청 있을 때만 노출) */}
+          {/* 할 일 — 있을 때만 */}
           <MembershipRequestsInbox />
-
-          {/* 🥊 오삼코치 오늘 메시지 검수 (초안 있을 때만 노출 · 2026-10-15) */}
           <CoachDraftsInbox />
-
-          {/* ⏱ 153 PB 측정 — 코치가 회원 체력테스트를 재는 화면 (2026-10-15) */}
-          <button
-            type="button"
-            onClick={() => openTab("test153")}
-            className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-3 text-left active:scale-[0.99]"
-          >
-            <span className="text-2xl">⏱</span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-black text-foreground">153 PB 측정</span>
-              <span className="block text-xs text-muted-foreground">셀트런 + 8종목 · 코치가 재는 공식 기록</span>
-            </span>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </button>
-
-          {/* 🧥 굿즈 신청 (2026-11-12, 사전예약 기간에만) */}
-          <GoodsAdminEntryCard onOpen={() => openTab("goods")} />
-
-          {/* 🛍 153 마켓 주문함 (2026-11-17, 우리 지점 마켓이 켜져 있을 때만) */}
-          <MarketAdminEntryCard onOpen={() => openTab("market")} />
-          {/* ⭐ 리뷰 미션 — 인증 확인 · 승인 · 주소 · 마일리지 (2026-11-21) */}
-          <ReviewMissionAdminCard layout="desktop" />
-
-          {canBroadcast && (
-            <button
-              type="button"
-              onClick={() => navigate("/messages?tab=broadcast")}
-              className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left active:scale-[0.99]"
-            >
-              <span className="text-2xl">📢</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-black text-foreground">유효회원 전체 메시지</span>
-                <span className="block text-xs text-muted-foreground">알림함·휴대폰 알림으로 한 번에 보내기</span>
-              </span>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </button>
-          )}
-
-
-          {/* Stats */}
-          <div className="mb-4 grid grid-cols-2 gap-2">
-            <StatCard icon="👥" label="전체 회원" value={stats?.total_members ?? "-"} />
-            <button onClick={() => setMainTab("inbox")} className="text-left">
-              <StatCard icon="⏳" label="승인대기" value={stats?.pending_count ?? "-"} highlight />
-            </button>
-          </div>
+          <MarketAdminEntryCard variant="todo" onOpen={() => openTab("market")} />
+          <ReviewMissionAdminCard layout="desktop" variant="todo" />
 
           {/* Tabs */}
           <div data-manager-tabs className="mb-4 scroll-mt-4 flex gap-1.5 rounded-2xl border border-border bg-muted/30 p-1">
@@ -1095,6 +915,8 @@ const BranchManagerHome = () => {
               onOpenApprovals={() => openTab("inbox")}
             />
           )}
+
+          {renderQuickTiles("desktop")}
         </div>
 
         {/* Right: Detail Panel */}
@@ -1107,17 +929,5 @@ const BranchManagerHome = () => {
     </>
   );
 };
-
-const StatCard = ({ icon, label, value, highlight }: { icon: string; label: string; value: number | string; highlight?: boolean }) => (
-  <div className={`rounded-2xl border p-3 ${highlight && typeof value === "number" && value > 0 ? "border-status-pending/30 bg-status-pending/5" : "border-border bg-card"}`}>
-    <div className="flex items-center gap-2">
-      <span className="text-lg">{icon}</span>
-      <div>
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className={`text-lg font-bold ${highlight && typeof value === "number" && value > 0 ? "text-status-pending" : "text-foreground"}`}>{value}</p>
-      </div>
-    </div>
-  </div>
-);
 
 export default BranchManagerHome;

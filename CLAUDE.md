@@ -196,6 +196,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [73 사업자 가계부 — 사업자마다 통장 · 카드 내역 · 비용(지출 − 돌려받음) · 급여는 일한 달 · 자동 분류 · 통장 엑셀 올리기(같은 거래 한 번) · 순이익 연결(운영본부 비용을 가계부가 채움) · 153OS 월별 손익 자동 맞춤 · 대표님 · 회계매니저만](docs/features/73-사업자-가계부.md) — `src/lib/bizLedger.ts` · `src/components/ops/biz/` · Edge `biz-os-sync`
 - [74 수험생 할인 — 수험표 올리고 바로 할인 결제(가입 중에도) · 가격표 월 값 · 총 혜택 · 한 사람 한 번 · 결제 지킴 트리거 · 선릉역점 12/31까지](docs/features/74-수험생-할인.md) — `src/lib/examPromo.ts` · `src/components/membership/ExamPromoCard.tsx`
 - [75 앱 결제 모아 보기 — 관리자 대시보드 「앱 결제」 칸 · 누가 언제 무엇을 얼마에 · 결제 대기 숨김 · DB 변경 없음](docs/features/75-앱-결제-모아-보기.md) — `src/lib/appPayReport.ts` · `src/components/admin/AppPayReportPanel.tsx`
+- [76 회원관리 · 설정 간단하게 — 「오늘」 카드 하나 · 할 일 · 바로가기 칸 · 회원 줄 한 줄 · 설정 한 줄 칸 4묶음 · 운영 보드 열기 고침](docs/features/76-회원관리-설정-간단하게.md) — `src/pages/BranchManagerHome.tsx` · `src/components/settings/SettingsList.tsx`
 
 ### Supabase 연결
 

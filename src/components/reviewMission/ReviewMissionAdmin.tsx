@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronRight, ExternalLink, Loader2, Star, X } from "lucide-react";
 import { toast } from "sonner";
 
+import { QuickTile } from "@/components/admin/QuickTile";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { giftLine } from "@/lib/cardDeco";
 import {
@@ -344,13 +345,15 @@ export const ReviewMissionAdminSheet = ({ open, onClose }: { open: boolean; onCl
 
 /** 지점장 · 코치 홈 입구 카드.
  *  관리자 홈은 휴대폰 판(lg:hidden)과 PC 판(hidden lg:flex)을 함께 그려 이 카드가 두 개 붙는다.
- *  알림 주소 ?review=1 은 지금 화면에 보이는 판(layout)만 받는다 — 둘 다 열면 숨은 창이 스크롤 잠금 · 뒤로가기를 쥐고 남는다(2026-11-23 점검). */
-const ReviewMissionAdminCard = ({ layout }: { layout?: "mobile" | "desktop" }) => {
+ *  알림 주소 ?review=1 은 지금 화면에 보이는 판(layout)만 받는다 — 둘 다 열면 숨은 창이 스크롤 잠금 · 뒤로가기를 쥐고 남는다(2026-11-23 점검).
+ *  variant (2026-12-03 회원관리 정리) — todo: 확인할 인증이 있을 때만 카드(알림 주소도 이쪽이 받는다) · tile: 「바로가기」 칸(알림 주소는 안 받음) */
+const ReviewMissionAdminCard = ({ layout, variant = "card" }: { layout?: "mobile" | "desktop"; variant?: "card" | "todo" | "tile" }) => {
   const { data } = useReviewAdminBoard(null);
   const [open, setOpen] = useState(false);
   const { search, pathname } = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
+    if (variant === "tile") return;
     const q = new URLSearchParams(search);
     if (q.get("review") !== "1") return;
     if (layout && typeof window !== "undefined" && typeof window.matchMedia === "function") {
@@ -361,10 +364,20 @@ const ReviewMissionAdminCard = ({ layout }: { layout?: "mobile" | "desktop" }) =
     q.delete("review");
     const rest = q.toString();
     navigate(`${pathname}${rest ? `?${rest}` : ""}`, { replace: true });
-  }, [search, pathname, navigate, layout]);
+  }, [search, pathname, navigate, layout, variant]);
   if (!data?.available) return null;
+  if (variant === "tile") {
+    return (
+      <>
+        <QuickTile icon="star" label="리뷰 미션" onClick={() => setOpen(true)} />
+        <ReviewMissionAdminSheet open={open} onClose={() => setOpen(false)} />
+      </>
+    );
+  }
+  const showCard = variant !== "todo" || data.pending > 0;
   return (
     <>
+      {showCard && (
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -386,6 +399,7 @@ const ReviewMissionAdminCard = ({ layout }: { layout?: "mobile" | "desktop" }) =
         )}
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
       </button>
+      )}
       <ReviewMissionAdminSheet open={open} onClose={() => setOpen(false)} />
     </>
   );

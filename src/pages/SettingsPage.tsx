@@ -6,9 +6,9 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Save, Plus, Trash2, Pencil, Check, X, ArrowRightLeft, Clock, ChevronRight, LogOut, Fingerprint } from "lucide-react";
+import { ArrowLeft, Save, Plus, Trash2, Pencil, Check, X, Clock, LogOut } from "lucide-react";
 import { canUsePasskey, registerPasskey } from "@/lib/passkey";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Select,
@@ -30,6 +30,7 @@ import TextScaleToggle from "@/components/profile/TextScaleToggle";
 import AccountDeleteDialog from "@/components/account/AccountDeleteDialog";
 import AppShareCard from "@/components/share/AppShareCard";
 import GuardianLinkCard from "@/components/guardian/GuardianLinkCard";
+import { SettingsExpandRow, SettingsGroup, SettingsLinkRow, SettingsSwitchRow } from "@/components/settings/SettingsList";
 
 // ── Home widget toggle helpers ──
 const HOME_PREFS_KEY = "home-widget-prefs";
@@ -79,6 +80,9 @@ const SettingsPage = () => {
   const navigate = useNavigate();
   const { profile, user, role, realRole, viewAsMember, setViewAsMember, refreshProfile, signOut } = useAuth();
   const { data: branches } = useBranches();
+  // 알림(/settings?guardian=1)으로 오면 「엄마 · 아빠 연결」 칸을 펼쳐 둔다 (카드가 스스로 그 자리로 내려간다)
+  const [searchParams] = useSearchParams();
+  const guardianLink = searchParams.get("guardian") === "1";
   const { resetOnboarding } = useOnboardingState();
   const qc = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false); // 계정 삭제 확인 창
@@ -334,328 +338,29 @@ const SettingsPage = () => {
     }
   };
 
+  const shortBranch = (n: string | null | undefined) => (n || "미지정").replace(/^153복싱짐\s*/, "");
+  const isStaff = role === "coach" || role === "admin" || role === "branch_manager" || role === "super_admin";
+  const showAdminGroup = isAdmin || isRealSuperAdmin;
+
+  // 2026-12-03 대표님 「설정탭 … 너무 많은 글과 내가 보기 편하게 심플하게 정리해줘」 —
+  //   칸 20개(설명 글이 긴 카드)를 한 줄 칸 4묶음으로: 내 계정 / 화면 · 알림 / 관리자(대표님 · 관리자만) / 기타.
+  //   자세한 설정은 칸을 누르면 그 자리에서 펼쳐진다. 겹치던 '소속 지점' 고르기(관리자)는 '테스트 지점' 하나로 합쳤고,
+  //   관리자 계정은 '지점 이전 요청'(바로 바꾸면 되는 칸)을 보지 않는다.
   return (
     <div className="light-surface min-h-screen mx-auto max-w-lg px-4 pb-24 pt-4">
       <div className="mb-6 flex items-center gap-3">
-        <button onClick={() => navigate(-1)} className="rounded-full bg-secondary p-2 active:scale-95">
+        <button onClick={() => navigate(-1)} aria-label="뒤로" className="rounded-full bg-secondary p-2 active:scale-95">
           <ArrowLeft className="h-5 w-5 text-secondary-foreground" />
         </button>
         <h1 className="text-title text-foreground">설정</h1>
       </div>
 
-      <div className="space-y-5">
-        {/* 테스트 지점 — 전체관리자 전용 (2026-10-15 대표님: "153본사 소속에서 선릉점·역삼점으로 선택할 수 있게").
-            누르면 내 소속 지점이 바로 바뀌어 그 지점 회원 화면(커뮤니티·랭킹·챌린지·라이브보드)으로 보인다.
-            앱에서 숨긴 지점(지점 관리 스위치 꺼짐)도 여기선 고를 수 있다 — 테스트용. '153본사' 로 누르면 원래대로. */}
-        {isRealSuperAdmin && (
-          <div className="animate-slide-up rounded-2xl border-2 border-primary/30 bg-primary/5 p-5 shadow-elev-1">
-            {/* 👀 회원으로 보기 (2026-10-21 대표님: "내 계정은 모든 기능에 회원으로 보기 기능을 넣어 줘") — lib/viewAsMember */}
-            <div className="mb-4 flex items-start justify-between gap-3 rounded-xl bg-card p-3.5 ring-1 ring-border">
-              <div className="min-w-0">
-                <p className="text-label font-black text-foreground">👀 회원으로 보기</p>
-                <p className="mt-0.5 text-label leading-relaxed text-muted-foreground">
-                  켜면 앱 전체(홈 · 하단 탭 · 메뉴 · 랭킹 · 커뮤니티 · 내정보)가 아래 지점의 <b className="text-foreground">일반 회원 화면</b>으로 보여요.
-                  관리자 버튼과 관리자 화면은 숨고, 화면 아래 띠를 누르면 바로 돌아와요. 이 폰에서만 켜져요.
-                </p>
-              </div>
-              <Switch
-                checked={viewAsMember}
-                aria-label="회원으로 보기"
-                onCheckedChange={(on) => {
-                  setViewAsMember(on);
-                  toast.success(on ? "회원 화면으로 보는 중이에요 · 아래 띠를 누르면 돌아와요" : "관리자 화면으로 돌아왔어요");
-                  if (on) navigate("/home");
-                }}
-              />
-            </div>
-            <h2 className="mb-1 text-body font-bold text-foreground">🧪 테스트 지점 바꾸기</h2>
-            <p className="mb-3 text-label leading-relaxed text-muted-foreground">
-              지금 <b className="text-foreground">{profile.branch_name || "미지정"}</b> 소속으로 보고 있어요. 지점을 누르면 그 지점 회원 화면으로 바로 바뀌어요.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {(branches || []).map((b) => {
-                const active = b.name === profile.branch_name;
-                const hidden = (b as { is_visible?: boolean }).is_visible === false;
-                return (
-                  <button
-                    key={b.id}
-                    type="button"
-                    disabled={switchingBranch || active}
-                    onClick={() => handleAdminSwitchBranch(b.name)}
-                    className={`rounded-pill border px-3.5 py-2 text-label font-bold transition-all active:scale-95 disabled:cursor-default ${
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-foreground hover:border-primary/50"
-                    }`}
-                  >
-                    {b.name.replace("153복싱짐 ", "")}
-                    {hidden && !active && <span className="ml-1 text-micro font-medium opacity-60">(숨김)</span>}
-                  </button>
-                );
-              })}
-            </div>
-            {switchingBranch && <p className="mt-2 text-label text-muted-foreground">바꾸는 중…</p>}
-            <p className="mt-2 text-label text-muted-foreground">
-              테스트가 끝나면 '153본사'를 눌러 원래대로 돌려 주세요. 전체관리자 계정은 회원 랭킹에 들어가지 않아요.
-            </p>
-          </div>
-        )}
-
-        {/* 레벨 테스트 — 체험용 계정·전체 관리자만 (그 외 계정엔 카드가 스스로 안 그려진다) */}
-        <LevelTestCard />
-
-        {/* 마이복서153 공유하기 — 공유 창(카톡 · 문자) · 링크 복사 · QR (2026-11-12 대표님 「마이복서 153앱 공유기능 만들어줘 설정에」) */}
-        <AppShareCard />
-
-        {/* 엄마 · 아빠 연결 — 보호자에게 링크 보내기 · 연결 보기 · 데스크 요청 수락 (2026-11-23). 회원에게만, 기능이 켜졌을 때만 */}
-        <GuardianLinkCard />
-
-        {/* 65-O: 화면 모드 (다크/라이트) — next-themes 기반 */}
-        <div className="animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1">
-          <h2 className="mb-3 text-body font-bold text-foreground">화면 모드</h2>
-          <ThemeToggle variant="segment" />
-        </div>
-
-        {/* 글씨 크기 — 내정보와 같은 칸 (2026-10-28 리디자인 · lib/textScale) */}
-        <TextScaleToggle />
-
-        {/* 📲 휴대폰 알림 — 이 기기 켜기 · 끄기 · 테스트 (2026-10-01) */}
-        <PushOptInCard variant="settings" />
-
-        {/* Home Widget Toggles */}
-        <div className="animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1">
-          <h2 className="mb-4 text-body font-bold text-foreground">홈 화면 설정</h2>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-body font-medium text-foreground">리스타트 루틴</p>
-                <p className="text-label text-muted-foreground">복귀 배너 표시 (5일+ 미활동 시)</p>
-              </div>
-              <Switch checked={widgetPrefs.showRestartRoutine} onCheckedChange={() => toggleWidget("showRestartRoutine")} />
-            </div>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-body font-medium text-foreground">이번 주 추천</p>
-                <p className="text-label text-muted-foreground">주간 처방 카드 표시</p>
-              </div>
-              <Switch checked={widgetPrefs.showWeeklyPrescription} onCheckedChange={() => toggleWidget("showWeeklyPrescription")} />
-            </div>
-          </div>
-        </div>
-
-        {/* 온보딩 · 레벨업 안내 다시 보기 — 저빈도라 기본 접힘(더보기).
-            2026-11-27 옛 오삼 환영 인사 · 오삼 5단계 가이드 · 7일 캠프는 레벨업 안내(새 튜토리얼 5장)로 바뀌었다 */}
-        <details className="group animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1" style={{ animationDelay: "0.01s" }}>
-          <summary className="flex cursor-pointer list-none items-center justify-between text-body font-bold text-foreground [&::-webkit-details-marker]:hidden">
-            <span>온보딩 / 레벨업 안내 다시 보기</span>
-            <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" />
-          </summary>
-          <p className="mb-3 mt-3 text-label leading-relaxed text-muted-foreground">
-            · <strong>온보딩</strong> — 마이복서153 소개 슬라이드<br />
-            · <strong>레벨업 안내</strong> — 트레이닝으로 레벨이 오르는 방법과 보상 (5장)
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => {
-                resetOnboarding();
-                navigate("/onboarding");
-              }}
-              className="rounded-xl bg-primary/10 px-4 py-2.5 text-body font-bold text-primary transition-all active:scale-95"
-            >
-              온보딩 다시 보기
-            </button>
-            <button
-              type="button"
-              onClick={() => openLevelGuide("settings")}
-              className="rounded-xl bg-reward/15 px-4 py-2.5 text-body font-bold text-reward transition-all active:scale-95"
-            >
-              레벨업 안내 다시 보기
-            </button>
-          </div>
-        </details>
-
-        {/* 153 다이어트 — feature flag off 유저에겐 아무것도 렌더되지 않음 */}
-        <DietSettingsSection />
-
-        {/* Profile Edit */}
-        <div className="animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1" style={{ animationDelay: "0.03s" }}>
-          <h2 className="mb-4 text-body font-bold text-foreground">프로필 수정</h2>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name" className="text-body text-muted-foreground">이름</Label>
-              <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="이름을 입력하세요" className="rounded-xl" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="nickname" className="text-body text-muted-foreground">닉네임</Label>
-              <Input id="nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="닉네임을 입력하세요" maxLength={12} className="rounded-xl" />
-              <p className="text-label text-muted-foreground">
-                12자 이내 · 순위·라이센스·사이니지 TV에 이 이름이 보여요. 닉네임을 정하면 실명 대신 닉네임으로 보여요.
-              </p>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-body text-muted-foreground">소속 지점</Label>
-              {isAdmin ? (
-                <>
-                  <Select value={profile.branch_name || ""} onValueChange={handleAdminSwitchBranch} disabled={switchingBranch}>
-                    <SelectTrigger className="rounded-xl">
-                      <SelectValue placeholder="지점 선택" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(branches || []).map(b => (
-                        <SelectItem key={b.id} value={b.name}>{b.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-label text-muted-foreground">
-                    전체관리자는 바로 전환돼요 — 고른 지점의 회원 화면(커뮤니티·챌린지·라이브보드)을 그대로 체험할 수 있습니다.
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="rounded-xl border border-border bg-muted/30 px-4 py-3 text-body text-foreground">
-                    {profile.branch_name || "미지정"}
-                  </div>
-                  <p className="text-label text-muted-foreground">지점 변경은 아래 '지점 이전 요청'을 이용해주세요</p>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground shadow-md transition-all active:scale-[0.98] disabled:opacity-50"
-        >
-          <Save className="h-4 w-4" />
-          {saving ? "저장 중..." : "저장하기"}
-        </button>
-
-        {/* 지문·얼굴 로그인 — 지원하는 기기·주소에서만 보인다 */}
-        {passkeyReady && (
-          <div className="animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1" style={{ animationDelay: "0.03s" }}>
-            <h2 className="mb-1 text-body font-bold text-foreground">지문·얼굴 로그인</h2>
-            <p className="mb-3 text-label text-muted-foreground">
-              이 기기를 등록해두면 다음부터 비밀번호나 카카오 없이 지문·얼굴만으로 바로 들어올 수 있어요.
-              지문 정보는 기기 안에만 저장되고 서버로 전송되지 않습니다.
-            </p>
-            {passkeyDone ? (
-              <div className="flex items-center gap-2 rounded-xl border border-status-complete/30 bg-status-complete/5 px-4 py-3">
-                <Check className="h-4 w-4 text-status-complete" />
-                <span className="text-body font-medium text-foreground">이 기기 등록됨</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={handleRegisterPasskey}
-                disabled={passkeyBusy}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card py-3 text-body font-medium text-foreground transition-all hover:bg-muted active:scale-[0.98] disabled:opacity-50"
-              >
-                <Fingerprint className="h-5 w-5" />
-                {passkeyBusy ? "기기 확인 중…" : "이 기기 등록하기"}
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* 계정 연결 — 구글 로그인을 기존 아이디 계정에 연결 (Supabase identity linking) */}
-        <div className="animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1" style={{ animationDelay: "0.04s" }}>
-          <h2 className="mb-1 text-body font-bold text-foreground">계정 연결</h2>
-          <p className="mb-3 text-label text-muted-foreground">
-            구글 계정을 연결하면, 다음부터 로그인 화면의 구글 버튼으로도 지금 이 계정에 그대로 로그인할 수 있어요.
-          </p>
-          {googleLinked ? (
-            <div className="flex items-center gap-2 rounded-xl border border-status-complete/30 bg-status-complete/5 px-4 py-3">
-              <Check className="h-4 w-4 text-status-complete" />
-              <span className="text-body font-medium text-foreground">구글 계정 연결됨</span>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleLinkGoogle}
-              disabled={linkingGoogle}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-card py-3 text-body font-medium text-foreground transition-all hover:bg-muted active:scale-[0.98] disabled:opacity-50"
-            >
-              <svg className="h-5 w-5" viewBox="0 0 24 24">
-                <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/>
-                <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-                <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
-                <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-              </svg>
-              {linkingGoogle ? "구글로 이동 중…" : "구글 계정 연결하기"}
-            </button>
-          )}
-        </div>
-
-        {/* Branch Transfer Request */}
-        <div className="animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1" style={{ animationDelay: "0.05s" }}>
-          <h2 className="mb-4 flex items-center gap-2 text-body font-bold text-foreground">
-            <ArrowRightLeft className="h-4 w-4" /> 지점 이전 요청
-          </h2>
-
-          {hasPendingTransfer ? (
-            <div className="rounded-xl border border-status-pending/30 bg-status-pending/5 p-4">
-              <p className="text-body font-bold text-status-pending">⏳ 이전 요청 대기 중</p>
-              <p className="mt-1 text-label text-muted-foreground">관장님 승인 후 지점이 변경됩니다</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {otherBranches.length > 0 ? (
-                <>
-                  <Select value={transferBranch} onValueChange={setTransferBranch}>
-                    <SelectTrigger className="rounded-xl">
-                      <SelectValue placeholder="이전할 지점 선택" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {otherBranches.map(b => (
-                        <SelectItem key={b.id} value={b.name}>{b.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <button
-                    onClick={() => transferBranch && requestTransferMut.mutate()}
-                    disabled={!transferBranch || requestTransferMut.isPending}
-                    className="w-full rounded-xl bg-primary py-2.5 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50"
-                  >
-                    {requestTransferMut.isPending ? "요청 중..." : "이전 요청하기"}
-                  </button>
-                </>
-              ) : (
-                <p className="text-center text-body text-muted-foreground">이전 가능한 지점이 없습니다</p>
-              )}
-            </div>
-          )}
-
-          {/* Transfer history */}
-          {transferRequests && transferRequests.length > 0 && (
-            <div className="mt-4 space-y-2">
-              <p className="text-label font-bold text-muted-foreground flex items-center gap-1">
-                <Clock className="h-3 w-3" /> 이전 이력
-              </p>
-              {transferRequests.map((req: any) => (
-                <div key={req.id} className="flex items-center justify-between rounded-lg bg-muted/30 px-3 py-2">
-                  <div>
-                    <p className="text-label text-foreground">{req.from_branch} → {req.to_branch}</p>
-                    <p className="text-label text-muted-foreground">{new Date(req.created_at).toLocaleDateString("ko-KR")}</p>
-                  </div>
-                  <span className={`text-micro font-bold ${
-                    req.status === "approved" ? "text-status-complete" :
-                    req.status === "rejected" ? "text-destructive" :
-                    "text-status-pending"
-                  }`}>
-                    {req.status === "approved" ? "✅ 승인" : req.status === "rejected" ? "❌ 반려" : "⏳ 대기"}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Manager: Pending Branch Transfers */}
+      <div className="space-y-6">
+        {/* 지점 이전 승인 대기 — 관장님 · 지점장님 할 일 (있을 때만 맨 위) */}
         {isManager && branchTransfers && branchTransfers.length > 0 && (
-          <div className="animate-slide-up rounded-2xl border border-status-pending/20 bg-card p-5 shadow-elev-1" style={{ animationDelay: "0.1s" }}>
-            <h2 className="mb-4 text-body font-bold text-foreground">지점 이전 승인 대기</h2>
-            <div className="space-y-3">
+          <div className="rounded-2xl border border-status-pending/30 bg-card p-4 shadow-elev-1">
+            <h2 className="mb-3 text-body font-bold text-foreground">지점 이전 승인 대기 {branchTransfers.length}건</h2>
+            <div className="space-y-2">
               {branchTransfers.map((req: any) => (
                 <div key={req.id} className="rounded-xl border border-border bg-background p-3">
                   <p className="text-body font-medium text-foreground">{req.from_branch} → {req.to_branch}</p>
@@ -682,145 +387,331 @@ const SettingsPage = () => {
           </div>
         )}
 
-        {/* Admin: 런칭 이벤트 기간 (TV2 보드 · 153 챌린지 이벤트 탭) */}
-        {isAdmin && <LaunchEventSettingsCard />}
-
-        {/* Admin: 마일리지 적립 규칙 (출석 · 레벨업 · 타이틀매치 승급) */}
-        {isAdmin && <MileageSettingsCard />}
-
-        {/* Admin: 웰컴 편지 — 회원님께 / 코치님께 (관리자 계정엔 자동으로 안 뜬다 → 미리보기) */}
-        {isAdmin && <WelcomeLetterSettingsCard />}
-
-        {/* Admin: Branch Management */}
-        {isAdmin && (
-          <div className="animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1" style={{ animationDelay: "0.15s" }}>
-            <h2 className="mb-1 text-body font-bold text-foreground">지점 관리</h2>
-            <p className="mb-4 text-label leading-relaxed text-muted-foreground">
-              스위치를 끈 지점은 랭킹 · 명예의 전당 · 지점 선택에서 안 보여요. 회원·출석 기록은 지워지지 않고, 켜면 바로 돌아와요.
-            </p>
-            <div className="mb-4 flex gap-2">
-              <Input
-                value={newBranch}
-                onChange={(e) => setNewBranch(e.target.value)}
-                placeholder="새 지점명 입력"
-                className="rounded-xl"
-                onKeyDown={(e) => e.key === "Enter" && handleAddBranch()}
-              />
+        {/* ── 내 계정 ── */}
+        <SettingsGroup title="내 계정">
+          <SettingsExpandRow label="이름 · 닉네임" value={profile.nickname || profile.name || undefined}>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="name" className="text-body text-muted-foreground">이름</Label>
+                <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="이름을 입력하세요" className="rounded-xl" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="nickname" className="text-body text-muted-foreground">닉네임</Label>
+                <Input id="nickname" value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="닉네임을 입력하세요" maxLength={12} className="rounded-xl" />
+                <p className="text-label text-muted-foreground">12자 이내 · 순위와 체육관 TV에 이 이름이 보여요</p>
+              </div>
               <button
-                onClick={handleAddBranch}
-                disabled={addingBranch || !newBranch.trim()}
-                className="flex shrink-0 items-center gap-1 rounded-xl bg-primary px-4 py-2 text-body font-bold text-primary-foreground transition-all active:scale-95 disabled:opacity-50"
+                onClick={handleSave}
+                disabled={saving}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50"
               >
-                <Plus className="h-4 w-4" /> 추가
+                <Save className="h-4 w-4" />
+                {saving ? "저장 중..." : "저장하기"}
               </button>
             </div>
-            <div className="space-y-2">
-              {(branches || []).map((b) => (
-                <div key={b.id} className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2">
-                  {editingId === b.id ? (
-                    <>
-                      <Input value={editingName} onChange={(e) => setEditingName(e.target.value)}
-                        className="h-8 flex-1 rounded-lg text-body" onKeyDown={(e) => e.key === "Enter" && handleEditBranch(b.id)} autoFocus />
-                      <button onClick={() => handleEditBranch(b.id)} className="rounded-lg bg-status-complete/20 p-1.5 text-status-complete active:scale-95">
-                        <Check className="h-4 w-4" />
-                      </button>
-                      <button onClick={() => setEditingId(null)} className="rounded-lg bg-muted p-1.5 text-muted-foreground active:scale-95">
-                        <X className="h-4 w-4" />
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <span className={`flex-1 text-body ${(b as { is_visible?: boolean }).is_visible === false ? "text-muted-foreground line-through" : "text-foreground"}`}>{b.name}</span>
-                      <Switch
-                        checked={(b as { is_visible?: boolean }).is_visible !== false}
-                        onCheckedChange={(on) => toggleBranchVisible(b.id, on)}
-                        aria-label={`${b.name} 앱에 보이기`}
-                      />
-                      <button onClick={() => { setEditingId(b.id); setEditingName(b.name); }}
-                        className="rounded-lg bg-muted p-1.5 text-muted-foreground transition-colors hover:text-foreground active:scale-95">
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button onClick={() => handleDeleteBranch(b.id, b.name)}
-                        className="rounded-lg bg-destructive/10 p-1.5 text-destructive transition-colors hover:bg-destructive/20 active:scale-95">
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </>
-                  )}
+          </SettingsExpandRow>
+
+          {passkeyReady && (
+            <SettingsLinkRow
+              label="지문 · 얼굴 로그인"
+              value={passkeyDone ? "등록됨" : passkeyBusy ? "확인 중…" : "이 기기 등록"}
+              onClick={passkeyDone ? undefined : handleRegisterPasskey}
+              disabled={passkeyBusy}
+            />
+          )}
+
+          <SettingsLinkRow
+            label="구글 계정 연결"
+            value={googleLinked ? "연결됨" : linkingGoogle ? "이동 중…" : "연결하기"}
+            onClick={googleLinked ? undefined : handleLinkGoogle}
+            disabled={linkingGoogle}
+          />
+
+          {/* 지점 옮기기 — 회원 · 코치님 (관리자는 아래 '테스트 지점'에서 바로 바꾼다) */}
+          {!isAdmin && (
+            <SettingsExpandRow label="지점 옮기기" value={hasPendingTransfer ? "승인 대기" : shortBranch(profile.branch_name)}>
+              {hasPendingTransfer ? (
+                <div className="rounded-xl border border-status-pending/30 bg-status-pending/5 p-4">
+                  <p className="text-body font-bold text-status-pending">이전 요청 대기 중</p>
+                  <p className="mt-1 text-label text-muted-foreground">관장님이 승인하면 지점이 바뀌어요</p>
                 </div>
-              ))}
-              {(!branches || branches.length === 0) && (
-                <p className="py-3 text-center text-body text-muted-foreground">등록된 지점이 없습니다</p>
+              ) : otherBranches.length > 0 ? (
+                <div className="space-y-3">
+                  <Select value={transferBranch} onValueChange={setTransferBranch}>
+                    <SelectTrigger className="rounded-xl">
+                      <SelectValue placeholder="옮길 지점 선택" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {otherBranches.map((b) => (
+                        <SelectItem key={b.id} value={b.name}>{b.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <button
+                    onClick={() => transferBranch && requestTransferMut.mutate()}
+                    disabled={!transferBranch || requestTransferMut.isPending}
+                    className="w-full rounded-xl bg-primary py-2.5 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {requestTransferMut.isPending ? "요청 중..." : "이전 요청하기"}
+                  </button>
+                </div>
+              ) : (
+                <p className="text-center text-body text-muted-foreground">옮길 수 있는 지점이 없어요</p>
               )}
-            </div>
+
+              {transferRequests && transferRequests.length > 0 && (
+                <div className="mt-4 space-y-2">
+                  <p className="flex items-center gap-1 text-label font-bold text-muted-foreground">
+                    <Clock className="h-3 w-3" /> 이전 이력
+                  </p>
+                  {transferRequests.map((req: any) => (
+                    <div key={req.id} className="flex items-center justify-between rounded-lg bg-muted/30 px-3 py-2">
+                      <div>
+                        <p className="text-label text-foreground">{req.from_branch} → {req.to_branch}</p>
+                        <p className="text-label text-muted-foreground">{new Date(req.created_at).toLocaleDateString("ko-KR")}</p>
+                      </div>
+                      <span
+                        className={`text-micro font-bold ${
+                          req.status === "approved" ? "text-status-complete" : req.status === "rejected" ? "text-destructive" : "text-status-pending"
+                        }`}
+                      >
+                        {req.status === "approved" ? "승인" : req.status === "rejected" ? "반려" : "대기"}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SettingsExpandRow>
+          )}
+
+          {/* 엄마 · 아빠 연결 — 회원에게만 · 기능이 켜졌을 때만(아니면 칸이 숨는다). 알림(/settings?guardian=1)으로 오면 펼쳐 둔다 */}
+          <SettingsExpandRow label="엄마 · 아빠 연결" embed defaultOpen={guardianLink}>
+            <GuardianLinkCard />
+          </SettingsExpandRow>
+        </SettingsGroup>
+
+        {/* ── 화면 · 알림 ── */}
+        <SettingsGroup title="화면 · 알림">
+          <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
+            <span className="min-w-0 flex-1 text-body font-medium text-foreground">화면 모드</span>
+            <ThemeToggle variant="segment" className="w-52 shrink-0" />
           </div>
+          <SettingsExpandRow label="글씨 크기" embed>
+            <TextScaleToggle />
+          </SettingsExpandRow>
+          <SettingsExpandRow label="휴대폰 알림" embed>
+            <PushOptInCard variant="settings" />
+          </SettingsExpandRow>
+          <SettingsExpandRow label="홈 화면 표시">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-body font-medium text-foreground">리스타트 루틴</p>
+                  <p className="text-label text-muted-foreground">5일 넘게 안 오면 복귀 배너</p>
+                </div>
+                <Switch checked={widgetPrefs.showRestartRoutine} onCheckedChange={() => toggleWidget("showRestartRoutine")} aria-label="리스타트 루틴" />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-body font-medium text-foreground">이번 주 추천</p>
+                  <p className="text-label text-muted-foreground">주간 처방 카드</p>
+                </div>
+                <Switch checked={widgetPrefs.showWeeklyPrescription} onCheckedChange={() => toggleWidget("showWeeklyPrescription")} aria-label="이번 주 추천" />
+              </div>
+            </div>
+          </SettingsExpandRow>
+          {/* 153 다이어트 알림 — 기능이 켜진 회원에게만 (아니면 칸이 숨는다) */}
+          <SettingsExpandRow label="153 다이어트 알림" embed>
+            <DietSettingsSection />
+          </SettingsExpandRow>
+        </SettingsGroup>
+
+        {/* ── 관리자 — 대표님 · 관리자만. '회원으로 보기' 중에도 대표님 계정엔 보여야 끌 수 있다 ── */}
+        {showAdminGroup && (
+          <SettingsGroup title="관리자">
+            {isRealSuperAdmin && (
+              <SettingsSwitchRow
+                label="👀 회원으로 보기"
+                sub="관리자 화면을 숨기고 회원 화면으로 · 이 폰에서만"
+                checked={viewAsMember}
+                onCheckedChange={(on) => {
+                  setViewAsMember(on);
+                  toast.success(on ? "회원 화면으로 보는 중이에요 · 아래 띠를 누르면 돌아와요" : "관리자 화면으로 돌아왔어요");
+                  if (on) navigate("/home");
+                }}
+              />
+            )}
+            {/* 테스트 지점 — 누르면 내 소속 지점이 바로 바뀌어 그 지점 회원 화면으로 보인다 (2026-10-15).
+                앱에서 숨긴 지점도 고를 수 있다. 예전 '프로필 수정'의 소속 지점 고르기와 같은 일이라 여기 하나로 합쳤다 */}
+            <SettingsExpandRow label="테스트 지점" value={switchingBranch ? "바꾸는 중…" : shortBranch(profile.branch_name)}>
+              <div className="flex flex-wrap gap-2">
+                {(branches || []).map((b) => {
+                  const active = b.name === profile.branch_name;
+                  const hidden = (b as { is_visible?: boolean }).is_visible === false;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      disabled={switchingBranch || active}
+                      onClick={() => handleAdminSwitchBranch(b.name)}
+                      className={`rounded-pill border px-3.5 py-2 text-label font-bold transition-all active:scale-95 disabled:cursor-default ${
+                        active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:border-primary/50"
+                      }`}
+                    >
+                      {shortBranch(b.name)}
+                      {hidden && !active && <span className="ml-1 text-micro font-medium opacity-60">(숨김)</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-label text-muted-foreground">끝나면 '153본사'로 돌려 주세요</p>
+            </SettingsExpandRow>
+            {/* 레벨 테스트 — 체험용 계정 · 전체관리자만 (그 외엔 카드가 비어 칸이 숨는다) */}
+            <SettingsExpandRow label="레벨 테스트" embed>
+              <LevelTestCard />
+            </SettingsExpandRow>
+            {isAdmin && (
+              <>
+                <SettingsExpandRow label="런칭 이벤트 기간" embed>
+                  <LaunchEventSettingsCard />
+                </SettingsExpandRow>
+                <SettingsExpandRow label="마일리지 규칙" embed>
+                  <MileageSettingsCard />
+                </SettingsExpandRow>
+                <SettingsExpandRow label="웰컴 편지" embed>
+                  <WelcomeLetterSettingsCard />
+                </SettingsExpandRow>
+                <SettingsExpandRow label="지점 관리" value={branches ? `${branches.length}곳` : undefined}>
+                  <p className="mb-3 text-label text-muted-foreground">스위치를 끈 지점은 랭킹 · 지점 선택에서 안 보여요 · 기록은 그대로</p>
+                  <div className="mb-3 flex gap-2">
+                    <Input
+                      value={newBranch}
+                      onChange={(e) => setNewBranch(e.target.value)}
+                      placeholder="새 지점명 입력"
+                      className="rounded-xl"
+                      onKeyDown={(e) => e.key === "Enter" && handleAddBranch()}
+                    />
+                    <button
+                      onClick={handleAddBranch}
+                      disabled={addingBranch || !newBranch.trim()}
+                      className="flex shrink-0 items-center gap-1 rounded-xl bg-primary px-4 py-2 text-body font-bold text-primary-foreground transition-all active:scale-95 disabled:opacity-50"
+                    >
+                      <Plus className="h-4 w-4" /> 추가
+                    </button>
+                  </div>
+                  <div className="space-y-2">
+                    {(branches || []).map((b) => (
+                      <div key={b.id} className="flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2">
+                        {editingId === b.id ? (
+                          <>
+                            <Input
+                              value={editingName}
+                              onChange={(e) => setEditingName(e.target.value)}
+                              className="h-8 flex-1 rounded-lg text-body"
+                              onKeyDown={(e) => e.key === "Enter" && handleEditBranch(b.id)}
+                              autoFocus
+                            />
+                            <button onClick={() => handleEditBranch(b.id)} className="rounded-lg bg-status-complete/20 p-1.5 text-status-complete active:scale-95">
+                              <Check className="h-4 w-4" />
+                            </button>
+                            <button onClick={() => setEditingId(null)} className="rounded-lg bg-muted p-1.5 text-muted-foreground active:scale-95">
+                              <X className="h-4 w-4" />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span
+                              className={`flex-1 text-body ${
+                                (b as { is_visible?: boolean }).is_visible === false ? "text-muted-foreground line-through" : "text-foreground"
+                              }`}
+                            >
+                              {b.name}
+                            </span>
+                            <Switch
+                              checked={(b as { is_visible?: boolean }).is_visible !== false}
+                              onCheckedChange={(on) => toggleBranchVisible(b.id, on)}
+                              aria-label={`${b.name} 앱에 보이기`}
+                            />
+                            <button
+                              onClick={() => {
+                                setEditingId(b.id);
+                                setEditingName(b.name);
+                              }}
+                              aria-label={`${b.name} 이름 고치기`}
+                              className="rounded-lg bg-muted p-1.5 text-muted-foreground transition-colors hover:text-foreground active:scale-95"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteBranch(b.id, b.name)}
+                              aria-label={`${b.name} 지우기`}
+                              className="rounded-lg bg-destructive/10 p-1.5 text-destructive transition-colors hover:bg-destructive/20 active:scale-95"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                    {(!branches || branches.length === 0) && <p className="py-3 text-center text-body text-muted-foreground">등록된 지점이 없어요</p>}
+                  </div>
+                </SettingsExpandRow>
+              </>
+            )}
+          </SettingsGroup>
         )}
 
-        {/* 65-S: 마이페이지에서 이관 — 회원관리/가이드/153다이어트/로그아웃 */}
-        <div className="animate-slide-up rounded-2xl border border-border bg-card shadow-elev-1" style={{ animationDelay: "0.18s" }}>
-          <h2 className="border-b border-border px-5 py-4 text-body font-bold text-foreground">메뉴</h2>
-          {/* (2026-11-27) '화면 커스텀 도구'(옛 7일 캠프 편집)는 레벨업 안내로 바뀌어 뺐다 */}
-          {(role === "coach" || role === "admin" || role === "branch_manager" || role === "super_admin") && (
-            <button onClick={() => navigate("/manager")} className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50">
-              <div className="flex items-center gap-3">
-                <span className="text-muted-foreground">📋</span>
-                <span className="text-body text-foreground">회원 관리</span>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </button>
-          )}
-          <button onClick={() => navigate("/guide")} className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50">
-            <div className="flex items-center gap-3">
-              <span className="text-muted-foreground">📖</span>
-              <span className="text-body text-foreground">가이드</span>
+        {/* ── 기타 ── */}
+        <SettingsGroup title="기타">
+          <SettingsExpandRow label="앱 공유하기" sub="카톡 · 문자 · QR" embed>
+            <AppShareCard />
+          </SettingsExpandRow>
+          {/* 온보딩 · 레벨업 안내 다시 보기 (2026-11-27 레벨업 안내 = 새 튜토리얼 5장) */}
+          <SettingsExpandRow label="안내 다시 보기">
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => {
+                  resetOnboarding();
+                  navigate("/onboarding");
+                }}
+                className="rounded-xl bg-primary/10 px-4 py-2.5 text-body font-bold text-primary transition-all active:scale-95"
+              >
+                앱 소개
+              </button>
+              <button
+                type="button"
+                onClick={() => openLevelGuide("settings")}
+                className="rounded-xl bg-reward/15 px-4 py-2.5 text-body font-bold text-reward transition-all active:scale-95"
+              >
+                레벨업 안내
+              </button>
             </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </button>
-          <button onClick={() => navigate("/diet")} className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50">
-            <div className="flex items-center gap-3">
-              <span className="text-muted-foreground">🥗</span>
-              <span className="text-body text-foreground">153 다이어트</span>
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </button>
-          {/* 정적 페이지(public/privacy, public/account-delete) — SPA 라우터 밖이라 a 태그로 이동 */}
-          <a href="/privacy" className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50">
-            <div className="flex items-center gap-3">
-              <span className="text-muted-foreground">📄</span>
-              <span className="text-body text-foreground">개인정보처리방침</span>
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </a>
+          </SettingsExpandRow>
+          {isStaff && <SettingsLinkRow label="회원 관리" onClick={() => navigate("/manager")} />}
+          <SettingsLinkRow label="가이드" onClick={() => navigate("/guide")} />
+          <SettingsLinkRow label="153 다이어트" onClick={() => navigate("/diet")} />
+          {/* 정적 페이지(public/privacy) — SPA 라우터 밖이라 a 태그로 이동 */}
+          <SettingsLinkRow label="개인정보처리방침" href="/privacy" />
           {/* 계정 삭제 — 앱 안에서 바로 요청 (App Store 심사 5.1.1, 2026-10-19). 자세한 안내는 창 안 링크(/account-delete) */}
-          <button
-            type="button"
-            onClick={() => setDeleteOpen(true)}
-            className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50"
-          >
-            <div className="flex items-center gap-3">
-              <span className="text-muted-foreground">🗑️</span>
-              <span className="text-body text-foreground">계정 삭제</span>
-            </div>
-            <ChevronRight className="h-4 w-4 text-muted-foreground" />
-          </button>
-          <AccountDeleteDialog
-            open={deleteOpen}
-            onOpenChange={setDeleteOpen}
-            onDone={async () => {
-              await signOut().catch(() => undefined);
-              navigate("/");
-            }}
-          />
-          <button
+          <SettingsLinkRow label="계정 삭제" onClick={() => setDeleteOpen(true)} />
+          <SettingsLinkRow
+            label="로그아웃"
+            danger
+            icon={<LogOut className="h-4 w-4 shrink-0 text-destructive" />}
             onClick={async () => {
               await signOut();
               navigate("/");
             }}
-            className="flex w-full items-center gap-3 px-4 py-4 active:bg-secondary/50"
-          >
-            <LogOut className="h-4 w-4 text-destructive" />
-            <span className="text-body text-destructive">로그아웃</span>
-          </button>
-        </div>
+          />
+        </SettingsGroup>
+        <AccountDeleteDialog
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+          onDone={async () => {
+            await signOut().catch(() => undefined);
+            navigate("/");
+          }}
+        />
       </div>
     </div>
   );

@@ -52,7 +52,8 @@ const AppShareCard = () => {
   return (
     <>
       <div className="animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1">
-        <div className="mb-4 flex items-center gap-3">
+        {/* data-embed-hide: 설정 「앱 공유하기」 칸 안에서는 칸 이름이 제목이라 이 머리를 숨긴다 (2026-12-03) */}
+        <div data-embed-hide className="mb-4 flex items-center gap-3">
           <img src={icon3dSrc("phone")} alt="" className="h-11 w-11 shrink-0 object-contain" />
           <div className="min-w-0">
             <h2 className="text-body font-bold text-foreground">마이복서153 공유하기</h2>

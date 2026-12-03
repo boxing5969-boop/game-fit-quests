@@ -4,11 +4,15 @@ import { ChevronRight } from "lucide-react";
 import { icon3dSrc } from "@/lib/emoji3d/map";
 import { boardTodoCount } from "@/lib/market153";
 import { useMarketBoard } from "@/services/marketService";
+import { QuickTile } from "@/components/admin/QuickTile";
 
-const MarketAdminEntryCard = ({ onOpen }: { onOpen: () => void }) => {
+/** variant (2026-12-03 회원관리 정리) — todo: 할 일이 있을 때만 카드 · tile: 「바로가기」 칸 */
+const MarketAdminEntryCard = ({ onOpen, variant = "card" }: { onOpen: () => void; variant?: "card" | "todo" | "tile" }) => {
   const { data: board } = useMarketBoard(null);
   if (!board?.available || !board.on) return null;
+  if (variant === "tile") return <QuickTile icon="glove_mint" label="마켓" onClick={onOpen} />;
   const todo = boardTodoCount(board.orders);
+  if (variant === "todo" && todo === 0) return null;
   return (
     <button
       type="button"

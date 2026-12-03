@@ -1,12 +1,14 @@
 // ═══════════════════════════════════════════════════════
-// DailyReportCard — 관장·코치 홈(/manager) 진입 일일 운영 리포트 카드
-// 오늘 출석/신규/제출/처리대기 등 실데이터 요약 (read-only)
-// 2026-09-28 — "브로제이 대조" 칸: 브로제이 화면과 같은 기준(회원 입장 건수·회원 인원·코치 인원)과
-//   앱 반영 인원, 그 차이(코치 회원권 입장·앱 미연결·문 거절)를 한눈에. 숫자는 출입 동기화가 1분마다 남긴다.
-// 153 브랜드: 블랙·차콜 베이스 + 민트(primary) 포인트 + 골드(reward) 강조
+// DailyReportCard — 회원관리(/manager) 맨 위 「오늘」 카드 (읽기 전용)
+// 2026-09-28 — "브로제이 대조": 브로제이 화면과 같은 기준(회원 입장 건수·회원 인원·코치 인원)과
+//   앱 반영 인원, 그 차이(코치 회원권 입장·앱 미연결·문 거절). 숫자는 출입 동기화가 1분마다 남긴다.
+// 2026-12-03 대표님 「회원관리탭 너무 복잡해 … 심플하게」 — 숫자 4칸(출석 · 신규 · 대기 · 회원) 하나로.
+//   아래 '전체 회원 · 승인대기' 숫자 칸과 합쳤고, 설명 문장 · 최근 7일 줄 · '운영 보드 · 라이브보드' 단추는 뺐다
+//   (운영은 바로 아래 탭 · 라이브보드는 「바로가기」). 오늘 제출 · 이번 주 승격 · 브로제이 대조는 한 줄 칩으로.
+// 153 브랜드: 흰 카드 + 민트(primary) 포인트 + 골드(reward) 강조
 // ═══════════════════════════════════════════════════════
-import type { ReactNode } from "react";
-import { Users, UserPlus, FileText, Clock, Activity, ChevronRight, CalendarDays, DoorOpen } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { useDailyOpsReport, type BrojCounts } from "@/hooks/useDailyOpsReport";
 
 interface DailyReportCardProps {
@@ -16,14 +18,14 @@ interface DailyReportCardProps {
   /** BranchManagerHome 가 이미 들고 있는 stats 재사용 (추가 쿼리 회피) */
   pendingCount?: number;
   todaySubmissions?: number;
-  /** 모바일에서만 전달 (데스크톱 좌측 패널엔 운영 탭이 없어 미전달) */
-  onOpenOperations?: () => void;
-  onOpenLiveBoard?: () => void;
-  /** 칸을 누르면 그 명단으로 (2026-10-15 대표님) — 앱 출석 → 출석자(운영 보드) · 오늘 신규 · 오늘 제출 · 처리 대기 → 승인 탭 */
+  totalMembers?: number;
+  weeklyLevelups?: number;
+  /** 칸을 누르면 그 명단으로 (2026-10-15 대표님) — 출석 → 운영 보드 · 신규 · 대기 → 승인 탭 · 회원 → 회원 목록 · 제출 칩 */
   onOpenAttendance?: () => void;
   onOpenNewToday?: () => void;
-  onOpenSubmissionsToday?: () => void;
   onOpenApprovals?: () => void;
+  onOpenMembers?: () => void;
+  onOpenSubmissionsToday?: () => void;
 }
 
 const todayLabel = () =>
@@ -56,173 +58,110 @@ const DailyReportCard = ({
   enabled,
   pendingCount,
   todaySubmissions,
-  onOpenOperations,
-  onOpenLiveBoard,
+  totalMembers,
+  weeklyLevelups,
   onOpenAttendance,
   onOpenNewToday,
-  onOpenSubmissionsToday,
   onOpenApprovals,
+  onOpenMembers,
+  onOpenSubmissionsToday,
 }: DailyReportCardProps) => {
   const { data, isLoading } = useDailyOpsReport({ branchName, isSuperAdmin, enabled });
+  const [brojOpen, setBrojOpen] = useState(false);
 
-  const checkins = data?.checkins ?? 0;
   const unique = data?.uniqueVisitors ?? 0;
   const newSignups = data?.newSignups ?? 0;
-  const activeNow = data?.activeNow ?? 0;
-  const weekCheckins = data?.weekCheckins ?? 0;
   const pending = pendingCount ?? 0;
   const submissions = todaySubmissions ?? 0;
+  const levelups = weeklyLevelups ?? 0;
   const broj = data?.broj ?? null;
-
-  // 방문 인원은 브로제이(문 출입) 기준이 있으면 그 숫자로 — 대표님이 브로제이 화면과 바로 맞춰 볼 수 있게.
-  const visitLine = broj
-    ? `오늘 회원 ${broj.total.memberPeople}명 방문 (입장 ${broj.total.memberEntries}건 · 브로제이 기준)`
-    : `오늘 ${unique}명 방문 (앱 출석 기준)`;
-  const summary = isLoading
-    ? "오늘 현황을 불러오는 중…"
-    : !broj && checkins === 0 && newSignups === 0 && submissions === 0
-      ? "오늘은 아직 출석·가입·제출 기록이 없습니다."
-      : visitLine +
-        (newSignups > 0 ? ` · 신규 ${newSignups}명` : "") +
-        (pending > 0 ? ` · 처리 대기 ${pending}건` : "");
   const brojOk = !!broj && broj.total.unlinkedPeople === 0;
+  const dash = (n: number | undefined) => (isLoading || n === undefined ? "–" : n.toLocaleString("ko-KR"));
+  const showChips = !isLoading && (submissions > 0 || levelups > 0 || !!broj);
 
   return (
-    <div className="mb-5 overflow-hidden rounded-3xl border border-border bg-card shadow-elev-1">
-      {/* 민트 포인트 액센트 (얇은 라인 — 넓은 면적 사용 금지) */}
-      <div className="h-1 w-full bg-primary" />
-      <div className="p-4">
-        {/* Header */}
-        <div className="mb-3 flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <CalendarDays className="h-4 w-4" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-foreground">오늘의 운영 리포트</p>
-            <p className="truncate text-[11px] text-muted-foreground">
-              {isSuperAdmin ? "전체 지점" : branchName || "우리 지점"} · {todayLabel()}
-            </p>
-          </div>
-        </div>
-
-        {/* Metric tiles */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <MetricTile
-            icon={<Users className="h-4 w-4 text-primary" />}
-            label="앱 출석"
-            value={isLoading ? "–" : unique}
-            sub={isLoading ? undefined : "회원만 · 코치 제외"}
-            onClick={onOpenAttendance}
-          />
-          <MetricTile
-            icon={<UserPlus className="h-4 w-4 text-reward" />}
-            label="오늘 신규"
-            value={isLoading ? "–" : newSignups}
-            gold={!isLoading && newSignups > 0}
-            onClick={onOpenNewToday}
-          />
-          <MetricTile
-            icon={<FileText className="h-4 w-4 text-primary" />}
-            label="오늘 제출"
-            value={isLoading ? "–" : submissions}
-            onClick={onOpenSubmissionsToday}
-          />
-          <MetricTile
-            icon={<Clock className="h-4 w-4 text-status-pending" />}
-            label="처리 대기"
-            value={isLoading ? "–" : pending}
-            highlight={!isLoading && pending > 0}
-            onClick={onOpenApprovals}
-          />
-        </div>
-
-        {/* 브로제이 대조 — 브로제이 화면과 같은 기준 + 앱 반영 인원과 차이 */}
-        {!isLoading && broj && (
-          <div className="mt-3 rounded-2xl border border-border bg-secondary/30 p-3">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-bold text-foreground">
-                <DoorOpen className="h-3.5 w-3.5 text-primary" /> 브로제이 대조
-              </span>
-              {broj.total.updatedAt && (
-                <span className="text-[10px] text-muted-foreground">{kstTime(broj.total.updatedAt)} 기준</span>
-              )}
-            </div>
-            <p className="text-sm font-bold text-foreground">
-              입장 {broj.total.memberEntries}건 · 회원 {broj.total.memberPeople}명
-              <span className="font-medium text-muted-foreground"> · 코치 {broj.total.staffPeople}명</span>
-            </p>
-            <p className={`mt-0.5 text-[11px] leading-relaxed ${brojOk ? "text-primary" : "text-status-pending"}`}>
-              {brojGapLine(broj.total)}
-            </p>
-            {broj.branches.length > 1 && (
-              <ul className="mt-2 space-y-0.5 border-t border-border/60 pt-2">
-                {broj.branches.map((b) => (
-                  <li key={b.branchName} className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="truncate text-muted-foreground">{shortBranch(b.branchName)}</span>
-                    <span className="shrink-0 tabular-nums text-foreground">
-                      입장 {b.memberEntries} · 회원 {b.memberPeople} · 앱 {b.appMemberPeople}
-                      {b.staffMemberPeople > 0 ? ` · 코치 ${b.staffMemberPeople}` : ""}
-                      {b.unlinkedPeople > 0 ? ` · 미연결 ${b.unlinkedPeople}` : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-
-        {/* Context line */}
-        <div className="mt-3 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <Activity className="h-3.5 w-3.5 text-primary" />
-          <span>
-            최근 7일 출석 {weekCheckins}회
-            {activeNow > 0 ? ` · 현재 진행중 ${activeNow}명` : ""}
-          </span>
-        </div>
-
-        {/* Summary */}
-        <p className="mt-2 text-xs leading-relaxed text-foreground/80">{summary}</p>
-
-        {/* Footer actions */}
-        {(onOpenOperations || onOpenLiveBoard) && (
-          <div className="mt-3 flex gap-2">
-            {onOpenOperations && (
-              <button
-                onClick={onOpenOperations}
-                className="flex flex-1 items-center justify-center gap-1 rounded-xl bg-primary/10 py-2.5 text-xs font-bold text-primary transition-all active:scale-95"
-              >
-                운영 보드 열기 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-            {onOpenLiveBoard && (
-              <button
-                onClick={onOpenLiveBoard}
-                className="flex flex-1 items-center justify-center gap-1 rounded-xl border border-border bg-card py-2.5 text-xs font-bold text-foreground transition-all active:scale-95"
-              >
-                라이브보드 <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
-        )}
+    <section aria-label="오늘" className="mb-4 rounded-2xl border border-border bg-card p-4 shadow-elev-1">
+      <div className="mb-3 flex items-baseline justify-between gap-2">
+        <h2 className="text-body font-black text-foreground">오늘 · {todayLabel()}</h2>
+        <span className="truncate text-label text-muted-foreground">{isSuperAdmin ? "전체 지점" : shortBranch(branchName)}</span>
       </div>
-    </div>
+
+      <div className="grid grid-cols-4 gap-2">
+        <NumberTile label="출석" value={dash(unique)} onClick={onOpenAttendance} />
+        <NumberTile label="신규" value={dash(newSignups)} gold={!isLoading && newSignups > 0} onClick={onOpenNewToday} />
+        <NumberTile label="대기" value={dash(pendingCount === undefined ? undefined : pending)} alert={!isLoading && pending > 0} onClick={onOpenApprovals} />
+        <NumberTile label="회원" value={totalMembers === undefined ? "–" : totalMembers.toLocaleString("ko-KR")} onClick={onOpenMembers} />
+      </div>
+
+      {showChips && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {submissions > 0 && (
+            <button
+              type="button"
+              onClick={onOpenSubmissionsToday}
+              disabled={!onOpenSubmissionsToday}
+              className="rounded-full bg-secondary px-3 py-1.5 text-label font-bold text-secondary-foreground active:scale-95"
+            >
+              제출 {submissions}
+            </button>
+          )}
+          {levelups > 0 && (
+            <span className="rounded-full bg-secondary px-3 py-1.5 text-label font-bold text-secondary-foreground">이번 주 승격 {levelups}</span>
+          )}
+          {broj && (
+            <button
+              type="button"
+              onClick={() => setBrojOpen((v) => !v)}
+              aria-expanded={brojOpen}
+              className={`flex items-center gap-1 rounded-full px-3 py-1.5 text-label font-bold active:scale-95 ${
+                brojOk ? "bg-primary/10 text-primary" : "bg-status-pending/10 text-status-pending"
+              }`}
+            >
+              브로제이 {broj.total.memberPeople}명
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${brojOpen ? "rotate-180" : ""}`} />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 브로제이 대조 — 브로제이 화면과 같은 기준 + 앱 반영 인원과 차이 (칩을 누르면 펼침) */}
+      {brojOpen && broj && (
+        <div className="mt-2 rounded-xl bg-secondary/40 p-3">
+          <p className="text-label font-bold text-foreground">
+            입장 {broj.total.memberEntries}건 · 회원 {broj.total.memberPeople}명 · 코치 {broj.total.staffPeople}명
+            {broj.total.updatedAt && <span className="font-medium text-muted-foreground"> · {kstTime(broj.total.updatedAt)} 기준</span>}
+          </p>
+          <p className={`mt-0.5 text-label leading-relaxed ${brojOk ? "text-primary" : "text-status-pending"}`}>{brojGapLine(broj.total)}</p>
+          {broj.branches.length > 1 && (
+            <ul className="mt-2 space-y-0.5 border-t border-border/60 pt-2">
+              {broj.branches.map((b) => (
+                <li key={b.branchName} className="flex items-center justify-between gap-2 text-label">
+                  <span className="truncate text-muted-foreground">{shortBranch(b.branchName)}</span>
+                  <span className="shrink-0 tabular-nums text-foreground">
+                    입장 {b.memberEntries} · 회원 {b.memberPeople} · 앱 {b.appMemberPeople}
+                    {b.staffMemberPeople > 0 ? ` · 코치 ${b.staffMemberPeople}` : ""}
+                    {b.unlinkedPeople > 0 ? ` · 미연결 ${b.unlinkedPeople}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
   );
 };
 
-const MetricTile = ({
-  icon,
+const NumberTile = ({
   label,
   value,
-  sub,
-  highlight,
+  alert,
   gold,
   onClick,
 }: {
-  icon: ReactNode;
   label: string;
-  value: number | string;
-  sub?: string;
-  highlight?: boolean;
+  value: string;
+  alert?: boolean;
   gold?: boolean;
   onClick?: () => void;
 }) => (
@@ -230,21 +169,16 @@ const MetricTile = ({
     type="button"
     onClick={onClick}
     disabled={!onClick}
-    className={`block w-full rounded-2xl border p-3 text-left transition-transform enabled:active:scale-[0.97] ${
-      highlight
-        ? "border-status-pending/30 bg-status-pending/5"
-        : gold
-          ? "border-reward/30 bg-reward/5"
-          : "border-border bg-card"
+    className={`flex min-w-0 flex-col items-center rounded-xl border px-1 py-2.5 transition-transform enabled:active:scale-[0.96] ${
+      alert ? "border-status-pending/30 bg-status-pending/5" : gold ? "border-reward/30 bg-reward/5" : "border-border bg-background"
     }`}
   >
-    <div className="mb-1 flex items-center gap-1.5">
-      {icon}
-      <span className="text-[11px] text-muted-foreground">{label}</span>
-      {onClick && <ChevronRight className="ml-auto h-3.5 w-3.5 text-muted-foreground/70" />}
-    </div>
-    <p className={`text-xl font-bold ${highlight ? "text-status-pending" : "text-foreground"}`}>{value}</p>
-    {sub && <p className="text-[10px] text-muted-foreground">{sub}</p>}
+    <span
+      className={`max-w-full truncate text-heading font-black tabular-nums ${alert ? "text-status-pending" : gold ? "text-reward" : "text-foreground"}`}
+    >
+      {value}
+    </span>
+    <span className="text-label text-muted-foreground">{label}</span>
   </button>
 );
 
