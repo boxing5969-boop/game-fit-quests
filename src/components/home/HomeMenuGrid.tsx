@@ -26,7 +26,7 @@ import { useOfficeMe } from "@/services/officeService";
 import { useMarketOn } from "@/services/marketOn";
 import { useCrmOn } from "@/services/crmOn";
 import { useBizOn } from "@/services/bizOn";
-import { useRingCamOn } from "@/services/ringcamOn";
+import { useRingCamOn, useRingRecOn } from "@/services/ringcamOn";
 import { isManagerRole } from "@/lib/rankLabels";
 import {
   MAX_FOLDER_ITEMS,
@@ -190,6 +190,8 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
   const money = useBizOn(role === "branch_manager" || role === "super_admin" || role === "admin" || dm?.kind === "hq");
   // 링 카메라 칸 — 볼 수 있는 링 카메라가 있는 분만 (서버 ringcam_view · 처음엔 대표님 · 2026-12-02). 코치진으로 보이는 분만 묻는다
   const ringcam = useRingCamOn(staff);
+  // 영상 찍기 칸 — 우리 지점에 링 카메라가 있는 회원 · 코치님 (서버 sparvid_self_status · 2026-12-03 밤 대표님 「홈화면에도 · 전체 화면에도」)
+  const ringrec = useRingRecOn(true);
 
   const viewer: MenuViewer = useMemo(
     () => ({
@@ -203,8 +205,9 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
       crm,
       money,
       ringcam,
+      ringrec,
     }),
-    [diet, staff, office, dmOff, role, market, crm, money, ringcam],
+    [diet, staff, office, dmOff, role, market, crm, money, ringcam, ringrec],
   );
 
   const { layout, save } = useMenuLayout();

@@ -248,3 +248,16 @@ describe("링 카메라 칸", () => {
     expect(top).toContain("/missions?ringcam=1");
   });
 });
+
+// 영상 찍기 칸 (2026-12-03 밤 대표님 「영상 촬영 홈화면에도 있고 전체 화면에도 있고」) — 우리 지점에 링 카메라가 있는 분만
+describe("영상 찍기 칸", () => {
+  const paths = (ringrec: boolean) =>
+    buildAppMenu({ diet: false, ringrec }).flatMap((e) => (isMenuFolder(e) ? e.items.map((i) => i.path) : [e.path]));
+  it("링 카메라가 없는 지점은 안 보인다", () => {
+    expect(paths(false)).not.toContain("/missions?selfrec=live");
+  });
+  it("있으면 MY복서 바로 다음 단독 칸", () => {
+    const top = buildAppMenu({ diet: false, ringrec: true }).map((e) => (isMenuFolder(e) ? e.folder : e.path));
+    expect(top.slice(0, 2)).toEqual(["/myboxer", "/missions?selfrec=live"]);
+  });
+});

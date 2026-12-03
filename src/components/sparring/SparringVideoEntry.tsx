@@ -473,9 +473,11 @@ const SparringVideoEntry = () => {
   }, []);
 
   // 알림(「○○ 님이 스파링 영상 촬영을 요청했어요」 · 「수락했어요」) · 앱 업데이트로 들어오면 촬영 창
+  // 홈 · 전체 메뉴 「영상 찍기」(12-03 밤) = ?selfrec=live(지금 찍기) · ?selfrec=after(끝나고 받기) → 그 칸으로
   useEffect(() => {
     if (!wantSelf || !user) return;
-    openSelf(wantSelf === "1" || wantSelf === "live" ? null : wantSelf);
+    const mode: RecMode | null = wantSelf === "live" || wantSelf === "after" ? wantSelf : null;
+    openSelf(wantSelf === "1" || mode ? null : wantSelf, mode);
     void refetchSelf();
     const next = new URLSearchParams(params);
     next.delete("selfrec");

@@ -75,6 +75,7 @@ import BirthdayCongratsCard from "@/components/home/BirthdayCongratsCard";
 import GrowthLessonCard from "@/components/home/GrowthLessonCard";
 import OfficeEntryCard from "@/components/office/OfficeEntryCard";
 import HomeCleanCard from "@/components/home/HomeCleanCard";
+import HomeRingRecCard from "@/components/home/HomeRingRecCard";
 import LeaderHome from "@/components/leader/LeaderHome";
 import CommunityTodayStrip from "@/components/home/CommunityTodayStrip";
 import HomePullToRefresh from "@/components/home/HomePullToRefresh";
@@ -682,6 +683,9 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {/* 🧹 오늘 청소 — 오늘 내 차례 청소가 남은 코치님에게만 한 줄 · 누르면 운영본부에서 그 화면이 바로 (2026-11-16 대표님
               「코치님들이 직관적으로 보고 수행할수있도록」). 회원 · 차례 없는 날 · 다 끝낸 뒤에는 안 그린다 */}
           <HomeCleanCard />
+          {/* 🎥 링 영상 — 우리 지점에 링 카메라가 있는 회원 · 코치님에게만 「● 지금 찍기」 · 「끝나고 받기」 (2026-12-03 밤 대표님
+              「영상 촬영 홈화면에도 있고 전체 화면에도 있고 직관적이고 심플하게」 · 문서 64). 누르면 훈련 탭 링 영상 창이 그 칸으로 */}
+          <HomeRingRecCard />
           {/* 🎯 다음 레벨까지 — 몇 번 더 오면 되는지 + 이번 레벨 미션 (2026-11-16 대표님 「홈화면에 회원님들에게 다음 레벨로
               가려면 얼마나 출석하면 될지? 또 어떤 미션을 달성하면 되는지 알려주자」). 훈련 탭 '레벨업까지'와 같은 카드.
               2026-11-18 레벨 퀘스트(대표님 「1일차 수업 2일차 수업 3일차 수업 반복은 천재를 만든다 … 레벨업 하는재미」) —

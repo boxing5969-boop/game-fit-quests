@@ -20,7 +20,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import * as SliderPrimitive from "@radix-ui/react-slider";
-import { Check, ChevronDown, Loader2, RefreshCw, Search, Video, X } from "lucide-react";
+import { Check, ChevronDown, CircleHelp, Loader2, RefreshCw, Search, Video, X } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
@@ -35,6 +35,7 @@ import {
   hhmmOf,
   kindLabel,
   mittAudioPreview,
+  readyAtText,
   secondsLeft,
   selfIsContinuous,
   selfLivePhase,
@@ -228,7 +229,12 @@ const LiveCard = ({
           {coach || flow ? clockText(elapsed) : p.kind === "over" ? `+${clockText(p.overSec * 1000)}` : clockText(p.remainingSec * 1000)}
         </p>
         {flow && p.kind !== "over" && (
-          <p className="mt-1 text-label text-muted-foreground">다 하면 「끝」을 눌러 주세요 · 쉬는 동안에도 그대로 찍어요</p>
+          <p className="mt-1 text-label text-muted-foreground">다 하면 「끝」을 눌러요 · 쉬는 동안에도 그대로 찍어요</p>
+        )}
+        {live.can_end && live.film_ok && (
+          <p className="mt-2 text-label font-bold text-foreground">
+            지금 끝내면 <span className="tabular-nums text-primary">{readyAtText(now, Math.min(1800, elapsed / 1000))}</span> 「내 영상」에서 봐요
+          </p>
         )}
         {!coach && p.kind === "over" && (
           <p className="mt-1 text-label text-muted-foreground">
@@ -501,6 +507,58 @@ const SpanBar = ({
   );
 };
 
+/**
+ * 「사용법」 — 화면만 봐도 알 수 있게 만들고, 그래도 궁금하면 머리글 「사용법」으로(12-03 밤 대표님
+ * 「처음에는 설명이 없어도 알정도로 쉽고 심플하게 그럼에도 설명도 해줘」).
+ */
+const HowTo = ({ staff, onClose }: { staff: boolean; onClose: () => void }) => {
+  const steps = [
+    {
+      t: "미트 · 스파링 고르기",
+      d: staff ? "미트는 「누구 미트예요?」에서 회원을 골라요 · 스파링은 같이 할 사람을 골라요" : "스파링이면 같이 할 사람도 골라요",
+    },
+    { t: "「● 찍기 시작」 누르기", d: "링 카메라가 찍어요 · 폰은 내려놓고 운동하세요" },
+    { t: "다 하면 「끝」", d: "몇 분 뒤 「훈련 영상 › 내 영상」에 와요 · 볼 수 있는 시각을 알려 드리고, 다 되면 알림이 가요" },
+  ];
+  return (
+    <Card>
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 text-body font-bold text-foreground">사용법</p>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="사용법 닫기"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-foreground active:scale-95"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <ol className="mt-3 space-y-3">
+        {steps.map((s, i) => (
+          <li key={s.t} className="flex gap-3">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-label font-black text-primary-foreground">
+              {i + 1}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-body font-bold text-foreground">{s.t}</span>
+              <span className="block text-label leading-relaxed text-muted-foreground">{s.d}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 rounded-xl bg-secondary p-3 text-label leading-relaxed text-foreground">
+        <span className="font-bold">운동 중에 폰을 안 꺼냈다면</span> 「끝나고 받기」에서 내 운동 시간을 손잡이로 맞춰 받아요(오늘 · 어제 · 그제)
+      </p>
+      <ul className="mt-3 space-y-1 text-micro leading-relaxed text-muted-foreground">
+        <li>· 끝나고 받은 영상은 처음엔 나만 보여요 · 우리 지점에 보이려면 영상 화면에서 켜요</li>
+        <li>· 스파링은 상대가 한 번 확인해요 · 「자동으로 받기」를 켠 분은 바로</li>
+        <li>· 한 번에 30분까지 · 「끝」을 안 누르면 35분에 처음 30분으로 저절로 끝나요</li>
+        <li>· 소리는 같이 나온 사람이 모두 「영상 소리」를 켰을 때만 · 영상은 30일 뒤 저절로 지워져요</li>
+      </ul>
+    </Card>
+  );
+};
+
 /** 최근 영상 한 줄(이틀) — 끝나고 받기 · 지금 찍기 · 코치님이 보내 준 미트 */
 const AfterRow = ({ it, onOpenVideos }: { it: AfterItem; onOpenVideos: () => void }) => {
   const st = afterStatusText(it);
@@ -551,6 +609,8 @@ type Ended = {
   forMember?: string | null;
   /** 지금 찍기 표시(끝은 상대가 눌렀을 수 있다) */
   mark?: boolean;
+  /** 「21:45~21:49쯤」 — 「내 영상」에 오는 때 */
+  readyAt?: string | null;
 };
 type Done = {
   kind: Kind;
@@ -562,15 +622,21 @@ type Done = {
   filmOk: boolean;
   /** 코치님이 회원에게 보낸 미트(회원 이름) */
   forMember?: string | null;
+  /** 「21:45~21:49쯤」 — 「내 영상」에 오는 때 */
+  readyAt?: string | null;
 };
+
+/** 끝난 카드에 「21:45~21:49쯤 볼 수 있어요」를 크게 보이나 */
+const endedEta = (e: Ended): boolean => !e.cancelled && e.filmOk && !e.pendingName && !!e.readyAt;
 
 const endedText = (e: Ended): string => {
   if (e.cancelled) return e.short ? "20초 안에 끝나서 영상으로 만들지 않았어요 · 다시 시작해 주세요" : "이번 촬영은 영상으로 남기지 않아요";
-  if (e.pendingName) return `${e.pendingName} 님이 확인하면 두 분 「내 영상」에 들어와요 · 상대 휴대폰에 알림이 갔어요(내일 이 시각까지)`;
+  if (e.pendingName) return `${e.pendingName} 님이 확인하면 몇 분 뒤 두 분 「내 영상」에 들어와요 · 상대 휴대폰에 알림이 갔어요(내일 이 시각까지)`;
   if (!e.filmOk) return "영상 동의가 없는 분이 있어 이번엔 영상으로 남기지 않아요";
-  if (e.forMember) return `${e.forMember} 님 「내 영상」에 들어가요 · 노트북이 잘라 올리면 ${e.forMember} 님께 알림이 가요(${UPLOAD_WAIT_TEXT})`;
-  if (e.byOther && e.mark) return "같이 찍은 분이 「끝」을 눌렀어요 · 확인할 일이 있으면 위에 보여요 · 영상이 올라오면 알림이 가요";
-  return `${e.pair} · 노트북이 영상을 잘라 올리면 알림이 가요(${UPLOAD_WAIT_TEXT}) · ${e.kind === "sparring" ? "두 사람 " : ""}「내 영상」에서 30일 동안 다시 봐요`;
+  if (e.forMember) return `${e.forMember} 님 「내 영상」에 들어가요 · 다 되면 ${e.forMember} 님께 알림이 가요`;
+  if (e.byOther && e.mark) return "같이 찍은 분이 「끝」을 눌렀어요 · 「훈련 영상 › 내 영상」에 들어와요 · 확인할 일이 있으면 위에 보여요";
+  if (!e.readyAt) return `${e.pair} · 노트북이 영상을 잘라 올리면 알림이 가요(${UPLOAD_WAIT_TEXT}) · 「내 영상」에서 30일 동안 다시 봐요`;
+  return `「훈련 영상 › 내 영상」에 들어와요 · 다 되면 알림이 가요 · 30일 동안 다시 봐요`;
 };
 
 const Body = ({
@@ -599,7 +665,8 @@ const Body = ({
   useModalDismiss(true, onClose, { back: true });
   const qc = useQueryClient();
   const s = status;
-  const [kind, setKindState] = useState<Kind>("sparring");
+  // 미트가 먼저 — 고를 사람 없이 「● 찍기 시작」 한 번이면 된다(12-03 밤 「촬영 버튼 누르고 촬영하고」)
+  const [kind, setKindState] = useState<Kind>("mitt");
   const [mode, setModeState] = useState<RecMode>(() => initialMode ?? (s?.outgoing?.status === "pending" ? "live" : readMode()));
   const [livePartner, setLivePartner] = useState<Pick | null>(null);
   const [liveHolder, setLiveHolder] = useState<SelfCoach | null>(null);
@@ -616,6 +683,7 @@ const Body = ({
   const [done, setDone] = useState<Done | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // 내가 끝낸 촬영은 늦게 온 상태(아직 live)로 다시 살아나지 않게
   const endedIds = useRef<Set<string>>(new Set());
@@ -759,6 +827,7 @@ const Body = ({
             byOther: true,
             cancelled: false,
             mark: prev.source === "mark",
+            readyAt: readyAtText(Date.now(), Math.min(1800, (Date.now() - Date.parse(prev.started_at)) / 1000)),
           },
       );
     }
@@ -782,7 +851,17 @@ const Body = ({
       if (kind === "mitt" && staff && afterTarget?.user_id) {
         const r = await afterMittFor(afterTarget.user_id, iso(range.start), iso(range.end));
         const name = r.member_name ?? afterTarget.name;
-        setDone({ kind, pending: false, auto: false, name, when: r.when ?? when0, audio: !!r.match?.audio, filmOk: !!r.match?.film_ok, forMember: name });
+        setDone({
+          kind,
+          pending: false,
+          auto: false,
+          name,
+          when: r.when ?? when0,
+          audio: !!r.match?.audio,
+          filmOk: !!r.match?.film_ok,
+          forMember: name,
+          readyAt: readyAtText(Date.now(), range.sec),
+        });
         setAfterTarget(null);
         return;
       }
@@ -803,6 +882,7 @@ const Body = ({
           when,
           audio: !!r.match.audio,
           filmOk: !!r.match.film_ok,
+          readyAt: readyAtText(Date.now(), range.sec),
         });
       }
       setPartner(null);
@@ -913,6 +993,8 @@ const Body = ({
     setBusy("end");
     const snap = live;
     const pair = selfPairLabel(snap.a_name, snap.b_name);
+    const endMs = Date.now();
+    const readyAt = readyAtText(endMs, Math.min(1800, Math.max(0, (endMs - Date.parse(snap.started_at)) / 1000)));
     try {
       if (snap.source === "mark") {
         const r = await liveEnd(snap.id, cancel);
@@ -929,12 +1011,13 @@ const Body = ({
             byOther: false,
             cancelled: false,
             forMember: snap.for_member && staff ? (r.member_name ?? snap.a_name) : null,
+            readyAt,
           });
         }
       } else {
         const r = await selfEnd(snap.id, cancel);
         endedIds.current.add(snap.id);
-        setEnded({ filmOk: !cancel && (r.film_ok ?? snap.film_ok), pair, kind: snap.kind, byOther: false, cancelled: cancel });
+        setEnded({ filmOk: !cancel && (r.film_ok ?? snap.film_ok), pair, kind: snap.kind, byOther: false, cancelled: cancel, readyAt });
       }
     } catch (e) {
       toast.error(errText(e));
@@ -1097,6 +1180,19 @@ const Body = ({
       <div className="flex items-center gap-2 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+12px)]">
         <Video className="h-5 w-5 shrink-0 text-primary" aria-hidden />
         <p className="min-w-0 flex-1 text-heading text-foreground">링 영상 찍기 · 받기</p>
+        {s?.available && (
+          <button
+            type="button"
+            onClick={() => setGuideOpen((v) => !v)}
+            aria-expanded={guideOpen}
+            className={cn(
+              "flex h-10 shrink-0 items-center gap-1 rounded-full px-3 text-label font-bold active:scale-95",
+              guideOpen ? "bg-primary/15 text-primary" : "bg-secondary text-foreground",
+            )}
+          >
+            <CircleHelp className="h-4 w-4" aria-hidden /> 사용법
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -1108,6 +1204,7 @@ const Body = ({
       </div>
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-6">
+        {guideOpen && s?.available && <HowTo staff={staff} onClose={() => setGuideOpen(false)} />}
         {!s && loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-label text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" /> 불러오는 중…
@@ -1171,6 +1268,11 @@ const Body = ({
                 <p className="text-body font-bold text-foreground">
                   {ended.cancelled ? (ended.short ? "너무 짧아서 남기지 않았어요" : "촬영을 취소했어요") : ended.byOther ? "촬영이 끝났어요" : "수고했어요!"}
                 </p>
+                {endedEta(ended) && (
+                  <p className="mt-2 text-heading font-black text-foreground">
+                    <span className="tabular-nums text-primary">{ended.readyAt}</span> 볼 수 있어요
+                  </p>
+                )}
                 <p className="mt-1 text-label leading-relaxed text-muted-foreground">{endedText(ended)}</p>
                 <div className={cn("mt-3 grid gap-2", ended.forMember || ended.cancelled ? "grid-cols-1" : "grid-cols-2")}>
                   <button
@@ -1200,14 +1302,19 @@ const Body = ({
                   {done.when} · {kindLabel(done.kind)}
                   {done.name ? ` · ${done.name}` : ""}
                 </p>
+                {!done.pending && done.filmOk && done.readyAt && (
+                  <p className="mt-2 text-heading font-black text-foreground">
+                    <span className="tabular-nums text-primary">{done.readyAt}</span> 볼 수 있어요
+                  </p>
+                )}
                 <p className="mt-2 text-label leading-relaxed text-foreground">
                   {done.pending
-                    ? `${done.name ?? "상대"} 님이 확인하면 두 분 「내 영상」에 들어와요 · 내일 이 시각까지 확인할 수 있어요`
+                    ? `${done.name ?? "상대"} 님이 확인하면 몇 분 뒤 두 분 「내 영상」에 들어와요 · 내일 이 시각까지 확인할 수 있어요`
                     : !done.filmOk
                       ? "영상 동의가 없는 분이 있어 영상으로 만들지 않아요"
                       : done.forMember
-                        ? `${done.forMember} 님 「내 영상」에 들어가요 · 처음엔 ${done.forMember} 님만 봐요 · 노트북이 잘라 올리면 알림이 가요(${UPLOAD_WAIT_TEXT})`
-                        : `${done.auto ? `${done.name} 님이 「자동으로 받기」를 켜 두셔서 바로 만들어요 · ` : ""}노트북이 잘라서 올리면 알림이 가요(${UPLOAD_WAIT_TEXT}) · 처음엔 나만 보여요${done.audio ? " · 🔊 소리도 담겨요" : ""}`}
+                        ? `${done.forMember} 님 「내 영상」에 들어가요 · 처음엔 ${done.forMember} 님만 봐요 · 다 되면 알림이 가요`
+                        : `${done.auto ? `${done.name} 님이 「자동으로 받기」를 켜 두셔서 바로 만들어요 · ` : ""}「훈련 영상 › 내 영상」에 들어와요 · 다 되면 알림이 가요 · 처음엔 나만 보여요${done.audio ? " · 🔊 소리도 담겨요" : ""}`}
                 </p>
                 <div className={cn("mt-3 grid gap-2", done.forMember ? "grid-cols-1" : "grid-cols-2")}>
                   <button
@@ -1275,14 +1382,8 @@ const Body = ({
                   ))}
                 </div>
 
-                <p className="px-1 text-label leading-relaxed text-muted-foreground">
-                  {liveMode
-                    ? `지금 링에서 할 때 · 시작을 누르고, 다 하면 「끝」(최대 ${SELF_LIVE_MAX_MIN}분)`
-                    : "운동은 폰 없이 · 끝나고 내 운동 시간을 골라 받아요(오늘 · 어제 · 그제)"}
-                </p>
-
                 <div className="grid grid-cols-2 gap-2">
-                  {(["sparring", "mitt"] as const).map((k) => (
+                  {(["mitt", "sparring"] as const).map((k) => (
                     <button
                       key={k}
                       type="button"
@@ -1521,6 +1622,9 @@ const Body = ({
           >
             {startLabel}
           </button>
+          <p className="mt-2 text-center text-label text-muted-foreground">
+            다 하면 「끝」 · 끝나고 몇 분 뒤 「내 영상」에서 봐요(최대 {SELF_LIVE_MAX_MIN}분)
+          </p>
         </div>
       )}
 
@@ -1534,6 +1638,11 @@ const Body = ({
           >
             {sendLabel}
           </button>
+          {range && (
+            <p className="mt-2 text-center text-label text-muted-foreground">
+              <span className="font-bold tabular-nums text-foreground">{readyAtText(Date.now(), range.sec)}</span> 「내 영상」에서 봐요 · 처음엔 나만
+            </p>
+          )}
         </div>
       )}
 

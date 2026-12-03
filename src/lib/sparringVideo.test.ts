@@ -25,6 +25,8 @@ import {
   SELF_ROUNDS,
   SELF_ROUND_SECS,
   consentFixable,
+  readyAtText,
+  readyWindow,
   selfIsContinuous,
   myVideoTitle,
   secondsLeft,
@@ -268,5 +270,20 @@ describe("미트 소리 (2026-12-02 · 회원 + 잡아 주는 코치님 동의)"
     expect(all).toContain("7일");
     expect(all).not.toContain("스파링 영상에는 소리를 넣지 않아요");
     expect(MITT_AUDIO_POINTS.some((p) => p.k === "끄려면")).toBe(true);
+  });
+});
+
+// 언제 볼 수 있나 (2026-12-03 밤 대표님 「촬영끝누르면 언제 확인할수있는지 안내해줘」) — 12-02 실제: 4분 미트 3분 · 13분 미트 6분 반
+describe("영상이 「내 영상」에 오는 때", () => {
+  const min = (w: { from: number; to: number }) => [w.from / 60_000, w.to / 60_000];
+  it("짧으면 2~4분 · 4분 미트 2~5분 · 13분 미트 5~8분 · 30분 12~15분", () => {
+    expect(min(readyWindow(0, 120))).toEqual([2, 4]);
+    expect(min(readyWindow(0, 240))).toEqual([2, 5]);
+    expect(min(readyWindow(0, 780))).toEqual([5, 8]);
+    expect(min(readyWindow(0, 1800))).toEqual([12, 15]);
+  });
+  it("「21:47~21:50쯤」 — 한국 시각", () => {
+    // 2026-12-03 21:45 KST = 12:45Z
+    expect(readyAtText(Date.parse("2026-12-03T12:45:00Z"), 240)).toBe("21:47~21:50쯤");
   });
 });

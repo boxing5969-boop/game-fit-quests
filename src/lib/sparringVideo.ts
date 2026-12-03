@@ -149,6 +149,23 @@ export function uploadState(
 /** 끝나고 영상이 올라올 때까지 — 12-02 실제: 4분 미트 3분쯤 · 13분 미트 6분 반(자르기 · 720p · 올리기) */
 export const UPLOAD_WAIT_TEXT = "짧으면 3분 · 긴 미트는 7분쯤 걸려요";
 
+/**
+ * 영상이 「내 영상」에 오는 때(12-03 밤 대표님 「촬영끝누르면 언제 확인할수있는지 안내해줘」) —
+ * 끝(받기)부터 대략 1.6분 + 길이의 37%(12-02 실제: 4분 미트 3분 · 13분 미트 6분 반) · 앞으로 1분 · 뒤로 2분 여유.
+ */
+export function readyWindow(baseMs: number, durSec: number): { from: number; to: number } {
+  const est = 1.6 + (0.37 * Math.max(0, durSec)) / 60;
+  const from = Math.max(2, Math.round(est - 1));
+  const to = Math.max(from + 2, Math.round(est + 2));
+  return { from: baseMs + from * 60_000, to: baseMs + to * 60_000 };
+}
+
+/** 「21:45~21:49쯤」 — 한국 시각 */
+export function readyAtText(baseMs: number, durSec: number): string {
+  const w = readyWindow(baseMs, durSec);
+  return `${hhmmOf(new Date(w.from).toISOString())}~${hhmmOf(new Date(w.to).toISOString())}쯤`;
+}
+
 /** 경기 번호에서 "#07" */
 export function seqLabel(seq: number | null | undefined): string {
   return seq == null ? "" : `#${String(seq).padStart(2, "0")}`;

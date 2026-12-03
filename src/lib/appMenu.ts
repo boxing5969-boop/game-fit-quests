@@ -21,8 +21,9 @@ export interface AppMenuItem {
    *  market: 우리 지점 153 마켓이 켜져 있다 (서버 market_home — 2026-11-17) ·
    *  crm: 관장 · 지점장 · 본사이고 CRM 켠 지점 (서버 crm_scope — 2026-11-27) ·
    *  money: 돈을 보는 분 — 대표님 · 회계매니저 (서버 biz_home — 2026-11-28 사업자 가계부) ·
-   *  ringcam: 볼 수 있는 링 카메라가 있는 분 (서버 ringcam_view — 처음엔 대표님만 · 2026-12-02) */
-  requires?: "diet" | "staff" | "office" | "market" | "crm" | "money" | "ringcam";
+   *  ringcam: 볼 수 있는 링 카메라가 있는 분 (서버 ringcam_view — 처음엔 대표님만 · 2026-12-02) ·
+   *  ringrec: 우리 지점에 링 카메라가 있다 — 영상 찍기 (서버 sparvid_self_status.available — 2026-12-03) */
+  requires?: "diet" | "staff" | "office" | "market" | "crm" | "money" | "ringcam" | "ringrec";
 }
 
 /**
@@ -42,6 +43,9 @@ export const isMenuFolder = (e: AppMenuEntry): e is AppMenuFolder => "items" in 
 export const APP_MENU: readonly AppMenuEntry[] = [
   // MY복서 — 예전 홈 화면(내 라이센스·오늘의 할 일·순위). 1번 자리 고정.
   { path: "/myboxer", label: "MY복서", glyph: "myboxer" },
+  // 영상 찍기 — 링 카메라가 있는 지점 회원 · 코치님. 누르면 훈련 탭 「링 영상 찍기 · 받기」 창이 「지금 찍기」로 바로 열린다
+  //   2026-12-03 밤 대표님 「회원님들이 영상 촬영 홈화면에도 있고 전체 화면에도 있고 직관적이고 심플하게」
+  { path: "/missions?selfrec=live", label: "영상 찍기", glyph: "camera", requires: "ringrec" },
   // 지점 회의실 — 코치님·지점장·운영진만 (회원에게는 칸 자체가 없다 · 서버도 office_* · strategy_* 를 코치진만 받는다).
   //   탭 두 개: 사무실(지도진 가상 사무실 · 회의 채팅 — 사무실이 켜진 지점만, 지금은 선릉역점) · 전략 회의(지시·전략 · 오늘 프로그램 · 수업 기록 · 영상).
   //   2026-10-29 대표님 "둘다 비슷한 기능이라 지점회의실에 전략 회의실 기능을 넣어주고 전략회의실은 메뉴에서 빼줘"
@@ -152,6 +156,7 @@ export const buildAppMenu = (opts: {
   crm?: boolean;
   money?: boolean;
   ringcam?: boolean;
+  ringrec?: boolean;
   hide?: (path: string) => boolean;
 }): AppMenuEntry[] => {
   const visible = (m: AppMenuItem) =>
@@ -162,6 +167,7 @@ export const buildAppMenu = (opts: {
     (m.requires !== "crm" || opts.crm === true) &&
     (m.requires !== "money" || opts.money === true) &&
     (m.requires !== "ringcam" || opts.ringcam === true) &&
+    (m.requires !== "ringrec" || opts.ringrec === true) &&
     !opts.hide?.(m.path);
   const out: AppMenuEntry[] = [];
   for (const e of APP_MENU) {
@@ -185,5 +191,6 @@ export const flatAppMenu = (opts: {
   crm?: boolean;
   money?: boolean;
   ringcam?: boolean;
+  ringrec?: boolean;
 }): AppMenuItem[] =>
   buildAppMenu(opts).flatMap((e) => (isMenuFolder(e) ? [...e.items] : [e]));

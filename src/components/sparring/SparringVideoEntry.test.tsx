@@ -38,9 +38,9 @@ const snap = (name: string) => {
   if (dir) writeFileSync(`${dir}/${name}.html`, document.body.innerHTML);
 };
 
-const renderEntry = () =>
+const renderEntry = (url = "/missions") =>
   render(
-    <MemoryRouter initialEntries={["/missions"]}>
+    <MemoryRouter initialEntries={[url]}>
       <SparringVideoEntry />
     </MemoryRouter>,
   );
@@ -70,6 +70,19 @@ describe("SparringVideoEntry — 큰 단추 두 개", () => {
     snap("entry-list");
     fireEvent.click(within(dialog).getByRole("button", { name: /지금 찍기/ }));
     expect(screen.getByTestId("rec-sheet")).toHaveTextContent("live");
+  });
+
+  it("홈 · 전체 메뉴 「영상 찍기」 주소(?selfrec=live · after)로 들어오면 그 칸으로 바로 연다", () => {
+    const { unmount } = renderEntry("/missions?selfrec=live");
+    expect(screen.getByTestId("rec-sheet")).toHaveTextContent("live");
+    unmount();
+    renderEntry("/missions?selfrec=after");
+    expect(screen.getByTestId("rec-sheet")).toHaveTextContent("after");
+  });
+
+  it("알림 주소(?selfrec=<요청 id>)는 칸을 정하지 않는다", () => {
+    renderEntry("/missions?selfrec=r9");
+    expect(screen.getByTestId("rec-sheet")).toHaveTextContent("none");
   });
 
   it("링 카메라가 없는 지점은 큰 단추 없이 「+ 올리기」만", () => {
