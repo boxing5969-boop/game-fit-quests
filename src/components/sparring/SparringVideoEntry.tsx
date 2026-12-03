@@ -9,6 +9,8 @@
  *   · 2026-12-02 회원 셀프 촬영(대표님 「셀프 촬영 만들어」): 링 카메라가 있는 지점이면 [● 촬영](SelfRecordSheet) ·
  *     받은 요청 · 촬영 중 · 기다림은 줄 아래 띠 · `?selfrec=<요청 id>` · `?selfrec=live` · `?selfrec=1` → 촬영 창.
  *   · 2026-12-03 「운동 끝나고 받기」(대표님 「해줘」): [받기] → 링 영상 받기 창(구간 고르기 · 미트 · 스파링) · 확인 요청은 띠 「확인하기」.
+ *   · 2026-12-03 저녁: [찍기·받기] — 창 위 칸 「지금 찍기」(시작 · 끝 · 라운드 없이) · 「끝나고 받기」(대표님 「예전처럼 수동으로도」).
+ *     전체 관리자는 첫 칸이 「전체」 — 모든 지점 · 공개 안 된 영상까지(「관리자만」 · 대표님 「관리자인나는 모든 영상을 볼수있게」).
  *   · 2026-12-02 유튜브 자동 보관(대표님 「이거진행하자」): 링 카메라 지점의 「내 영상」 맨 위 YoutubeKeepRow(켜기 · 끄기).
  *   · 2026-12-02 미트 소리(대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게」): 그 아래 MittSoundRow(소리 동의 켜기 · 끄기).
  */
@@ -158,17 +160,20 @@ const Row = ({
   </li>
 );
 
-/** [받기] — 링 카메라가 있는 지점만 (2026-12-02 [● 촬영] → 12-03 운동 끝나고 받기) */
+/** [찍기 · 받기] — 링 카메라가 있는 지점만 (12-02 [● 촬영] → 12-03 낮 운동 끝나고 받기 → 12-03 저녁 「지금 찍기」도 다시) */
 const RecButton = ({ onClick }: { onClick: () => void }) => (
   <button
     type="button"
     onClick={onClick}
-    aria-label="링 영상 받기"
+    aria-label="링 영상 찍기 · 받기"
     className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-card px-3 text-label font-bold text-foreground active:scale-95"
   >
-    <Video className="h-4 w-4 text-primary" aria-hidden /> 받기
+    <Video className="h-4 w-4 text-primary" aria-hidden /> 찍기·받기
   </button>
 );
+
+/** 「153복싱짐 선릉역점」 → 「선릉역점」 */
+const shortBranch = (b: string | null | undefined) => (b ?? "").replace(/^153복싱짐\s*/, "").trim();
 
 const Empty = ({ children }: { children: string }) => (
   <p className="rounded-2xl border border-dashed border-border p-4 text-center text-label leading-relaxed text-muted-foreground">{children}</p>
@@ -187,6 +192,7 @@ const ListSheet = ({
   onUpload,
   onSelfRec,
   myName,
+  adminAll,
   onClose,
 }: {
   mine: MyVideo[];
@@ -194,6 +200,8 @@ const ListSheet = ({
   reported: ReportedVideo[];
   requests: FeedbackRequest[];
   coach: boolean;
+  /** 전체 관리자 — 첫 칸에 모든 지점 · 공개 안 된 영상까지(서버가 admin_only 로 표시) */
+  adminAll: boolean;
   posters: Record<string, string>;
   tab: Tab;
   setTab: (t: Tab) => void;
@@ -209,7 +217,7 @@ const ListSheet = ({
     provider === "storage" ? (poster ? (posters[poster] ?? null) : null) : thumbOf(provider, externalId);
   const waiting = requests.filter((r) => r.comment_count === 0).length;
   const tabs: [Tab, string][] = [
-    ["branch", `우리 지점 ${shared.length}`],
+    ["branch", `${adminAll ? "전체" : "우리 지점"} ${shared.length}`],
     ["mine", `내 영상 ${mine.length}`],
   ];
   if (coach) tabs.push(["coach", `코치 확인 ${reported.length + waiting}`]);
@@ -260,9 +268,15 @@ const ListSheet = ({
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom)+24px)]">
         {tab === "branch" && (
           <>
-            <p className="mb-2 text-label text-muted-foreground">우리 지점 회원이 공개로 올린 영상이에요</p>
+            <p className="mb-2 text-label text-muted-foreground">
+              {adminAll
+                ? "전체 관리자 화면 · 모든 지점 영상이에요 · 「관리자만」은 회원 목록에 안 보이는 영상"
+                : "우리 지점 회원이 공개로 올린 영상이에요"}
+            </p>
             {shared.length === 0 ? (
-              <Empty>아직 공개된 영상이 없어요 · 「+ 올리기」로 첫 영상을 올려 보세요</Empty>
+              <Empty>
+                {adminAll ? "아직 올라온 영상이 없어요" : "아직 공개된 영상이 없어요 · 「+ 올리기」로 첫 영상을 올려 보세요"}
+              </Empty>
             ) : (
               <ul className="space-y-2">
                 {shared.map((v) => (
@@ -270,9 +284,10 @@ const ListSheet = ({
                     key={v.video_id}
                     thumb={thumb(v.provider, v.external_id, v.poster_path)}
                     title={v.caption || v.names || `${kindLabel(v.kind)} 영상`}
-                    sub={`${whenLabel(v.recorded_at)} · ${kindLabel(v.kind)}`}
+                    sub={[whenLabel(v.recorded_at), kindLabel(v.kind), adminAll ? shortBranch(v.branch_name) : ""].filter(Boolean).join(" · ")}
                     note={v.caption ? (v.names ?? undefined) : v.is_mine ? "내가 나온 영상" : undefined}
-                    badge={v.is_mine ? "나" : undefined}
+                    badge={v.admin_only ? "관리자만" : v.is_mine ? "나" : undefined}
+                    badgeWarn={!!v.admin_only}
                     onClick={() => onPick(fromShared(v, coach))}
                   />
                 ))}
@@ -377,6 +392,8 @@ const SparringVideoEntry = () => {
   const { user, role, profile } = useAuth();
   // 코치 · 지점장 칸은 서버가 다시 본다 — 여기서는 부를지 말지만 (BoxingTimerSheet 와 같은 기준)
   const staffGuess = !!user && (isManagerRole(role) || (!!profile && isStaffProfile(profile)));
+  // 전체 관리자 — 첫 칸 이름 · 안내만 바꾼다(모든 지점 · 공개 안 된 영상은 서버 sparvid_shared_videos_v2 가 정한다)
+  const adminAll = !!user && (role === "super_admin" || role === "admin");
   const [params, setParams] = useSearchParams();
   const want = params.get("sparvid");
   const wantSelf = params.get("selfrec");
@@ -506,10 +523,10 @@ const SparringVideoEntry = () => {
               <span className="block truncate text-label text-muted-foreground">
                 {empty && todo === 0
                   ? selfOn
-                    ? "운동 끝나고 링 영상을 받고 코치님 피드백을 받아요"
+                    ? "링 카메라로 찍거나 운동 끝나고 받아서 코치님 피드백까지"
                     : "미트 · 스파링 영상을 올리고 코치님 피드백을 받아요"
                   : [
-                      `우리 지점 ${shared.length}`,
+                      `${adminAll ? "전체" : "우리 지점"} ${shared.length}`,
                       `내 영상 ${mine.length}`,
                       fb > 0 ? `피드백 온 영상 ${fb}` : "",
                       todo > 0 ? `확인할 영상 ${todo}` : "",
@@ -555,6 +572,7 @@ const SparringVideoEntry = () => {
           onUpload={() => setUploadOpen(true)}
           onSelfRec={selfOn ? () => openSelf(null) : undefined}
           myName={myName}
+          adminAll={adminAll}
           onClose={() => setListOpen(false)}
         />
       )}
@@ -576,6 +594,9 @@ const SparringVideoEntry = () => {
           setSelfFocus(null);
           setTab("mine");
           setListOpen(true);
+          // 받은 영상이 방금 올라왔을 수 있다 — 1분 캐시를 기다리지 않고 다시 부른다(12-03 시험: 옛 목록이 보였다)
+          void mineQ.refetch();
+          void sharedQ.refetch();
         }}
       />
       <VideoUploadSheet

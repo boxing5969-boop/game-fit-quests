@@ -81,6 +81,10 @@ export interface SharedVideo {
   poster_path?: string | null;
   caption?: string | null;
   is_upload?: boolean;
+  /** 12-03 저녁 전체 관리자 보기 — 어느 지점 영상인지 */
+  branch_name?: string | null;
+  /** 12-03 저녁 전체 관리자에게만 보이는 영상(나온 사람이 모두 공개를 켠 영상이 아님) — 회원 목록에는 늘 false */
+  admin_only?: boolean;
 }
 
 export const useSharedVideos = (enabled: boolean) =>
@@ -603,6 +607,8 @@ export interface SelfPartner {
   user_id: string;
   name: string;
   checked_in_at: string;
+  /** 12-03 스파링 소리 동의(sa2) */
+  audio_all?: boolean;
 }
 
 /** 12-02 우리 지점 코치님(출석 없이 고를 수 있다) — 스파링 상대 · 미트 잡아 주는 코치님 */
@@ -613,6 +619,8 @@ export interface SelfCoach {
   title: string;
   /** 미트 소리에 동의했나 */
   audio_ok: boolean;
+  /** 12-03 스파링 소리 동의(sa2) */
+  audio_all?: boolean;
 }
 
 /** 같이 찍을 상대 — 오늘 같은 지점에 출석한 회원 + 우리 지점 코치님(나는 출석했어야 한다) */

@@ -18,10 +18,14 @@ import {
   MITT_AUDIO_POINTS,
   mittAudioPreview,
   SELF_DEFAULTS,
+  SELF_LIVE_MAX_MIN,
+  SELF_LIVE_ROUNDS,
+  SELF_LIVE_ROUND_SEC,
   SELF_REQUEST_SEC,
   SELF_ROUNDS,
   SELF_ROUND_SECS,
   consentFixable,
+  selfIsContinuous,
   myVideoTitle,
   secondsLeft,
   selfLivePhase,
@@ -173,6 +177,18 @@ describe("회원 셀프 촬영 (2026-12-02)", () => {
     expect(selfRoundsLine(3, 120, 60)).toBe("3라운드 · 2분 · 쉬기 1분");
     expect(selfRoundsLine(2, 90, 30)).toBe("2라운드 · 1분 30초 · 쉬기 30초");
     expect(selfRoundsLine(1, 180, 60)).toBe("1라운드 · 3분");
+  });
+
+  it("지금 찍기 — 라운드 없이 6 × 300초 · 쉬기 0 = 최대 30분 · 옛 라운드 촬영은 그대로", () => {
+    expect(SELF_LIVE_ROUNDS * SELF_LIVE_ROUND_SEC).toBe(30 * 60);
+    expect(SELF_LIVE_ROUND_SEC).toBeLessThanOrEqual(300); // 서버 한 라운드 상한
+    expect(SELF_LIVE_MAX_MIN).toBe(30);
+    expect(selfIsContinuous({ rounds: SELF_LIVE_ROUNDS, round_sec: SELF_LIVE_ROUND_SEC, rest_sec: 0 })).toBe(true);
+    expect(selfRoundsLine(SELF_LIVE_ROUNDS, SELF_LIVE_ROUND_SEC, 0)).toBe("끝을 누를 때까지 · 최대 30분");
+    // 12-02 라운드 촬영(쉬기 있음) · 짧은 한 라운드는 라운드 글 그대로
+    expect(selfIsContinuous({ rounds: 3, round_sec: 120, rest_sec: 60 })).toBe(false);
+    expect(selfIsContinuous({ rounds: 1, round_sec: 300, rest_sec: 0 })).toBe(false);
+    expect(selfRoundsLine(1, 300, 0)).toBe("1라운드 · 5분");
   });
 
   it("내 영상 제목 — 글 · 내가 올린 영상 · 노트북 스파링 · 노트북 미트", () => {

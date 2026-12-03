@@ -12,17 +12,23 @@ const seg = (i: number, lv = 3) => [T0 + i * 120, 120, lv] as [number, number, n
 const mocks = vi.hoisted(() => ({
   blocks: null as unknown,
   partners: null as unknown,
+  livePartners: null as unknown,
   afterRequest: vi.fn(),
   selfRespond: vi.fn(),
   setAfterAuto: vi.fn(),
+  selfRequest: vi.fn(),
+  selfCancel: vi.fn(),
 }));
 
 vi.mock("@/services/sparringVideoService", () => ({
   SPARVID_KEY: ["153sparvid"],
   useAfterBlocks: () => ({ data: mocks.blocks, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
   useAfterPartners: (range: unknown) => ({ data: range ? mocks.partners : undefined, isLoading: false, isError: false }),
+  useSelfPartners: (on: boolean) => ({ data: on ? mocks.livePartners : undefined, isLoading: false, isError: false }),
   afterRequest: (...a: unknown[]) => mocks.afterRequest(...a),
   selfRespond: (...a: unknown[]) => mocks.selfRespond(...a),
+  selfRequest: (...a: unknown[]) => mocks.selfRequest(...a),
+  selfCancel: (...a: unknown[]) => mocks.selfCancel(...a),
   selfEnd: vi.fn(),
   setAfterAuto: (...a: unknown[]) => mocks.setAfterAuto(...a),
 }));
@@ -80,14 +86,22 @@ describe("SelfRecordSheet — 운동 끝나고 받기", () => {
       people: [{ user_id: "p1", name: "함은미", checked_in_at: new Date((T0 - 300) * 1000).toISOString(), audio_all: true }],
       coaches: [{ user_id: "c1", name: "박성현", title: "코치", audio_ok: true, audio_all: false }],
     };
+    mocks.livePartners = {
+      people: [{ user_id: "p2", name: "김지온", checked_in_at: new Date(Date.now() - 20 * 60_000).toISOString(), audio_all: true }],
+      coaches: [{ user_id: "c1", name: "박성현", title: "코치", audio_ok: true, audio_all: true }],
+    };
     mocks.afterRequest.mockReset();
     mocks.selfRespond.mockReset();
     mocks.setAfterAuto.mockReset();
+    mocks.selfRequest.mockReset();
+    mocks.selfCancel.mockReset();
+    window.localStorage.clear();
   });
 
   it("라운드 고르기 없이 — 덩어리 · 2분 칸 · 20분이면 전체가 골라져 있다", () => {
     renderSheet(base);
-    expect(screen.getByRole("dialog", { name: "링 영상 받기" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "링 영상 찍기 · 받기" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "끝나고 받기" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText("라운드")).toBeNull();
     expect(screen.getAllByRole("button", { pressed: true }).length).toBeGreaterThanOrEqual(10); // 칸 10 + 스파링 고르기
     expect(screen.getByText(/고른 구간/)).toHaveTextContent("20분");
@@ -189,6 +203,66 @@ describe("SelfRecordSheet — 운동 끝나고 받기", () => {
     expect(screen.getByText(/영상이 왔어요/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "보기" }));
     expect(open).toHaveBeenCalled();
+  });
+
+  it("지금 찍기 — 미트는 누르면 바로(라운드 없이 6 × 300초 · 쉬기 0) · 고른 칸은 기억", async () => {
+    mocks.selfRequest.mockResolvedValue({ ok: true, status: "live", match: { id: "m1" } });
+    const { unmount } = renderSheet(base);
+    fireEvent.click(screen.getByRole("tab", { name: "지금 찍기" }));
+    expect(screen.queryByText(/링에서 움직인 시간/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /미트/ }));
+    fireEvent.click(screen.getByRole("button", { name: /박성현/ }));
+    expect(screen.getByText(/박성현 코치님도 동의했어요/)).toBeInTheDocument();
+    snap("live-mitt");
+    fireEvent.click(screen.getByRole("button", { name: "● 미트 찍기 시작" }));
+    await waitFor(() => expect(mocks.selfRequest).toHaveBeenCalledWith("mitt", "c1", 6, 300, 0));
+    unmount();
+    renderSheet(base);
+    expect(screen.getByRole("tab", { name: "지금 찍기" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("지금 찍기 — 스파링은 오늘 출석한 사람에게 요청 · 기다림 카드에서 취소", async () => {
+    mocks.selfRequest.mockResolvedValue({ ok: true, status: "pending", request_id: "q1", partner_name: "김지온", expires_at: "" });
+    mocks.selfCancel.mockResolvedValue({ ok: true });
+    window.localStorage.setItem("153sparvid.rec-mode", "live");
+    const { unmount } = renderSheet(base);
+    expect(screen.getByRole("button", { name: "같이 찍을 사람을 골라 주세요" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: /김지온/ }));
+    fireEvent.click(screen.getByRole("button", { name: "김지온 님에게 찍기 요청" }));
+    await waitFor(() => expect(mocks.selfRequest).toHaveBeenCalledWith("sparring", "p2", 6, 300, 0));
+    unmount();
+    renderSheet({
+      ...base,
+      outgoing: { id: "q1", partner_name: "김지온", status: "pending", created_at: "", expires_at: new Date(Date.now() + 150_000).toISOString(), match_id: null },
+    });
+    expect(screen.getByText(/김지온 님 수락을 기다려요/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /찍기 요청/ })).toBeNull();
+    snap("live-waiting");
+    fireEvent.click(screen.getByRole("button", { name: "요청 취소" }));
+    await waitFor(() => expect(mocks.selfCancel).toHaveBeenCalledWith("q1"));
+  });
+
+  it("지금 찍기 — 출석 전이면 안내만 · 시작 단추 없음", () => {
+    window.localStorage.setItem("153sparvid.rec-mode", "live");
+    renderSheet({ ...base, checked_in: false });
+    expect(screen.getByText("오늘 출석 체크를 먼저 해 주세요")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /찍기 시작|찍기 요청|골라 주세요/ })).toBeNull();
+  });
+
+  it("지금 찍기로 시작한 촬영은 지난 시간 · 「끝을 누를 때까지 · 최대 30분」 · 끝 단추", () => {
+    renderSheet({
+      ...base,
+      live: {
+        id: "m2", match_code: "sunreung-261203-02", kind: "mitt", started_at: new Date(Date.now() - 125_000).toISOString(),
+        rounds: 6, round_sec: 300, rest_sec: 0, ends_at_est: "", a_name: "이용희", b_name: null, film_ok: true,
+        started_via: "member", can_end: true, audio: true, holder_name: null,
+      },
+    });
+    expect(screen.getByText("찍는 중")).toBeInTheDocument();
+    expect(screen.getByText(/2:0[5-9]/)).toBeInTheDocument();
+    expect(screen.getByText(/끝을 누를 때까지 · 최대 30분/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "끝 · 영상 만들기" })).toBeInTheDocument();
+    snap("live-recording");
   });
 
   it("코치님이 기록 중인 경기는 지난 시간 · 끝은 코치님", () => {

@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261203-ring-live",
+    date: "2026-12-03",
+    title: "링 영상, 지금 바로 찍을 수도 있어요",
+    lines: [
+      "「훈련 영상 › 찍기·받기」 위 칸에서 「지금 찍기」를 골라요",
+      "미트는 누르면 바로 · 스파링은 상대가 수락하면 바로 찍어요",
+      "라운드 고를 필요 없이 다 하면 「끝」 · 최대 30분이에요",
+    ],
+    link: { to: "/missions?selfrec=1", label: "링 영상 찍기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261203-pt-pair",
     date: "2026-12-03",
     title: "근무 — 2:1 PT 는 수업 한 번에 수당 한 번",
@@ -37,7 +49,7 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     date: "2026-12-03",
     title: "운동 끝나고 링 영상을 받아요",
     lines: [
-      "운동할 땐 폰 없이 · 끝나고 「훈련 영상 › 받기」에서 받아요",
+      "운동할 땐 폰 없이 · 끝나고 「훈련 영상 › 찍기·받기」에서 받아요",
       "미트 · 스파링을 고르고 내 운동 시간 칸만 누르면 돼요",
       "스파링은 같이 한 분이 확인하면 두 분 영상 · 모두 동의하면 소리도",
     ],

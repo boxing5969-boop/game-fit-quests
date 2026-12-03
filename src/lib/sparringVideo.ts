@@ -168,6 +168,19 @@ export const SELF_DEFAULTS: Record<"sparring" | "mitt", { rounds: number; roundS
 /** 요청에 답할 시간(서버와 같다) */
 export const SELF_REQUEST_SEC = 180;
 
+/**
+ * 「지금 찍기」 (2026-12-03 저녁 대표님 「예전처럼 수동으로 미트 영상 촬영 혹은 스파링 영상 촬영 처럼 수동으로도 촬영할수있게해줘」)
+ * — 라운드 없이 「끝」 누를 때까지 · 최대 30분. 서버 상한(한 라운드 300초) 안에서 6 × 300초 · 쉬기 0 으로 보낸다.
+ */
+export const SELF_LIVE_ROUNDS = 6;
+export const SELF_LIVE_ROUND_SEC = 300;
+export const SELF_LIVE_MAX_MIN = (SELF_LIVE_ROUNDS * SELF_LIVE_ROUND_SEC) / 60;
+
+/** 라운드 없이 찍는 판인가(쉬기 0 · 10분 넘게) — 12-02 라운드 촬영은 라운드가 둘 이상이면 늘 쉬기가 있다 */
+export function selfIsContinuous(l: { rounds: number; round_sec: number; rest_sec: number }): boolean {
+  return l.rest_sec === 0 && l.rounds * l.round_sec >= 600;
+}
+
 /** 그 시각까지 남은 초(0 아래는 0) */
 export function secondsLeft(iso: string | null | undefined, now: number = Date.now()): number {
   const t = Date.parse(iso ?? "");
@@ -216,8 +229,11 @@ export function selfPairLabel(aName: string | null | undefined, bName: string | 
   return b ? `${a} vs ${b}` : `${a} · 미트`;
 }
 
-/** 라운드 한 줄 — 「3라운드 · 2분 · 쉬기 1분」 */
+/** 라운드 한 줄 — 「3라운드 · 2분 · 쉬기 1분」 · 라운드 없이 찍는 판은 「끝을 누를 때까지 · 최대 30분」 */
 export function selfRoundsLine(rounds: number, roundSec: number, restSec: number): string {
+  if (selfIsContinuous({ rounds, round_sec: roundSec, rest_sec: restSec })) {
+    return `끝을 누를 때까지 · 최대 ${Math.round((rounds * roundSec) / 60)}분`;
+  }
   const t = (s: number) => {
     const m = Math.floor(s / 60);
     const r = s % 60;
