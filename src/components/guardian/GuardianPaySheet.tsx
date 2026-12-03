@@ -218,7 +218,7 @@ const GuardianPaySheet = ({ kid, onClose }: Props) => {
             )}
             <p className="mt-4 text-body font-black text-foreground">환불 규정</p>
             <p className="mt-1 text-label leading-relaxed text-muted-foreground [text-wrap:pretty]">
-              중도에 그만두면 결제한 금액을 날짜로 나눠 이용한 날만큼 빼고 위약금 10%를 빼요.
+              중도에 그만두면 이용한 기간은 할인 전 정상가로 다시 계산하고 위약금 10%를 빼요.
               {gift > 0 ? ` 무료로 받은 ${EXAM_GIFT_TEXT}(${won(gift)})도 환불할 때 빼요.` : ""} 최종 환불액은 관장님이 확정해요.
             </p>
             <label className="mt-3 flex items-center gap-2 text-body font-semibold text-foreground">

@@ -6,7 +6,7 @@
 //   횟수 제한 없음 · 한 번에 7~30일 · 관장 확인 후 승인 (2026-11-30 대표님 — 옛 부상·질병은 1~90일).
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { calcRefund } from "@/lib/refundPolicy";
+import { calcRefund, NORMAL_MONTHLY_DEFAULT } from "@/lib/refundPolicy";
 import { holdPolicy, type HoldTier, DOC_HOLD_MIN_DAYS, DOC_HOLD_MAX_DAYS, TRANSFER_FEE } from "@/data/gymPolicies";
 import { uploadHoldDoc, removeHoldDoc, HOLD_DOC_ACCEPT } from "@/lib/holdDocs";
 import { ArrowLeft, Pause, ArrowLeftRight, X, Clock, CheckCircle2, XCircle, Stethoscope, Paperclip, ChevronRight, Briefcase } from "lucide-react";
@@ -182,12 +182,12 @@ const MembershipPage = () => {
   // 제15조 양도 — 1회만
   const transferUsed = requests.some((r) => r.type === "transfer" && (r.status === "approved" || r.status === "pending"));
 
-  // 환불 예상액 — 실제 결제금액 일할(2026-12-03 대표님 「추천대로」 · 대표님 12/02 확정 환불 멘트와 같은 식):
-  //   결제금액 − 결제금액 ÷ 총일수(홀딩으로 늘어난 날 제외) × 이용일수(지나간 홀딩 제외) − 위약금 10%. 장비 · 최종 금액은 관장님이 확정.
+  // 환불 예상액 — 정상가 재산정(할인 회수): 결제액 − (정상 일요금 × 이용일수) − 위약금10%.
+  // 정상 일요금은 1개월 정상가 22만원 ÷ 30. 이용일수는 승인된 홀딩 일수를 뺀 날(홀딩해도 금액 불변). 최종은 관장이 153경영앱에서 확정.
   const estBreak = useMemo(() => {
-    if (payment == null || !contractDays) return null;
-    return calcRefund({ paid: payment, totalDays: contractDays, elapsedDays: usedDaysExHold ?? 0 });
-  }, [payment, contractDays, usedDaysExHold]);
+    if (payment == null) return null;
+    return calcRefund({ paid: payment, normalDaily: NORMAL_MONTHLY_DEFAULT / 30, elapsedDays: usedDaysExHold ?? 0 });
+  }, [payment, usedDaysExHold]);
   const estRefund = estBreak ? estBreak.refund : null;
   const pendingRefund = requests.some((r) => r.type === "refund" && r.status === "pending");
 
@@ -706,8 +706,8 @@ const MembershipPage = () => {
                     {estBreak && (
                       <>
                         <div className="mt-1 flex items-center justify-between">
-                          <span className="text-muted-foreground">이용하신 {estBreak.elapsedDays}일분</span>
-                          <span className="font-semibold text-destructive">-{won(estBreak.usedAmount)}</span>
+                          <span className="text-muted-foreground">이용분 차감 (정상가 재산정)</span>
+                          <span className="font-semibold text-destructive">-{won(estBreak.usedNormal)}</span>
                         </div>
                         <div className="mt-1 flex items-center justify-between">
                           <span className="text-muted-foreground">위약금 (10%)</span>
@@ -724,7 +724,7 @@ const MembershipPage = () => {
                         <span className="text-micro font-bold text-destructive">지금 환불하면 약 {won(estBreak.loss)} 손해예요</span>
                       </div>
                     )}
-                    <p className="mt-1.5 text-micro text-muted-foreground">결제하신 금액을 날짜로 나눠 이용하신 날만큼 빼고 위약금(결제금액의 10%)을 뺀 금액이에요. 홀딩 기간은 빼고 계산하며, 무료로 받은 장비(글러브 · 붕대)와 최종 금액은 관장님이 확정해요.</p>
+                    <p className="mt-1.5 text-micro text-muted-foreground">할인 상품은 중도 해지 시 이용기간이 정상가로 재산정됩니다. 예상액은 1개월 정상가 22만원 ÷ 30일 기준이며, 주3회권은 확정할 때 18만원 기준으로 다시 계산합니다. 홀딩 기간은 빼고 계산하며, 지급 장비·부대서비스는 별도이고 최종 금액은 관장님이 확정합니다.</p>
                   </>
                 ) : (
                   <p className="text-muted-foreground">결제 금액 정보가 없어 예상액을 계산할 수 없습니다. 신청 후 관장님이 금액을 확정합니다.</p>
