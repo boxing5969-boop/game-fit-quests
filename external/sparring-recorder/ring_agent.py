@@ -33,6 +33,11 @@
 7단계(1.6 · 12-02 대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게」 「소리 일단 켜지게 해줘」): 녹화 조각에 카메라 마이크 소리
   (config audio · audio_device) · 앱 카드 상태에 audio · 마이크 시험 probe audio_test.py(list · rec · seg — 숫자만, 녹음 파일은 지움).
   회원 영상 소리는 서버 경기 목록 audio=true(소리 동의한 회원의 미트)만 match_upload.py 가 넣는다. 10초 영상 · 사진은 늘 소리 없음.
+8단계(1.7 · 12-03 대표님 「해줘」 — 운동 중 폰 없이 「운동 끝나고 받기」 · 「스파링소리도 넣자 모두동의하면」): 2분 조각마다
+  움직임 수(표본 · 기준 넘은 수 · 첫/마지막 움직임 초)를 서버에 올린다(ringcam_activity_push · 바뀐 조각만 1분마다 ·
+  남아 있는 조각 목록 전체는 30분마다 — 지운 조각을 서버가 알게). 회원이 끝나고 앱에서 링에서 움직인 구간을 고르면 서버가
+  경기를 만들고(started_via 'after' · 상태 done), 4단계 자동 올리기가 그 시간을 원본에서 잘라 「내 영상」에 넣는다.
+  스파링 소리는 서버 경기 목록 audio=true(같이 나온 사람이 모두 소리 동의)일 때 4단계가 그대로 넣는다.
 
 켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기 · --wait 면 자리가 빌 때까지 2분 기다림)
 끄기: 이 폴더에 agent_stop 파일을 만들면 몇 초 안에 꺼진다(또는 작업 관리자에서 pythonw).
@@ -62,7 +67,7 @@ sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 import match_upload as mu  # noqa: E402  1.3 경기 영상 자동 올리기
 
-VERSION = "1.6.1 · 2026-12-02"
+VERSION = "1.7.0 · 2026-12-03"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -226,6 +231,7 @@ def status_payload(cfg: dict) -> dict:
     p["schedule"] = {"on": bool(sc.get("on")), "start": sc.get("start"), "end": sc.get("end"),
                      "paused_today": SCHED["paused_day"] == dt.date.today().isoformat(), "last": SCHED["result"]}
     p["disk_guard"] = {"floor_gb": cfg.get("disk_floor_gb"), "deleted": DISK["deleted"]}
+    p["activity"] = {"pushed": ACT["pushed"], "last_ok": ACT["last_ok"], "error": ACT["err"], "known": len(ACT["sent"])}   # 1.7
     return p
 
 
@@ -349,7 +355,8 @@ def protected_windows() -> list[tuple[dt.datetime, dt.datetime]]:
 
 
 def parse_motion(cfg: dict, raw: Path, st: dict, segs: list) -> None:
-    """motion-*.log 의 새 줄 → 조각마다 [표본 수, 기준을 넘은 수]. 시각 = 로그 이름 시각 + 1.5초 + (pts - 첫 pts)."""
+    """motion-*.log 의 새 줄 → 조각마다 [표본 수, 기준을 넘은 수, 첫 움직임 초, 마지막 움직임 초](1.7 — 앞 두 칸만 있던
+    옛 기록은 None 으로 늘림). 시각 = 로그 이름 시각 + 1.5초 + (pts - 첫 pts)."""
     thr = float(cfg.get("presence_threshold", 3.0))
     starts = [s for s, _ in segs]
     names = [p.name for _, p in segs]
@@ -388,10 +395,17 @@ def parse_motion(cfg: dict, raw: Path, st: dict, segs: list) -> None:
                 i = bisect.bisect_right(starts, w) - 1
                 if i < 0:
                     continue
-                c = st["segs"].setdefault(names[i], [0, 0])
+                c = st["segs"].setdefault(names[i], [0, 0, None, None])
+                if len(c) < 4:
+                    c.extend([None] * (4 - len(c)))
                 c[0] += 1
                 if v > thr:
                     c[1] += 1
+                    off = max(0, int((w - starts[i]).total_seconds()))   # 1.7 조각 안 몇 초째 — 받기 구간 앞뒤를 다듬는 데
+                    if c[2] is None or off < c[2]:
+                        c[2] = off
+                    if c[3] is None or off > c[3]:
+                        c[3] = off
                     PRES["last_motion_at"] = w
                     PRES["last_motion"] = w.strftime("%H:%M:%S")
 
@@ -462,6 +476,97 @@ def presence_tick(cfg: dict) -> None:
     st["segs"] = {k: v for k, v in st["segs"].items() if k in alive}
     st["logs"] = {k: v for k, v in st["logs"].items() if (raw / k).exists()}
     save_pres(cfg, st)
+
+
+ACT_EVERY = 60            # 1.7 움직임 조각을 서버로 올리는 간격(초)
+ACT_FULL_EVERY = 30 * 60  # 남아 있는 조각 목록 전체(지운 조각 알리기)
+ACT_DAYS = 3              # 회원이 받을 수 있는 날(오늘 · 어제 · 그제) — 서버 _sparvid_after_from 과 같게
+ACT_CHUNK = 400
+ACT: dict = {"last": 0.0, "full": 0.0, "sent": {}, "pushed": 0, "last_ok": None, "err": None}
+
+
+def seg_epoch(start: dt.datetime) -> int:
+    """노트북 시각(조각 이름 · 시간대 없음 = 한국 시각) → 유닉스 초"""
+    return int(start.replace(tzinfo=sr.KST).timestamp())
+
+
+def activity_tick(cfg: dict) -> None:
+    """1.7 「운동 끝나고 받기」 — 끝난 2분 조각마다 움직임 수를 서버에 올린다(ringcam_activity_push).
+    바뀐 조각만 1분마다 · 남아 있는 조각 목록 전체는 30분마다(또는 지워진 조각이 보이면 바로) — 서버가 지운 조각을 「원본 없음」으로.
+    움직임 기록이 없는 조각(옛 녹화 · 기록 실패)은 목록에만 넣고 움직임은 올리지 않는다(회원 목록에 안 나옴)."""
+    if not cfg.get("recorder_token") or time.time() - ACT["last"] < ACT_EVERY:
+        return
+    ACT["last"] = time.time()
+    raw = sr.dir_of(cfg, "raw_dir")
+    if not raw.exists():
+        return
+    st = load_pres(cfg)
+    segs = seg_list(raw)
+    if not cfg.get("presence_keep_only"):        # 빈 조각 지우기를 껐으면 움직임은 여기서 읽는다
+        parse_motion(cfg, raw, st, segs)
+        save_pres(cfg, st)
+    rec, _ = recording(cfg)
+    need = int(cfg.get("presence_min_hits", 5))
+    seg_len = dt.timedelta(minutes=int(cfg.get("segment_minutes") or 2))
+    since = dt.datetime.combine(dt.date.today() - dt.timedelta(days=ACT_DAYS - 1), dt.time())
+    # 보낸 조각이 지워졌으면 남은 목록만 · 30분마다 모든 조각을 다시 보내고(서버 present=true) 남은 목록도
+    resend = time.time() - ACT["full"] > ACT_FULL_EVERY
+    full = resend or any(not (raw / k).exists() for k in ACT["sent"])
+    if resend:
+        ACT["sent"] = {}
+    n = len(segs)
+    cur: dict = {}
+    present: list[int] = []
+    rows: list[dict] = []
+    for i, (start, p) in enumerate(segs):
+        if start < since:
+            continue
+        ep = seg_epoch(start)
+        present.append(ep)                      # 노트북에 있는 조각은 모두 목록에(쓰는 중인 조각도)
+        if rec and i >= n - 1:                  # 쓰는 중인 조각의 움직임은 끝난 뒤에
+            continue
+        try:
+            if time.time() - p.stat().st_mtime < 20:
+                continue
+        except OSError:
+            continue
+        c = st["segs"].get(p.name)
+        if not c or not c[0]:
+            continue
+        # 다음 조각이 바로 이어지면 그 시작까지(녹화를 켠 첫 조각은 짧다) · 사이 조각이 지워졌으면 2분
+        end = segs[i + 1][0] if i + 1 < n and segs[i + 1][0] - start <= seg_len + dt.timedelta(seconds=30) else start + seg_len
+        dur = max(1, min(1200, int(round((end - start).total_seconds()))))
+        hits = int(c[1])
+        act = hits >= min(need, max(1, round(c[0] * 0.1)))     # presence_tick 과 같은 기준
+        f = c[2] if len(c) > 2 and c[2] is not None else None
+        l = c[3] if len(c) > 3 and c[3] is not None else None
+        key = [dur, int(c[0]), hits, act, f, l]
+        cur[p.name] = key
+        if ACT["sent"].get(p.name) != key:
+            rows.append({"t": ep, "d": dur, "n": int(c[0]), "h": hits, "a": act,
+                         "f": None if f is None else int(f), "l": None if l is None else int(l), "_name": p.name})
+    if not rows and not full:
+        return
+    tok = cfg["recorder_token"]
+    try:
+        chunks = [rows[i:i + ACT_CHUNK] for i in range(0, len(rows), ACT_CHUNK)] or [[]]
+        for j, part in enumerate(chunks):
+            body = {"_token": tok, "_segs": [{k: v for k, v in r.items() if k != "_name"} for r in part]}
+            if full and j == len(chunks) - 1:
+                body.update(_present=present, _since=seg_epoch(since))
+            res = rpc(cfg, "ringcam_activity_push", body, timeout=40) or {}
+            for r in part:
+                ACT["sent"][r["_name"]] = cur[r["_name"]]
+            ACT["pushed"] += int(res.get("saved") or 0)
+        if resend:
+            ACT["full"] = time.time()
+        if full:
+            ACT["sent"] = {k: v for k, v in ACT["sent"].items() if k in cur}
+        ACT.update(last_ok=now(), err=None)
+    except Exception as e:  # 인터넷 · 서버 — 다음 1분에 다시(보낸 조각만 기억)
+        if ACT["err"] is None:
+            log(f"activity 올리기 실패 · {e}")
+        ACT["err"] = str(e)[:200]
 
 
 def schedule_tick(cfg: dict) -> None:
@@ -1007,7 +1112,7 @@ def main() -> int:
         except Exception:
             c = None
         if c is not None:
-            for tick in (presence_tick, schedule_tick, disk_tick):   # 1.5
+            for tick in (presence_tick, schedule_tick, disk_tick, activity_tick):   # 1.5 · 1.7 움직임 조각 올리기
                 try:
                     tick(c)
                 except Exception as e:

@@ -8,6 +8,7 @@
  *   · 주소 `/missions?sparvid=<영상 id>` → 그 영상, `?sparvid=1`(전체 메뉴 「훈련 영상」 · 신고 알림) → 목록. 연 뒤 주소에서 지운다.
  *   · 2026-12-02 회원 셀프 촬영(대표님 「셀프 촬영 만들어」): 링 카메라가 있는 지점이면 [● 촬영](SelfRecordSheet) ·
  *     받은 요청 · 촬영 중 · 기다림은 줄 아래 띠 · `?selfrec=<요청 id>` · `?selfrec=live` · `?selfrec=1` → 촬영 창.
+ *   · 2026-12-03 「운동 끝나고 받기」(대표님 「해줘」): [받기] → 링 영상 받기 창(구간 고르기 · 미트 · 스파링) · 확인 요청은 띠 「확인하기」.
  *   · 2026-12-02 유튜브 자동 보관(대표님 「이거진행하자」): 링 카메라 지점의 「내 영상」 맨 위 YoutubeKeepRow(켜기 · 끄기).
  *   · 2026-12-02 미트 소리(대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게」): 그 아래 MittSoundRow(소리 동의 켜기 · 끄기).
  */
@@ -157,14 +158,15 @@ const Row = ({
   </li>
 );
 
-/** [● 촬영] — 링 카메라가 있는 지점만 (2026-12-02) */
+/** [받기] — 링 카메라가 있는 지점만 (2026-12-02 [● 촬영] → 12-03 운동 끝나고 받기) */
 const RecButton = ({ onClick }: { onClick: () => void }) => (
   <button
     type="button"
     onClick={onClick}
+    aria-label="링 영상 받기"
     className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-primary/40 bg-card px-3 text-label font-bold text-foreground active:scale-95"
   >
-    <span className="h-2.5 w-2.5 rounded-full bg-red-500" aria-hidden /> 촬영
+    <Video className="h-4 w-4 text-primary" aria-hidden /> 받기
   </button>
 );
 
@@ -197,7 +199,7 @@ const ListSheet = ({
   setTab: (t: Tab) => void;
   onPick: (v: SheetVideo) => void;
   onUpload: () => void;
-  /** 있으면 [● 촬영] (링 카메라 지점) */
+  /** 있으면 [받기] (링 카메라 지점) */
   onSelfRec?: () => void;
   myName: string;
   onClose: () => void;
@@ -410,7 +412,9 @@ const SparringVideoEntry = () => {
   const selfEvery = useCallback(
     (d: SelfStatus | undefined): number | false => {
       if (!d?.available) return false;
-      const active = !!d.live || d.outgoing?.status === "pending" || (d.incoming?.length ?? 0) > 0;
+      // 하루 동안 기다리는 「끝나고 받기」 확인 요청은 짧게 묻지 않는다(옛 3분 요청 · 촬영 중만)
+      const liveIn = (d.incoming ?? []).some((r) => (r.mode ?? "live") === "live");
+      const active = !!d.live || d.outgoing?.status === "pending" || liveIn;
       if (selfOpen) return active ? 3_000 : 10_000;
       if (active) return 5_000;
       return d.checked_in ? 30_000 : 120_000;
@@ -468,14 +472,16 @@ const SparringVideoEntry = () => {
   const todo = coach ? reported.length + requests.filter((r) => r.comment_count === 0).length : 0;
   const empty = mine.length + shared.length === 0;
 
-  // 줄 아래 띠 — 촬영 중 · 받은 요청 · 답 기다림
+  // 줄 아래 띠 — 촬영 중 · 받은 요청(끝나고 받기 확인 · 옛 3분 촬영) · 답 기다림
   const selfLive = selfOn ? (self?.live ?? null) : null;
   const selfIn = selfOn ? (self?.incoming ?? []) : [];
   const selfWait = selfOn && self?.outgoing?.status === "pending" ? self.outgoing : null;
   const strip = selfLive
     ? { text: `● 촬영 중 · ${selfPairLabel(selfLive.a_name, selfLive.b_name)}`, action: selfLive.can_end ? "끝내기" : "보기", rec: true }
     : selfIn.length > 0
-      ? { text: `🎥 ${selfIn[0].from_name} 님이 스파링 촬영을 요청했어요`, action: "답하기", rec: false }
+      ? (selfIn[0].mode ?? "live") === "after"
+        ? { text: `🎥 ${selfIn[0].from_name} 님이 같이 찍힌 스파링 영상 확인을 부탁했어요`, action: "확인하기", rec: false }
+        : { text: `🎥 ${selfIn[0].from_name} 님이 스파링 촬영을 요청했어요`, action: "답하기", rec: false }
       : selfWait
         ? { text: `${selfWait.partner_name} 님 답을 기다리는 중`, action: "보기", rec: false }
         : null;
@@ -500,7 +506,7 @@ const SparringVideoEntry = () => {
               <span className="block truncate text-label text-muted-foreground">
                 {empty && todo === 0
                   ? selfOn
-                    ? "링 카메라로 찍고 코치님 피드백을 받아요"
+                    ? "운동 끝나고 링 영상을 받고 코치님 피드백을 받아요"
                     : "미트 · 스파링 영상을 올리고 코치님 피드백을 받아요"
                   : [
                       `우리 지점 ${shared.length}`,

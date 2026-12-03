@@ -244,10 +244,13 @@ describe("미트 소리 (2026-12-02 · 회원 + 잡아 주는 코치님 동의)"
     expect(mittAudioPreview(true, null)).toEqual({ on: true, text: "🔊 미트 소리도 담겨요" });
     expect(mittAudioPreview(true, { name: "박성현", audio_ok: true }).on).toBe(true);
   });
-  it("동의 알림 — 스파링에는 소리를 넣지 않는다 · 원본 7일 · 끄는 법", () => {
+  it("동의 알림 — 미트 · 스파링 모두 동의할 때만 · 유튜브 · 원본 7일 · 끄는 법 (12-03 sa2)", () => {
     const all = MITT_AUDIO_POINTS.map((p) => p.v).join(" ");
-    expect(all).toContain("스파링 영상에는 소리를 넣지 않아요");
+    expect(all).toContain("스파링");
+    expect(all).toContain("모두 켰을 때만");
+    expect(all).toContain("유튜브");
     expect(all).toContain("7일");
+    expect(all).not.toContain("스파링 영상에는 소리를 넣지 않아요");
     expect(MITT_AUDIO_POINTS.some((p) => p.k === "끄려면")).toBe(true);
   });
 });

@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261203-ring-after",
+    date: "2026-12-03",
+    title: "운동 끝나고 링 영상을 받아요",
+    lines: [
+      "운동할 땐 폰 없이 · 끝나고 「훈련 영상 › 받기」에서 받아요",
+      "미트 · 스파링을 고르고 내 운동 시간 칸만 누르면 돼요",
+      "스파링은 같이 한 분이 확인하면 두 분 영상 · 모두 동의하면 소리도",
+    ],
+    link: { to: "/missions?selfrec=1", label: "링 영상 받기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261203-settings-simple",
     date: "2026-12-03",
     title: "설정 화면을 한 줄씩 깔끔하게 정리했어요",
@@ -71,10 +83,10 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     title: "미트 영상에 소리도 담을 수 있어요",
     lines: [
       "「미트 소리」에 동의하면 미트 소리와 코치님 목소리가 함께 와요",
-      "[촬영] › 미트에서 잡아 주는 코치님을 이름으로 찾아 고를 수 있어요",
-      "스파링 영상은 소리 없이 와요 · 동의는 「내 영상」에서 언제든 꺼요",
+      "[받기] › 미트에서 잡아 준 코치님을 이름으로 찾아 고를 수 있어요",
+      "12월 3일부터 스파링도 같이 나온 분이 모두 동의하면 소리가 담겨요",
     ],
-    link: { to: "/missions?selfrec=1", label: "영상 촬영하기" },
+    link: { to: "/missions?selfrec=1", label: "링 영상 받기" },
     branches: SEOLLEUNG,
   },
   {
@@ -94,11 +106,11 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     date: "2026-12-02",
     title: "내 스파링 · 미트를 직접 찍어요",
     lines: [
-      "「훈련 영상」 [촬영]을 누르면 링 카메라가 찍어요 · 출석한 날만 돼요",
-      "스파링은 같이 할 회원님이 휴대폰에서 수락하면 바로 시작해요",
-      "끝을 누르면 몇 분 뒤 두 사람 「내 영상」에 와요",
+      "「훈련 영상」에서 내 스파링 · 미트 링 카메라 영상을 받아요",
+      "12월 3일부터는 운동이 끝난 뒤 내 시간 칸을 골라 받아요",
+      "몇 분 뒤 두 사람 「내 영상」에 와요",
     ],
-    link: { to: "/missions?selfrec=1", label: "영상 촬영하기" },
+    link: { to: "/missions?selfrec=1", label: "링 영상 받기" },
     branches: SEOLLEUNG,
   },
   {

@@ -11,6 +11,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { MEMBER_VIDEO_BUCKET, type FilmBlock, type VideoKind, type VideoProvider } from "@/lib/sparringVideo";
+import type { AfterBlock, AfterItem, AfterMine } from "@/lib/sparvidAfter";
 
 type RpcError = { message?: string; code?: string } | null;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- 새 함수(2026-11-25)는 자동 생성 타입에 아직 없다
@@ -373,6 +374,10 @@ export interface DayMatch {
   /** 미트는 비어 있다 */
   b_id: string | null;
   b_name: string | null;
+  /** 12-03 'after' = 회원이 운동 끝나고 받은 구간(코치 기록 아님) */
+  started_via?: "coach" | "member" | "after";
+  /** 12-03 잡아 준 코치님(끝나고 받은 미트) */
+  holder_name?: string | null;
   video_id: string | null;
   video_provider: VideoProvider | null;
   video_external_id: string | null;
@@ -520,6 +525,10 @@ export interface SelfIncoming {
   id: string;
   from_name: string;
   kind: "sparring";
+  /** 12-03 'after' = 운동 끝나고 받기 확인 요청(하루 안) · 없으면 옛 라이브 촬영 요청(3분) */
+  mode?: "live" | "after";
+  start_at?: string | null;
+  end_at?: string | null;
   rounds: number;
   round_sec: number;
   rest_sec: number;
@@ -548,7 +557,7 @@ export interface SelfLive {
   a_name: string;
   b_name: string | null;
   film_ok: boolean;
-  started_via: "coach" | "member";
+  started_via: "coach" | "member" | "after";
   /** 회원이 시작한 촬영만 회원이 끝낸다(코치 기록은 코치가) */
   can_end: boolean;
   /** 12-02 미트 소리 — 이 촬영 영상에 소리가 들어가나(회원 · 잡아 주는 코치님 모두 소리 동의) */
@@ -568,8 +577,14 @@ export interface SelfStatus {
   staff?: boolean;
   /** 12-02 내 미트 소리 동의(켜져 있음 · 만 18세 이상) */
   audio_me?: boolean;
+  /** 12-03 스파링 소리까지 동의(새 판 sa2) */
+  audio_all_me?: boolean;
+  /** 12-03 같이 찍힌 스파링 영상 자동으로 받기 */
+  auto_accept?: boolean;
   incoming?: SelfIncoming[];
   outgoing?: SelfOutgoing | null;
+  /** 12-03 운동 끝나고 받기 — 내가 받은 · 확인한 요청(이틀) */
+  after?: AfterItem[];
   live?: SelfLive | null;
 }
 
@@ -636,8 +651,9 @@ export type SelfRequestResult =
   | SelfNeedConsent;
 export type SelfRespondResult =
   | { ok: true; status: "live"; match: SelfMatch }
+  | { ok: true; status: "done"; same?: boolean }
   | { ok: true; status: "declined" }
-  | { ok: false; status: "expired" }
+  | { ok: false; status: "expired" | "gone" }
   | SelfNeedConsent;
 
 export const selfRequest = (kind: "sparring" | "mitt", partner: string | null, rounds: number, roundSec: number, restSec: number) =>
@@ -651,6 +667,8 @@ export const selfRequest = (kind: "sparring" | "mitt", partner: string | null, r
 //    회원 · 코치님 한 사람 한 줄 · 만 18세 이상 · 미트 영상에만(잡아 주는 코치님도 동의해야) · 스파링 영상은 늘 소리 없음
 export interface AudioMy {
   on: boolean;
+  /** 12-03 스파링 소리까지(새 판 sa2) — false 면 미트만(옛 판 sa1) */
+  sparring?: boolean;
   can: boolean;
   /** 켤 수 없는 까닭(보호자 계정 · 만 18세 미만) */
   reason?: string | null;
@@ -668,10 +686,13 @@ export const useAudioMy = (enabled: boolean) =>
     queryFn: () => call<AudioMy>("sparvid_audio_my", undefined, "소리 동의를 읽지 못했어요"),
   });
 
+/** 12-03 글 판 sa2(미트 · 스파링 — 같이 나온 사람이 모두 켰을 때만) — 화면 글을 바꾸면 판도 올린다 */
+export const AUDIO_TERMS = "sa2";
+
 export const setAudioConsent = (ok: boolean) =>
-  call<{ ok: boolean; on: boolean; changed: boolean }>(
+  call<{ ok: boolean; on: boolean; sparring?: boolean; changed: boolean }>(
     "sparvid_audio_set",
-    { _ok: ok },
+    { _ok: ok, _terms: AUDIO_TERMS },
     ok ? "소리 동의를 켜지 못했어요" : "소리 동의를 끄지 못했어요",
   );
 
@@ -684,6 +705,79 @@ export const selfCancel = (requestId: string) =>
 /** 끝(두 사람 누구나) · cancel = 잘못 눌렀을 때 영상 안 만들기 */
 export const selfEnd = (matchId: string, cancel = false) =>
   call<{ ok: boolean; status: string; film_ok?: boolean }>("sparvid_self_end", { _match: matchId, _cancel: cancel }, "촬영을 끝내지 못했어요");
+
+// ── 🎥 운동 끝나고 받기 (2026-12-03 · DB 20261203124413_sparvid_after_record.sql · src/lib/sparvidAfter.ts) ─────────
+// 노트북이 2분 조각마다 링 움직임을 올린다 → 내 출석 시간 안의 덩어리 → 칸을 골라 미트(바로) · 스파링(상대 확인 · 자동 받기).
+export interface AfterBlocks {
+  available: boolean;
+  branch?: string;
+  staff?: boolean;
+  from?: string;
+  my_block?: string | null;
+  audio_me?: boolean;
+  audio_all_me?: boolean;
+  auto_accept?: boolean;
+  /** 내 출석 시간(합친 것) */
+  windows?: { start: string; end: string }[];
+  blocks?: AfterBlock[];
+  mine?: AfterMine[];
+  /** 노트북이 마지막으로 올린 조각 끝 */
+  last_seg_end?: string | null;
+  max_sec?: number;
+}
+
+export const useAfterBlocks = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "after-blocks"],
+    enabled,
+    staleTime: 15_000,
+    refetchInterval: enabled ? 60_000 : false,
+    retry: false,
+    queryFn: () => call<AfterBlocks>("sparvid_after_blocks", {}, "링 영상 시간을 불러오지 못했어요"),
+  });
+
+export interface AfterPerson {
+  user_id: string;
+  name: string;
+  checked_in_at: string;
+  /** 스파링 소리 동의(sa2) */
+  audio_all?: boolean;
+}
+export interface AfterCoach extends SelfCoach {
+  audio_all?: boolean;
+}
+
+/** 그 구간에 같이 있던 사람 — 그 시간에 출석한 회원 · 우리 지점 코치님 */
+export const useAfterPartners = (range: { start: string; end: string } | null) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "after-partners", range?.start ?? "", range?.end ?? ""],
+    enabled: !!range,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: () =>
+      call<{ branch: string; people: AfterPerson[]; coaches: AfterCoach[] }>(
+        "sparvid_after_partners",
+        { _start: range!.start, _end: range!.end },
+        "같이 있던 사람을 불러오지 못했어요",
+      ),
+  });
+
+export type AfterRequestResult =
+  | { ok: true; status: "done"; auto?: boolean; match: SelfMatch & { audio?: boolean; holder_name?: string | null }; partner_name?: string; when?: string }
+  | { ok: true; status: "pending"; request_id: string; partner_name: string; expires_at: string; when?: string }
+  | SelfNeedConsent;
+
+/** 받기 — 미트는 partner = 잡아 준 코치님(없어도 됨) · 스파링은 partner = 같이 한 사람(필수) */
+export const afterRequest = (kind: "sparring" | "mitt", start: string, end: string, partner: string | null) =>
+  call<AfterRequestResult>(
+    "sparvid_after_request",
+    { _kind: kind, _start: start, _end: end, _partner: partner },
+    "영상을 받지 못했어요",
+  );
+
+/** 같이 찍힌 스파링 영상 자동으로 받기 */
+export const setAfterAuto = (on: boolean) =>
+  call<{ ok: boolean; auto: boolean }>("sparvid_after_pref_set", { _auto: on }, on ? "자동 받기를 켜지 못했어요" : "자동 받기를 끄지 못했어요");
 
 // ── ▶ 유튜브 자동 보관 (2026-12-02 · DB 20261202170512_sparvid_youtube.sql · 20261202171811_sparvid_youtube_member.sql ·
 //    Edge sparvid-youtube) — 회원: 내 켜기 · 끄기 / 전체관리자: 채널 연결 · 시험 · 끊기 ──────────────────

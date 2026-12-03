@@ -1,34 +1,34 @@
 /**
- * 🎥 회원 셀프 촬영 — 「훈련 영상」 [촬영] (2026-12-02 대표님 「셀프 촬영 만들어」 · docs/features/64-스파링-영상.md 「회원 셀프 촬영」)
+ * 🎥 링 영상 받기 — 「훈련 영상」 [받기] (docs/features/64-스파링-영상.md 「운동 끝나고 받기」)
  *
- *   · 스파링 = 오늘 같은 지점에 출석한 회원 고르기 → 상대 휴대폰에 「○○ 님이 스파링 영상 촬영을 요청했어요」 → 수락하면 바로 촬영
- *   · 미트 = 혼자 바로 시작 (코치님과 미트를 시작할 때)
- *   · 링 카메라는 늘 녹화 중이라 여기서는 시작 · 끝 시각만 남긴다 → 노트북이 그 시간만 잘라 두 사람 「내 영상」(비공개 · 30일)
- *   · 인증은 서버(sparvid_self_*): 오늘 출석 · 영상 동의(없으면 이 창에서 동의서) · 상대 수락 · 보호자 계정 아님
- *   · 상태는 SparringVideoEntry 가 한 번 불러 넘긴다(간격도 그쪽 — 촬영 · 기다림 중엔 3초)
- *   · 12-02 대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게 해줘 그리고 코치님들도 검색가능하게 해줘」:
- *     우리 지점 코치님도 목록에(출석 없이 · 스파링 상대 · 미트 잡아 주는 코치님) · 미트 소리 동의(MittSoundRow) ·
- *     이번 영상에 소리가 들어갈지 미리 한 줄(mittAudioPreview — 나와 잡아 주는 코치님 모두 동의해야)
+ *   2026-12-03 대표님 「스파링영상 회원님들이 폰을 꺼내서 한다는게 너무 불편할것같은데 … 계속 운동하거든 쉬는시간 건너뛸때도있고」
+ *   → 「해줘 기존에 미트영상 촬영 혹은 스파링영상 촬영 선택할수있게 해주고」 · 「스파링소리도 넣자 모두동의하면 넣기 해서」:
+ *   · 운동 중엔 폰을 꺼내지 않는다. 링 카메라는 늘 찍고, 노트북이 2분 조각마다 링 움직임을 올린다.
+ *   · 끝나고 여기서 「미트 · 스파링」을 고르고 → 내 출석 시간 안에 링에서 움직인 덩어리를 열어 → 2분 칸을 골라 받는다(30분까지).
+ *   · 미트 = 바로(잡아 준 코치님은 골라도 되고 안 골라도 됨) · 스파링 = 같이 한 사람이 한 번 확인(하루 안) —
+ *     그 사람이 「같이 찍힌 영상 자동으로 받기」를 켜 두었으면 바로.
+ *   · 노트북이 원본에서 그 시간만 잘라 두 사람 「내 영상」(비공개 · 30일). 소리는 같이 나온 사람이 모두 「영상 소리」를 켰을 때만.
+ *   · 인증은 서버(sparvid_after_* · sparvid_self_respond): 출석 시간 안 · 원본이 남아 있는 구간 · 영상 동의 · 보호자 계정 아님.
+ *   · 라운드 고르기 · [● 촬영] · 상대 먼저 수락 · 「끝」 누르기(12-02 라이브 촬영)는 회원 화면에서 뺐다. 코치님이 기록 중인 경기나
+ *     옛 앱이 시작한 촬영이 있으면 그것만 보여 준다(LiveCard).
+ *   · 상태(sparvid_self_status)는 SparringVideoEntry 가 불러 넘긴다 · 덩어리(sparvid_after_blocks)는 이 창이 연 동안 1분마다.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Check, Loader2, Search, Video, X } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, Loader2, RefreshCw, Search, Video, X } from "lucide-react";
 import { toast } from "sonner";
+import { Switch } from "@/components/ui/switch";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { clockText } from "@/lib/boxingTimer";
 import { cn } from "@/lib/utils";
 import SparringConsentModal from "@/components/SparringConsentModal";
 import MittSoundRow from "./MittSoundRow";
 import {
-  SELF_DEFAULTS,
-  SELF_REST_SECS,
-  SELF_ROUNDS,
-  SELF_ROUND_SECS,
-  consentFixable,
   UPLOAD_WAIT_TEXT,
+  consentFixable,
   hhmmOf,
   kindLabel,
-  matchLengthSec,
   mittAudioPreview,
   secondsLeft,
   selfLivePhase,
@@ -36,12 +36,30 @@ import {
   selfRoundsLine,
 } from "@/lib/sparringVideo";
 import {
-  selfCancel,
+  AFTER_MAX_SEC,
+  afterChips,
+  afterDefaultSel,
+  afterPick,
+  afterRange,
+  afterSelCheck,
+  afterStatusText,
+  afterWhen,
+  minutesText,
+  sparAudioPreview,
+  type AfterBlock,
+  type AfterChip,
+  type AfterItem,
+  type AfterSel,
+} from "@/lib/sparvidAfter";
+import {
+  SPARVID_KEY,
+  afterRequest,
   selfEnd,
-  selfRequest,
   selfRespond,
-  useSelfPartners,
-  type SelfCoach,
+  setAfterAuto,
+  useAfterBlocks,
+  useAfterPartners,
+  type AfterCoach,
   type SelfIncoming,
   type SelfLive,
   type SelfStatus,
@@ -50,11 +68,7 @@ import {
 type Kind = "sparring" | "mitt";
 
 const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : "다시 눌러 주세요");
-const secText = (s: number) => {
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return m && r ? `${m}분 ${r}초` : m ? `${m}분` : `${r}초`;
-};
+const iso = (ms: number) => new Date(ms).toISOString();
 
 const Card = ({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "primary" | "warn" }) => (
   <div
@@ -64,39 +78,6 @@ const Card = ({ children, tone = "plain" }: { children: ReactNode; tone?: "plain
     )}
   >
     {children}
-  </div>
-);
-
-const Chips = <T extends number>({
-  label,
-  values,
-  value,
-  onPick,
-  text,
-}: {
-  label: string;
-  values: readonly T[];
-  value: number;
-  onPick: (v: T) => void;
-  text: (v: T) => string;
-}) => (
-  <div>
-    <p className="mb-1.5 text-label font-bold text-foreground">{label}</p>
-    <div className="flex gap-2">
-      {values.map((v) => (
-        <button
-          key={v}
-          type="button"
-          onClick={() => onPick(v)}
-          className={cn(
-            "h-10 min-w-0 flex-1 rounded-xl border text-label font-bold transition-all",
-            value === v ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground",
-          )}
-        >
-          {text(v)}
-        </button>
-      ))}
-    </div>
   </div>
 );
 
@@ -140,7 +121,7 @@ const PersonRow = ({
   </li>
 );
 
-/** 촬영 중 — 큰 시계 하나 · 끝 */
+/** 촬영 중 — 코치님이 기록하는 경기(지난 시간) · 옛 앱이 시작한 촬영(라운드 시계 · 끝) */
 const LiveCard = ({
   live,
   now,
@@ -153,9 +134,12 @@ const LiveCard = ({
   onEnd: (cancel: boolean) => void;
 }) => {
   const [askCancel, setAskCancel] = useState(false);
+  const coach = live.started_via === "coach";
   const p = selfLivePhase(live, now);
-  const label =
-    p.kind === "over"
+  const elapsed = Math.max(0, now - Date.parse(live.started_at));
+  const label = coach
+    ? "기록 중"
+    : p.kind === "over"
       ? "라운드 끝"
       : p.kind === "rest"
         ? "쉬는 시간"
@@ -170,20 +154,20 @@ const LiveCard = ({
       </p>
       <p className="mt-3 truncate text-heading text-foreground">{selfPairLabel(live.a_name, live.b_name)}</p>
       <p className="text-label text-muted-foreground">
-        {kindLabel(live.kind)} · {selfRoundsLine(live.rounds, live.round_sec, live.rest_sec)}
+        {kindLabel(live.kind)} · {coach ? `${hhmmOf(live.started_at)} 시작` : selfRoundsLine(live.rounds, live.round_sec, live.rest_sec)}
       </p>
-      {live.kind === "mitt" && live.film_ok && (
+      {live.film_ok && (
         <p className={cn("mt-1 text-label font-bold", live.audio ? "text-primary" : "text-muted-foreground")}>
-          {live.audio ? "🔊 미트 소리도 함께 담겨요" : "소리 없이 찍어요"}
+          {live.audio ? "🔊 소리도 함께 담겨요" : "소리 없이 찍어요"}
           {live.holder_name ? ` · 잡아 주는 ${live.holder_name}` : ""}
         </p>
       )}
       <div className="my-5 text-center">
         <p className="text-body font-bold text-primary">{label}</p>
         <p className="font-black tabular-nums text-foreground" style={{ fontSize: "4.5rem", lineHeight: 1.05 }}>
-          {p.kind === "over" ? `+${clockText(p.overSec * 1000)}` : clockText(p.remainingSec * 1000)}
+          {coach ? clockText(elapsed) : p.kind === "over" ? `+${clockText(p.overSec * 1000)}` : clockText(p.remainingSec * 1000)}
         </p>
-        {p.kind === "over" && (
+        {!coach && p.kind === "over" && (
           <p className="mt-1 text-label text-muted-foreground">다 끝났으면 「끝」을 눌러 주세요 · 안 누르면 5분 뒤 저절로 끝나요</p>
         )}
       </div>
@@ -237,7 +221,7 @@ const LiveCard = ({
   );
 };
 
-/** 받은 요청 — 수락하면 바로 촬영 */
+/** 옛 앱이 보낸 라이브 촬영 요청(3분) — 수락하면 바로 촬영 */
 const IncomingCard = ({
   r,
   now,
@@ -288,7 +272,149 @@ const IncomingCard = ({
   );
 };
 
+/** 운동 끝나고 받기 확인 요청 — 「○○ 님이 같이 찍힌 스파링 영상을 받으려고 해요」 */
+const AfterIncomingCard = ({
+  r,
+  autoOn,
+  busy,
+  onAnswer,
+}: {
+  r: SelfIncoming;
+  autoOn: boolean;
+  busy: boolean;
+  onAnswer: (accept: boolean, auto: boolean) => void;
+}) => {
+  const [auto, setAuto] = useState(false);
+  const sec = r.start_at && r.end_at ? (Date.parse(r.end_at) - Date.parse(r.start_at)) / 1000 : 0;
+  return (
+    <Card tone="primary">
+      <p className="text-body font-bold text-foreground">🎥 {r.from_name} 님이 같이 찍힌 스파링 영상을 받으려고 해요</p>
+      {r.start_at && r.end_at && (
+        <p className="mt-0.5 text-label text-muted-foreground">
+          {afterWhen(r.start_at, r.end_at)} · {minutesText(sec)}
+        </p>
+      )}
+      <p className="mt-2 text-label leading-relaxed text-foreground">
+        확인하면 두 분 「내 영상」에 들어와요. 나와 같이 나온 사람 · 우리 지점 코치님만 봐요.
+      </p>
+      {!autoOn && (
+        <label className="mt-3 flex items-center gap-2 text-label text-foreground">
+          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="h-5 w-5 accent-primary" />
+          다음부터 묻지 않고 자동으로 받기
+        </label>
+      )}
+      <div className="mt-3 grid grid-cols-5 gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onAnswer(false, false)}
+          className="col-span-2 h-12 rounded-2xl bg-secondary text-label font-bold text-foreground active:scale-[0.99] disabled:opacity-40"
+        >
+          이번엔 넘기기
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onAnswer(true, auto)}
+          className="col-span-3 h-12 rounded-2xl bg-primary text-body font-bold text-primary-foreground active:scale-[0.99] disabled:opacity-40"
+        >
+          {busy ? "확인하는 중…" : "확인 · 같이 받기"}
+        </button>
+      </div>
+    </Card>
+  );
+};
+
+const LV_STRIP = ["bg-muted", "bg-primary/30", "bg-primary/55", "bg-primary/80"] as const;
+/** 칸 아래 작은 막대 — 움직임 세기(조용한 칸은 회색 점) */
+const LV_BAR = ["w-1.5 bg-muted-foreground/30", "w-3 bg-primary/40", "w-5 bg-primary/60", "w-7 bg-primary"] as const;
+
+/** 2분 칸 — 처음 칸과 끝 칸을 누른다(막대가 길수록 링에서 많이 움직인 칸) · 고른 칸은 꽉 찬 색 */
+const ChipGrid = ({ chips, sel, onPick }: { chips: AfterChip[]; sel: AfterSel; onPick: (i: number) => void }) => (
+  <div className="grid grid-cols-5 gap-1.5">
+    {chips.map((c) => {
+      const on = !!sel && c.i >= sel.a && c.i <= sel.b;
+      const edge = !!sel && (c.i === sel.a || c.i === sel.b);
+      return (
+        <button
+          key={c.i}
+          type="button"
+          disabled={!!c.taken}
+          aria-pressed={on}
+          aria-label={`${c.label}${c.taken ? " 받은 칸" : ""}`}
+          onClick={() => onPick(c.i)}
+          className={cn(
+            "flex h-12 flex-col items-center justify-center gap-1 rounded-xl border text-micro font-bold tabular-nums transition-all active:scale-95",
+            c.taken
+              ? "border-dashed border-border bg-secondary/40 text-muted-foreground"
+              : on
+                ? edge
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-primary bg-primary/75 text-primary-foreground"
+                : "border-border bg-card text-foreground",
+          )}
+        >
+          <span>{c.label}</span>
+          {c.taken ? (
+            <span className="font-medium">받음</span>
+          ) : (
+            <span className={cn("h-1 rounded-full", on ? "w-5 bg-primary-foreground/80" : LV_BAR[c.lv])} aria-hidden />
+          )}
+        </button>
+      );
+    })}
+  </div>
+);
+
+/** 덩어리 한 줄 — 접힌 모습(시각 · 길이 · 움직임 띠) */
+const BlockHead = ({ b, open }: { b: AfterBlock; open: boolean }) => {
+  const sec = (Date.parse(b.end) - Date.parse(b.start)) / 1000;
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <span className={cn("min-w-0 flex-1 truncate text-body font-bold", open ? "text-primary" : "text-foreground")}>
+          {afterWhen(b.start, b.end)}
+        </span>
+        <span className="shrink-0 text-label text-muted-foreground">{minutesText(sec)}</span>
+      </div>
+      <div className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+        {b.segs.map(([t, s, lv]) => (
+          <span key={t} style={{ flexGrow: Math.max(1, s) }} className={cn("h-full", LV_STRIP[Math.max(0, Math.min(3, lv))])} />
+        ))}
+      </div>
+    </>
+  );
+};
+
+/** 받은 영상 한 줄 */
+const AfterRow = ({ it, onOpenVideos }: { it: AfterItem; onOpenVideos: () => void }) => {
+  const st = afterStatusText(it);
+  const who = it.kind === "mitt" ? (it.holder_name ? `미트 · ${it.holder_name}` : "미트") : `스파링 · ${it.other_name ?? "상대"}`;
+  return (
+    <li className="flex items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2.5">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-label font-bold text-foreground">
+          {afterWhen(it.start_at, it.end_at)} · {who}
+        </p>
+        <p className={cn("truncate text-micro", st.tone === "ok" ? "text-primary" : st.tone === "wait" ? "text-foreground" : "text-muted-foreground")}>
+          {st.text}
+        </p>
+      </div>
+      {it.video_id && (
+        <button
+          type="button"
+          onClick={onOpenVideos}
+          className="h-9 shrink-0 rounded-full bg-primary px-3 text-micro font-bold text-primary-foreground active:scale-95"
+        >
+          보기
+        </button>
+      )}
+    </li>
+  );
+};
+
 type Ended = { filmOk: boolean; pair: string; kind: Kind; byOther: boolean; cancelled: boolean };
+type Done = { kind: Kind; pending: boolean; auto: boolean; name: string | null; when: string; audio: boolean; filmOk: boolean };
 
 const Body = ({
   status,
@@ -312,16 +438,17 @@ const Body = ({
   onOpenVideos: () => void;
 }) => {
   useModalDismiss(true, onClose, { back: true });
+  const qc = useQueryClient();
   const [kind, setKind] = useState<Kind>("sparring");
-  const [rounds, setRounds] = useState(SELF_DEFAULTS.sparring.rounds);
-  const [roundSec, setRoundSec] = useState(SELF_DEFAULTS.sparring.roundSec);
-  const [restSec, setRestSec] = useState(SELF_DEFAULTS.sparring.restSec);
-  const [partner, setPartner] = useState<{ user_id: string; name: string; coach?: boolean } | null>(null);
-  const [holder, setHolder] = useState<SelfCoach | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const [sel, setSel] = useState<AfterSel>(null);
+  const [partner, setPartner] = useState<{ user_id: string; name: string; coach?: boolean; audio_all?: boolean } | null>(null);
+  const [holder, setHolder] = useState<AfterCoach | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [consent, setConsent] = useState<{ retry: (() => void) | null } | null>(null);
   const [ended, setEnded] = useState<Ended | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const s = status;
@@ -332,15 +459,26 @@ const Body = ({
     const list = s?.incoming ?? [];
     return focusId ? [...list].sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId)) : list;
   }, [s?.incoming, focusId]);
-  const outgoing = s?.outgoing ?? null;
-  const waiting = outgoing?.status === "pending" ? outgoing : null;
-  const answered = outgoing && (outgoing.status === "declined" || outgoing.status === "expired") ? outgoing : null;
   const checkedIn = !!s?.checked_in;
   const block = s?.my_block ?? null;
-  // 받은 요청이 있으면 답하기에만 집중(넘기면 다시 고르기가 보인다)
-  const setup = !!s?.available && !live && !waiting && checkedIn && !block && incoming.length === 0;
+  const autoOn = !!s?.auto_accept;
+  const afterList = s?.after ?? [];
+  const picking = !!s?.available && !live && !block && !done && !ended;
 
-  const partnersQ = useSelfPartners(setup);
+  const blocksQ = useAfterBlocks(!!s?.available && !live);
+  const bd = blocksQ.data;
+  const blocks = useMemo(() => bd?.blocks ?? [], [bd]);
+  const mine = useMemo(() => bd?.mine ?? [], [bd]);
+  const cur = blocks.find((b) => b.start === openKey) ?? blocks[0] ?? null;
+  const chips = useMemo(() => (cur ? afterChips(cur, mine) : []), [cur, mine]);
+  const range = afterRange(chips, sel);
+  const check = afterSelCheck(chips, sel);
+  const rangeIso = useMemo(
+    () => (range && check.ok ? { start: iso(range.start), end: iso(range.end) } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 시작 · 끝 숫자만 보면 된다
+    [range?.start, range?.end, check.ok],
+  );
+  const partnersQ = useAfterPartners(picking ? rangeIso : null);
   const people = useMemo(() => partnersQ.data?.people ?? [], [partnersQ.data]);
   const coaches = useMemo(() => partnersQ.data?.coaches ?? [], [partnersQ.data]);
   const shown = useMemo(() => {
@@ -351,10 +489,33 @@ const Body = ({
     const t = q.trim();
     return t ? coaches.filter((c) => c.name.includes(t) || c.title.includes(t)) : coaches;
   }, [coaches, q]);
-  const audioPreview = mittAudioPreview(s?.audio_me, holder);
+  const audioPreview =
+    kind === "mitt" ? mittAudioPreview(s?.audio_me, holder) : sparAudioPreview(s?.audio_all_me, partner ? { name: partner.name, audio_all: partner.audio_all } : null);
 
-  // 촬영 · 요청이 있을 때만 1초마다 시계
-  const ticking = !!live || incoming.length > 0 || !!waiting;
+  // 덩어리를 바꾸거나 받은 구간이 늘면 고르기를 처음으로(30분 안이면 전체)
+  const curKey = cur?.start ?? "";
+  useEffect(() => {
+    setSel(afterDefaultSel(chips));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 덩어리 · 받은 구간 수가 바뀔 때만
+  }, [curKey, mine.length]);
+
+  // 고른 사람이 목록에서 빠지면 풀기 · 소리 동의가 바뀌면 새 값으로
+  useEffect(() => {
+    if (!partnersQ.data) return;
+    if (partner) {
+      const p = people.find((x) => x.user_id === partner.user_id) ?? coaches.find((x) => x.user_id === partner.user_id);
+      if (!p) setPartner(null);
+      else if (!!p.audio_all !== !!partner.audio_all) setPartner({ ...partner, audio_all: !!p.audio_all });
+    }
+    if (holder) {
+      const c = coaches.find((x) => x.user_id === holder.user_id);
+      if (!c) setHolder(null);
+      else if (c.audio_ok !== holder.audio_ok) setHolder(c);
+    }
+  }, [partner, holder, partnersQ.data, people, coaches]);
+
+  // 옛 촬영 · 3분 요청이 있을 때만 1초 시계
+  const ticking = !!live || incoming.some((r) => (r.mode ?? "live") === "live");
   useEffect(() => {
     if (!ticking) return;
     setNow(Date.now());
@@ -362,7 +523,7 @@ const Body = ({
     return () => window.clearInterval(t);
   }, [ticking]);
 
-  // 상대가 끝을 눌렀거나 저절로 닫혔을 때도 「끝났어요」를 보여 준다
+  // 코치님이 끝냈거나 저절로 닫혔을 때도 「끝났어요」
   const lastLive = useRef<SelfLive | null>(null);
   useEffect(() => {
     const prev = lastLive.current;
@@ -373,52 +534,70 @@ const Body = ({
     if (live) setEnded(null);
   }, [live]);
 
-  // 고른 상대 · 잡아 주는 코치님이 목록에서 빠지면 고르기를 푼다
-  useEffect(() => {
-    if (!partnersQ.data) return;
-    if (partner && !people.some((p) => p.user_id === partner.user_id) && !coaches.some((c) => c.user_id === partner.user_id))
-      setPartner(null);
-    if (holder) {
-      const now = coaches.find((c) => c.user_id === holder.user_id);
-      if (!now) setHolder(null);
-      else if (now.audio_ok !== holder.audio_ok) setHolder(now);
-    }
-  }, [partner, holder, partnersQ.data, people, coaches]);
-
-  const pickKind = (k: Kind) => {
-    setKind(k);
-    setRounds(SELF_DEFAULTS[k].rounds);
-    setRoundSec(SELF_DEFAULTS[k].roundSec);
-    setRestSec(SELF_DEFAULTS[k].restSec);
+  const refreshAll = async () => {
+    void qc.invalidateQueries({ queryKey: [...SPARVID_KEY, "after-blocks"] });
+    await onRefresh();
   };
-
   const askConsent = (retry: (() => void) | null) => setConsent({ retry });
 
-  const start = async () => {
-    if (busy) return;
+  const submit = async () => {
+    if (!range || !check.ok || busy) return;
     if (kind === "sparring" && !partner) return;
-    setBusy("start");
+    setBusy("send");
     try {
-      const r = await selfRequest(kind, kind === "sparring" ? partner!.user_id : holder?.user_id ?? null, rounds, roundSec, restSec);
-      if (!r.ok) askConsent(() => void start());
-      else if (r.status === "live") {
-        setEnded(null);
-        toast.success("촬영 시작! 링 카메라가 찍고 있어요");
-      } else toast.success(`${r.partner_name} 님에게 촬영 요청을 보냈어요`);
+      const r = await afterRequest(kind, iso(range.start), iso(range.end), kind === "sparring" ? partner!.user_id : (holder?.user_id ?? null));
+      if (!r.ok) {
+        askConsent(() => void submit());
+        return;
+      }
+      const when = r.when ?? afterWhen(range.start, range.end);
+      if (r.status === "pending") {
+        setDone({ kind, pending: true, auto: false, name: r.partner_name, when, audio: false, filmOk: true });
+      } else {
+        setDone({
+          kind,
+          pending: false,
+          auto: !!r.auto,
+          name: r.partner_name ?? holder?.name ?? null,
+          when,
+          audio: !!r.match.audio,
+          filmOk: !!r.match.film_ok,
+        });
+      }
+      setPartner(null);
     } catch (e) {
       toast.error(errText(e));
     } finally {
       setBusy(null);
-      await onRefresh();
+      await refreshAll();
     }
   };
 
-  const answer = async (r: SelfIncoming, accept: boolean) => {
+  const answerAfter = async (r: SelfIncoming, accept: boolean, auto: boolean) => {
+    if (busy) return;
+    setBusy(r.id);
+    try {
+      if (accept && auto) await setAfterAuto(true);
+      const res = await selfRespond(r.id, accept);
+      if (!res.ok && "need_consent" in res) askConsent(() => void answerAfter(r, true, false));
+      else if (!res.ok) toast.error(res.status === "gone" ? "그 시간 링 영상 원본이 지워져서 만들 수 없어요" : "확인 시간(하루)이 지났어요");
+      else if (res.status === "declined") toast.success("넘겼어요");
+      else toast.success(`확인했어요 · 두 분 「내 영상」에 들어와요(${UPLOAD_WAIT_TEXT})`);
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(null);
+      await refreshAll();
+    }
+  };
+
+  // 옛 앱이 보낸 3분 촬영 요청
+  const answerLive = async (r: SelfIncoming, accept: boolean) => {
     if (busy) return;
     setBusy(r.id);
     try {
       const res = await selfRespond(r.id, accept);
-      if (!res.ok && "need_consent" in res) askConsent(() => void answer(r, true));
+      if (!res.ok && "need_consent" in res) askConsent(() => void answerLive(r, true));
       else if (!res.ok) toast.error("답할 시간(3분)이 지났어요 · 다시 요청해 달라고 해 주세요");
       else if (res.status === "live") {
         setEnded(null);
@@ -432,17 +611,17 @@ const Body = ({
     }
   };
 
-  const cancelWaiting = async () => {
-    if (!waiting || busy) return;
-    setBusy("cancel");
+  const toggleAuto = async (on: boolean) => {
+    if (busy) return;
+    setBusy("auto");
     try {
-      await selfCancel(waiting.id);
-      toast.success("요청을 취소했어요");
+      await setAfterAuto(on);
+      toast.success(on ? "같이 찍힌 스파링 영상을 자동으로 받아요" : "자동 받기를 껐어요 · 다음부터 확인을 물어봐요");
     } catch (e) {
       toast.error(errText(e));
     } finally {
       setBusy(null);
-      await onRefresh();
+      await refreshAll();
     }
   };
 
@@ -452,7 +631,7 @@ const Body = ({
     const snap = live;
     try {
       const r = await selfEnd(snap.id, cancel);
-      endedIds.current.add(snap.id); // 내가 끝냈다 — 「촬영이 끝났어요(상대)」로 보이지 않게
+      endedIds.current.add(snap.id);
       setEnded({
         filmOk: !cancel && (r.film_ok ?? snap.film_ok),
         pair: selfPairLabel(snap.a_name, snap.b_name),
@@ -468,15 +647,14 @@ const Body = ({
     }
   };
 
-  const total = matchLengthSec(rounds, roundSec, rounds > 1 ? restSec : 0);
-  const canStart = setup && !busy && (kind === "mitt" || !!partner);
-  const waitLeft = waiting ? secondsLeft(waiting.expires_at, now) : 0;
+  const canSend = picking && check.ok && !busy && (kind === "mitt" || !!partner);
+  const hasWindows = (bd?.windows?.length ?? 0) > 0 || !!bd?.staff;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="영상 촬영" className="fixed inset-0 z-[124] flex flex-col bg-background">
+    <div role="dialog" aria-modal="true" aria-label="링 영상 받기" className="fixed inset-0 z-[124] flex flex-col bg-background">
       <div className="flex items-center gap-2 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+12px)]">
         <Video className="h-5 w-5 shrink-0 text-primary" aria-hidden />
-        <p className="min-w-0 flex-1 text-heading text-foreground">영상 촬영</p>
+        <p className="min-w-0 flex-1 text-heading text-foreground">링 영상 받기</p>
         <button
           type="button"
           onClick={onClose}
@@ -514,9 +692,13 @@ const Body = ({
           <LiveCard live={live} now={now} busy={busy === "end"} onEnd={(c) => void end(c)} />
         ) : (
           <>
-            {incoming.map((r) => (
-              <IncomingCard key={r.id} r={r} now={now} checkedIn={checkedIn} busy={busy === r.id} onAnswer={(a) => void answer(r, a)} />
-            ))}
+            {incoming.map((r) =>
+              (r.mode ?? "live") === "after" ? (
+                <AfterIncomingCard key={r.id} r={r} autoOn={autoOn} busy={busy === r.id} onAnswer={(a, au) => void answerAfter(r, a, au)} />
+              ) : (
+                <IncomingCard key={r.id} r={r} now={now} checkedIn={checkedIn} busy={busy === r.id} onAnswer={(a) => void answerLive(r, a)} />
+              ),
+            )}
 
             {ended && (
               <Card tone={ended.filmOk ? "primary" : "plain"}>
@@ -534,7 +716,7 @@ const Body = ({
                     onClick={() => setEnded(null)}
                     className="h-11 rounded-xl bg-secondary text-label font-bold text-foreground active:scale-[0.99]"
                   >
-                    한 번 더 찍기
+                    닫기
                   </button>
                   <button
                     type="button"
@@ -547,96 +729,167 @@ const Body = ({
               </Card>
             )}
 
-            {ended ? null : waiting ? (
-              <Card>
-                <p className="text-body font-bold text-foreground">{waiting.partner_name} 님에게 촬영 요청을 보냈어요</p>
-                {waitLeft > 0 ? (
-                  <p className="mt-1 text-label text-muted-foreground">
-                    상대 회원님이 수락하면 바로 찍기 시작해요 ·{" "}
-                    <span className="font-bold tabular-nums text-primary">{clockText(waitLeft * 1000)}</span> 남음
-                  </p>
-                ) : (
-                  <p className="mt-1 text-label text-muted-foreground">답이 없어요 · 다시 요청하거나 다른 회원님을 골라 주세요</p>
-                )}
-                <button
-                  type="button"
-                  disabled={!!busy}
-                  onClick={() => void cancelWaiting()}
-                  className="mt-3 h-11 w-full rounded-xl bg-secondary text-label font-bold text-foreground active:scale-[0.99] disabled:opacity-40"
-                >
-                  {busy === "cancel" ? "취소하는 중…" : "요청 취소"}
-                </button>
+            {done && (
+              <Card tone="primary">
+                <p className="text-body font-bold text-foreground">{done.pending ? "확인을 보냈어요" : "받았어요!"}</p>
+                <p className="mt-1 text-label leading-relaxed text-muted-foreground">
+                  {done.when} · {kindLabel(done.kind)}
+                  {done.name ? ` · ${done.name}` : ""}
+                </p>
+                <p className="mt-2 text-label leading-relaxed text-foreground">
+                  {done.pending
+                    ? `${done.name ?? "상대"} 님이 확인하면 두 분 「내 영상」에 들어와요 · 내일 이 시각까지 확인할 수 있어요`
+                    : !done.filmOk
+                      ? "영상 동의가 없는 분이 있어 영상으로 만들지 않아요"
+                      : `${done.auto ? `${done.name} 님이 「자동으로 받기」를 켜 두셔서 바로 만들어요 · ` : ""}노트북이 잘라서 올리면 알림이 가요(${UPLOAD_WAIT_TEXT})${done.audio ? " · 🔊 소리도 담겨요" : ""}`}
+                </p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDone(null)}
+                    className="h-11 rounded-xl bg-secondary text-label font-bold text-foreground active:scale-[0.99]"
+                  >
+                    다른 구간 받기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onOpenVideos}
+                    className="h-11 rounded-xl bg-primary text-label font-bold text-primary-foreground active:scale-[0.99]"
+                  >
+                    내 영상 열기
+                  </button>
+                </div>
               </Card>
-            ) : (
+            )}
+
+            {block ? (
+              <Card tone="warn">
+                <p className="text-body font-bold text-foreground">
+                  {consentFixable(block) ? "영상 촬영 동의가 필요해요" : "만 14세 미만은 영상으로 남기지 않아요"}
+                </p>
+                <p className="mt-1 text-label leading-relaxed text-muted-foreground">
+                  {consentFixable(block)
+                    ? `지금: ${block} · 스파링 동의서에서 「영상 촬영」에 동의하면 바로 받을 수 있어요`
+                    : "스파링 · 미트는 그대로 하고 영상만 만들지 않아요"}
+                </p>
+                {consentFixable(block) && (
+                  <button
+                    type="button"
+                    onClick={() => askConsent(null)}
+                    className="mt-3 h-11 w-full rounded-xl bg-primary text-label font-bold text-primary-foreground active:scale-[0.99]"
+                  >
+                    동의서 쓰기
+                  </button>
+                )}
+              </Card>
+            ) : picking ? (
               <>
-                {answered && (
-                  <p className="rounded-2xl bg-secondary px-4 py-3 text-label text-foreground">
-                    {answered.status === "declined"
-                      ? `${answered.partner_name} 님이 이번 촬영은 넘겼어요`
-                      : `${answered.partner_name} 님이 3분 안에 답하지 않았어요`}
-                  </p>
+                <p className="px-1 text-label leading-relaxed text-muted-foreground">
+                  운동은 폰 없이 하세요 · 끝나고 여기서 내 운동 시간을 골라 받아요(오늘 · 어제 · 그제)
+                </p>
+
+                {afterList.length > 0 && (
+                  <section>
+                    <p className="mb-1.5 text-label font-bold text-foreground">받은 영상</p>
+                    <ul className="space-y-1.5">
+                      {afterList.map((it) => (
+                        <AfterRow key={it.id} it={it} onOpenVideos={onOpenVideos} />
+                      ))}
+                    </ul>
+                  </section>
                 )}
 
-                {!checkedIn ? (
-                  <Card>
-                    <p className="text-body font-bold text-foreground">오늘 출석한 뒤에 촬영할 수 있어요</p>
-                    <p className="mt-1 text-label leading-relaxed text-muted-foreground">
-                      체육관에 오면 출석 체크부터 해 주세요 · 같이 찍는 회원님도 오늘 출석해야 해요
-                    </p>
-                  </Card>
-                ) : block ? (
-                  <Card tone="warn">
-                    <p className="text-body font-bold text-foreground">
-                      {consentFixable(block) ? "영상 촬영 동의가 필요해요" : "만 14세 미만은 영상으로 남기지 않아요"}
-                    </p>
-                    <p className="mt-1 text-label leading-relaxed text-muted-foreground">
-                      {consentFixable(block)
-                        ? `지금: ${block} · 스파링 동의서에서 「영상 촬영」에 동의하면 바로 찍을 수 있어요`
-                        : "스파링 · 미트는 그대로 하고 영상만 만들지 않아요"}
-                    </p>
-                    {consentFixable(block) && (
-                      <button
-                        type="button"
-                        onClick={() => askConsent(null)}
-                        className="mt-3 h-11 w-full rounded-xl bg-primary text-label font-bold text-primary-foreground active:scale-[0.99]"
-                      >
-                        동의서 쓰기
-                      </button>
-                    )}
-                  </Card>
-                ) : incoming.length > 0 ? null : (
-                  <>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(["sparring", "mitt"] as const).map((k) => (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => pickKind(k)}
-                          className={cn(
-                            "rounded-2xl border p-3 text-left transition-all",
-                            kind === k ? "border-primary bg-primary/10" : "border-border bg-card",
-                          )}
-                        >
-                          <span className={cn("block text-body font-bold", kind === k ? "text-primary" : "text-foreground")}>
-                            🥊 {kindLabel(k)}
-                          </span>
-                          <span className="block text-label text-muted-foreground">
-                            {k === "sparring" ? "상대 회원님이 수락하면 시작" : "누르면 바로 시작"}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["sparring", "mitt"] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setKind(k)}
+                      aria-pressed={kind === k}
+                      className={cn(
+                        "rounded-2xl border p-3 text-left transition-all",
+                        kind === k ? "border-primary bg-primary/10" : "border-border bg-card",
+                      )}
+                    >
+                      <span className={cn("block text-body font-bold", kind === k ? "text-primary" : "text-foreground")}>
+                        🥊 {kindLabel(k)}
+                      </span>
+                      <span className="block text-label text-muted-foreground">
+                        {k === "sparring" ? "같이 한 분이 확인하면 두 분 영상" : "고르면 바로 내 영상"}
+                      </span>
+                    </button>
+                  ))}
+                </div>
 
-                    <div className="space-y-3 rounded-2xl border border-border bg-card p-3">
-                      <Chips label="라운드" values={SELF_ROUNDS} value={rounds} onPick={setRounds} text={(v) => `${v}`} />
-                      <Chips label="라운드 시간" values={SELF_ROUND_SECS} value={roundSec} onPick={setRoundSec} text={secText} />
-                      {rounds > 1 && <Chips label="쉬는 시간" values={SELF_REST_SECS} value={restSec} onPick={setRestSec} text={secText} />}
-                      <p className="text-label text-muted-foreground">
-                        모두 <span className="font-bold text-foreground">{secText(total)}</span> 찍어요 · 일찍 끝나면 「끝」을 누르면 돼요
-                      </p>
-                    </div>
+                <section>
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <p className="min-w-0 flex-1 text-label font-bold text-foreground">링에서 움직인 시간 · 내 출석 시간 안</p>
+                    <button
+                      type="button"
+                      onClick={() => void blocksQ.refetch()}
+                      aria-label="새로 불러오기"
+                      className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-foreground active:scale-95"
+                    >
+                      <RefreshCw className={cn("h-4 w-4", blocksQ.isFetching && "animate-spin")} />
+                    </button>
+                  </div>
+                  {blocksQ.isLoading ? (
+                    <div className="h-24 animate-pulse rounded-2xl bg-muted" />
+                  ) : blocksQ.isError ? (
+                    <p className="rounded-2xl border border-dashed border-border p-4 text-center text-label text-muted-foreground">
+                      {errText(blocksQ.error)}
+                    </p>
+                  ) : !hasWindows ? (
+                    <p className="rounded-2xl border border-dashed border-border p-4 text-center text-label leading-relaxed text-muted-foreground">
+                      최근 3일 안에 출석한 기록이 없어요 · 출석 체크를 해야 내 운동 시간을 찾을 수 있어요
+                    </p>
+                  ) : blocks.length === 0 ? (
+                    <p className="rounded-2xl border border-dashed border-border p-4 text-center text-label leading-relaxed text-muted-foreground">
+                      출석한 시간에 링에서 움직임이 아직 없어요 · 링 카메라는 2분마다 기록해요 · 운동이 끝나고 1~2분 뒤에 다시 열어 주세요
+                    </p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {blocks.map((b) => {
+                        const open = cur?.start === b.start;
+                        return (
+                          <li key={b.start} className={cn("rounded-2xl border p-3", open ? "border-primary bg-primary/5" : "border-border bg-card")}>
+                            {open ? (
+                              <>
+                                <BlockHead b={b} open />
+                                <p className="mt-3 text-label text-foreground">
+                                  {range ? (
+                                    <>
+                                      고른 구간 <span className="font-bold tabular-nums text-primary">{afterWhen(range.start, range.end).split(" ").pop()}</span> ·{" "}
+                                      {minutesText(range.sec)}
+                                    </>
+                                  ) : (
+                                    "내가 운동한 처음 칸과 끝 칸을 눌러 주세요"
+                                  )}
+                                </p>
+                                <div className="mt-2">
+                                  <ChipGrid chips={chips} sel={sel} onPick={(i) => setSel((v) => afterPick(v, i))} />
+                                </div>
+                                <p className={cn("mt-2 text-micro leading-relaxed", check.reason ? "font-bold text-amber-700" : "text-muted-foreground")}>
+                                  {check.reason ?? `막대가 길수록 링에서 많이 움직인 칸이에요 · 한 칸 2분 · 한 번에 ${AFTER_MAX_SEC / 60}분까지`}
+                                </p>
+                              </>
+                            ) : (
+                              <button type="button" onClick={() => setOpenKey(b.start)} className="block w-full text-left active:scale-[0.99]">
+                                <BlockHead b={b} open={false} />
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
 
-                    {(kind === "mitt" ? coaches.length : people.length + coaches.length) > 8 && (
+                {check.ok && (
+                  <section className="space-y-2">
+                    <p className={cn("px-1 text-label font-bold", audioPreview.on ? "text-primary" : "text-muted-foreground")}>{audioPreview.text}</p>
+                    <MittSoundRow />
+                    {(people.length + coaches.length > 8 || q) && (
                       <label className="flex h-11 items-center gap-2 rounded-xl border border-border bg-background px-3">
                         <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                         <input
@@ -647,10 +900,9 @@ const Body = ({
                         />
                       </label>
                     )}
-
                     {kind === "sparring" ? (
                       <div>
-                        <p className="mb-1.5 text-label font-bold text-foreground">같이 찍을 사람 · 오늘 출석한 회원 · 우리 지점 코치님</p>
+                        <p className="mb-1.5 text-label font-bold text-foreground">같이 한 사람 · 그 시간에 출석한 회원 · 우리 지점 코치님</p>
                         {partnersQ.isLoading ? (
                           <div className="h-14 animate-pulse rounded-2xl bg-muted" />
                         ) : partnersQ.isError ? (
@@ -658,8 +910,8 @@ const Body = ({
                             {errText(partnersQ.error)}
                           </p>
                         ) : shown.length === 0 && shownCoaches.length === 0 ? (
-                          <p className="rounded-2xl border border-dashed border-border p-4 text-center text-label leading-relaxed text-muted-foreground">
-                            {people.length + coaches.length === 0 ? "오늘 출석한 다른 회원님이 아직 없어요" : "찾는 이름이 없어요"}
+                          <p className="rounded-2xl border border-dashed border-border p-4 text-center text-label text-muted-foreground">
+                            {people.length + coaches.length === 0 ? "그 시간에 출석한 다른 회원님이 없어요" : "찾는 이름이 없어요"}
                           </p>
                         ) : (
                           <ul className="space-y-1.5">
@@ -667,103 +919,104 @@ const Body = ({
                               <PersonRow
                                 key={c.user_id}
                                 name={c.name}
-                                side={`${c.title}`}
+                                side={c.audio_all ? `🔊 ${c.title}` : c.title}
                                 coach
                                 on={partner?.user_id === c.user_id}
-                                onClick={() => setPartner(partner?.user_id === c.user_id ? null : { user_id: c.user_id, name: c.name, coach: true })}
+                                onClick={() =>
+                                  setPartner(partner?.user_id === c.user_id ? null : { user_id: c.user_id, name: c.name, coach: true, audio_all: !!c.audio_all })
+                                }
                               />
                             ))}
                             {shown.map((p) => (
                               <PersonRow
                                 key={p.user_id}
                                 name={p.name}
-                                side={`${hhmmOf(p.checked_in_at)} 출석`}
+                                side={`${p.audio_all ? "🔊 " : ""}${hhmmOf(p.checked_in_at)} 출석`}
                                 on={partner?.user_id === p.user_id}
-                                onClick={() => setPartner(partner?.user_id === p.user_id ? null : { user_id: p.user_id, name: p.name })}
+                                onClick={() =>
+                                  setPartner(partner?.user_id === p.user_id ? null : { user_id: p.user_id, name: p.name, audio_all: !!p.audio_all })
+                                }
                               />
                             ))}
                           </ul>
                         )}
                         <p className="mt-2 text-micro leading-relaxed text-muted-foreground">
-                          상대 휴대폰에 요청이 가요 · 3분 안에 수락하면 바로 찍어요 · 상대도 영상 촬영에 동의해야 해요(코치님은 출석 없이 돼요)
+                          상대 휴대폰에 확인 알림이 가요 · 상대가 「자동으로 받기」를 켰으면 바로 만들어요 · 🔊 = 영상 소리에 동의한 분
                         </p>
                       </div>
                     ) : (
-                      <div className="space-y-2">
-                        <p className="rounded-2xl bg-secondary px-4 py-3 text-label leading-relaxed text-foreground">
-                          코치님과 미트를 시작할 때 눌러 주세요 · 누르는 순간부터 링 카메라 영상이 남아요
-                        </p>
-                        {/* 소리가 먼저(12-02 라이브 확인 — 코치님 목록 11줄 밑에 묻혀 있었다) · 코치님은 두 줄 칸으로 짧게 */}
-                        <p className={cn("px-1 text-label font-bold", audioPreview.on ? "text-primary" : "text-muted-foreground")}>
-                          {audioPreview.text}
-                        </p>
-                        <MittSoundRow />
-                        {coaches.length > 0 && (
-                          <div>
-                            <p className="mb-1.5 text-label font-bold text-foreground">
-                              잡아 주는 코치님 <span className="font-normal text-muted-foreground">· 고르면 코치님께도 알림이 가요(안 골라도 돼요)</span>
-                            </p>
-                            {shownCoaches.length === 0 ? (
-                              <p className="rounded-2xl border border-dashed border-border p-3 text-center text-label text-muted-foreground">
-                                찾는 이름이 없어요
-                              </p>
-                            ) : (
-                              <div className="grid grid-cols-2 gap-1.5">
-                                {shownCoaches.map((c) => {
-                                  const on = holder?.user_id === c.user_id;
-                                  return (
-                                    <button
-                                      key={c.user_id}
-                                      type="button"
-                                      aria-pressed={on}
-                                      onClick={() => setHolder(on ? null : c)}
-                                      className={cn(
-                                        "flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-left transition-all",
-                                        on ? "border-primary bg-primary/10" : "border-border bg-card",
-                                      )}
-                                    >
-                                      {on && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
-                                      <span className="min-w-0 flex-1 truncate text-label font-bold text-foreground">{c.name}</span>
-                                      <span className="shrink-0 text-micro text-muted-foreground">{c.audio_ok ? "🔊" : c.title}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            <p className="mt-1.5 text-micro text-muted-foreground">🔊 = 미트 소리에 동의한 코치님</p>
-                          </div>
-                        )}
-                      </div>
+                      coaches.length > 0 && (
+                        <div>
+                          <p className="mb-1.5 text-label font-bold text-foreground">
+                            잡아 준 코치님 <span className="font-normal text-muted-foreground">· 고르면 영상이 올라올 때 코치님께도 알림(안 골라도 돼요)</span>
+                          </p>
+                          {shownCoaches.length === 0 ? (
+                            <p className="rounded-2xl border border-dashed border-border p-3 text-center text-label text-muted-foreground">찾는 이름이 없어요</p>
+                          ) : (
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {shownCoaches.map((c) => {
+                                const on = holder?.user_id === c.user_id;
+                                return (
+                                  <button
+                                    key={c.user_id}
+                                    type="button"
+                                    aria-pressed={on}
+                                    onClick={() => setHolder(on ? null : c)}
+                                    className={cn(
+                                      "flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-left transition-all",
+                                      on ? "border-primary bg-primary/10" : "border-border bg-card",
+                                    )}
+                                  >
+                                    {on && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
+                                    <span className="min-w-0 flex-1 truncate text-label font-bold text-foreground">{c.name}</span>
+                                    <span className="shrink-0 text-micro text-muted-foreground">{c.audio_ok ? "🔊" : c.title}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          <p className="mt-1.5 text-micro text-muted-foreground">🔊 = 영상 소리에 동의한 코치님</p>
+                        </div>
+                      )
                     )}
-                    <p className="text-micro leading-relaxed text-muted-foreground">
-                      영상은 나와 같이 나온 사람 · 우리 지점 코치님만 봐요 · 30일 뒤 저절로 지워져요 · 소리는 미트 영상에만(소리 동의한 분)
-                      {myName ? ` · 제목은 「${kind === "sparring" ? `${myName} vs 상대` : `${myName} · 미트`}」로 보여요` : ""}
-                    </p>
-                  </>
+                  </section>
                 )}
+
+                <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-body font-bold text-foreground">같이 찍힌 영상 자동으로 받기</p>
+                    <p className="text-label leading-relaxed text-muted-foreground">
+                      다른 회원님이 나와 같이 한 스파링 영상을 받으면 묻지 않고 나도 받아요
+                    </p>
+                  </div>
+                  <Switch checked={autoOn} disabled={busy === "auto"} onCheckedChange={(v) => void toggleAuto(v)} aria-label="같이 찍힌 영상 자동으로 받기" />
+                </div>
+
+                <p className="text-micro leading-relaxed text-muted-foreground">
+                  영상은 나와 같이 나온 사람 · 우리 지점 코치님만 봐요 · 30일 뒤 저절로 지워져요 · 소리는 같이 나온 사람이 모두 「영상 소리」를 켰을 때만
+                  {myName ? ` · 제목은 「${kind === "sparring" ? `${myName} vs 상대` : `${myName} · 미트`}」로 보여요` : ""}
+                </p>
               </>
-            )}
+            ) : null}
           </>
         )}
       </div>
 
-      {setup && !ended && (
+      {picking && cur && check.ok && (
         <div className="border-t border-border bg-background px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
           <button
             type="button"
-            onClick={() => void start()}
-            disabled={!canStart}
+            onClick={() => void submit()}
+            disabled={!canSend}
             className="h-14 w-full rounded-2xl bg-primary text-heading text-primary-foreground transition-all active:scale-[0.99] disabled:opacity-40"
           >
-            {busy === "start"
+            {busy === "send"
               ? "보내는 중…"
               : kind === "mitt"
-                ? holder
-                  ? `${holder.name} 코치님과 미트 촬영 시작`
-                  : "미트 촬영 시작"
+                ? `미트 영상 받기 · ${range ? minutesText(range.sec) : ""}`
                 : partner
-                  ? `${partner.name} ${partner.coach ? "코치님" : "님"}에게 촬영 요청`
-                  : "같이 찍을 사람을 골라 주세요"}
+                  ? `${partner.name} ${partner.coach ? "코치님" : "님"}과 영상 받기`
+                  : "같이 한 사람을 골라 주세요"}
           </button>
         </div>
       )}
@@ -777,7 +1030,7 @@ const Body = ({
             setConsent(null);
             void onRefresh();
             if (row.video_ok && retry) retry();
-            else if (!row.video_ok) toast.message("영상 촬영에 동의하면 찍을 수 있어요");
+            else if (!row.video_ok) toast.message("영상 촬영에 동의하면 받을 수 있어요");
           }}
         />
       )}

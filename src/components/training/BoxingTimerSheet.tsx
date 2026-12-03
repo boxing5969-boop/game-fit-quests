@@ -49,7 +49,7 @@ import { isManagerRole } from "@/lib/rankLabels";
 import { isStaffProfile } from "@/lib/staffDisplay";
 import { SPARRING_CAMERA_ON, seqLabel } from "@/lib/sparringVideo";
 import { SPARVID_KEY, endMatch, type MatchStarted } from "@/services/sparringVideoService";
-import SparringRecorderPanel from "@/components/sparring/SparringRecorderPanel";
+import SparringRecorderPanel, { COACH_MATCH_MAX_MIN } from "@/components/sparring/SparringRecorderPanel";
 
 const STORE_KEY = "153timer:settings";
 
@@ -540,7 +540,7 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
     unlockLoud();
     setRunKey(Date.now());
   };
-  const line = useMemo(() => settingsLine(s), [s]);
+  const line = useMemo(() => settingsLine(match ? { ...s, rounds: 0 } : s), [s, match]);
 
   // 경기 끝 · 취소 → 기록하고 다음 두 사람 고르기로
   const finishMatch = useCallback(
@@ -559,6 +559,16 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
     },
     [match, qc],
   );
+
+  // 코치 기록은 라운드 없이 「경기 끝」까지(2026-12-03) — 깜빡해도 30분이 지나면 끝으로 기록한다
+  useEffect(() => {
+    if (!match) return;
+    const t = window.setTimeout(() => {
+      toast.message(`${COACH_MATCH_MAX_MIN}분이 지나 경기를 끝으로 기록했어요`);
+      void finishMatch(false);
+    }, COACH_MATCH_MAX_MIN * 60_000);
+    return () => window.clearTimeout(t);
+  }, [match, finishMatch]);
 
   const sparBanner = match ? (
     <div className="mx-5 mb-2 flex items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2">
@@ -640,15 +650,13 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
       {runKey != null ? (
         <Runner
           key={runKey}
-          s={s}
+          s={match ? { ...s, rounds: 0 } : s}
           onEdit={() => setRunKey(null)}
           onDone={match ? () => void finishMatch(false) : undefined}
           banner={sparBanner}
         />
       ) : mode === "spar" && sparOn ? (
         <SparringRecorderPanel
-          s={s}
-          onSettings={() => setMode("timer")}
           onStartMatch={(m) => {
             setMatch(m);
             start();

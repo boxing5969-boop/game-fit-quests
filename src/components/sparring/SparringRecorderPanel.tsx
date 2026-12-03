@@ -2,7 +2,9 @@
  * 🥊 스파링 기록 — 복싱 타이머 안 코치 · 지점장 칸 (2026-11-25 · docs/features/64-스파링-영상.md)
  *
  *   ① 스파링(두 명) · 미트(한 명 — 2026-12-01 ③) 고르기(이름 찾기도) → 사람마다 촬영 가능 / 까닭(동의서 없음 · 영상 동의 없음 · 14세 미만 · 보호자 동의 없음)
- *   ② 「경기 시작」 · 「미트 시작」 → 서버가 경기 번호(<지점 코드>-<YYMMDD>-<번호>)를 만들고 타이머가 돈다. 끝나면 저절로 경기 끝.
+ *   ② 「경기 시작」 · 「미트 시작」 → 서버가 경기 번호(<지점 코드>-<YYMMDD>-<번호>)를 만들고 타이머가 돈다.
+ *      2026-12-03 대표님 「계속 운동하거든 쉬는시간 건너뛸때도있고」 → 라운드 고르기를 뺐다: 라운드 수 없이 돌고(벨은 타이머 설정대로)
+ *      「경기 끝」을 누르면 끝 · 30분이 지나면 저절로 끝(BoxingTimerSheet). 회원은 「운동 끝나고 받기」로 직접 받는다.
  *   ③ 오늘 경기 — 촬영 여부 · 노트북이 끝난 경기를 잘라 저절로 올림(도우미 1.3 · 30일 보관 · 유튜브 링크 붙이기는 뺌) · 영상 열어 「여기서 피드백」
  *   ④ 링 녹화 노트북 열쇠 — 노트북이 이 번호와 시각으로 영상을 자른다(이름은 안 받음)
  *   ⓪ 「링 카메라」 카드(RingCameraCard · 2026-12-01)는 12-02 대표님 「타이머쪽에 배치말고 따로 메뉴만들어서」 →
@@ -15,7 +17,6 @@ import { Copy, KeyRound, Loader2, Play, Search, Video } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { keepScreenOn } from "@/features/myboxer-visualization/mindAudio";
-import { settingsLine, type TimerSettings } from "@/lib/boxingTimer";
 import { filmBadge, filmBlockLine, hhmmOf, isMittMatch, seqLabel, uploadState } from "@/lib/sparringVideo";
 import MittSoundRow from "./MittSoundRow";
 import {
@@ -33,10 +34,13 @@ import {
 import SparringVideoSheet, { type SheetVideo } from "./SparringVideoSheet";
 
 interface Props {
-  s: TimerSettings;
-  onSettings: () => void;
   onStartMatch: (m: MatchStarted) => void;
 }
+
+/** 코치 기록 — 라운드 없이 「경기 끝」까지 · 서버 예상 끝 = 30분(끝을 못 눌렀을 때 · 타이머도 30분에 저절로 끝) */
+const COACH_ROUNDS = 3;
+const COACH_ROUND_SEC = 600;
+export const COACH_MATCH_MAX_MIN = 30;
 
 const useDebounced = (v: string, ms: number) => {
   const [d, setD] = useState(v);
@@ -79,7 +83,10 @@ const MatchRow = ({ m, onOpen }: { m: DayMatch; onOpen: (v: SheetVideo) => void 
         <div className="min-w-0 flex-1">
           <p className="truncate text-body font-bold text-foreground">{who}</p>
           <p className="truncate text-micro text-muted-foreground">
-            {hhmmOf(m.started_at)} · {m.rounds}라운드 · {m.match_code}
+            {hhmmOf(m.started_at)}
+            {m.ended_at ? `~${hhmmOf(m.ended_at)}` : m.status === "live" ? " · 기록 중" : ""}
+            {m.started_via === "after" ? " · 회원이 끝나고 받음" : ""}
+            {m.holder_name ? ` · 잡아 준 ${m.holder_name}` : ""} · {m.match_code}
           </p>
           {!m.film_ok && m.status !== "cancelled" && m.film_block && (
             <p className="mt-0.5 text-micro text-amber-700">{filmBlockLine(m.film_block, m.a_name, m.b_name ?? "")}</p>
@@ -195,7 +202,7 @@ const RecorderKeyBox = () => {
   );
 };
 
-const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
+const SparringRecorderPanel = ({ onStartMatch }: Props) => {
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim(), 300);
   const [picked, setPicked] = useState<PickPerson[]>([]);
@@ -219,7 +226,6 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
   const matches = useMemo(() => day.data?.matches ?? [], [day.data]);
   const nextSeq = useMemo(() => (matches.length ? Math.max(...matches.map((m) => m.seq)) + 1 : 1), [matches]);
   const filmOk = picked.length === need && picked.every((p) => !p.film_block);
-  const roundsOk = s.rounds > 0;
 
   const toggle = (p: PickPerson) => {
     setPicked((cur) => {
@@ -236,13 +242,13 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
   };
 
   const start = async () => {
-    if (picked.length !== need || !roundsOk || busy) return;
+    if (picked.length !== need || busy) return;
     setBusy(true);
     try {
       const m =
         kind === "mitt"
-          ? await startMitt(picked[0].user_id, s.rounds, s.roundSec, s.restSec)
-          : await startMatch(picked[0].user_id, picked[1].user_id, s.rounds, s.roundSec, s.restSec);
+          ? await startMitt(picked[0].user_id, COACH_ROUNDS, COACH_ROUND_SEC, 0)
+          : await startMatch(picked[0].user_id, picked[1].user_id, COACH_ROUNDS, COACH_ROUND_SEC, 0);
       setPicked([]);
       setQ("");
       onStartMatch(m);
@@ -256,17 +262,9 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 pb-4">
-        <div className="flex items-center gap-2 rounded-2xl bg-secondary/50 px-3 py-2">
-          <p className="min-w-0 flex-1 truncate text-label text-foreground">{settingsLine(s)}</p>
-          <button type="button" onClick={onSettings} className="h-8 shrink-0 rounded-full bg-card px-3 text-micro font-bold text-foreground">
-            라운드 설정
-          </button>
-        </div>
-        {!roundsOk && (
-          <p className="rounded-xl bg-amber-50 px-3 py-2 text-label text-amber-800">
-            라운드 수가 「무제한」이면 경기를 기록할 수 없어요 · 라운드 설정에서 정해 주세요
-          </p>
-        )}
+        <p className="rounded-2xl bg-secondary/50 px-3 py-2 text-label leading-relaxed text-foreground">
+          라운드는 안 정해도 돼요 · 끝나면 위 「경기 끝」을 눌러 주세요 · {COACH_MATCH_MAX_MIN}분이 지나면 저절로 끝나요
+        </p>
 
         <div className="rounded-2xl border border-border bg-card p-3">
           <div className="mb-2 flex items-center gap-2">
@@ -319,8 +317,8 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
               )}
             </div>
           )}
-          {/* 12-02 미트 소리 — 회원님과 시작한 코치님이 모두 켜면 미트 영상에 소리 */}
-          {kind === "mitt" && <MittSoundRow who="coach" className="mt-3" />}
+          {/* 12-02 미트 소리 · 12-03 스파링 소리 — 영상에 나온 사람과 기록한 코치님이 모두 켜면 소리 */}
+          <MittSoundRow who="coach" className="mt-3" />
         </div>
 
         <div className="relative">
@@ -398,7 +396,7 @@ const SparringRecorderPanel = ({ s, onSettings, onStartMatch }: Props) => {
         <button
           type="button"
           onClick={start}
-          disabled={picked.length !== need || !roundsOk || busy}
+          disabled={picked.length !== need || busy}
           className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-heading text-primary-foreground transition-all active:scale-[0.99] disabled:opacity-40"
         >
           <Play className="h-5 w-5 fill-current" />
