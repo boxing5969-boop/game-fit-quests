@@ -46,6 +46,11 @@ export interface OpsPtTicketKind {
   teamSize: number;
   /** 수업권 총 횟수 (10 · 20), 모르면 null */
   sessions: number | null;
+  /**
+   * 「(수업당)」 — 팀 수업 한 번을 차감 한 줄로 직접 넣은 것(2026-12-03 대표님 「단체피티 회당 8만원이 맞아」).
+   *   팀 수업권이 브로제이에 없어 팀원 차감이 안 잡히는 단체 PT — 1회 = 팀 1회 수당 그대로(÷ 정원 없음)
+   */
+  perClass?: boolean;
 }
 
 /** "퍼스널 트레이닝 20회권" → 1:1 20회 · "팀PT 4인 10회" · "4:1 PT 20회" → 4인 팀 */
@@ -56,7 +61,11 @@ export const classifyTicket = (name: string | null | undefined): OpsPtTicketKind
     Number(s.match(/(\d+)\s*인/)?.[1] ?? NaN) ||
     Number(s.match(/(\d+)\s*:\s*1/)?.[1] ?? NaN) ||
     (/팀|세미|그룹/.test(s) ? 4 : 1);
-  return { teamSize: team >= 1 && team <= 10 ? team : 1, sessions: Number.isFinite(sessions) && sessions > 0 ? sessions : null };
+  return {
+    teamSize: team >= 1 && team <= 10 ? team : 1,
+    sessions: Number.isFinite(sessions) && sessions > 0 ? sessions : null,
+    ...(/수업당/.test(s) ? { perClass: true } : {}),
+  };
 };
 
 /**
@@ -133,12 +142,16 @@ export const applyPtModes = <T extends ModeData>(d: T, modes: readonly OpsPtMemb
   };
 };
 
-/** 차감 1회(팀은 팀원 1명)당 수당 */
+/** 차감 1회(팀은 팀원 1명)당 수당 — 「(수업당)」으로 넣은 팀 수업 한 줄은 팀 1회 수당 그대로 */
 export const perUseRate = (rates: OpsPtRate[], ticket: string | null, date: string): number | null => {
   const kind = classifyTicket(ticket);
   const rate = sessionRateFor(rates, kind, date);
-  return rate == null ? null : Math.round(rate / kind.teamSize);
+  if (rate == null) return null;
+  return kind.perClass ? rate : Math.round(rate / kind.teamSize);
 };
+
+/** 단체 PT 를 수업 한 번 = 한 줄로 직접 넣을 때 쓰는 수업권 이름 — "단체 PT 4인 10회 (수업당)" */
+export const ptPerClassTicket = (teamSize: number, sessions: number) => `단체 PT ${teamSize}인 ${sessions}회 (수업당)`;
 
 /** 수당에 셀 기록 — 빼기(excluded)와 확인 전(check)은 세지 않는다 */
 export const countsForPay = (e: OpsPtEvent) => e.status === "auto" || e.status === "confirmed";

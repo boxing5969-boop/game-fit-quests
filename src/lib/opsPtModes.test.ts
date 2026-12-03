@@ -4,6 +4,7 @@ import {
   applyPtModes,
   computePtMonth,
   perUseRate,
+  ptPerClassTicket,
   ptGroupWord,
   ptModeSizeAt,
   ptTicketWithMode,
@@ -141,6 +142,21 @@ describe("2:1 수당 — 수업 한 번에 1:1 수당 한 번", () => {
     // 2:1 을 모르는 예전 셈이면 4줄(수업 한 번에 두 번)
     const old = ptPayMonth(matchPtRecord(raw), raw.events ?? [], rates, "2026-12-01", COACH);
     expect(old.lines.filter((l) => l.state === "paid")).toHaveLength(5);
+  });
+
+  it("단체 PT 를 수업 한 번 = 한 줄로 직접 넣은 것(「(수업당)」) — 팀 1회 수당 그대로 · 팀원 차감 4인 팀 수업권은 예전처럼 ÷ 정원", () => {
+    const t = ptPerClassTicket(4, 10);
+    expect(t).toBe("단체 PT 4인 10회 (수업당)");
+    expect(classifyTicket(t)).toEqual({ teamSize: 4, sessions: 10, perClass: true });
+    expect(perUseRate(rates, t, "2026-11-16")).toBe(80000);
+    expect(perUseRate(rates, "팀PT 4인 10회", "2026-11-16")).toBe(20000);
+    const events = ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-30"].map((d) =>
+      ev("단체피티", d, { member_user_id: null, member_name: "단체피티", ticket_name: t, kind: "manual", status: "confirmed" }),
+    );
+    const s = computePtMonth(events, [], rates, COACH);
+    expect(s.uses).toBe(4);
+    expect(s.gross).toBe(4 * 80000);
+    expect(s.members.find((m) => m.name === "단체피티")?.pay).toBe(320000);
   });
 
   it("화면 글 — 2:1 · 4인 팀", () => {
