@@ -19,6 +19,7 @@ export type MenuGlyphName =
   | "membership"
   | "books"
   | "clipboard"
+  | "calendar"
   | "crown"
   | "chat"
   | "dm"
@@ -125,6 +126,15 @@ export const MENU_GLYPHS: Record<SvgGlyphName, (p: string) => string> = {
 <circle cx="17.5" cy="18.5" r="2.7" fill="url(#${p}mint)"/><circle cx="17.5" cy="26" r="2.7" fill="url(#${p}mint)"/><circle cx="17.5" cy="33.5" r="2.7" ${EDGE_FILL}/>
 <g fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16.3 18.6l.9.9 1.7-1.9"/><path d="M16.3 26.1l.9.9 1.7-1.9"/></g>
 <g ${INK_FILL}><rect x="22.5" y="17.2" width="10.5" height="2.6" rx="1.3" opacity=".55"/><rect x="22.5" y="24.7" width="8.5" height="2.6" rx="1.3" opacity=".55"/><rect x="22.5" y="32.2" width="10" height="2.6" rx="1.3" opacity=".25"/></g>`,
+
+  /** 스케줄러 — 먹색 달력 + 종이 칸 + 민트 고리 · 금빛 도장 하나 (2026-12-03 운동 달력을 전체 메뉴로) */
+  calendar: (p) => `${defs(p, ["ink", "paper", "mint", "gold"])}
+<rect x="6.5" y="8.5" width="35" height="34" rx="6.5" fill="url(#${p}ink)"/>
+<rect x="10" y="16.5" width="28" height="22.5" rx="3.4" fill="url(#${p}paper)"/>
+<rect x="14.5" y="4.5" width="4.6" height="9" rx="2.3" fill="url(#${p}mint)"/><rect x="28.9" y="4.5" width="4.6" height="9" rx="2.3" fill="url(#${p}mint)"/>
+<g ${INK_FILL} opacity=".35"><rect x="13.5" y="20.5" width="5" height="4" rx="1.2"/><rect x="21.5" y="20.5" width="5" height="4" rx="1.2"/><rect x="13.5" y="28" width="5" height="4" rx="1.2"/><rect x="29.5" y="28" width="5" height="4" rx="1.2"/></g>
+<circle cx="31.5" cy="22.5" r="3.6" fill="url(#${p}gold)"/><circle cx="24" cy="30" r="3.6" fill="url(#${p}mint)"/>
+<path d="M22.4 30.1l1.1 1.1 2-2.2" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`,
 
   /** 설문·고객의 소리 — 먹색 보드 + 금빛 별점 2개 반 + 민트 클립 (2026-10-15) */
   survey: (p) => `${defs(p, ["ink", "paper", "mint", "gold"])}

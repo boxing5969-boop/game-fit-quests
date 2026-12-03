@@ -14,11 +14,22 @@ import type { AppUpdate } from "@/lib/appUpdates";
 const SEOLLEUNG = ["153복싱짐 선릉역점"] as const;
 /** 얼굴 출석 키오스크가 있는 지점(153OS face_kiosk_key 지점 키 · 2026-12-01) */
 const FACE_KIOSK = ["153복싱짐 선릉역점", "153복싱짐 잠실점", "153복싱짐 역삼점", "153복싱짐 칠금점"] as const;
-const CAL = { to: "/home?cal={today}", label: "운동 달력 보기" } as const;
+const CAL = { to: "/scheduler?cal={today}", label: "스케줄러 열기" } as const;
 const MY_RECORD = { to: "/mypage/attendance", label: "내 운동 기록 보기" } as const;
 const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
+  {
+    id: "20261203-scheduler-menu",
+    date: "2026-12-03",
+    title: "운동 달력은 이제 전체 메뉴 「스케줄러」에",
+    lines: [
+      "홈 첫 화면이 가벼워졌어요 — 달력 카드는 전체 메뉴로 옮겼어요",
+      "출석 도장 · 운동 약속 · 나만의 체크 · 153 일정은 그대로예요",
+      "알림에서 누르면 바로 스케줄러로 열려요",
+    ],
+    link: CAL,
+  },
   {
     id: "20261203-pt-team-class",
     date: "2026-12-03",

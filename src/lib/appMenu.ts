@@ -86,6 +86,9 @@ export const APP_MENU: readonly AppMenuEntry[] = [
       { path: "/routines", label: "수업 루틴", glyph: "clipboard" },
     ],
   },
+  // 스케줄러 — 예전 홈 첫 화면 '운동 달력'(출석 도장 · 오늘의 체크 · 나만의 체크 · 운동 약속 · 153 일정)
+  //   2026-12-03 대표님 「마이복서153 스케줄러 기능 홈화면에서 빼주고 전체메뉴에 넣어줘」
+  { path: "/scheduler", label: "스케줄러", glyph: "calendar" },
   // 153 챌린지 — 킹 보드(왕좌). 라우트는 /myboxer/quest 유지 (DB anchor 호환).
   { path: "/myboxer/quest", label: "153 챌린지", glyph: "crown" },
   // 커뮤니티 — 153 커뮤니티 + 메시지(DM, 같은 지점 회원·코치님과 1:1). 안 읽은 메시지 수가 칸 오른쪽 위에 뜬다.

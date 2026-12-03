@@ -51,7 +51,6 @@ import HomePtCard from "@/components/pt/HomePtCard";
 import LevelUpRequestCard from "@/components/LevelUpRequestCard";
 import NextLevelDemoStrip from "@/components/home/NextLevelDemoStrip";
 import { homeLevelDemo } from "@/lib/nextLevelGuideSample";
-import HomeWorkoutCalendar from "@/components/home/HomeWorkoutCalendar";
 import { useLevelCycleProgress, promotionHint } from "@/hooks/useLevelCycleProgress";
 import {
   STAFF_CHAMPION_LABEL, STAFF_CHAMPION_LEVEL, STAFF_CHAMPION_LINE, isStaffProfile, staffChampionLine, staffDisplayName, staffTitleLabel,
@@ -130,6 +129,11 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   // 「다음 레벨까지」 예시 (?lvdemo=1 · 4 · 10 · wait) — 지도진 · 마스터 계정에는 이 카드가 없어서, 회원 화면 모습을 볼 수 있게 (운영진 미리 보기)
   const [homeParams] = useSearchParams();
   const lvDemoParam = homeParams.get("lvdemo");
+  // 알림 · TV QR · 앱 업데이트의 옛 운동 달력 링크 '/home?cal=날짜' → 스케줄러 화면으로 (2026-12-03 홈에서 뺌)
+  const calParam = homeParams.get("cal");
+  useEffect(() => {
+    if (calParam) navigate(`/scheduler?cal=${encodeURIComponent(calParam)}`, { replace: true });
+  }, [calParam, navigate]);
   const { data: levelupRules } = useLevelupRules();
   // 오늘 출석 여부 — 서버(get_my_workout_today, KST·지점 무관)가 단일 출처. 예전엔 기기 자정·지점 필터로 따로 세어
   // WorkoutFinishCard 와 다른 답을 냈다 (검수 발견).
@@ -717,9 +721,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               근력 · 체력 · 체지방률(% 막대) · 피드백 · 정확도(넣을수록 ↑, 없으면 출석 + 남녀 평균) — 두 카드 안에서. */}
           {/* 2026-10-28 리디자인: 홈의 운동 카드는 '내 운동' 하나 — '153과 함께하며'는 '내 운동 기록'(자세히)으로 옮겼다 */}
           <HomeWorkoutCard />
-          {/* 📅 운동 달력 — 출석한 날에 도장 · 이번 주 한 줄, 펼치면 한 달 (2026-11-12 선릉역점 봄 회원 제안 → 대표님 「추천대로 진행하자」).
-              회원 모두 기본 켬 · 끄기는 홈 꾸미기 '첫 화면' · 출석이 한 번도 없으면 안 보인다 */}
-          {homeWidgets.workoutCalendar && <HomeWorkoutCalendar />}
+          {/* 📅 운동 달력(스케줄러)은 2026-12-03 대표님 「홈화면에서 빼주고 전체메뉴에 넣어줘」로 전체 메뉴 「스케줄러」(/scheduler)로 옮겼다 */}
           {renderRankingPreview(true)}
 
           {/* 휴대폰 알림 켜기 — 아직 안 켠 회원에게만 보인다 ('나중에'는 2주 접힘).

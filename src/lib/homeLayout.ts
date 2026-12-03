@@ -104,12 +104,7 @@ export const HOME_WIDGETS: readonly HomeWidgetMeta[] = Object.freeze([
     label: "이번 주 진행도",
     description: "세션 수 · 훈련 시간(분) 목표 바",
   },
-  {
-    id: "workoutCalendar",
-    label: "운동 달력",
-    description: "첫 화면 '내 운동' 아래 — 출석한 날에 도장, 누르면 한 달",
-    firstScreen: true,
-  },
+  // workoutCalendar(운동 달력)는 2026-12-03 홈에서 빼 전체 메뉴 「스케줄러」로 — 홈 꾸미기 목록에서도 뺐다
 ]);
 
 // v2: visibility + order 함께 저장. v1 (visibility 만) 데이터는 자동 마이그레이션.
@@ -133,7 +128,7 @@ const DEFAULT_VISIBILITY: VisibilityMap = {
   dietPromo: false,
   todayMission: false,
   weeklyProgress: false,
-  workoutCalendar: true, // 첫 화면 운동 달력 — 회원 모두 기본 켬 (2026-11-12 대표님)
+  workoutCalendar: false, // 2026-12-03 홈에서 뺌 → 전체 메뉴 「스케줄러」(/scheduler). 칸은 옛 저장값 호환용
 };
 
 /**

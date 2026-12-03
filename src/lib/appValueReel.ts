@@ -355,7 +355,7 @@ export function buildReel({ branch, pulse, awardsRules, today }: ReelInput): Val
     ],
     ease: "빠진 날은 표시하지 않아요",
     visual: { kind: "calendar", weather: features.weather, coach: features.promise, promise: features.promise },
-    qr: { url: url(`/home?cal=${today}`), caption: ["내 운동 달력", "보기"] },
+    qr: { url: url(`/scheduler?cal=${today}`), caption: ["내 운동 달력", "보기"] },
   });
 
   // ⑥ 운동 약속 — 켠 지점만(선릉역점 시범). 다시 시작 보너스는 서버 숫자일 때만
@@ -381,7 +381,7 @@ export function buildReel({ branch, pulse, awardsRules, today }: ReelInput): Val
         done: [1],
         notice: "오늘은 운동 약속한 날이에요",
       },
-      qr: { url: url(`/home?cal=${today}`), caption: ["운동 약속", "걸기"] },
+      qr: { url: url(`/scheduler?cal=${today}`), caption: ["운동 약속", "걸기"] },
     });
   }
 

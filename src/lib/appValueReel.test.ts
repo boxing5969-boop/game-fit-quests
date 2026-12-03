@@ -237,7 +237,7 @@ describe("마이복서153 가치 전달 — 장면", () => {
       expect(s.qr.caption).toHaveLength(2);
     }
     const r = full();
-    expect(r.find((s) => s.id === "calendar")!.qr.url).toBe(`${APP_ORIGIN}/home?cal=${TODAY}&from=tv-value`);
+    expect(r.find((s) => s.id === "calendar")!.qr.url).toBe(`${APP_ORIGIN}/scheduler?cal=${TODAY}&from=tv-value`);
     expect(r.find((s) => s.id === "bodymind")!.qr.url).toBe(`${APP_ORIGIN}/mypage/attendance?mind=1&from=tv-value`);
     expect(r.find((s) => s.id === "mileage")!.qr.url).toBe(`${APP_ORIGIN}/mypage?focus=mileage&from=tv-value`);
   });
