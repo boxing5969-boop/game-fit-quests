@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
 import { toGlobalLevel } from "@/lib/rankLabels";
+import { useBranchesList } from "@/hooks/useRankingData";
 
 interface TodayVisitor {
   userId: string;
@@ -58,15 +59,22 @@ const todayStartIso = () => {
 type DailyOpsNote = { action?: string; status?: string; tags?: string[] };
 
 const DailyOperationsBoard = () => {
-  const { user, profile } = useAuth();
-  const branch = profile?.branch_name || "";
+  const { user, profile, role } = useAuth();
+  // 본사(전체관리자)는 지점을 골라 본다 — 소속이 '153본사'면 출석이 없어 보드가 늘 비어 보였다 (2026-12-03)
+  const isHq = role === "super_admin" || role === "admin";
+  const { data: hqBranches = [], isFetched: hqReady } = useBranchesList(isHq);
+  const [pickBranch, setPickBranch] = useState<string | null>(null);
+  const ownBranch = profile?.branch_name || "";
+  const branch = !isHq
+    ? ownBranch
+    : pickBranch ?? (hqBranches.some((b) => b.name === ownBranch) ? ownBranch : hqBranches[0]?.name ?? ownBranch);
   const qc = useQueryClient();
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [showTagPicker, setShowTagPicker] = useState<string | null>(null);
 
   const { data: visitors = [], isLoading } = useQuery({
     queryKey: ["daily-ops", branch],
-    enabled: !!user?.id && !!branch,
+    enabled: !!user?.id && !!branch && (!isHq || hqReady),
     refetchInterval: 60_000, // 운영 보드 특성상 1분 자동 갱신
     queryFn: async (): Promise<TodayVisitor[]> => {
       const since = todayStartIso();
@@ -174,6 +182,22 @@ const DailyOperationsBoard = () => {
 
   return (
     <div className="space-y-4">
+      {isHq && hqBranches.length > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto scrollbar-hide">
+          {hqBranches.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setPickBranch(b.name)}
+              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ${
+                b.name === branch ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"
+              }`}
+            >
+              {b.name.replace(/^153복싱짐\s*/, "")}
+            </button>
+          ))}
+        </div>
+      )}
       {/* Metrics — 2 rows */}
       <div className="grid grid-cols-3 gap-2">
         <MetricCard icon={<Users className="h-4 w-4 text-primary" />} label="오늘 방문" value={metrics.total} />

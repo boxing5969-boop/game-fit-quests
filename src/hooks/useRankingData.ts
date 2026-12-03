@@ -269,9 +269,10 @@ export const useIsInHallOfFame = () => {
  * to leave un-gated; RLS on `branches` should allow public read
  * (SelectBranchPage already relies on that for signup).
  */
-export const useBranchesList = () => {
+export const useBranchesList = (enabled = true) => {
   return useQuery({
     queryKey: ["branches-list"],
+    enabled,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const { data, error } = await supabase

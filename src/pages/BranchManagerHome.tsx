@@ -78,16 +78,35 @@ const BranchManagerHome = () => {
   const tabParam = tabFromParam(params.get("tab"));
   const [mainTab, setMainTab] = useState<MainTab>(() => tabParam ?? "members");
   // 운영 리포트 칸 → 그 탭으로 바꾸고 탭 자리까지 내려 준다 (2026-10-15)
-  const openTab = (t: MainTab) => {
+  // follow: 알림 · 메뉴 링크(/manager?tab=…)로 들어왔을 때. 위 카드들이 늦게 그려져 탭이 밀려 내려가도
+  //   1.6초 동안 따라간다 · 화면을 만지면 바로 멈춘다 (2026-12-03 대표님 「운영보드 클릭하면 열리지도 않아」 —
+  //   탭만 바뀌고 화면은 맨 위에 그대로라 아무 일도 없는 것처럼 보였다)
+  const openTab = (t: MainTab, follow = false) => {
     setMainTab(t);
-    window.setTimeout(() => {
+    const go = () => {
       const el = Array.from(document.querySelectorAll<HTMLElement>("[data-manager-tabs]")).find((n) => n.offsetParent !== null);
-      el?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 60);
+      el?.scrollIntoView({ behavior: follow ? "auto" : "smooth", block: "start" });
+    };
+    window.setTimeout(go, 60);
+    if (!follow) return;
+    let stopped = false;
+    const halt = () => {
+      stopped = true;
+    };
+    window.addEventListener("touchstart", halt, { once: true, passive: true });
+    window.addEventListener("wheel", halt, { once: true, passive: true });
+    for (const ms of [400, 900, 1600]) window.setTimeout(() => !stopped && go(), ms);
+    window.setTimeout(() => {
+      window.removeEventListener("touchstart", halt);
+      window.removeEventListener("wheel", halt);
+    }, 1700);
   };
-  // 이미 이 화면에 있을 때 알림을 눌러도(주소만 바뀜) 그 탭으로
+  // 이미 이 화면에 있을 때 알림을 눌러도(주소만 바뀜) 그 탭으로 · 탭 자리까지 내려 준다
   useEffect(() => {
-    if (tabParam) setMainTab(tabParam);
+    if (!tabParam) return;
+    if (tabParam === "members") setMainTab("members");
+    else openTab(tabParam, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabParam]);
   // 수강권 홀딩·양도·환불 신청 알림(/manager?focus=membership · 2026-11-30) → 신청 칸으로 내려 준다.
   // 칸은 신청 목록을 받은 뒤에야 그려지므로 0.25초마다 최대 4초 찾는다(화면 두 벌 중 보이는 쪽).
@@ -785,7 +804,7 @@ const BranchManagerHome = () => {
           enabled={isManagerRole(role)}
           pendingCount={stats?.pending_count}
           todaySubmissions={stats?.today_submissions}
-          onOpenOperations={() => setMainTab("operations")}
+          onOpenOperations={() => openTab("operations")}
           onOpenLiveBoard={() => navigate("/manager/live-board")}
           onOpenAttendance={() => openTab("operations")}
           onOpenNewToday={() => openTab("today_new")}
