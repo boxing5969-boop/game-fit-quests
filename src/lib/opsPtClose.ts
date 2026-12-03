@@ -20,7 +20,7 @@
  *   같은 수업(날짜 · 정원)이 다른 팀원으로 아직 지급 대상이면 대표만 바뀐 것 — 「정산」도 「보정」도 만들지 않는다(한 번만 지급).
  *   서버(승인)는 줄마다 그 기록이 이 코치의 열린 기록인지 · 이미 지급했는지만 본다 — DB 변경 없음.
  */
-import { classifyTicket, withholding33, type OpsPtEvent, type OpsPtRate } from "./opsPt";
+import { classifyTicket, ptGroupWord, withholding33, type OpsPtEvent, type OpsPtRate } from "./opsPt";
 import { ptPayFirstRecordMonth, ptPayHoldText, ptPayLinesAll, ptPayMonth, ptPayMonthCovered, ptTeamKey, type PtPayLine, type PtPayMonth } from "./opsPtPay";
 import { addDays, type PtExtra, type PtMatchResult, type PtRecordData } from "./opsPtRecord";
 
@@ -540,7 +540,7 @@ export const ptStatementGroups = (lines: PtCloseLine[]): PtStatementGroup[] => {
     // 단체 PT(3단계) — 팀원 이름은 수업마다 다르니 팀 종류(정원 · 횟수)마다 한 묶음(「4인 팀 수업」)
     const tk = classifyTicket(l.ticket);
     const team = tk.teamSize > 1;
-    const name = team ? `${tk.teamSize}인 팀 수업` : l.name;
+    const name = team ? `${ptGroupWord(tk.teamSize)} 수업` : l.name;
     const key = team ? `team|${tk.teamSize}|${tk.sessions ?? ""}|${rate ?? ""}` : `${l.name}|${l.ticket ?? ""}|${rate ?? ""}`;
     const g = map.get(key) ?? { key, name, ticket: l.ticket ?? null, rate, items: [], uses: 0, amount: rate == null ? null : 0 };
     g.items.push({ k: l.k, date: l.date, kind: l.kind, t: l.t });
@@ -551,12 +551,12 @@ export const ptStatementGroups = (lines: PtCloseLine[]): PtStatementGroup[] => {
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "ko") || a.items[0].date.localeCompare(b.items[0].date) || a.key.localeCompare(b.key));
 };
 
-/** "퍼스널 트레이닝 20회권" → "1:1 20회" · 팀 수업권은 "4인 팀 10회" */
+/** "퍼스널 트레이닝 20회권" → "1:1 20회" · 팀 수업권은 "4인 팀 10회" · 2:1 은 "2:1 20회" */
 export const ptTicketText = (ticket: string | null | undefined): string => {
   if (!ticket) return "";
   const k = classifyTicket(ticket);
   const n = k.sessions ? ` ${k.sessions}회` : "";
-  return k.teamSize === 1 ? `1:1${n}` : `${k.teamSize}인 팀${n}`;
+  return k.teamSize === 1 ? `1:1${n}` : `${ptGroupWord(k.teamSize)}${n}`;
 };
 
 /** 이름 뒤에 「코치」를 붙인다(이미 붙어 있으면 그대로) */

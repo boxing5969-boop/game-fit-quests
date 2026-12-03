@@ -59,12 +59,78 @@ export const classifyTicket = (name: string | null | undefined): OpsPtTicketKind
   return { teamSize: team >= 1 && team <= 10 ? team : 1, sessions: Number.isFinite(sessions) && sessions > 0 ? sessions : null };
 };
 
-/** 그 날짜에 맞는 1회 수당(팀은 팀 1회) — 같은 팀 크기 · 횟수 중 valid_from 이 가장 늦은 것. 없으면 null */
+/**
+ * 그 날짜에 맞는 1회 수당(팀은 팀 1회) — 같은 팀 크기 · 횟수 중 valid_from 이 가장 늦은 것. 없으면 null
+ *   2:1(둘이 함께 받는 1:1 수업권)은 수당표에 2인 줄이 없으면 1:1 수당 그대로 — 수업 한 번에 한 번(2026-12-03 대표님 「2:1 2인 피티 수업당 한번 주는거야」)
+ */
 export const sessionRateFor = (rates: OpsPtRate[], kind: OpsPtTicketKind, date: string): number | null => {
-  const hits = rates
-    .filter((r) => r.team_size === kind.teamSize && (kind.sessions == null || r.sessions === kind.sessions) && r.valid_from <= date)
-    .sort((a, b) => b.valid_from.localeCompare(a.valid_from));
+  const pick = (size: number) =>
+    rates
+      .filter((r) => r.team_size === size && (kind.sessions == null || r.sessions === kind.sessions) && r.valid_from <= date)
+      .sort((a, b) => b.valid_from.localeCompare(a.valid_from));
+  const hits = pick(kind.teamSize);
+  if (!hits.length && kind.teamSize === 2) return pick(1)[0]?.session_rate ?? null;
   return hits[0]?.session_rate ?? null;
+};
+
+/** 화면 글 — 2:1 · 4인 팀 */
+export const ptGroupWord = (size: number): string => (size === 2 ? "2:1" : `${size}인 팀`);
+
+/**
+ * 2:1 PT 회원(2026-12-03 대표님 「2:1 2인 피티 수업당 한번 주는거야」 · 표 ops_pt_member_modes) — 둘이 함께 받는 수업인데
+ *   수업권은 각자 1:1(「퍼스널 트레이닝 20회권」)이라 그대로 두면 수업 한 번에 수당이 두 번 나간다.
+ *   회원마다 「언제부터 몇 명이 함께」를 적어 두면 그날부터 그 회원의 수업권을 「2:1 …」로 읽는다 → 셈은 단체 PT 와 같은 길:
+ *     · 기록 기준 달(12월~) — 같은 코치 · 같은 날 2:1 줄을 수업 하나로 묶어 1:1 수당 한 번(opsPtPay teamClasses · 위 sessionRateFor)
+ *     · 차감 기준 달(11월까지) — 회원 차감 1회 = 1:1 수당 ÷ 2(둘이 함께 차감되면 수업 한 번 = 1:1 수당 한 번)
+ *   team_size 1 = 그날부터 다시 1:1. 줄은 지우지 않고 쌓는다(지난달 셈이 바뀌지 않게).
+ */
+export interface OpsPtMemberMode {
+  user_id: string;
+  team_size: number;
+  from_date: string;
+  note?: string | null;
+}
+
+/** 그날 이 회원이 몇 명이 함께 받는 PT 인가 — 적은 것이 없으면 1 */
+export const ptModeSizeAt = (modes: readonly OpsPtMemberMode[] | null | undefined, userId: string | null | undefined, date: string): number => {
+  if (!modes?.length || !userId) return 1;
+  let best: OpsPtMemberMode | null = null;
+  for (const m of modes) {
+    if (m.user_id !== userId || m.from_date > date) continue;
+    if (!best || m.from_date > best.from_date) best = m;
+  }
+  return best ? Math.max(1, Math.min(5, best.team_size)) : 1;
+};
+
+/** "퍼스널 트레이닝 20회권" + 2명 → "2:1 퍼스널 트레이닝 20회권" — 1:1 수업권만 바꾼다(팀 수업권 · 1명은 그대로) */
+export const ptTicketWithMode = (ticket: string | null, size: number): string | null => {
+  if (size < 2 || classifyTicket(ticket).teamSize !== 1) return ticket;
+  return `${size}:1 ${ticket ?? "PT"}`;
+};
+
+type ModeData = {
+  members?: Array<{ user_id: string; ticket: string | null }>;
+  events?: OpsPtEvent[];
+  sessions?: Array<{ member_user_id: string | null; ticket_name: string | null; session_date: string }>;
+};
+
+/** 받은 PT 자료의 수업권 이름에 2:1 을 입힌다 — 차감은 잡힌 날, 기록은 수업한 날, 회원 목록은 오늘 기준 */
+export const applyPtModes = <T extends ModeData>(d: T, modes: readonly OpsPtMemberMode[] | null | undefined, today: string): T => {
+  if (!modes?.some((m) => m.team_size >= 2)) return d;
+  return {
+    ...d,
+    ...(d.members
+      ? { members: d.members.map((m) => ({ ...m, ticket: ptTicketWithMode(m.ticket, ptModeSizeAt(modes, m.user_id, today)) })) }
+      : {}),
+    ...(d.events
+      ? { events: d.events.map((e) => ({ ...e, ticket_name: ptTicketWithMode(e.ticket_name, ptModeSizeAt(modes, e.member_user_id, e.work_date)) })) }
+      : {}),
+    ...(d.sessions
+      ? {
+          sessions: d.sessions.map((s) => ({ ...s, ticket_name: ptTicketWithMode(s.ticket_name, ptModeSizeAt(modes, s.member_user_id, s.session_date)) })),
+        }
+      : {}),
+  };
 };
 
 /** 차감 1회(팀은 팀원 1명)당 수당 */

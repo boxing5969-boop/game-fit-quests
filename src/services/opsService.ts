@@ -7,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { translateError } from "@/lib/errorMessages";
 import type { OpsCheckin, OpsEntry, OpsEntryKind, OpsKind, OpsPayType, OpsRule, OpsStaff } from "@/lib/opsWork";
-import type { OpsPtEvent, OpsPtMember, OpsPtRate, OpsPtStatus } from "@/lib/opsPt";
+import { applyPtModes, type OpsPtEvent, type OpsPtMember, type OpsPtMemberMode, type OpsPtRate, type OpsPtStatus } from "@/lib/opsPt";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const rpc = (name: string, args?: Record<string, unknown>) => (supabase.rpc as any)(name, args);
@@ -185,6 +185,23 @@ export interface OpsPtMonthData {
   rates: OpsPtRate[];
 }
 
+const kstToday = (): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
+
+/**
+ * 2:1 PT 회원(2026-12-03 · DB ops_pt_member_modes) — 관리자 · 그 지점 PT 위탁 코치가 읽는다.
+ *   함수가 없거나(DB 적용 전 · 옛 DB 미리보기) 못 받으면 없는 것으로(모두 1:1 — 예전 셈 그대로).
+ */
+export const fetchPtModes = async (branch: string | null): Promise<OpsPtMemberMode[]> => {
+  if (!branch) return [];
+  try {
+    const { data, error } = await rpc("ops_pt_member_modes", { p_branch: branch });
+    if (error || !Array.isArray(data)) return [];
+    return (data as OpsPtMemberMode[]).filter((m) => m && typeof m.user_id === "string" && typeof m.from_date === "string");
+  } catch {
+    return [];
+  }
+};
+
 /** 관리자 또는 그 지점 PT 위탁 코치만 — 그 밖은 서버가 막는다(enabled 로 미리 거른다) */
 export const useOpsPtMonth = (branch: string | null, month: string, enabled = true) =>
   useQuery({
@@ -193,8 +210,12 @@ export const useOpsPtMonth = (branch: string | null, month: string, enabled = tr
     staleTime: 30_000,
     retry: false,
     queryFn: async (): Promise<OpsPtMonthData> => {
-      const d = await call<OpsPtMonthData>("ops_pt_month", { p_branch: branch, p_month: month }, "PT 자료를 불러오지 못했어요");
-      return { ...d, members: d?.members ?? [], events: d?.events ?? [], rates: d?.rates ?? [] };
+      const [d, modes] = await Promise.all([
+        call<OpsPtMonthData>("ops_pt_month", { p_branch: branch, p_month: month }, "PT 자료를 불러오지 못했어요"),
+        fetchPtModes(branch),
+      ]);
+      // 2:1 PT 회원의 수업권 이름에 「2:1」을 입힌다 — 셈(opsPt computePtMonth)은 그대로 단체 PT 길을 탄다
+      return applyPtModes({ ...d, members: d?.members ?? [], events: d?.events ?? [], rates: d?.rates ?? [] }, modes, kstToday());
     },
   });
 

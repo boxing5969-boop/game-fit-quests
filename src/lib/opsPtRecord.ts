@@ -15,7 +15,7 @@
  *   사유 없는 차감에는 출석으로 어림한 실제 수업 날(guess — 알아채기 전 이틀 안의 입장)을 붙인다(2026-11-12 — 저녁 수업 차감이
  *     다음 날 잡혀 [기록하기]가 차감 날로 저장된 일). 기록 시트는 고른 날 입장이 없으면 앞 이틀의 입장을 알려 준다(ptNearEntry).
  */
-import { countsForPay, type OpsPtEvent } from "./opsPt";
+import { countsForPay, type OpsPtEvent, type OpsPtMemberMode } from "./opsPt";
 import { isOpenDispute, type PtCheckMeta, type PtMemberCheck } from "./opsPtCheck";
 
 export type PtKind = "lesson" | "noshow" | "late_cancel" | "moved" | "coach_cancel" | "self";
@@ -136,6 +136,8 @@ export interface PtRecordData {
    */
   check?: PtCheckMeta;
   checks?: PtMemberCheck[];
+  /** 2:1 PT 회원(2026-12-03 · ops_pt_member_modes) — 받은 자료의 수업권 이름에는 이미 「2:1」이 입혀져 있다(opsPt applyPtModes) */
+  modes?: OpsPtMemberMode[];
   members?: PtRecMember[];
   sessions?: PtRecSession[];
   events?: OpsPtEvent[];

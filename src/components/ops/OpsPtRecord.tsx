@@ -50,6 +50,7 @@ import {
   type PtUnrecorded,
 } from "@/lib/opsPtRecord";
 import { ptPayMonth, ptPayMonthCovered } from "@/lib/opsPtPay";
+import { ptModeSizeAt } from "@/lib/opsPt";
 import { PT_SAMPLE_COACH, PT_SAMPLE_RATES } from "@/lib/opsPtRecordSample";
 import { ptAskFor, ptOpenAsks, type PtAskTarget } from "@/lib/opsPtAsk";
 import { PT_REPORT_KIND_LABEL, emptyPtReportDraft, ptReportFixReply, type PtReport, type PtReportFix } from "@/lib/opsPtReport";
@@ -208,6 +209,10 @@ const RecordSheet = ({
   const [reason, setReason] = useState("");
   const [labelFor, setLabelFor] = useState<string | null>(null);
   const [labelText, setLabelText] = useState("");
+  // 2:1 PT(2026-12-03 대표님 「2:1 2인 피티 수업당 한번」) — 이름표 고치는 줄에서 관리자만 · 그날부터
+  const [pairOn, setPairOn] = useState(false);
+  const [pairFrom, setPairFrom] = useState(today);
+  const pairNow = (userId: string) => ptModeSizeAt(data.modes, userId, today) >= 2;
   useEffect(() => {
     if (!init) return;
     setDraft(init.draft);
@@ -265,17 +270,25 @@ const RecordSheet = ({
       },
     );
   };
-  const saveLabel = (m: PtRecMember) =>
-    actions.label.mutate(
-      { member: m.user_id, label: labelText },
-      {
-        onSuccess: () => {
-          toast.success(labelText.trim() ? "이름표를 붙였어요" : "이름표를 뗐어요");
-          setLabelFor(null);
-        },
-        onError: (e) => toast.error((e as Error).message),
-      },
-    );
+  const saveLabel = async (m: PtRecMember) => {
+    const pairChanged = manage && pairOn !== pairNow(m.user_id);
+    try {
+      if (labelText.trim() !== (m.label ?? "").trim() || !pairChanged) await actions.label.mutateAsync({ member: m.user_id, label: labelText });
+      if (pairChanged) await actions.mode.mutateAsync({ member: m.user_id, size: pairOn ? 2 : 1, from: pairFrom });
+      toast.success(
+        pairChanged
+          ? pairOn
+            ? `${mdOf(pairFrom)}부터 2:1 PT 로 셈해요 — 수당은 수업 한 번에 한 번`
+            : `${mdOf(pairFrom)}부터 다시 1:1 로 셈해요`
+          : labelText.trim()
+            ? "이름표를 붙였어요"
+            : "이름표를 뗐어요",
+      );
+      setLabelFor(null);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
 
   const memberLine = (m: PtRecMember) =>
     [ptTicketLabel(m.ticket), m.remaining != null ? `남음 ${m.remaining}회` : "", ptMemberSub(m)].filter(Boolean).join(" · ");
@@ -328,18 +341,43 @@ const RecordSheet = ({
                   return (
                     <li key={m.user_id}>
                       {labelFor === m.user_id ? (
-                        <div className="flex items-center gap-2 px-3 py-2">
-                          <input
-                            className={opsInput}
-                            value={labelText}
-                            onChange={(e) => setLabelText(e.target.value)}
-                            placeholder={`${m.name} 님을 알아볼 이름`}
-                            maxLength={20}
-                            aria-label="PT 이름표"
-                          />
-                          <button type="button" disabled={actions.label.isPending} onClick={() => saveLabel(m)} className={cn(mainBtn, "shrink-0")}>
-                            저장
-                          </button>
+                        <div className="px-3 py-2">
+                          <div className="flex items-center gap-2">
+                            <input
+                              className={opsInput}
+                              value={labelText}
+                              onChange={(e) => setLabelText(e.target.value)}
+                              placeholder={`${m.name} 님을 알아볼 이름`}
+                              maxLength={20}
+                              aria-label="PT 이름표"
+                            />
+                            <button
+                              type="button"
+                              disabled={actions.label.isPending || actions.mode.isPending}
+                              onClick={() => void saveLabel(m)}
+                              className={cn(mainBtn, "shrink-0")}
+                            >
+                              저장
+                            </button>
+                          </div>
+                          {manage && (
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <OpsChip on={pairOn} onClick={() => setPairOn((v) => !v)}>
+                                2:1 PT
+                              </OpsChip>
+                              {pairOn !== pairNow(m.user_id) && (
+                                <input
+                                  type="date"
+                                  className={cn(opsInput, "h-9 w-auto")}
+                                  value={pairFrom}
+                                  max={today}
+                                  onChange={(e) => setPairFrom(e.target.value || today)}
+                                  aria-label="2:1 PT 시작일"
+                                />
+                              )}
+                              <span className="text-label text-muted-foreground">둘이 함께 받는 수업 — 수당은 수업 한 번에 한 번</span>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div className={cn("flex items-center", on && "bg-primary/5")}>
@@ -364,6 +402,8 @@ const RecordSheet = ({
                             onClick={() => {
                               setLabelFor(m.user_id);
                               setLabelText(m.label ?? "");
+                              setPairOn(pairNow(m.user_id));
+                              setPairFrom(today);
                             }}
                             className="flex h-11 w-11 shrink-0 items-center justify-center text-muted-foreground active:scale-95"
                           >

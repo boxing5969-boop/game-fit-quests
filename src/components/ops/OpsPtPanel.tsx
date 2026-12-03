@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { fmtWon } from "@/lib/opsWork";
-import { classifyTicket, withholding33, type OpsPtEvent, type OpsPtSummary } from "@/lib/opsPt";
+import { classifyTicket, ptGroupWord, withholding33, type OpsPtEvent, type OpsPtSummary } from "@/lib/opsPt";
 import { useOpsPtEventSet } from "@/services/opsService";
 import { OpsLabel, fmtDay } from "./OpsParts";
 
@@ -15,7 +15,7 @@ export const ptTicketLabel = (ticket: string | null) => {
   if (!ticket) return "";
   const k = classifyTicket(ticket);
   const n = k.sessions ? `${k.sessions}회` : "";
-  return k.teamSize === 1 ? `1:1 ${n}`.trim() : `${k.teamSize}인 팀 ${n}`.trim();
+  return k.teamSize === 1 ? `1:1 ${n}`.trim() : `${ptGroupWord(k.teamSize)} ${n}`.trim();
 };
 
 const STATUS: Record<OpsPtEvent["status"], { label: string; cls: string }> = {
@@ -25,8 +25,12 @@ const STATUS: Record<OpsPtEvent["status"], { label: string; cls: string }> = {
   excluded: { label: "뺌", cls: "bg-muted text-muted-foreground" },
 };
 
-/** 수업권이 끝난 기록 — 마지막 수업이면 '수업으로', 기한 만료 · 환불이면 '빼기' */
+/**
+ * 확인할 차감 — 수업권이 끝난 기록(마지막 수업이면 '수업으로', 기한 만료 · 환불이면 '빼기')
+ *   + 2026-12-03: 새 수업권을 앱이 처음 봤을 때 이미 쓴 횟수 · 브로제이에서 되돌린 차감(kind used · 서버 _ops_pt_capture)
+ */
 export const PtCheckItem = ({ e }: { e: OpsPtEvent }) => {
+  const ended = e.kind === "ended";
   const set = useOpsPtEventSet();
   const run = (status: "confirmed" | "excluded") =>
     set.mutate(
@@ -38,9 +42,11 @@ export const PtCheckItem = ({ e }: { e: OpsPtEvent }) => {
     );
   return (
     <li className="rounded-xl bg-amber-50 p-3">
-      <p className="text-label font-bold text-amber-800">PT 수업권 끝남 · {fmtDay(e.work_date)}</p>
+      <p className="text-label font-bold text-amber-800">
+        {ended ? "PT 수업권 끝남" : "PT 차감 확인"} · {fmtDay(e.work_date)}
+      </p>
       <p className="mt-0.5 text-body text-foreground">
-        {e.member_name} · {ptTicketLabel(e.ticket_name)} · 남은 {e.before ?? e.used}회
+        {e.member_name} · {ptTicketLabel(e.ticket_name)} · {ended ? `남은 ${e.before ?? e.used}회` : `차감 ${e.used}회`}
       </p>
       {e.note && <p className="text-label text-muted-foreground">{e.note}</p>}
       <div className="mt-2 grid grid-cols-2 gap-2">

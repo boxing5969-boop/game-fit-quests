@@ -16,7 +16,8 @@ import { translateError } from "@/lib/errorMessages";
 import type { PtRecordData, PtSavePayload } from "@/lib/opsPtRecord";
 import { normalizePtCheckList } from "@/lib/opsPtCheck";
 import { applyPtDemo, buildPtSample, type PtDemoAction } from "@/lib/opsPtRecordSample";
-import { OPS_KEY } from "./opsService";
+import { applyPtModes } from "@/lib/opsPt";
+import { OPS_KEY, fetchPtModes } from "./opsService";
 
 const kstToday = (): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
 
@@ -55,9 +56,11 @@ export const useOpsPtRecord = (branch: string | null, { enabled = true, demo = f
     retry: false,
     queryFn: async (): Promise<PtRecordData> => {
       if (demo) return buildPtSample(kstToday(), demoManage, { auto: true, team: true });
-      const [{ data, error }, chk] = await Promise.all([
+      const [{ data, error }, chk, modes] = await Promise.all([
         rpc("ops_pt_record", { p_branch: branch }),
         rpc("ops_pt_member_check_list", { p_branch: branch }) as Promise<{ data: unknown; error: RpcError }>,
+        // 2:1 PT 회원(2026-12-03) — 못 받으면 없는 것으로
+        fetchPtModes(branch),
       ]);
       if (error) {
         if (isMissingFn(error)) return { branch: branch ?? "", on: false, manage: false, me_staff: null };
@@ -66,16 +69,22 @@ export const useOpsPtRecord = (branch: string | null, { enabled = true, demo = f
       const d = (data ?? {}) as PtRecordData;
       // 회원 확인(2-4) — 못 받으면(함수 없음 · 막힘) 없는 것으로
       const list = chk.error ? null : normalizePtCheckList(chk.data);
-      return {
-        ...d,
-        ...(list ? { check: { on: list.on, started_at: list.started_at, can_set: list.can_set, can_close: list.can_close }, checks: list.checks } : {}),
-        on: !!d.on,
-        coaches: d.coaches ?? [],
-        members: d.members ?? [],
-        sessions: d.sessions ?? [],
-        events: d.events ?? [],
-        attendance: d.attendance ?? [],
-      };
+      // 2:1 PT 회원의 수업권 이름에 「2:1」을 입힌다(차감 = 잡힌 날 · 기록 = 수업한 날 · 회원 = 오늘) — 셈은 단체 PT 와 같은 길
+      return applyPtModes(
+        {
+          ...d,
+          ...(list ? { check: { on: list.on, started_at: list.started_at, can_set: list.can_set, can_close: list.can_close }, checks: list.checks } : {}),
+          on: !!d.on,
+          modes,
+          coaches: d.coaches ?? [],
+          members: d.members ?? [],
+          sessions: d.sessions ?? [],
+          events: d.events ?? [],
+          attendance: d.attendance ?? [],
+        },
+        modes,
+        d.today ?? kstToday(),
+      );
     },
   });
 
@@ -141,5 +150,17 @@ export const useOpsPtRecordActions = (branch: string | null, { demo = false, dem
     },
     onSuccess: done,
   });
-  return { save, remove, review, label, setting, auto };
+  /** 2:1 PT 회원 — 그날부터 몇 명이 함께 받는 수업인가(1 = 다시 1:1) · 대표님 · 지점장 (2026-12-03 · ops_pt_member_mode_set) */
+  const mode = useMutation({
+    mutationFn: async (v: { member: string; size: number; from: string }) => {
+      if (demo) return;
+      await call<void>("ops_pt_member_mode_set", { p_branch: branch, p_member: v.member, p_team_size: v.size, p_from: v.from }, "2:1 설정을 저장하지 못했어요");
+    },
+    // 수당 셈이 바뀐다 — PT 기록 · 그 달 차감 자료를 함께 다시 읽는다
+    onSuccess: () =>
+      demo
+        ? undefined
+        : Promise.all([qc.invalidateQueries({ queryKey: [...OPS_KEY, "pt-record"] }), qc.invalidateQueries({ queryKey: [...OPS_KEY, "pt"] })]),
+  });
+  return { save, remove, review, label, setting, auto, mode };
 };

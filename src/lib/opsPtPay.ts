@@ -26,7 +26,7 @@
  *     · 대표 줄: 이미 지급한 줄(장부)이 있으면 그 줄 — 없으면 지급 대상 줄 가운데 먼저 적은 기록 → 대표가 바뀌어 두 번 나가지 않게
  *     · 전환 달 경계의 「지난달 수업」 줄(carry)은 묶지 않는다 — 차감 기준이던 달 몫이라 그 기준(팀원 1명 = 팀 1회 ÷ 정원) 그대로
  */
-import { classifyTicket, countsForPay, perUseRate, sessionRateFor, withholding33, type OpsPtEvent, type OpsPtRate } from "./opsPt";
+import { classifyTicket, countsForPay, perUseRate, ptGroupWord, sessionRateFor, withholding33, type OpsPtEvent, type OpsPtRate } from "./opsPt";
 import {
   addDays,
   isUseKind,
@@ -141,14 +141,14 @@ export const ptTeamKey = (date: string, ticket: string | null | undefined): stri
   return k.teamSize > 1 ? `${date}|${k.teamSize}` : null;
 };
 
-/** 수업 줄 아래 글 — 「4인 팀(가온 · 나래 · 다솜)」 · 1:1 이면 빈 글 */
+/** 수업 줄 아래 글 — 「4인 팀(가온 · 나래 · 다솜)」 · 「2:1(가온 · 나래)」 · 1:1 이면 빈 글 */
 export const ptTeamText = (l: Pick<PtPayLine, "team">): string =>
-  l.team ? `${l.team.size}인 팀${l.team.names.length > 1 ? `(${l.team.names.join(" · ")})` : ""}` : "";
+  l.team ? `${ptGroupWord(l.team.size)}${l.team.names.length > 1 ? `(${l.team.names.join(" · ")})` : ""}` : "";
 
-/** 줄에 붙이는 「4인 팀」 — 1:1 이면 빈 글 */
+/** 줄에 붙이는 「4인 팀」 · 「2:1」 — 1:1 이면 빈 글 */
 export const ptTeamTag = (ticket: string | null | undefined): string => {
   const n = classifyTicket(ticket).teamSize;
-  return n > 1 ? `${n}인 팀` : "";
+  return n > 1 ? ptGroupWord(n) : "";
 };
 
 /** 같은 날 같은 종류 팀 수업을 두 번 했다고 보는 입장 시각 차이 */
@@ -441,7 +441,7 @@ export const ptPayMonth = (
   const byMember = new Map<string, PtPayMemberRow>();
   for (const l of paid) {
     // 단체 PT 는 수업권 종류마다 한 줄(「4인 팀 수업」) — 팀원 이름은 줄마다 다르다
-    const m = byMember.get(l.key) ?? { key: l.key, name: l.team ? `${l.team.size}인 팀 수업` : l.name, uses: 0, pay: rates ? 0 : null };
+    const m = byMember.get(l.key) ?? { key: l.key, name: l.team ? `${ptGroupWord(l.team.size)} 수업` : l.name, uses: 0, pay: rates ? 0 : null };
     m.uses += 1;
     if (rates) m.pay = (m.pay ?? 0) + (l.rate ?? 0);
     byMember.set(l.key, m);

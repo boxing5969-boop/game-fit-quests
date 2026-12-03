@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261203-pt-pair",
+    date: "2026-12-03",
+    title: "근무 — 2:1 PT 는 수업 한 번에 수당 한 번",
+    lines: [
+      "둘이 함께 받는 PT 는 회원 연필에서 「2:1 PT」로 표시해요",
+      "같은 날 둘의 기록이 한 줄로 묶여 수당이 한 번만 잡혀요",
+      "새 수업권 첫 차감 · 되돌린 차감은 「확인할 것」에 떠요",
+    ],
+    link: { to: "/office?tab=work", label: "근무 탭 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261203-ring-after",
     date: "2026-12-03",
     title: "운동 끝나고 링 영상을 받아요",
