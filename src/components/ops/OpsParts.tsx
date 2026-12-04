@@ -185,6 +185,36 @@ export const MonthSwitcher = ({ month, onChange, max }: { month: string; onChang
   );
 };
 
+/** 최근 달 바로 고르기 — 「이번 달 · 지난달 · 10월 · 9월 …」 (2026-12-04 대표님 「인건비 이번달 저번달 등등 날짜별로」)
+ *  화살표(MonthSwitcher)보다 눈에 잘 띄게 · 더 이전 달은 화살표로 */
+export const RecentMonthChips = ({
+  month,
+  onChange,
+  today,
+  count = 6,
+}: {
+  month: string;
+  onChange: (m: string) => void;
+  today: string;
+  count?: number;
+}) => {
+  const now = monthOf(today);
+  const thisYear = now.slice(0, 4);
+  return (
+    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5" role="group" aria-label="달 고르기">
+      {Array.from({ length: count }, (_, i) => shiftMonth(now, -i)).map((m, i) => {
+        const [y, mm] = m.split("-").map(Number);
+        const label = i === 0 ? "이번 달" : i === 1 ? "지난달" : m.slice(0, 4) === thisYear ? `${mm}월` : `${String(y).slice(2)}년 ${mm}월`;
+        return (
+          <OpsChip key={m} on={m === month} onClick={() => onChange(m)}>
+            {label}
+          </OpsChip>
+        );
+      })}
+    </div>
+  );
+};
+
 /** 날짜 한 줄 — 날짜 · 시간표(대타) · 얼굴 출근 · 연장 / 상태(정상은 안 그림) · 인정 시간 (근무자 카드 · 코치님 화면 공용) */
 export const DayRow = ({ day, onClick }: { day: OpsDay; onClick: () => void }) => (
   <li>

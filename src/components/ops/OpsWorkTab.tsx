@@ -92,7 +92,7 @@ import OpsPtPay from "./OpsPtPay";
 import OpsPtBook, { OpsPtBookDemo } from "./OpsPtBook";
 import OpsPtRecord, { OpsPtRecordDemo } from "./OpsPtRecord";
 import OpsStaffSheet, { type OpsStaffTab } from "./OpsStaffSheet";
-import { DayRow, MonthSwitcher, OpsChip, StatusPill, fmtDay, kstToday, monthOf } from "./OpsParts";
+import { DayRow, MonthSwitcher, OpsChip, RecentMonthChips, StatusPill, fmtDay, kstToday, monthOf } from "./OpsParts";
 
 const card = "rounded-2xl border border-border bg-card p-5";
 
@@ -244,6 +244,7 @@ const OpsWorkTab = ({ me }: { me: OpsMe }) => {
         )}
         <MonthSwitcher month={month} onChange={setMonth} max={monthOf(today)} />
       </div>
+      <RecentMonthChips month={month} onChange={setMonth} today={today} />
 
       {q.isLoading ? (
         <div className="space-y-3" aria-hidden>
@@ -537,6 +538,7 @@ const ManagerView = ({
   const totalMin = active.reduce((s, x) => s + (months.get(x.id)?.creditedMin ?? 0), 0);
   const totalPay = active.reduce((s, x) => s + (months.get(x.id)?.basePay ?? 0), 0);
   const ref = data.today.slice(0, 7) === data.month.slice(0, 7) ? data.today : data.month;
+  const isThisMonth = data.today.slice(0, 7) === data.month.slice(0, 7);
 
   // 확인할 것 — 승인 대기 · 출근 기록 없는 날 · 시간표 밖 출근
   const pending = data.entries.filter((e) => e.status === "pending");
@@ -567,27 +569,41 @@ const ManagerView = ({
 
   return (
     <>
-      {/* 주인공 — 이번 달 인정 시간 합계 */}
-      <section className={card}>
-        <p className="text-label font-bold text-muted-foreground">{Number(data.month.slice(5, 7))}월 인정 시간 합계</p>
-        <p className="mt-1 text-display font-black tabular-nums leading-none text-foreground">
-          {fmtHours(totalMin)}
-          <span className="ml-1 text-heading">시간</span>
-        </p>
-        {canPay ? (
-          <>
-            <p className="mt-3 text-body font-bold tabular-nums text-foreground">기본급 {fmtWon(totalPay)}</p>
-            <p className="text-label text-muted-foreground">근무자 {active.length}명 · 주휴수당 · 공제 전</p>
-          </>
-        ) : (
-          <p className="mt-3 text-label text-muted-foreground">근무자 {active.length}명 · 시급 · 급여는 대표님만 봐요</p>
-        )}
-        {canPay && ptGross > 0 && (
-          <p className="mt-2 text-body font-bold tabular-nums text-foreground">
-            PT 수당 {fmtWon(ptGross)} <span className="text-label font-normal text-muted-foreground">· 3.3% 전</span>
+      {/* 주인공 — 돈을 보는 분은 그 달 인건비 합계(기본급 + PT 수당), 그 밖에는 인정 시간 합계
+          (2026-12-04 대표님 「인건비 이번달 저번달 등등 날짜별로」 — 위 「이번 달 · 지난달 · 10월 …」로 달을 고른다) */}
+      {canPay ? (
+        <section className={card}>
+          <p className="text-label font-bold text-muted-foreground">
+            {Number(data.month.slice(5, 7))}월 인건비
+            {isThisMonth && <span className="font-normal"> · {Number(data.today.slice(8, 10))}일까지 · 진행 중</span>}
           </p>
-        )}
-      </section>
+          <p className="mt-1 text-display font-black tabular-nums leading-none text-foreground">{fmtWon(totalPay + ptGross)}</p>
+          <dl className="mt-3 space-y-1 text-body tabular-nums">
+            <div className="flex justify-between gap-3">
+              <dt className="text-muted-foreground">기본급 <span className="text-label">· 주휴수당 · 공제 전</span></dt>
+              <dd className="font-bold text-foreground">{fmtWon(totalPay)}</dd>
+            </div>
+            {(ptGross > 0 || ptCoaches.length > 0) && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">PT 수당 <span className="text-label">· 3.3% 전</span></dt>
+                <dd className="font-bold text-foreground">{ptQ.isLoading ? "불러오는 중" : fmtWon(ptGross)}</dd>
+              </div>
+            )}
+          </dl>
+          <p className="mt-2 text-label text-muted-foreground">
+            근무자 {active.length}명 · 인정 시간 {fmtHours(totalMin)}시간
+          </p>
+        </section>
+      ) : (
+        <section className={card}>
+          <p className="text-label font-bold text-muted-foreground">{Number(data.month.slice(5, 7))}월 인정 시간 합계</p>
+          <p className="mt-1 text-display font-black tabular-nums leading-none text-foreground">
+            {fmtHours(totalMin)}
+            <span className="ml-1 text-heading">시간</span>
+          </p>
+          <p className="mt-3 text-label text-muted-foreground">근무자 {active.length}명 · 시급 · 급여는 대표님만 봐요</p>
+        </section>
+      )}
 
       {duty && <DutySettingRow data={duty} actions={dutyAct} />}
 
@@ -1029,6 +1045,7 @@ const CoachView = ({ data, onOpenContract, ptDemo }: { data: OpsMonthData; onOpe
   }
 
   const ref = data.today.slice(0, 7) === data.month.slice(0, 7) ? data.today : data.month;
+  const isThisMonth = data.today.slice(0, 7) === data.month.slice(0, 7);
   const sched = scheduleSummary(mine, data.rules, ref);
   const days = month.days.filter((d) => d.status !== "none" || d.creditedMin > 0);
   const myRequests = data.entries.filter((e) => e.requested_by_me && (e.kind === "overtime" || e.kind === "cover"));
