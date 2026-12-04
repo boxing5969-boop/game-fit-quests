@@ -1,0 +1,32 @@
+# 마이복서153 DB 살아 있나 (2026-12-04 대표님 「만들자」 — 12/03 23:24 로그인 장애 후속)
+# · 10분마다 운영 DB(db_health_ping)와 로그인 서버를 두드려 본다. 1분 뒤 다시 해도 안 되면 빨간불 → GitHub 메일.
+# · DB 안의 점검(db_health_tick, 10분마다 · 이상하면 전체 관리자 앱 알림)은 DB 가 통째로 멈추면 못 돌아서 이게 바깥 겹.
+# · 공개 저장소라 GitHub Actions 무료. 비밀값 없음.
+name: DB 살아 있나
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: db-watchdog
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/db-watchdog.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: DB · 로그인 서버 응답 확인
+        run: node scripts/db-watchdog.mjs
