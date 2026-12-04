@@ -197,6 +197,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [74 수험생 할인 — 수험표 올리고 바로 할인 결제(가입 중에도) · 가격표 월 값 · 총 혜택 · 한 사람 한 번 · 결제 지킴 트리거 · 선릉역점 12/31까지](docs/features/74-수험생-할인.md) — `src/lib/examPromo.ts` · `src/components/membership/ExamPromoCard.tsx`
 - [75 앱 결제 모아 보기 — 관리자 대시보드 「앱 결제」 칸 · 누가 언제 무엇을 얼마에 · 결제 대기 숨김 · DB 변경 없음](docs/features/75-앱-결제-모아-보기.md) — `src/lib/appPayReport.ts` · `src/components/admin/AppPayReportPanel.tsx`
 - [76 회원관리 · 설정 간단하게 — 「오늘」 카드 하나 · 할 일 · 바로가기 칸 · 회원 줄 한 줄 · 설정 한 줄 칸 4묶음 · 운영 보드 열기 고침](docs/features/76-회원관리-설정-간단하게.md) — `src/pages/BranchManagerHome.tsx` · `src/components/settings/SettingsList.tsx`
+- [77 마음 지도 — 성향 검사 2부(관계 스타일 안정 · 불안 · 회피 · 혼란 · 운동 동기 · 힘들 때 반응 · 에니어그램 · 48문항) · 회원 + 코치 · 지도 카드 · 맞춤 피드백에 반영](docs/features/77-마음-지도.md) — `supabase/functions/_shared/mindPlus.ts` · `src/components/mind/`
 
 ### Supabase 연결
 

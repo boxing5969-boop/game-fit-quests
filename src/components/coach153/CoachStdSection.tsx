@@ -26,6 +26,7 @@ import { Card, CoachRowCard, FeedbackCard, MyFiveCard, MyWeeksCard, StandardsCar
 import { ObserveSheet, ReviewSheet, StartSheet, StdEditSheet } from "./CoachStdSheets";
 import { MindChip, MindInviteCard, MindMyCard, MindTeamCard, NotesList } from "./CoachMindCards";
 import { MindFormSheet, MindViewSheet, NoteComposeSheet, NoteReplySheet, NoteStatusSheet } from "./CoachMindSheets";
+import MindPlusEntry from "@/components/mind/MindPlusEntry";
 import CoachLeadSection from "./CoachLeadSection";
 
 type View = "team" | "me";
@@ -151,6 +152,7 @@ export default function CoachStdSection({ branch, onCheckClass }: { branch: stri
       {mindReady && md?.mine && (
         <MindMyCard mind={md.mine} ai={ai} summarizing={summarize.isPending} onEdit={() => setFormOpen(true)} onSummarize={runSummary} />
       )}
+      {mindReady && <MindPlusEntry who="coach" />}
       <MyFiveCard person={me} standards={standards} />
     </>
   ) : null;

@@ -32,6 +32,7 @@ import { honorTitle } from "@/lib/staffDisplay";
 import { openCredentialChange } from "@/lib/appEvents";
 import BoxerLicenseCard from "@/components/license/BoxerLicenseCard";
 import MemberStyleCoachSection from "@/components/license/MemberStyleCoachSection";
+import MindPlusView from "@/components/mind/MindPlusView";
 import { isStaffProfile } from "@/lib/staffDisplay";
 import { useCardDecoOf } from "@/services/cardDecoService";
 import CharacterSprite from "@/components/CharacterSprite";
@@ -296,7 +297,11 @@ const MemberLicenseSheet = ({ userId, onClose, extraAction, hideMessageButton }:
 
                 {/* 🧭 지도 카드 — 코치진만 · 검사를 한 회원만 (2026-11-25) */}
                 {!data.is_me && !staffCard && (role === "coach" || canSeeDetail || isStaffProfile(profile)) && (
-                  <MemberStyleCoachSection userId={data.user_id} />
+                  <>
+                    <MemberStyleCoachSection userId={data.user_id} />
+                    {/* 🧭 마음 지도(2부) — 관계 스타일 · 동기 · 힘들 때 · 에니어그램 지도 요령 (2026-12-04) */}
+                    <MindPlusView userId={data.user_id} />
+                  </>
                 )}
 
                 {canCheer && (

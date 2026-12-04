@@ -21,6 +21,7 @@ import AttendanceMilestoneCard from "@/components/attendance/AttendanceMilestone
 import PeerCompareCard from "@/components/attendance/PeerCompareCard";
 import MindStatsCard from "@/components/attendance/MindStatsCard";
 import MemberStyleCard from "@/components/attendance/MemberStyleCard";
+import MindPlusEntry from "@/components/mind/MindPlusEntry";
 import HealthGainsCard from "@/components/home/HealthGainsCard";
 import AchievementCard from "@/components/profile/AchievementCard";
 
@@ -65,6 +66,8 @@ const MyAttendancePage = () => {
             {/* 마음 능력치 — 자신감 · 힘(활력) · 운동 습관, 검증된 척도로 4주마다 (2026-11-14 대표님) */}
             <MindStatsCard />
             <MemberStyleCard />
+            {/* 마음 지도 — 성향 검사 2부(관계 스타일 · 동기 · 힘들 때 · 에니어그램 · 2026-12-04) */}
+            <MindPlusEntry who="member" />
             {/* 지금까지 이룬 것 (2026-10-21 대표님: "주평균 빼 주고 지금까지 이룬 것들을 보여 줘")
                 — 몸무게 · 153 PB 가 얼마나 좋아졌는지는 위 '153과 함께하며'가 보여 줘서 뺀다 (2026-11-14) */}
             <AchievementCard showInvite={false} hideBodyGains />

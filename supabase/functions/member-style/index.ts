@@ -6,6 +6,7 @@
 //     · user_id 있음 = 그 회원 지점 지도진 · 대표님이 카드가 없을 때 다시 만들기(부른 분 토큰으로 member_style_for_coach 가 ok 여야)
 //   답 원문 · 출석 기록은 서버 키로만 읽는다. 점수는 _shared/memberStyle.ts scoreStyle 로 서버가 다시 센다.
 //   모델: CLAUDE_MEMBER_STYLE_MODEL(없으면 claude-opus-5-5 · effort medium) → API 오류면 채팅 모델 · 검사에 걸리면 까닭을 붙여 한 번 다시
+//   마음 지도(2부 · mind_plus_profiles)가 있으면 서버가 다시 채점해 함께 넣는다(2026-12-04).
 //   사용량: ai_usage_log feature member_style_card · 부른 사람마다 하루 8번 · 글은 남기지 않는다(카드만 표에)
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -22,6 +23,7 @@ import {
   STYLE_WEEK,
   type StyleBehavior,
 } from "../_shared/memberStyle.ts";
+import { cleanPlusAnswers, plusMissing, plusSummaryLines, scorePlus } from "../_shared/mindPlus.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -143,12 +145,16 @@ Deno.serve(async (req) => {
     if (missingItems(answers).length > 0) return fail("검사 답이 모자라요 — 다시 검사해 주세요");
     const scores = scoreStyle(answers);
 
-    const [{ data: prof }, behavior] = await Promise.all([
+    const [{ data: prof }, behavior, { data: plusRow }] = await Promise.all([
       db.from("profiles").select("nickname, name").eq("user_id", target).maybeSingle(),
       behaviorOf(db, target),
+      db.from("mind_plus_profiles").select("answers").eq("user_id", target).maybeSingle(),
     ]);
     const nickname = (prof?.nickname || prof?.name || "회원").toString().slice(0, 20);
-    const baseUser = buildCardUser({ nickname, scores, behavior });
+    // 마음 지도(2부 · 2026-12-04)가 있으면 서버가 다시 채점해 지도 요령으로 넣는다
+    const plusAns = plusRow ? cleanPlusAnswers(plusRow.answers) : null;
+    const plus = plusAns && plusMissing(plusAns).length === 0 ? plusSummaryLines(scorePlus(plusAns)) : null;
+    const baseUser = buildCardUser({ nickname, scores, behavior, plus });
 
     let note = "";
     for (let attempt = 0; attempt < 2; attempt++) {
