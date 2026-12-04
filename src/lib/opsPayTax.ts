@@ -20,6 +20,8 @@ export interface PayTaxInput {
   checkins: OpsCheckin[];
   terms: (StaffPayTerms & { staff_id: string })[];
   confirms: PayConfirm[];
+  /** 두루누리 체크(ops_staff_durunuri) — 그 달부터 36개월 국민연금 · 고용보험 80% (2026-12-04) */
+  durunuri?: Array<{ staff_id: string; from_month: string }> | null;
   /** PT 위탁 코치 수당 자료(ops_pt_month 와 같은 모양) — 없으면 PT 칸 없음 */
   pt?: { events: OpsPtEvent[]; members: OpsPtMember[]; rates: OpsPtRate[]; modes?: OpsPtMemberMode[] } | null;
 }
@@ -50,6 +52,7 @@ interface Line {
   taxConfirmed: boolean;
   net: number;
   firstMonthSkip: boolean;
+  durunuri: boolean;
 }
 
 interface PtLine {
@@ -69,7 +72,8 @@ export function buildPayTaxText(input: PayTaxInput, opts: { revised?: boolean } 
     const summary = computeStaffMonth(st, input.month, ctx);
     const terms = input.terms.find((t) => t.staff_id === st.id) ?? null;
     const confirm = input.confirms.find((c) => c.staff_id === st.id) ?? null;
-    const p = staffPay({ staff: st, rules: input.rules, summary, month: input.month, today: input.today, terms, confirm });
+    const durunuriFrom = input.durunuri?.find((d) => d.staff_id === st.id)?.from_month ?? null;
+    const p = staffPay({ staff: st, rules: input.rules, summary, month: input.month, today: input.today, terms, confirm, durunuriFrom });
     if (!p || p.statement.gross <= 0) continue;
     const s = p.statement;
     lines.push({
@@ -84,6 +88,7 @@ export function buildPayTaxText(input: PayTaxInput, opts: { revised?: boolean } 
       taxConfirmed: s.taxConfirmed,
       net: s.net,
       firstMonthSkip: s.insurance.firstMonthSkip,
+      durunuri: s.insurance.durunuri,
     });
   }
   const pts: PtLine[] = [];
@@ -114,7 +119,7 @@ export function buildPayTaxText(input: PayTaxInput, opts: { revised?: boolean } 
       : [
           `■ ${l.name}`,
           `입금 ${won(l.net)} · 세전 ${won(l.gross)} · ${hours(l.min)}`,
-          `기본급 ${won(l.base)} · 주휴 ${won(l.holiday)} · 4대보험 ${won(l.ins)}${l.firstMonthSkip ? "(입사월)" : ""} · 소득세 ${won(l.tax)}`,
+          `기본급 ${won(l.base)} · 주휴 ${won(l.holiday)} · 4대보험 ${won(l.ins)}${l.firstMonthSkip ? "(입사월)" : ""}${l.durunuri ? "(두루누리)" : ""} · 소득세 ${won(l.tax)}`,
         ];
   const short = (l: Line) =>
     l.freelance

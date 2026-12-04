@@ -27,6 +27,19 @@ describe("세무 담당자 급여 카톡 글", () => {
     expect(r.text.length).toBeLessThanOrEqual(PAY_TAX_MAX_CHARS);
     expect(r.gross).toBeGreaterThan(r.net);
   });
+  it("두루누리 체크한 사람 — 4대보험 줄에 (두루누리) · 체크 안 하면 그대로", () => {
+    const ins = { employment: true, pension: true, health: true };
+    const base = input(2);
+    const withTerms = { ...base, terms: base.staff.map((s) => ({ staff_id: s.id, weekly_holiday: 0, insurance: ins })) };
+    const plain = buildPayTaxText(withTerms)!;
+    expect(plain.text).not.toContain("두루누리");
+    const r = buildPayTaxText({ ...withTerms, durunuri: [{ staff_id: "s0", from_month: "2026-11-01" }] })!;
+    expect(r.text).toContain("(두루누리)");
+    expect(r.net).toBeGreaterThan(plain.net);
+    // 지원 기간 전 달이면 적용 안 함
+    const later = buildPayTaxText({ ...withTerms, durunuri: [{ staff_id: "s0", from_month: "2026-12-01" }] })!;
+    expect(later.text).not.toContain("두루누리");
+  });
   it("사람이 많아도 1,200자 안", () => {
     const r = buildPayTaxText(input(40))!;
     expect(r.text.length).toBeLessThanOrEqual(PAY_TAX_MAX_CHARS);

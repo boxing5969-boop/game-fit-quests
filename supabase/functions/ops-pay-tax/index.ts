@@ -64,8 +64,13 @@ Deno.serve(async (req) => {
       out.push({ branch, code: "PT_DATA_FAILED" });
       continue;
     }
+    // 두루누리 체크(2026-12-04) — 표가 없으면(배포 전) 빈 목록으로 예전처럼
+    const staffIds = (data.staff ?? []).map((x: any) => x.id);
+    const { data: durunuri } = staffIds.length
+      ? await app.from("ops_staff_durunuri").select("staff_id, from_month").in("staff_id", staffIds)
+      : { data: [] };
     const r = buildPayTaxText(
-      { branch, month: data.month, today: data.today, staff: data.staff, rules: data.rules, entries: data.entries, checkins: data.checkins, terms: data.terms, confirms: data.confirms, pt },
+      { branch, month: data.month, today: data.today, staff: data.staff, rules: data.rules, entries: data.entries, checkins: data.checkins, terms: data.terms, confirms: data.confirms, durunuri: durunuri ?? [], pt },
       { revised: resend && !!done },
     );
     if (!r) {

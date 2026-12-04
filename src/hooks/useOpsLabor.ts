@@ -28,7 +28,8 @@ export const buildPayMap = (data: OpsMonthData, months: Map<string, OpsMonthSumm
     if (!summary) continue;
     const terms = sheet?.terms.find((t) => t.staff_id === st.id) ?? null;
     const confirm = sheet?.confirms.find((c) => c.staff_id === st.id) ?? null;
-    const p = staffPay({ staff: st, rules: data.rules, summary, month: data.month, today: data.today, terms, confirm });
+    const durunuriFrom = sheet?.durunuri?.find((d) => d.staff_id === st.id)?.from_month ?? null;
+    const p = staffPay({ staff: st, rules: data.rules, summary, month: data.month, today: data.today, terms, confirm, durunuriFrom });
     if (p) m.set(st.id, p);
   }
   return m;

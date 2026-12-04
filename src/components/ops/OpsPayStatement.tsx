@@ -2,14 +2,17 @@
  * 153운영본부 · 근무 — 급여 명세 카드 (2026-12-04 대표님 「주휴수당이랑 4대보험 공제 … 근로자도 정확히 알 수 있도록」)
  *   지급(기본급 · 주휴수당) → 공제(4대보험 · 소득세) → 실수령. 근무자 카드 「이번 달」(대표님 · 회계매니저) ·
  *   코치님 화면 「내 근무」(본인 것만)이 같은 카드를 쓴다. 계산은 src/lib/opsPayroll.ts · 확정은 ops_pay_confirm.
+ *   두루누리 칸(2026-12-04 대표님 「체크하면 적용되고 체크하지 않으면 적용시키지 않고」) — 대표님 · 회계매니저가 체크하면
+ *   그 달부터 36개월 국민연금 · 고용보험 80% 를 뺀다(ops_durunuri_set). 코치님에게는 적용 중일 때 안내만.
  */
+const ym = (iso: string) => `${iso.slice(0, 4)}년 ${Number(iso.slice(5, 7))}월`;
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { estimateIncomeTax, floor10, type HolidayWeek, type StaffPay } from "@/lib/opsPayroll";
+import { durunuriActive, durunuriEnd, estimateIncomeTax, floor10, type HolidayWeek, type StaffPay } from "@/lib/opsPayroll";
 import { fmtWon } from "@/lib/opsWork";
-import { useOpsPayConfirm } from "@/services/opsPayService";
+import { useOpsDurunuriSet, useOpsPayConfirm } from "@/services/opsPayService";
 import { OPS_WEEKDAY } from "@/lib/opsWork";
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -74,6 +77,21 @@ const OpsPayStatement = ({
   const [tax, setTax] = useState("");
   const [dep, setDep] = useState(String(s.dependents));
   const confirm = useOpsPayConfirm();
+  const durSet = useOpsDurunuriSet();
+  // 두루누리 — 근로자(4대보험 국민연금 · 고용보험 가입)만
+  const durShow = !s.freelance && (pay.insurance.pension || pay.insurance.employment);
+  const durFrom = pay.durunuriFrom;
+  const durOnHere = durunuriActive(month, durFrom);
+  const toggleDur = () => {
+    const on = !durFrom;
+    durSet.mutate(
+      { staffId, on, from: `${month.slice(0, 7)}-01` },
+      {
+        onSuccess: () => toast.success(on ? `두루누리를 ${m}월분부터 적용했어요` : "두루누리를 뺐어요"),
+        onError: (e) => toast.error((e as Error).message),
+      },
+    );
+  };
   const paidWeeks = pay.weeks.filter((w) => w.state === "paid").length;
   const hw = pay.holidayWeekday;
 
@@ -162,16 +180,66 @@ const OpsPayStatement = ({
           </>
         ) : (
           <>
-            {pay.insurance.pension && <Row label="국민연금 4.75%" value={ins.firstMonthSkip ? "다음 달부터" : fmtWon(ins.pension)} muted={ins.firstMonthSkip} />}
+            {pay.insurance.pension && (
+              <Row
+                label="국민연금 4.75%"
+                sub={ins.durunuri && !ins.firstMonthSkip ? "두루누리 80% 지원" : undefined}
+                value={ins.firstMonthSkip ? "다음 달부터" : fmtWon(ins.pension)}
+                muted={ins.firstMonthSkip}
+              />
+            )}
             {pay.insurance.health && <Row label="건강보험 3.595%" value={ins.firstMonthSkip ? "다음 달부터" : fmtWon(ins.health)} muted={ins.firstMonthSkip} />}
             {pay.insurance.health && <Row label="장기요양" sub="건강보험료 × 13.14%" value={ins.firstMonthSkip ? "다음 달부터" : fmtWon(ins.ltc)} muted={ins.firstMonthSkip} />}
-            {pay.insurance.employment && <Row label="고용보험 0.9%" value={fmtWon(ins.employment)} />}
+            {pay.insurance.employment && <Row label="고용보험 0.9%" sub={ins.durunuri ? "두루누리 80% 지원" : undefined} value={fmtWon(ins.employment)} />}
             <Row label="소득세" sub={s.taxConfirmed ? "확정" : `예상 · 부양가족 ${s.dependents}명`} value={fmtWon(s.incomeTax)} />
             <Row label="지방소득세" sub="소득세 × 10%" value={fmtWon(s.localTax)} />
           </>
         )}
         <Row label="공제 합계" value={fmtWon(s.deductTotal)} strong />
       </dl>
+
+      {/* 두루누리 — 대표님 · 회계매니저: 체크 칸 / 코치님: 적용 중일 때 안내만 */}
+      {durShow && canConfirm && (
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={!!durFrom}
+          disabled={durSet.isPending}
+          onClick={toggleDur}
+          className={cn(
+            "mt-3 flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors active:scale-[0.99] disabled:opacity-60",
+            durFrom ? "border-emerald-300 bg-emerald-50 dark:border-emerald-500/40 dark:bg-emerald-500/10" : "border-border bg-secondary/40",
+          )}
+        >
+          <span
+            className={cn(
+              "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2",
+              durFrom ? "border-emerald-600 bg-emerald-600 text-white" : "border-muted-foreground/40 bg-background",
+            )}
+            aria-hidden
+          >
+            {durFrom && <Check className="h-4 w-4" strokeWidth={3} />}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-body font-black text-foreground">두루누리 지원</span>
+            <span className="block text-label text-muted-foreground">
+              {durFrom
+                ? `${ym(durFrom)}분부터 ${ym(durunuriEnd(durFrom))}까지 · 국민연금 · 고용보험 80% 지원`
+                : "체크하면 국민연금 · 고용보험의 80% 를 빼고 셈해요 (근로자 · 회사 몫 모두, 36개월)"}
+            </span>
+            {durFrom && !durOnHere && <span className="mt-0.5 block text-label font-bold text-amber-700 dark:text-amber-300">이 달은 지원 기간이 아니라 적용하지 않았어요</span>}
+            {ins.durunuri && ins.durunuriSaved > 0 && (
+              <span className="mt-0.5 block text-label font-bold text-emerald-700 dark:text-emerald-300">이 달 근로자 공제 {fmtWon(ins.durunuriSaved)} 줄었어요</span>
+            )}
+            {s.gross >= 2_700_000 && <span className="mt-0.5 block text-label text-muted-foreground">월 보수 270만 원 이상이면 지원 대상이 아니에요</span>}
+          </span>
+        </button>
+      )}
+      {durShow && !canConfirm && ins.durunuri && (
+        <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-label font-bold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
+          두루누리 지원 중 — 국민연금 · 고용보험의 80% 를 나라가 내줘서 공제가 {fmtWon(ins.durunuriSaved)} 줄었어요
+        </p>
+      )}
 
       <ul className="mt-3 space-y-1 text-label text-muted-foreground">
         {thisMonth && <li>· 이번 달은 오늘까지 근무 기준이에요{s.holidayUpcoming > 0 ? ` · 남은 주휴수당 ${fmtWon(s.holidayUpcoming)} 예정` : ""}</li>}

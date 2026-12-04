@@ -169,8 +169,18 @@ var PAY_RATES_2026 = {
   ltcOfHealth: 0.1314,
   employment: 0.009,
   pensionMin: 400000,
-  pensionMax: 6370000
+  pensionMax: 6370000,
+  durunuriRate: 0.8,
+  durunuriMonths: 36
 };
+function durunuriActive(month, from) {
+  if (!from)
+    return false;
+  const ym = (iso) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
+  const d = ym(month) - ym(from);
+  return d >= 0 && d < PAY_RATES_2026.durunuriMonths;
+}
+var afterDurunuri = (premium) => premium - floor10(premium * PAY_RATES_2026.durunuriRate);
 var floor10 = (n) => Math.max(0, Math.floor(n / 10) * 10);
 var addDays = (iso, d) => {
   const t = new Date(`${iso}T00:00:00Z`);
@@ -220,15 +230,26 @@ var holidayPayTotal = (weeks) => ({
   earned: weeks.filter((w) => w.state === "paid").reduce((s, w) => s + w.pay, 0),
   upcoming: weeks.filter((w) => w.state === "notyet").reduce((s, w) => s + w.pay, 0)
 });
-function insuranceDeduction(gross, ins, month, startDate) {
+function insuranceDeduction(gross, ins, month, startDate, durunuri = false) {
   const firstMonthSkip = !!startDate && startDate.slice(0, 7) === month.slice(0, 7) && startDate.slice(8, 10) !== "01";
   const r = PAY_RATES_2026;
   const pBase = Math.min(r.pensionMax, Math.max(r.pensionMin, Math.floor(gross / 1000) * 1000));
-  const pension = ins.pension && !firstMonthSkip && gross > 0 ? floor10(pBase * r.pension) : 0;
+  const pension0 = ins.pension && !firstMonthSkip && gross > 0 ? floor10(pBase * r.pension) : 0;
   const health = ins.health && !firstMonthSkip && gross > 0 ? floor10(gross * r.health) : 0;
   const ltc = health > 0 ? floor10(health * r.ltcOfHealth) : 0;
-  const employment = ins.employment && gross > 0 ? floor10(gross * r.employment) : 0;
-  return { pension, health, ltc, employment, total: pension + health + ltc + employment, firstMonthSkip };
+  const employment0 = ins.employment && gross > 0 ? floor10(gross * r.employment) : 0;
+  const pension = durunuri ? afterDurunuri(pension0) : pension0;
+  const employment = durunuri ? afterDurunuri(employment0) : employment0;
+  return {
+    pension,
+    health,
+    ltc,
+    employment,
+    total: pension + health + ltc + employment,
+    firstMonthSkip,
+    durunuri,
+    durunuriSaved: pension0 - pension + (employment0 - employment)
+  };
 }
 var earnedIncomeDeduction = (g) => {
   if (g <= 5000000)
@@ -305,7 +326,7 @@ function buildPayStatement(opts) {
   if (opts.freelance) {
     const income = floor10(gross * 0.03);
     const local = floor10(income * 0.1);
-    const none = { pension: 0, health: 0, ltc: 0, employment: 0, total: 0, firstMonthSkip: false };
+    const none = { pension: 0, health: 0, ltc: 0, employment: 0, total: 0, firstMonthSkip: false, durunuri: false, durunuriSaved: 0 };
     return {
       basePay: opts.basePay,
       holidayPay: opts.holidayPay,
@@ -321,7 +342,7 @@ function buildPayStatement(opts) {
       freelance: true
     };
   }
-  const insurance = insuranceDeduction(gross, opts.insurance, opts.month, opts.startDate);
+  const insurance = insuranceDeduction(gross, opts.insurance, opts.month, opts.startDate, !!opts.durunuri);
   const est = estimateIncomeTax(gross, dependents);
   const incomeTax = opts.confirm ? opts.confirm.income_tax : est.income;
   const localTax = opts.confirm ? opts.confirm.local_tax : est.local;
@@ -372,9 +393,10 @@ function staffPay(opts) {
     insurance,
     month,
     startDate: staff.start_date,
-    confirm: opts.confirm ?? null
+    confirm: opts.confirm ?? null,
+    durunuri: !freelance && durunuriActive(month, opts.durunuriFrom)
   });
-  return { fromContract, holidayWeekday, insurance, weeks, statement };
+  return { fromContract, holidayWeekday, insurance, weeks, statement, durunuriFrom: opts.durunuriFrom ?? null };
 }
 
 // src/lib/opsPt.ts
@@ -533,7 +555,8 @@ function buildPayTaxText(input, opts = {}) {
     const summary = computeStaffMonth(st, input.month, ctx);
     const terms = input.terms.find((t) => t.staff_id === st.id) ?? null;
     const confirm = input.confirms.find((c) => c.staff_id === st.id) ?? null;
-    const p = staffPay({ staff: st, rules: input.rules, summary, month: input.month, today: input.today, terms, confirm });
+    const durunuriFrom = input.durunuri?.find((d) => d.staff_id === st.id)?.from_month ?? null;
+    const p = staffPay({ staff: st, rules: input.rules, summary, month: input.month, today: input.today, terms, confirm, durunuriFrom });
     if (!p || p.statement.gross <= 0)
       continue;
     const s = p.statement;
@@ -548,7 +571,8 @@ function buildPayTaxText(input, opts = {}) {
       tax: s.incomeTax + s.localTax,
       taxConfirmed: s.taxConfirmed,
       net: s.net,
-      firstMonthSkip: s.insurance.firstMonthSkip
+      firstMonthSkip: s.insurance.firstMonthSkip,
+      durunuri: s.insurance.durunuri
     });
   }
   const pts = [];
@@ -572,7 +596,7 @@ function buildPayTaxText(input, opts = {}) {
   const full = (l) => l.freelance ? [`■ ${l.name} (프리랜서 3.3%)`, `입금 ${won(l.net)} · 지급 ${won(l.gross)} · 원천 ${won(l.tax)} · ${hours(l.min)}`] : [
     `■ ${l.name}`,
     `입금 ${won(l.net)} · 세전 ${won(l.gross)} · ${hours(l.min)}`,
-    `기본급 ${won(l.base)} · 주휴 ${won(l.holiday)} · 4대보험 ${won(l.ins)}${l.firstMonthSkip ? "(입사월)" : ""} · 소득세 ${won(l.tax)}`
+    `기본급 ${won(l.base)} · 주휴 ${won(l.holiday)} · 4대보험 ${won(l.ins)}${l.firstMonthSkip ? "(입사월)" : ""}${l.durunuri ? "(두루누리)" : ""} · 소득세 ${won(l.tax)}`
   ];
   const short = (l) => l.freelance ? [`■ ${l.name}(3.3%) 입금 ${won(l.net)} · 지급 ${won(l.gross)}`] : [`■ ${l.name} 입금 ${won(l.net)} · 세전 ${won(l.gross)}`];
   const ptFull = (p) => [`■ ${p.name} PT ${p.uses}회`, `입금 ${won(p.net)} · 수당 ${won(p.gross)} · 3.3% ${won(p.tax)}`];

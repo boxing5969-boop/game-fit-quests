@@ -47,6 +47,20 @@ describe("사업주 4대보험", () => {
   });
 });
 
+describe("사업주 4대보험 — 두루누리", () => {
+  it("국민연금 · 실업급여만 20% · 고용안정 0.25% 와 산재는 그대로", () => {
+    const off = buildPayStatement({ basePay: 2_000_000, holidayPay: 0, freelance: false, insurance: ALL_INS, month: "2026-12-01", startDate: null });
+    const on = buildPayStatement({ basePay: 2_000_000, holidayPay: 0, freelance: false, insurance: ALL_INS, month: "2026-12-01", startDate: null, durunuri: true });
+    const a = employerInsurance(off, ALL_INS, "2026-12-01", null);
+    const b = employerInsurance(on, ALL_INS, "2026-12-01", null);
+    expect(b.pension).toBe(on.insurance.pension);
+    expect(b.health).toBe(a.health);
+    expect(b.accident).toBe(a.accident);
+    expect(b.employment).toBe(3_600 + 5_000); // 실업급여 18,000 → 3,600 + 고용안정 5,000
+    expect(a.employment).toBe(23_000);
+  });
+});
+
 describe("퇴직금 적립", () => {
   it("주 15시간 이상 근로자만 세전의 1/12", () => {
     expect(severanceAccrual(1_200_000, 15 * 60, false)).toBe(100_000);

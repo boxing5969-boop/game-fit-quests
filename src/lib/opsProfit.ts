@@ -11,7 +11,7 @@
  *
  *   순수 함수만 — src/lib/opsProfit.test.ts (지어낸 숫자만 · 저장소는 공개)
  */
-import { PAY_RATES_2026, floor10, insuranceDeduction, type PayInsurance, type PayStatement } from "./opsPayroll";
+import { PAY_RATES_2026, afterDurunuri, floor10, insuranceDeduction, type PayInsurance, type PayStatement } from "./opsPayroll";
 
 /**
  * 사업주만 내는 몫 (2026년). 국민연금 · 건강보험 · 장기요양 · 고용보험 실업급여는 근로자와 같은 요율(PAY_RATES_2026).
@@ -45,9 +45,12 @@ const ZERO_INS: EmployerInsurance = { pension: 0, health: 0, ltc: 0, employment:
 export function employerInsurance(st: PayStatement, ins: PayInsurance, month: string, startDate: string | null): EmployerInsurance {
   if (st.freelance || st.gross <= 0) return { ...ZERO_INS };
   const r = EMPLOYER_RATES_2026;
-  // 국민연금 · 건강보험 · 장기요양은 근로자 몫과 같은 금액(입사한 달 규칙도 같다)
-  const same = insuranceDeduction(st.gross, ins, month, startDate);
-  const employment = ins.employment ? floor10(st.gross * (PAY_RATES_2026.employment + r.employmentExtra)) : 0;
+  // 국민연금 · 건강보험 · 장기요양은 근로자 몫과 같은 금액(입사한 달 규칙 · 두루누리도 같다)
+  const durunuri = !!st.insurance.durunuri;
+  const same = insuranceDeduction(st.gross, ins, month, startDate, durunuri);
+  // 고용보험 — 실업급여 0.9%(두루누리면 20% 만) + 고용안정 · 직업능력개발 0.25%(두루누리 지원 없음)
+  const unemp = floor10(st.gross * PAY_RATES_2026.employment);
+  const employment = ins.employment ? (durunuri ? afterDurunuri(unemp) : unemp) + floor10(st.gross * r.employmentExtra) : 0;
   // 산재 · 임금채권부담금은 근로자라면 시간과 상관없이 모두
   const accident = floor10(st.gross * (r.accident + r.commute + r.wageClaim));
   const total = same.pension + same.health + same.ltc + employment + accident;

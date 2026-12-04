@@ -13,6 +13,8 @@
  *   · 소득세: 국세청 근로소득 간이세액표 계산식(부양가족 = 본인 포함 기본 1명)으로 '예상' →
  *     회계매니저 · 대표님이 확정한 달은 확정 금액(ops_pay_confirm)이 이긴다.
  *   · 업무위탁(프리랜서 · PT 위탁): 3.3%(소득세 3% + 지방소득세 0.3%).
+ *   · 두루누리(2026-12-04 대표님 「두루누리 체크 버튼 · 체크하면 적용 · 안 하면 적용 안 함」): 체크한 근무자는 그 달부터 36개월
+ *     국민연금 · 고용보험(실업급여) 근로자 몫 · 사업주 몫의 80% 를 나라가 낸다 → 공제는 20% 만. 건강보험 · 장기요양은 그대로.
  *
  *   순수 함수만 — src/lib/opsPayroll.test.ts
  */
@@ -27,7 +29,27 @@ export const PAY_RATES_2026 = {
   /** 국민연금 기준소득월액 하한 · 상한 (2025-07 ~ 2026-06) */
   pensionMin: 400_000,
   pensionMax: 6_370_000,
+  /** 두루누리 — 국민연금 · 고용보험(실업급여) 지원 몫 · 지원 기간(개월) */
+  durunuriRate: 0.8,
+  durunuriMonths: 36,
 } as const;
+
+/** 두루누리가 그 달에 적용되나 — 체크한 달(from)부터 36개월 */
+export function durunuriActive(month: string, from: string | null | undefined): boolean {
+  if (!from) return false;
+  const ym = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
+  const d = ym(month) - ym(from);
+  return d >= 0 && d < PAY_RATES_2026.durunuriMonths;
+}
+
+/** 두루누리 지원 끝나는 달 "YYYY-MM" (36개월째) */
+export function durunuriEnd(from: string): string {
+  const t = Number(from.slice(0, 4)) * 12 + Number(from.slice(5, 7)) - 1 + PAY_RATES_2026.durunuriMonths - 1;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+}
+
+/** 두루누리 뒤 내는 금액 — 원래 보험료에서 지원 80%(10원 미만 버림)를 뺀다 */
+export const afterDurunuri = (premium: number) => premium - floor10(premium * PAY_RATES_2026.durunuriRate);
 
 export interface PayInsurance {
   employment: boolean;
@@ -119,17 +141,32 @@ export interface InsuranceDeduction {
   total: number;
   /** 입사한 달이라 국민연금 · 건강보험을 안 뗌 */
   firstMonthSkip: boolean;
+  /** 두루누리 적용 — 국민연금 · 고용보험은 20% 만 */
+  durunuri: boolean;
+  /** 두루누리로 덜 낸 금액(이 몫) */
+  durunuriSaved: number;
 }
 
-export function insuranceDeduction(gross: number, ins: PayInsurance, month: string, startDate: string | null): InsuranceDeduction {
+export function insuranceDeduction(gross: number, ins: PayInsurance, month: string, startDate: string | null, durunuri = false): InsuranceDeduction {
   const firstMonthSkip = !!startDate && startDate.slice(0, 7) === month.slice(0, 7) && startDate.slice(8, 10) !== "01";
   const r = PAY_RATES_2026;
   const pBase = Math.min(r.pensionMax, Math.max(r.pensionMin, Math.floor(gross / 1000) * 1000));
-  const pension = ins.pension && !firstMonthSkip && gross > 0 ? floor10(pBase * r.pension) : 0;
+  const pension0 = ins.pension && !firstMonthSkip && gross > 0 ? floor10(pBase * r.pension) : 0;
   const health = ins.health && !firstMonthSkip && gross > 0 ? floor10(gross * r.health) : 0;
   const ltc = health > 0 ? floor10(health * r.ltcOfHealth) : 0;
-  const employment = ins.employment && gross > 0 ? floor10(gross * r.employment) : 0;
-  return { pension, health, ltc, employment, total: pension + health + ltc + employment, firstMonthSkip };
+  const employment0 = ins.employment && gross > 0 ? floor10(gross * r.employment) : 0;
+  const pension = durunuri ? afterDurunuri(pension0) : pension0;
+  const employment = durunuri ? afterDurunuri(employment0) : employment0;
+  return {
+    pension,
+    health,
+    ltc,
+    employment,
+    total: pension + health + ltc + employment,
+    firstMonthSkip,
+    durunuri,
+    durunuriSaved: pension0 - pension + (employment0 - employment),
+  };
 }
 
 /** 근로소득공제 (소득세법 47조) */
@@ -239,13 +276,15 @@ export function buildPayStatement(opts: {
   month: string;
   startDate: string | null;
   confirm?: PayConfirm | null;
+  /** 두루누리 적용(그 달) — 국민연금 · 고용보험 20% 만 */
+  durunuri?: boolean;
 }): PayStatement {
   const gross = Math.max(0, Math.round(opts.basePay + opts.holidayPay));
   const dependents = opts.confirm?.dependents ?? 1;
   if (opts.freelance) {
     const income = floor10(gross * 0.03);
     const local = floor10(income * 0.1);
-    const none = { pension: 0, health: 0, ltc: 0, employment: 0, total: 0, firstMonthSkip: false };
+    const none = { pension: 0, health: 0, ltc: 0, employment: 0, total: 0, firstMonthSkip: false, durunuri: false, durunuriSaved: 0 };
     return {
       basePay: opts.basePay,
       holidayPay: opts.holidayPay,
@@ -261,7 +300,7 @@ export function buildPayStatement(opts: {
       freelance: true,
     };
   }
-  const insurance = insuranceDeduction(gross, opts.insurance, opts.month, opts.startDate);
+  const insurance = insuranceDeduction(gross, opts.insurance, opts.month, opts.startDate, !!opts.durunuri);
   const est = estimateIncomeTax(gross, dependents);
   const incomeTax = opts.confirm ? opts.confirm.income_tax : est.income;
   const localTax = opts.confirm ? opts.confirm.local_tax : est.local;
@@ -294,6 +333,8 @@ export interface StaffPay {
   insurance: PayInsurance;
   weeks: HolidayWeek[];
   statement: PayStatement;
+  /** 두루누리를 체크한 달(YYYY-MM-01) — 없으면 null */
+  durunuriFrom: string | null;
 }
 
 /** 근무자 한 사람 · 한 달 — 화면(근무자 카드 · 코치님 「이번 달」 · 인건비 합계)이 함께 쓴다. 금액을 볼 수 없으면 null */
@@ -305,6 +346,8 @@ export function staffPay(opts: {
   today: string;
   terms?: StaffPayTerms | null;
   confirm?: PayConfirm | null;
+  /** 두루누리를 체크한 달(YYYY-MM-01) — 그 달부터 36개월 적용 */
+  durunuriFrom?: string | null;
 }): StaffPay | null {
   const { staff, rules, summary, month, today } = opts;
   if (summary.basePay == null || staff.kind === "volunteer" || staff.pay_type === "none") return null;
@@ -339,6 +382,7 @@ export function staffPay(opts: {
     month,
     startDate: staff.start_date,
     confirm: opts.confirm ?? null,
+    durunuri: !freelance && durunuriActive(month, opts.durunuriFrom),
   });
-  return { fromContract, holidayWeekday, insurance, weeks, statement };
+  return { fromContract, holidayWeekday, insurance, weeks, statement, durunuriFrom: opts.durunuriFrom ?? null };
 }
