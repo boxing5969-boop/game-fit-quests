@@ -1,7 +1,7 @@
 // 세무 담당자 급여 카톡 (2026-12-04)
 // 크론(매일 09:27 KST · x-auto-key) → 지난달 급여 내역을 153OS 워커 /api/external/payroll-kakao 로 넘긴다.
-//   - 「초안」: 그 달 첫 실행(1일)에 한 번 — 소득세는 예상치
-//   - 「확정」: 근무자 전원 명세 확정(ops_pay_confirms)이 끝난 날 한 번
+//   - 매월 1일(그 달 첫 실행) 지난달 「급여 지급 내역」 한 번 — 대표님이 그 금액대로 입금하고 세무 담당자는 그대로 신고(2026-12-04 대표님)
+//   - 보내기가 실패하면 기록을 지워 다음 날 크론이 다시 보낸다(달마다 한 번만)
 //   - 보낼 지점 = 153OS 쪽 PAYROLL_TAX_CONTACTS 에 세무 담당자가 있는 지점(지금 선릉역점). 받는 번호는 153OS 만 안다.
 // 글은 앱 근무 탭과 같은 셈(_shared/opsPayTax.bundle.js = src/lib/opsPayTax.ts 묶음). PT 수당은 넣지 않는다.
 // body { branch?, month?: 'YYYY-MM', dry?: true } — dry 면 보내지 않고 글자 수 · 사람 수만(이름 · 금액 없음).
@@ -48,26 +48,20 @@ Deno.serve(async (req) => {
       out.push({ branch, code: "DATA_FAILED" });
       continue;
     }
-    const sent: string[] = data.sent ?? [];
-    if (sent.includes("tax_final")) {
-      out.push({ branch, code: "ALREADY_FINAL" });
-      continue;
-    }
-    const kind: "draft" | "final" | null = data.left === 0 ? "final" : sent.includes("tax_draft") ? null : "draft";
-    if (!kind) {
-      out.push({ branch, code: "WAIT_CONFIRM", left: data.left });
+    const { data: done } = await app.from("ops_pay_remind_log").select("kind").eq("branch_name", branch).eq("month", data.month).eq("kind", "tax_monthly").maybeSingle();
+    if (done) {
+      out.push({ branch, code: "ALREADY_SENT" });
       continue;
     }
     const r = buildPayTaxText(
       { branch, month: data.month, today: data.today, staff: data.staff, rules: data.rules, entries: data.entries, checkins: data.checkins, terms: data.terms, confirms: data.confirms },
-      kind,
     );
     if (!r) {
       out.push({ branch, code: "NO_PAY" });
       continue;
     }
     if (dry) {
-      out.push({ branch, code: "DRY", kind, chars: r.text.length, people: r.people, left: data.left });
+      out.push({ branch, code: "DRY", chars: r.text.length, people: r.people, left: data.left });
       continue;
     }
     if (!OS_PARTNER_KEY) {
@@ -75,10 +69,10 @@ Deno.serve(async (req) => {
       continue;
     }
     // 먼저 기록(두 번 보내지 않게) → 보내기 실패면 기록을 지워 다음 날 다시
-    const logKind = `tax_${kind}`;
+    const logKind = "tax_monthly";
     const { error: insErr } = await app.from("ops_pay_remind_log").insert({ branch_name: branch, month: data.month, kind: logKind });
     if (insErr) {
-      out.push({ branch, code: "ALREADY_SENT", kind });
+      out.push({ branch, code: "ALREADY_SENT" });
       continue;
     }
     let ok = false;
@@ -97,12 +91,12 @@ Deno.serve(async (req) => {
     }
     if (!ok) {
       await app.from("ops_pay_remind_log").delete().eq("branch_name", branch).eq("month", data.month).eq("kind", logKind);
-      console.error("[ops-pay-tax] send failed", branch, kind, status);
-      out.push({ branch, code: "SEND_FAILED", kind, status });
+      console.error("[ops-pay-tax] send failed", branch, status);
+      out.push({ branch, code: "SEND_FAILED", status });
       continue;
     }
-    console.log("[ops-pay-tax] sent", branch, kind, r.text.length);
-    out.push({ branch, code: "SENT", kind, chars: r.text.length, people: r.people });
+    console.log("[ops-pay-tax] sent", branch, r.text.length);
+    out.push({ branch, code: "SENT", chars: r.text.length, people: r.people });
   }
   return json({ ok: true, month, results: out });
 });

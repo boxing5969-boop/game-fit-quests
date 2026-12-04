@@ -17,24 +17,22 @@ const input = (n: number): PayTaxInput => {
 
 describe("세무 담당자 급여 카톡 글", () => {
   it("두 명 — 이름 · 세전 · 실수령 · 합계 · PT 별도 안내", () => {
-    const r = buildPayTaxText(input(2), "draft")!;
+    const r = buildPayTaxText(input(2))!;
     expect(r.people).toBe(2);
-    expect(r.text).toContain("11월 급여 내역 (초안)");
+    expect(r.text).toContain("11월 급여 지급 내역");
+    expect(r.text).toContain("입금 ");
     expect(r.text).toContain("■ 가나0");
     expect(r.text).toContain("합계 2명");
     expect(r.text).toContain("PT 수당은 별도");
     expect(r.text.length).toBeLessThanOrEqual(PAY_TAX_MAX_CHARS);
     expect(r.gross).toBeGreaterThan(r.net);
   });
-  it("확정 글은 제목에 (확정)", () => {
-    expect(buildPayTaxText(input(1), "final")!.text).toContain("(확정)");
-  });
   it("사람이 많아도 1,200자 안", () => {
-    const r = buildPayTaxText(input(40), "draft")!;
+    const r = buildPayTaxText(input(40))!;
     expect(r.text.length).toBeLessThanOrEqual(PAY_TAX_MAX_CHARS);
     expect(r.text).toContain("합계 40명");
   });
   it("근무자가 없으면 null", () => {
-    expect(buildPayTaxText(input(0), "draft")).toBeNull();
+    expect(buildPayTaxText(input(0))).toBeNull();
   });
 });

@@ -385,7 +385,7 @@ var hours = (min) => {
   const m = Math.round(min % 60);
   return m ? `${h}시간 ${m}분` : `${h}시간`;
 };
-function buildPayTaxText(input, kind) {
+function buildPayTaxText(input) {
   const byId = new Map;
   for (const s of input.staff)
     byId.set(s.id, s);
@@ -417,18 +417,18 @@ function buildPayTaxText(input, kind) {
     return null;
   const mm = Number(input.month.slice(5, 7));
   const yy = input.month.slice(0, 4);
-  const head = `[${input.branch}] ${yy}년 ${mm}월 급여 내역 (${kind === "final" ? "확정" : "초안"})`;
-  const sub = kind === "final" ? "근무자 전원 명세 확정을 마쳤어요." : "근무 기록 기준 초안이에요. 소득세는 확정 전 예상치예요.";
-  const full = (l) => l.freelance ? [`■ ${l.name} (프리랜서)`, `${hours(l.min)} · 지급 ${won(l.gross)} · 3.3% ${won(l.tax)} · 실지급 ${won(l.net)}`] : [
+  const head = `[${input.branch}] ${yy}년 ${mm}월 급여 지급 내역`;
+  const sub = "마이복서153 근무 기록으로 셈한 지급액이에요. 이 금액대로 입금했어요.";
+  const full = (l) => l.freelance ? [`■ ${l.name} (프리랜서 3.3%)`, `입금 ${won(l.net)} · 지급 ${won(l.gross)} · 원천 ${won(l.tax)} · ${hours(l.min)}`] : [
     `■ ${l.name}`,
-    `${hours(l.min)} · 기본급 ${won(l.base)} · 주휴 ${won(l.holiday)} · 세전 ${won(l.gross)}`,
-    `4대보험 ${won(l.ins)}${l.firstMonthSkip ? "(입사월)" : ""} · 소득세 ${won(l.tax)}${l.taxConfirmed ? "" : "(예상)"} · 실수령 ${won(l.net)}`
+    `입금 ${won(l.net)} · 세전 ${won(l.gross)} · ${hours(l.min)}`,
+    `기본급 ${won(l.base)} · 주휴 ${won(l.holiday)} · 4대보험 ${won(l.ins)}${l.firstMonthSkip ? "(입사월)" : ""} · 소득세 ${won(l.tax)}`
   ];
-  const short = (l) => l.freelance ? [`■ ${l.name}(3.3%) 지급 ${won(l.gross)} · 실 ${won(l.net)}`] : [`■ ${l.name} 세전 ${won(l.gross)} · 공제 ${won(l.ins + l.tax)} · 실 ${won(l.net)}`];
+  const short = (l) => l.freelance ? [`■ ${l.name}(3.3%) 입금 ${won(l.net)} · 지급 ${won(l.gross)}`] : [`■ ${l.name} 입금 ${won(l.net)} · 세전 ${won(l.gross)}`];
   const gross = lines.reduce((a, l) => a + l.gross, 0);
   const net = lines.reduce((a, l) => a + l.net, 0);
   const tail = [
-    `합계 ${lines.length}명 · 세전 ${won(gross)} · 실수령 ${won(net)}`,
+    `합계 ${lines.length}명 · 입금 ${won(net)} · 세전 ${won(gross)}`,
     "PT 수당은 별도 정산이라 빠져 있어요."
   ];
   const compose = (fmt) => [head, sub, "", ...lines.flatMap(fmt), "", ...tail].join(`
