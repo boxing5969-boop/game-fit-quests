@@ -43,6 +43,8 @@ interface Props {
   ptPanel?: ReactNode;
   /** 처음 열 탭 — '확인할 것'의 계약서 없음에서 열면 계약서 (2026-11-03) */
   initialTab?: OpsStaffTab;
+  /** 급여 명세 카드(주휴수당 · 공제 · 실수령 — 2026-12-04) · 「이번 달」 탭 위쪽 */
+  payNode?: ReactNode;
 }
 
 export type OpsStaffTab = "info" | "schedule" | "month" | "pt" | "contract";
@@ -58,7 +60,7 @@ interface SegDraft {
   end: string;
 }
 
-const OpsStaffSheet = ({ open, onClose, branch, staff, rules, summary, canPay, onPickDay, ptPanel, initialTab }: Props) => {
+const OpsStaffSheet = ({ open, onClose, branch, staff, rules, summary, canPay, onPickDay, ptPanel, initialTab, payNode }: Props) => {
   const isNew = !staff;
   const today = kstToday();
   const [tab, setTab] = useState<Tab>("info");
@@ -193,10 +195,11 @@ const OpsStaffSheet = ({ open, onClose, branch, staff, rules, summary, canPay, o
                 <p className="mt-1.5 whitespace-nowrap text-heading font-black tabular-nums text-foreground">
                   {summary.basePay == null ? "—" : fmtWon(summary.basePay)}
                 </p>
-                <p className="text-label text-muted-foreground">주휴 · 공제 전</p>
+                <p className="text-label text-muted-foreground">시간 × 시급 · 주휴 따로</p>
               </div>
             )}
           </div>
+          {payNode && <div className="mt-2">{payNode}</div>}
           {notices.length > 0 && (
             <ul className="mt-2 space-y-1">
               {notices.map((n) => (

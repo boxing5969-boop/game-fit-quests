@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261204-ops-pay-statement",
+    date: "2026-12-04",
+    title: "근무 탭 — 내 급여 명세(주휴수당 · 4대보험 · 실수령)",
+    audience: "staff",
+    lines: [
+      "「내 근무」 아래에 기본급 · 주휴수당 · 공제 · 실수령 예상이 보여요",
+      "주휴수당은 주마다 눌러서 확인 — 결근한 주는 왜 빠졌는지 날짜가 나와요",
+      "회계매니저가 확정하면 「확정」으로 바뀌고 알림이 가요",
+    ],
+  },
+  {
     id: "20261203-pt-hourly",
     date: "2026-12-03",
     title: "근무 — PT 차감이 1시간 안에 잡혀요",

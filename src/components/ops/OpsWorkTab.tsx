@@ -93,6 +93,9 @@ import OpsPtBook, { OpsPtBookDemo } from "./OpsPtBook";
 import OpsPtRecord, { OpsPtRecordDemo } from "./OpsPtRecord";
 import OpsStaffSheet, { type OpsStaffTab } from "./OpsStaffSheet";
 import { DayRow, MonthSwitcher, OpsChip, RecentMonthChips, StatusPill, fmtDay, kstToday, monthOf } from "./OpsParts";
+import OpsPayStatement from "./OpsPayStatement";
+import { staffPay, type StaffPay } from "@/lib/opsPayroll";
+import { useOpsPaySheet, type OpsPaySheet } from "@/services/opsPayService";
 
 const card = "rounded-2xl border border-border bg-card p-5";
 
@@ -105,6 +108,20 @@ const ENTRY_STATUS: Record<OpsEntry["status"], { label: string; cls: string }> =
 };
 
 /** 대타 이름을 찾으려면 동료도 넣는다(코치님 화면에는 내 카드만 온다) */
+/** 근무자마다 급여 명세(주휴수당 · 공제 · 실수령) — 2026-12-04 · src/lib/opsPayroll.ts */
+const buildPayMap = (data: OpsMonthData, months: Map<string, OpsMonthSummary>, sheet: OpsPaySheet | undefined) => {
+  const m = new Map<string, StaffPay>();
+  for (const st of data.staff) {
+    const summary = months.get(st.id);
+    if (!summary) continue;
+    const terms = sheet?.terms.find((t) => t.staff_id === st.id) ?? null;
+    const confirm = sheet?.confirms.find((c) => c.staff_id === st.id) ?? null;
+    const p = staffPay({ staff: st, rules: data.rules, summary, month: data.month, today: data.today, terms, confirm });
+    if (p) m.set(st.id, p);
+  }
+  return m;
+};
+
 const buildStaffById = (data: OpsMonthData) => {
   const m = new Map<string, OpsStaff>();
   for (const c of data.colleagues)
@@ -317,6 +334,9 @@ const ManagerView = ({
   // 돈 = 대표님 · 회계매니저(data.pay). 예전 서버(pay 없음)는 관리자 = 돈
   const canPay = data.pay ?? data.manage;
   const ptPay = !!pt && (pt.pay ?? pt.manage) && canPay;
+  // 급여 명세(2026-12-04) — 계약서 조건(주휴일 · 4대보험) · 소득세 확정 금액
+  const paySheetQ = useOpsPaySheet(data.branch, data.month, canPay);
+  const payMap = useMemo(() => (canPay ? buildPayMap(data, months, paySheetQ.data) : new Map<string, StaffPay>()), [canPay, data, months, paySheetQ.data]);
   const ptByCoach = useMemo(() => {
     const m = new Map<string, OpsPtSummary>();
     if (!pt) return m;
@@ -537,6 +557,7 @@ const ManagerView = ({
   const gone = data.staff.filter((s) => !s.active);
   const totalMin = active.reduce((s, x) => s + (months.get(x.id)?.creditedMin ?? 0), 0);
   const totalPay = active.reduce((s, x) => s + (months.get(x.id)?.basePay ?? 0), 0);
+  const totalHoliday = active.reduce((s, x) => s + (payMap.get(x.id)?.statement.holidayPay ?? 0), 0);
   const ref = data.today.slice(0, 7) === data.month.slice(0, 7) ? data.today : data.month;
   const isThisMonth = data.today.slice(0, 7) === data.month.slice(0, 7);
 
@@ -577,12 +598,18 @@ const ManagerView = ({
             {Number(data.month.slice(5, 7))}월 인건비
             {isThisMonth && <span className="font-normal"> · {Number(data.today.slice(8, 10))}일까지 · 진행 중</span>}
           </p>
-          <p className="mt-1 text-display font-black tabular-nums leading-none text-foreground">{fmtWon(totalPay + ptGross)}</p>
+          <p className="mt-1 text-display font-black tabular-nums leading-none text-foreground">{fmtWon(totalPay + totalHoliday + ptGross)}</p>
           <dl className="mt-3 space-y-1 text-body tabular-nums">
             <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">기본급 <span className="text-label">· 주휴수당 · 공제 전</span></dt>
+              <dt className="text-muted-foreground">기본급 <span className="text-label">· 시간 × 시급 · 월급</span></dt>
               <dd className="font-bold text-foreground">{fmtWon(totalPay)}</dd>
             </div>
+            {totalHoliday > 0 && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">주휴수당</dt>
+                <dd className="font-bold text-foreground">{fmtWon(totalHoliday)}</dd>
+              </div>
+            )}
             {(ptGross > 0 || ptCoaches.length > 0) && (
               <div className="flex justify-between gap-3">
                 <dt className="text-muted-foreground">PT 수당 <span className="text-label">· 3.3% 전</span></dt>
@@ -591,7 +618,7 @@ const ManagerView = ({
             )}
           </dl>
           <p className="mt-2 text-label text-muted-foreground">
-            근무자 {active.length}명 · 인정 시간 {fmtHours(totalMin)}시간
+            근무자 {active.length}명 · 인정 시간 {fmtHours(totalMin)}시간 · 4대보험 · 세금 공제 전
           </p>
         </section>
       ) : (
@@ -908,6 +935,21 @@ const ManagerView = ({
         summary={openStaff ? months.get(openStaff.id) ?? null : null}
         canPay={canPay}
         initialTab={staffSheet?.tab}
+        payNode={
+          openStaff && payMap.get(openStaff.id) ? (
+            <OpsPayStatement
+              pay={payMap.get(openStaff.id)!}
+              staffId={openStaff.id}
+              month={data.month}
+              today={data.today}
+              creditedHours={Math.round(((months.get(openStaff.id)?.creditedMin ?? 0) / 60) * 10) / 10}
+              hourlyWage={openStaff.pay_type === "hourly" ? openStaff.hourly_wage : null}
+              canConfirm={canPay}
+              confirmedBy={paySheetQ.data?.confirms.find((c) => c.staff_id === openStaff.id)?.confirmed_by_name}
+              confirmedAt={paySheetQ.data?.confirms.find((c) => c.staff_id === openStaff.id)?.confirmed_at}
+            />
+          ) : null
+        }
         onPickDay={(d) => openStaff && setDaySheet({ staffId: openStaff.id, date: d.date })}
         ptPanel={
           openStaff?.pt_freelancer && pt && ptByCoach.get(openStaff.id) ? (
@@ -987,6 +1029,12 @@ const CoachView = ({ data, onOpenContract, ptDemo }: { data: OpsMonthData; onOpe
     [data, byId],
   );
   const month = useMemo(() => (mine ? computeStaffMonth(mine, data.month, ctx) : null), [mine, data.month, ctx]);
+  // 내 급여 명세(2026-12-04 대표님 「근로자도 정확히 알 수 있도록」) — 서버는 본인 것만 보낸다
+  const paySheetQ = useOpsPaySheet(data.branch, data.month, !!month && month.basePay != null);
+  const myPay = useMemo(
+    () => (mine && month ? (buildPayMap({ ...data, staff: [mine] }, new Map([[mine.id, month]]), paySheetQ.data).get(mine.id) ?? null) : null),
+    [mine, month, data, paySheetQ.data],
+  );
   const [pick, setPick] = useState<{ date: string; kind?: DutyKind } | null>(null);
   // 출근 확정(2026-11-12) — 내 출근 신고. 서버에 함수가 없으면 예전 화면
   const dutyQ = useOpsDuty(data.branch);
@@ -1104,7 +1152,7 @@ const CoachView = ({ data, onOpenContract, ptDemo }: { data: OpsMonthData; onOpe
           {month.pending > 0 ? ` · 승인 대기 ${month.pending}` : ""}
         </p>
         {/* 내 금액 — 본인 카드의 시급 · 월급만 서버가 보낸다 (2026-10-29 대표님 "본인 금액도 보여주기") */}
-        {month.basePay != null && mine.pay_type !== "none" && (
+        {month.basePay != null && mine.pay_type !== "none" && !myPay && (
           <div className="mt-3 rounded-xl bg-secondary/60 px-3 py-2.5">
             <p className="text-body font-black tabular-nums text-foreground">
               {mine.pay_type === "monthly" ? "월급" : "이번 달 예상"} {fmtWon(month.basePay)}
@@ -1116,6 +1164,21 @@ const CoachView = ({ data, onOpenContract, ptDemo }: { data: OpsMonthData; onOpe
           </div>
         )}
       </section>
+
+      {/* 내 급여 명세 — 지급 · 공제 · 실수령 (본인 것만) */}
+      {myPay && (
+        <OpsPayStatement
+          pay={myPay}
+          staffId={mine.id}
+          month={data.month}
+          today={data.today}
+          creditedHours={Math.round((month.creditedMin / 60) * 10) / 10}
+          hourlyWage={mine.pay_type === "hourly" ? mine.hourly_wage : null}
+          canConfirm={false}
+          confirmedBy={paySheetQ.data?.confirms[0]?.confirmed_by_name}
+          confirmedAt={paySheetQ.data?.confirms[0]?.confirmed_at}
+        />
+      )}
 
       {mine.checkin_required && !(duty && month.missing > 0) && (
         <div
