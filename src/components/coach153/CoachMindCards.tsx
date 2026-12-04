@@ -304,7 +304,7 @@ export function NotesList({
             className="flex w-full items-center justify-between text-label font-bold text-muted-foreground"
             aria-expanded={openOld}
           >
-            지난 대표님 피드백 {rest.length}개
+            지난 피드백 {rest.length}개
             <ChevronDown aria-hidden className={cn("h-4 w-4 transition-transform", openOld && "rotate-180")} />
           </button>
         </Card>

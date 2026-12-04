@@ -2,7 +2,7 @@
  * 📘 153운영본부 「매뉴얼」 탭 /office?tab=manual (2026-11-11 대표님 「넘어가자」 · 보고서 「153 매뉴얼 책 · 운영본부 「153 매뉴얼」 탭 보고서」)
  *
  *   코치님: 서재(1권 표지 · 내 서명 n/12 · 이어 읽기) → 목차(장 그림 · 읽는 시간 · 서명 · 잠김) → 한 장 읽기(ManualReader)
- *   대표님 · 지점장님: 위에 「책 읽기 · 읽음 현황」 — 현황은 ManualBoard
+ *   대표님 · 지점장님: 위에 「책 읽기 · 읽음 현황 · 피드백」 — 현황은 ManualBoard · 코치님은 「책 읽기 · 피드백」(ManualFeedback · 12/4)
  *   · 필독 장은 앞 장을 서명해야 열린다(대표님 · 지점장님은 검토용으로 모두 열림) — lib/coachManual/progress
  *   · 주소 ?ch=<장> 이면 그 장을 바로 연다(알림 · 공유). 뒤로 가기로 닫힌다
  *   · 책 글은 DB(coach_manual_book — 코치진만) · 없으면 앱 안 예시 book1Sample(프롤로그~9장)과 안내 한 줄
@@ -21,8 +21,9 @@ import { bookProgress, chapterState, latestRead, manualDate } from "@/lib/coachM
 import { useManualBook, useManualMe, type ManualBookId } from "@/services/coachManualService";
 import ManualReader from "./ManualReader";
 import ManualBoard from "./ManualBoard";
+import ManualFeedback from "./ManualFeedback";
 
-type View = "read" | "board";
+type View = "read" | "board" | "feedback";
 
 /** 2권 장 이름은 b2_ 로 시작 — 주소에 ?book= 이 없어도 ?ch=b2_… 이면 2권 */
 const isBook2Chapter = (id: string | null) => !!id && id.startsWith("b2_");
@@ -59,7 +60,8 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
   const reads = useMemo(() => me?.reads ?? [], [me]);
   // 서버 함수가 없을 때(미리보기)는 앱 권한(지점장 · 운영진)으로 검토자를 정한다
   const reviewer = me ? (me.offline ? reviewerFallback : !!me.can_direct) : false;
-  const [view, setView] = useState<View>("read");
+  // 피드백 알림(?view=feedback)으로 들어오면 피드백 칸부터
+  const [view, setView] = useState<View>(params.get("view") === "feedback" ? "feedback" : "read");
   const [showGuide, setShowGuide] = useState(false);
   const progress = useMemo(() => (book ? bookProgress(book, reads) : null), [book, reads]);
 
@@ -213,20 +215,21 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
         </div>
       )}
 
-      {reviewer && (
-        <SegmentedControl<View>
-          value={view}
-          onChange={setView}
-          fullWidth
-          size="lg"
-          segments={[
-            { value: "read", label: "책 읽기" },
-            { value: "board", label: "읽음 현황" },
-          ]}
-        />
-      )}
+      <SegmentedControl<View>
+        value={view}
+        onChange={setView}
+        fullWidth
+        size="lg"
+        segments={[
+          { value: "read", label: "책 읽기" },
+          ...(reviewer ? [{ value: "board" as const, label: "읽음 현황" }] : []),
+          { value: "feedback", label: "피드백" },
+        ]}
+      />
 
-      {view === "board" && reviewer ? (
+      {view === "feedback" ? (
+        <ManualFeedback reviewer={reviewer} />
+      ) : view === "board" && reviewer ? (
         <ManualBoard book={book} />
       ) : (
         <>
