@@ -31,6 +31,8 @@ import {
 import type { SavedCosts } from "@/lib/opsCosts";
 import { useOpsSales } from "@/services/opsSalesService";
 import { useOpsCosts } from "@/services/opsCostService";
+import { useOpsLaborCost } from "@/hooks/useOpsLabor";
+import type { LaborCost } from "@/lib/opsProfit";
 import { useBizAccess } from "@/services/bizOn";
 import { readOpsBranch, saveOpsBranch, shortBranch } from "@/services/opsService";
 import OpsCostImportSheet from "./OpsCostImportSheet";
@@ -84,6 +86,9 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
   const q = useOpsSales(branch, ym);
   // 순이익 — 가계부에서 올린 사업 비용(최근 6개월, 흐름과 같은 기간)
   const costsQ = useOpsCosts(branch, shiftMonth(month, -5).slice(0, 7), ym);
+  // 순이익 인건비 — 근무 탭과 같은 그 달 인건비(세전 + 사업주 4대보험 + 퇴직금 적립, 2026-12-04 대표님 「인건비 세금 모두 합산」)
+  const laborQ = useOpsLaborCost(branch, month, !ledgerView);
+  const progress = ym === today.slice(0, 7) ? `${Number(today.slice(8, 10))}일까지 · 진행 중` : null;
   const [importOpen, setImportOpen] = useState(false);
   const [filter, setFilter] = useState<SalesFilter>("all");
   const [limit, setLimit] = useState(PAGE);
@@ -209,6 +214,9 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
           limit={limit}
           more={() => setLimit((n) => n + PAGE)}
           costs={costsQ.data}
+          labor={laborQ.labor}
+          laborLoading={laborQ.loading}
+          progress={progress}
           onImport={() => setImportOpen(true)}
           onLedger={linkedBook ? () => setView("ledger", { book: linkedBook, m: ym }) : null}
         />
@@ -235,6 +243,9 @@ const Report = ({
   limit,
   more,
   costs,
+  labor,
+  laborLoading,
+  progress,
   onImport,
   onLedger,
 }: {
@@ -246,6 +257,9 @@ const Report = ({
   limit: number;
   more: () => void;
   costs: SavedCosts | undefined;
+  labor: LaborCost | null;
+  laborLoading: boolean;
+  progress: string | null;
   onImport: () => void;
   /** 순이익에 이어진 사업자 가계부 열기 (이어진 지점만) */
   onLedger: (() => void) | null;
@@ -315,8 +329,18 @@ const Report = ({
         {data.app_added > 0 && <p className="mt-1 text-label text-muted-foreground">앱 결제 {data.app_added}건은 브로제이에 없어 더했어요</p>}
       </section>
 
-      {/* ② 순이익 — 매출 − 가계부에서 올린 사업 비용 */}
-      <OpsProfitCard month={data.month} monthNum={monthNum} sales={s.total} costs={costs} onImport={onImport} onLedger={onLedger} />
+      {/* ② 순이익 — 매출 − 인건비(근무 탭) − 가계부 비용 · 매출 100원 중 (2026-12-04) */}
+      <OpsProfitCard
+        month={data.month}
+        monthNum={monthNum}
+        sales={s.total}
+        costs={costs}
+        labor={labor}
+        laborLoading={laborLoading}
+        progress={progress}
+        onImport={onImport}
+        onLedger={onLedger}
+      />
 
       {/* ② 최근 6개월 */}
       {data.trend.length > 1 && (

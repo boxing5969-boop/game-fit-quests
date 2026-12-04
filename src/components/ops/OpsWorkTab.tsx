@@ -93,8 +93,9 @@ import OpsPtRecord, { OpsPtRecordDemo } from "./OpsPtRecord";
 import OpsStaffSheet, { type OpsStaffTab } from "./OpsStaffSheet";
 import { DayRow, MonthSwitcher, OpsChip, RecentMonthChips, StatusPill, fmtDay, kstToday, monthOf } from "./OpsParts";
 import OpsPayStatement from "./OpsPayStatement";
-import { staffPay, type StaffPay } from "@/lib/opsPayroll";
-import { useOpsPaySheet, type OpsPaySheet } from "@/services/opsPayService";
+import { type StaffPay } from "@/lib/opsPayroll";
+import { useOpsPaySheet } from "@/services/opsPayService";
+import { buildPayMap, buildStaffById, paidStaffOf, useOpsPtPay, useOpsStaffMonths } from "@/hooks/useOpsLabor";
 
 const card = "rounded-2xl border border-border bg-card p-5";
 
@@ -104,42 +105,6 @@ const ENTRY_STATUS: Record<OpsEntry["status"], { label: string; cls: string }> =
   approved: { label: "반영", cls: "bg-primary/10 text-primary" },
   rejected: { label: "반려", cls: "bg-destructive/10 text-destructive" },
   canceled: { label: "취소", cls: "bg-muted text-muted-foreground" },
-};
-
-/** 대타 이름을 찾으려면 동료도 넣는다(코치님 화면에는 내 카드만 온다) */
-/** 근무자마다 급여 명세(주휴수당 · 공제 · 실수령) — 2026-12-04 · src/lib/opsPayroll.ts */
-const buildPayMap = (data: OpsMonthData, months: Map<string, OpsMonthSummary>, sheet: OpsPaySheet | undefined) => {
-  const m = new Map<string, StaffPay>();
-  for (const st of data.staff) {
-    const summary = months.get(st.id);
-    if (!summary) continue;
-    const terms = sheet?.terms.find((t) => t.staff_id === st.id) ?? null;
-    const confirm = sheet?.confirms.find((c) => c.staff_id === st.id) ?? null;
-    const p = staffPay({ staff: st, rules: data.rules, summary, month: data.month, today: data.today, terms, confirm });
-    if (p) m.set(st.id, p);
-  }
-  return m;
-};
-
-const buildStaffById = (data: OpsMonthData) => {
-  const m = new Map<string, OpsStaff>();
-  for (const c of data.colleagues)
-    m.set(c.id, {
-      id: c.id,
-      user_id: null,
-      name: c.name,
-      kind: "parttime",
-      pay_type: "hourly",
-      hourly_wage: null,
-      monthly_salary: null,
-      pt_freelancer: false,
-      checkin_required: true,
-      start_date: null,
-      end_date: null,
-      active: true,
-    });
-  for (const s of data.staff) m.set(s.id, s);
-  return m;
 };
 
 /** '확인할 것' 계약서 한 줄 — "근로계약서 없음 · 사본 아직 안 줌" */
@@ -303,16 +268,8 @@ const ManagerView = ({
   seekDone: () => void;
 }) => {
   const decide = useOpsEntryDecide();
-  const byId = useMemo(() => buildStaffById(data), [data]);
-  const ctx = useMemo(
-    () => ({ rules: data.rules, entries: data.entries, checkins: data.checkins, staffById: byId, today: data.today, nowHm: data.now_hm }),
-    [data, byId],
-  );
-  const months = useMemo(() => {
-    const m = new Map<string, OpsMonthSummary>();
-    for (const s of data.staff) m.set(s.id, computeStaffMonth(s, data.month, ctx));
-    return m;
-  }, [data, ctx]);
+  // 근무자마다 그 달 요약 · PT 수당 — 매출 탭 순이익과 같은 계산(hooks/useOpsLabor, 2026-12-04 옮김)
+  const { byId, months } = useOpsStaffMonths(data);
 
   const [staffSheet, setStaffSheet] = useState<{ staff: OpsStaff | null; tab?: OpsStaffTab } | null>(null);
   const [daySheet, setDaySheet] = useState<{ staffId: string; date: string } | null>(null);
@@ -324,58 +281,34 @@ const ManagerView = ({
   const dutyOpenList = duty ? dutyOpen(duty.reports) : [];
 
   // PT — 브로제이 차감 기록 → 코치별 수당 (2026-10-29). PT 위탁 코치가 있는 지점만 읽는다
-  const ptCoaches = data.staff.filter((s) => s.pt_freelancer);
   //   '확인할 것'의 PT 줄(기록 확인 필요 · 오류 신고 · 차감 확인)은 지금 근무하는 코치만 — 2026-12-04 대표님 「근무자에서 빼면 확인할것에서도 빼자~」
   //   (돈이 걸린 PT 마감 승인은 아래 ptCloseTodo 규칙 그대로 — 지급 전 수업이 있으면 뜬다)
-  const ptCoachesOn = ptCoaches.filter((c) => c.active);
-  const ptQ = useOpsPtMonth(data.branch, data.month, ptCoaches.length > 0);
-  // PT 기록(2026-11-11) — 켠 지점만: 코치별 확인 필요(사유 없는 차감 · 차감 대기 · 기록 없는 입장 · 늦은 기록)
-  const ptRecQ = useOpsPtRecord(data.branch, { enabled: ptCoaches.length > 0, demo: ptDemo, demoManage: true });
-  // 회원 이름은 PT 이름표로(2026-11-26 대표님 「이름이 이상하게 나와」 — 앱 이름이 기호 · 자음인 회원) · 화면 글자만, 계산 그대로
-  const pt = useMemo(() => withPtLabels(ptQ.data, ptRecQ.data?.members), [ptQ.data, ptRecQ.data]);
   // 돈 = 대표님 · 회계매니저(data.pay). 예전 서버(pay 없음)는 관리자 = 돈
   const canPay = data.pay ?? data.manage;
-  const ptPay = !!pt && (pt.pay ?? pt.manage) && canPay;
+  const {
+    ptCoaches,
+    ptCoachesOn,
+    ptQ,
+    ptRecQ,
+    pt,
+    ptPay,
+    ptByCoach,
+    ptRec,
+    ptRecordBasis,
+    ptCloseCtx,
+    ptRowByCoach,
+    ptGross,
+    ptGrossOf,
+  } = useOpsPtPay(data, { canPay, ptDemo });
   // 급여 명세(2026-12-04) — 계약서 조건(주휴일 · 4대보험) · 소득세 확정 금액
   const paySheetQ = useOpsPaySheet(data.branch, data.month, canPay);
   const payMap = useMemo(() => (canPay ? buildPayMap(data, months, paySheetQ.data) : new Map<string, StaffPay>()), [canPay, data, months, paySheetQ.data]);
-  const ptByCoach = useMemo(() => {
-    const m = new Map<string, OpsPtSummary>();
-    if (!pt) return m;
-    for (const c of ptCoaches) m.set(c.id, computePtMonth(pt.events, pt.members, ptPay ? pt.rates : null, c.id));
-    return m;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pt, data.staff, ptPay]);
   const ptToCheck = pt
     ? pt.events.filter((e) => e.status === "check" && !data.staff.some((s) => !s.active && s.id === e.coach_staff_id))
     : [];
-  const ptRec = useMemo(() => (ptRecQ.data?.on ? matchPtRecord(ptRecQ.data) : null), [ptRecQ.data]);
   const ptRecTodo = ptRec
     ? ptCoachesOn.map((c) => ({ staff: c, n: ptCounts(ptRec, ptDemo ? PT_SAMPLE_COACH : c.id, true).total })).filter((x) => x.n > 0)
     : [];
-  // PT 수당 2단계(2026-11-16) — 전환 달부터는 「기록 + 차감」이 그 달 수당이다. 그 앞 달은 차감 기록 기준 그대로(미리 보기만)
-  const ptRecordBasis = !ptDemo && !!ptRec && ptPayBasis(data.month, ptRec.startedOn) === "record";
-  //   넉 달이 지난 달은 받은 자료에 그 달 기록이 일부만 있다 — 셈하지 않고 PT 수당 줄을 비운다(닫은 달은 2-2 월 마감 기록에서)
-  const ptRecordCovered = ptRecordBasis && !!ptRecQ.data && ptPayMonthCovered(data.month, ptRecQ.data);
-  // PT 월 마감(2026-11-16 2-2) — 서버에 마감 함수가 있을 때만. 잠긴 달은 승인본, 열린 달은 지금 줄(이미 지급한 수업은 빼고 보정 · 정산을 더한다)
-  const ptCloseCtx = usePtCloseBook(data.branch, ptPay && pt ? pt.rates : null, { enabled: ptCoaches.length > 0 && !ptDemo, manage: true });
-  const ptRowByCoach = useMemo(() => {
-    const m = new Map<string, { uses: number; gross: number | null; hold: number }>();
-    if (!ptRecordBasis || !ptRec || !ptRecQ.data) return m;
-    for (const c of ptCoaches) {
-      const st = ptCloseCtx?.book.statement(c.id, data.month, pt?.events) ?? null;
-      if (st) m.set(c.id, { uses: st.uses, gross: st.gross, hold: st.hold });
-      else if (ptRecordCovered) {
-        const p = ptPayMonth(ptRec, ptRecQ.data.events ?? [], ptPay && pt ? pt.rates : null, data.month, c.id, pt?.events);
-        m.set(c.id, { uses: p.paidUses, gross: p.gross, hold: p.hold.total });
-      }
-    }
-    return m;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ptRecordBasis, ptRecordCovered, ptRec, ptRecQ.data, pt, data.staff, data.month, ptPay, ptCloseCtx]);
-  const ptGross = ptRecordBasis
-    ? [...ptRowByCoach.values()].reduce((s, x) => s + (x.gross ?? 0), 0)
-    : [...ptByCoach.values()].reduce((s, x) => s + (x.gross ?? 0), 0);
   //   승인 대기 — 돈을 보는 분(대표님 · 회계매니저)만: 코치마다 마감할 차례인 달(끝난 달 가운데 아직 승인 전인 가장 이른 달)
   const ptCloseTodo = useMemo(() => {
     const out: Array<{ staff: OpsStaff; month: string; st: PtStatement }> = [];
@@ -559,9 +492,11 @@ const ManagerView = ({
 
   const active = data.staff.filter((s) => s.active);
   const gone = data.staff.filter((s) => !s.active);
-  const totalMin = active.reduce((s, x) => s + (months.get(x.id)?.creditedMin ?? 0), 0);
-  const totalPay = active.reduce((s, x) => s + (months.get(x.id)?.basePay ?? 0), 0);
-  const totalHoliday = active.reduce((s, x) => s + (payMap.get(x.id)?.statement.holidayPay ?? 0), 0);
+  // 합계는 그 달에 일한 사람 모두 — 근무 안 함으로 뺀 사람도 그 달 급여는 들어간다(2026-12-04 · 그만둔 달 인건비가 빠지지 않게)
+  const paidStaff = paidStaffOf(data.staff, months, ptGrossOf);
+  const totalMin = paidStaff.reduce((s, x) => s + (months.get(x.id)?.creditedMin ?? 0), 0);
+  const totalPay = paidStaff.reduce((s, x) => s + (months.get(x.id)?.basePay ?? 0), 0);
+  const totalHoliday = paidStaff.reduce((s, x) => s + (payMap.get(x.id)?.statement.holidayPay ?? 0), 0);
   const ref = data.today.slice(0, 7) === data.month.slice(0, 7) ? data.today : data.month;
   const isThisMonth = data.today.slice(0, 7) === data.month.slice(0, 7);
 
@@ -615,7 +550,7 @@ const ManagerView = ({
             )}
           </dl>
           <p className="mt-2 text-label text-muted-foreground">
-            근무자 {active.length}명 · 인정 시간 {fmtHours(totalMin)}시간 · 4대보험 · 세금 공제 전
+            근무자 {paidStaff.length}명 · 인정 시간 {fmtHours(totalMin)}시간 · 4대보험 · 세금 공제 전
           </p>
         </section>
       ) : (
