@@ -31,7 +31,7 @@ begin
   return jsonb_build_object('on', true, 'profile', case when found then public._mind_plus_json(p, true) end);
 end $$;
 
--- 저장 — 48문항 모두(1~5) · 동의 필수. 점수는 화면이 같은 채점 파일로 만든 것을 받는다(본인 답이라 본인 책임 · 모양만 본다)
+-- 저장 — 48문항 모두(1~5) · 동의 필수. 저장 · 지우기 때 회원 1부 지도 카드를 비워 2부를 넣어 다시 만든다(Edge member-style). 점수는 화면이 같은 채점 파일로 만든 것을 받는다(본인 답이라 본인 책임 · 모양만 본다)
 create or replace function public.mind_plus_save(p_answers jsonb, p_scores jsonb, p_consent boolean)
 returns jsonb language plpgsql security definer set search_path to 'public' as $$
 declare v_uid uuid := auth.uid(); v_n int; v_bad int;
@@ -48,7 +48,6 @@ begin
   insert into public.mind_plus_profiles (user_id, answers, scores, consent_at)
   values (v_uid, p_answers, p_scores, now())
   on conflict (user_id) do update set answers = excluded.answers, scores = excluded.scores, consent_at = now(), updated_at = now();
-  -- 회원 1부 지도 카드는 2부 결과를 함께 넣어 다시 만든다(코치님이 열면 · Edge member-style)
   update public.member_style_profiles set card = null, card_at = null where user_id = v_uid and card is not null;
   return jsonb_build_object('ok', true);
 end $$;
