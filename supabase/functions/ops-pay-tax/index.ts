@@ -4,7 +4,8 @@
 //   - 보내기가 실패하면 기록을 지워 다음 날 크론이 다시 보낸다(달마다 한 번만)
 //   - 보낼 지점 = 153OS 쪽 PAYROLL_TAX_CONTACTS 에 세무 담당자가 있는 지점(지금 선릉역점). 받는 번호는 153OS 만 안다.
 // 글은 앱 근무 탭과 같은 셈(_shared/opsPayTax.bundle.js = src/lib/opsPayTax.ts 묶음). PT 수당은 넣지 않는다.
-// body { branch?, month?: 'YYYY-MM', dry?: true } — dry 면 보내지 않고 글자 수 · 사람 수만(이름 · 금액 없음).
+// 153OS 가 세무 담당자와 함께 대표님께도 같은 글을 한 통 보낸다(사본 · 2026-12-04).
+// body { branch?, month?: 'YYYY-MM', dry?: true, owner_copy?: true } — owner_copy 면 이미 보낸 달도 대표님 사본만 다시(기록 안 남김). — dry 면 보내지 않고 글자 수 · 사람 수만(이름 · 금액 없음).
 // 로그에는 지점 · 결과 코드만.
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -37,6 +38,7 @@ Deno.serve(async (req) => {
 
   const body: any = await req.json().catch(() => ({}));
   const dry = body?.dry === true;
+  const ownerCopy = body?.owner_copy === true;
   const month = MONTH.test(String(body?.month ?? "")) ? `${body.month}-01` : prevMonthKst();
   const branches = body?.branch ? TAX_BRANCHES.filter((b) => b === body.branch) : TAX_BRANCHES;
   const out: any[] = [];
@@ -49,7 +51,7 @@ Deno.serve(async (req) => {
       continue;
     }
     const { data: done } = await app.from("ops_pay_remind_log").select("kind").eq("branch_name", branch).eq("month", data.month).eq("kind", "tax_monthly").maybeSingle();
-    if (done) {
+    if (done && !ownerCopy) {
       out.push({ branch, code: "ALREADY_SENT" });
       continue;
     }
@@ -66,6 +68,15 @@ Deno.serve(async (req) => {
     }
     if (!OS_PARTNER_KEY) {
       out.push({ branch, code: "OS_NOT_CONFIGURED" });
+      continue;
+    }
+    if (ownerCopy) {
+      const res = await fetch(`${OS_API_URL}/api/external/payroll-kakao`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Partner-Key": OS_PARTNER_KEY },
+        body: JSON.stringify({ branch_name: branch, text: r.text, to: "owner" }),
+      }).catch(() => null);
+      out.push({ branch, code: res?.ok ? "OWNER_COPY_SENT" : "OWNER_COPY_FAILED", status: res?.status ?? 0, chars: r.text.length });
       continue;
     }
     // 먼저 기록(두 번 보내지 않게) → 보내기 실패면 기록을 지워 다음 날 다시
