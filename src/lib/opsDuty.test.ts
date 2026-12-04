@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { OpsDay } from "./opsWork";
+import type { OpsDay, OpsMonthSummary, OpsStaff } from "./opsWork";
 import {
   applyDutyDemo,
   buildDutySample,
+  dutyCheckFlags,
   dutyDefaultAt,
   dutyDraftError,
   dutyKindText,
@@ -146,6 +147,58 @@ describe("코치 화면 — 오늘 · 지난 날", () => {
     expect(dutyDefaultAt("here", { ...d, date: "2026-11-11" }, "2026-11-12", "18:20")).toBe("18:00");
     expect(dutyDefaultAt("early", d, "2026-11-12", "20:10")).toBe("20:10");
     expect(dutyDefaultAt("early", { ...d, date: "2026-11-11" }, "2026-11-12", "20:10")).toBe("21:00");
+  });
+});
+
+describe("관리자 '확인할 것' — 출근 기록 없음 · 시간표 밖", () => {
+  const person = (id: string, active: boolean): OpsStaff => ({
+    id,
+    user_id: `u-${id}`,
+    name: id,
+    kind: "parttime",
+    pay_type: "hourly",
+    hourly_wage: 15000,
+    monthly_salary: null,
+    pt_freelancer: false,
+    checkin_required: true,
+    start_date: null,
+    end_date: null,
+    active,
+  });
+  const month = (days: OpsDay[]): OpsMonthSummary => ({
+    days,
+    workDays: 0,
+    creditedMin: 0,
+    overtimeMin: 0,
+    missing: 0,
+    late: 0,
+    pending: 0,
+    basePay: null,
+    weeklyScheduledMin: 0,
+  });
+  const staff = [person("on", true), person("gone", false)];
+  const months = new Map<string, OpsMonthSummary>([
+    [
+      "on",
+      month([
+        day("2026-12-01", [["18:00", "20:00"]]),
+        day("2026-12-02", [], { status: "extra", checkin: "19:10" }),
+        day("2026-12-03", [["18:00", "20:00"]], { status: "ok", checkin: "17:58" }),
+      ]),
+    ],
+    ["gone", month([day("2026-12-03", [["18:00", "20:00"]]), day("2026-12-02", [], { status: "extra", checkin: "20:00" })])],
+  ]);
+  it("근무자에서 뺀 사람(지금 근무 안 함)은 넣지 않는다 — 12/4 대표님", () => {
+    const got = dutyCheckFlags(staff, months, null);
+    expect(got.map((f) => `${f.staff.id} ${f.day.date} ${f.day.status}`)).toEqual(["on 2026-12-02 extra", "on 2026-12-01 missing"]);
+  });
+  it("신고한 날은 '출근 신고'에서 — 반려된 신고는 다시 뜬다", () => {
+    expect(dutyCheckFlags(staff, months, [rep({ staff_id: "on", work_date: "2026-12-01" })]).map((f) => f.day.date)).toEqual(["2026-12-02"]);
+    expect(dutyCheckFlags(staff, months, [rep({ staff_id: "on", work_date: "2026-12-01", status: "rejected" })])).toHaveLength(2);
+  });
+  it("다시 근무자로 넣으면 그 사람 날이 다시 뜬다", () => {
+    const back = [person("on", true), person("gone", true)];
+    expect(dutyCheckFlags(back, months, null).map((f) => `${f.staff.id} ${f.day.date}`)).toEqual(["gone 2026-12-03", "on 2026-12-02", "gone 2026-12-02", "on 2026-12-01"]);
   });
 });
 

@@ -10,7 +10,7 @@
  *   글 · 검사는 서버와 같은 말(ops_duty_report_send · _ops_duty_kind_text). 인정 시간 제안(dutyProposedMinutes)은
  *   computeDay 와 같은 기준 — 늦게 온 것이 10분(OPS_LATE_GRACE_MIN) 안이면 시간표대로.
  */
-import { OPS_LATE_GRACE_MIN, fmtDuration, hmToMin, type OpsDay } from "./opsWork";
+import { OPS_LATE_GRACE_MIN, fmtDuration, hmToMin, type OpsDay, type OpsMonthSummary, type OpsStaff } from "./opsWork";
 
 export type DutyKind = "here" | "early" | "off";
 export type DutyStatus = "open" | "approved" | "rejected" | "canceled";
@@ -173,6 +173,29 @@ export const dutyMissingDays = (days: OpsDay[], ctx: { today: string; reports: D
         dutyLiveFor(ctx.reports, ctx.staffId, d.date).length === 0,
     )
     .sort((a, b) => b.date.localeCompare(a.date));
+
+/**
+ * 관리자 '확인할 것'의 날 줄 — 출근 기록 없음(missing) · 시간표 밖 출근(extra), 최근 날 먼저.
+ *   · 근무자에서 뺀 사람(active=false · 「지금 근무 안 함」)은 넣지 않는다 — 2026-12-04 대표님 「근무자에서 빼면 확인할것에서도 빼자~」
+ *     (휴직 · 그만둔 코치의 '출근 없음', 운동하러 와서 찍힌 '시간표 밖'이 쌓였다. 그 사람 날은 근무자 카드에서 그대로 본다)
+ *   · 코치가 신고한 날(살아 있는 신고)은 '출근 신고'에서 본다
+ */
+export const dutyCheckFlags = (
+  staff: OpsStaff[],
+  months: Map<string, OpsMonthSummary>,
+  reports: DutyReport[] | null,
+): Array<{ staff: OpsStaff; day: OpsDay }> => {
+  const out: Array<{ staff: OpsStaff; day: OpsDay }> = [];
+  for (const s of staff) {
+    if (!s.active) continue;
+    for (const d of months.get(s.id)?.days ?? []) {
+      if (d.status !== "missing" && d.status !== "extra") continue;
+      if (reports && dutyLiveFor(reports, s.id, d.date).length > 0) continue;
+      out.push({ staff: s, day: d });
+    }
+  }
+  return out.sort((a, b) => b.day.date.localeCompare(a.day.date));
+};
 
 /** 신고 시트의 처음 시각 — here: 오늘이면 지금(시간표 시작보다 이르면 시작), 지난 날이면 시작 · early: 오늘이면 지금, 지난 날이면 끝 */
 export const dutyDefaultAt = (kind: DutyKind, day: Pick<OpsDay, "date" | "segs">, today: string, nowHm: string): string => {

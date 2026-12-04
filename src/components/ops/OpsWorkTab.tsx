@@ -56,7 +56,6 @@ import {
   fmtHours,
   fmtWon,
   scheduleSummary,
-  type OpsDay,
   type OpsEntry,
   type OpsMonthSummary,
   type OpsStaff,
@@ -80,7 +79,7 @@ import { matchPtRecord, ptCounts } from "@/lib/opsPtRecord";
 import { PT_SAMPLE_COACH, PT_SAMPLE_RATES } from "@/lib/opsPtRecordSample";
 import { ptReportOpenCount } from "@/lib/opsPtReport";
 import { useOpsPtRecord } from "@/services/opsPtRecordService";
-import { dutyLiveFor, dutyOpen, type DutyKind } from "@/lib/opsDuty";
+import { dutyCheckFlags, dutyOpen, type DutyKind } from "@/lib/opsDuty";
 import { useOpsDuty, useOpsDutyActions } from "@/services/opsDutyService";
 import { DutyCoachCards, DutyManagerList, DutyMyReports, DutySettingRow, OpsDutyDemo } from "./OpsDuty";
 import { useOpsPtReports } from "@/services/opsPtReportService";
@@ -326,6 +325,9 @@ const ManagerView = ({
 
   // PT — 브로제이 차감 기록 → 코치별 수당 (2026-10-29). PT 위탁 코치가 있는 지점만 읽는다
   const ptCoaches = data.staff.filter((s) => s.pt_freelancer);
+  //   '확인할 것'의 PT 줄(기록 확인 필요 · 오류 신고 · 차감 확인)은 지금 근무하는 코치만 — 2026-12-04 대표님 「근무자에서 빼면 확인할것에서도 빼자~」
+  //   (돈이 걸린 PT 마감 승인은 아래 ptCloseTodo 규칙 그대로 — 지급 전 수업이 있으면 뜬다)
+  const ptCoachesOn = ptCoaches.filter((c) => c.active);
   const ptQ = useOpsPtMonth(data.branch, data.month, ptCoaches.length > 0);
   // PT 기록(2026-11-11) — 켠 지점만: 코치별 확인 필요(사유 없는 차감 · 차감 대기 · 기록 없는 입장 · 늦은 기록)
   const ptRecQ = useOpsPtRecord(data.branch, { enabled: ptCoaches.length > 0, demo: ptDemo, demoManage: true });
@@ -344,10 +346,12 @@ const ManagerView = ({
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pt, data.staff, ptPay]);
-  const ptToCheck = pt ? pt.events.filter((e) => e.status === "check") : [];
+  const ptToCheck = pt
+    ? pt.events.filter((e) => e.status === "check" && !data.staff.some((s) => !s.active && s.id === e.coach_staff_id))
+    : [];
   const ptRec = useMemo(() => (ptRecQ.data?.on ? matchPtRecord(ptRecQ.data) : null), [ptRecQ.data]);
   const ptRecTodo = ptRec
-    ? ptCoaches.map((c) => ({ staff: c, n: ptCounts(ptRec, ptDemo ? PT_SAMPLE_COACH : c.id, true).total })).filter((x) => x.n > 0)
+    ? ptCoachesOn.map((c) => ({ staff: c, n: ptCounts(ptRec, ptDemo ? PT_SAMPLE_COACH : c.id, true).total })).filter((x) => x.n > 0)
     : [];
   // PT 수당 2단계(2026-11-16) — 전환 달부터는 「기록 + 차감」이 그 달 수당이다. 그 앞 달은 차감 기록 기준 그대로(미리 보기만)
   const ptRecordBasis = !ptDemo && !!ptRec && ptPayBasis(data.month, ptRec.startedOn) === "record";
@@ -392,10 +396,10 @@ const ManagerView = ({
     () => (closeSheet && ptCloseCtx ? ptCloseCtx.book.statement(closeSheet.staffId, closeSheet.month) : null),
     [closeSheet, ptCloseCtx],
   );
-  // PT 기록 오류 신고(2026-11-12) — 코치별 열린 신고. 코치가 정해지지 않은 신고는 첫 PT 코치 줄에 더한다
+  // PT 기록 오류 신고(2026-11-12) — 코치별 열린 신고. 코치가 정해지지 않은 신고는 첫 PT 코치(지금 근무하는) 줄에 더한다
   const ptRepQ = useOpsPtReports(data.branch, { enabled: !!ptRec, demo: ptDemo, demoManage: true });
   const ptRepTodo = ptRepQ.data?.available
-    ? ptCoaches
+    ? ptCoachesOn
         .map((c, i) => ({
           staff: c,
           n:
@@ -562,17 +566,10 @@ const ManagerView = ({
   const isThisMonth = data.today.slice(0, 7) === data.month.slice(0, 7);
 
   // 확인할 것 — 승인 대기 · 출근 기록 없는 날 · 시간표 밖 출근
+  //   날 줄은 지금 근무하는 사람만(근무자에서 뺀 사람은 빼고) · 코치가 신고한 날은 '출근 신고'에서 본다 — lib/opsDuty dutyCheckFlags
+  //   승인 대기(연장 · 대타 · 시간 고침)와 출근 신고는 급여가 걸려 있어 근무자에서 뺀 사람 것도 그대로 둔다
   const pending = data.entries.filter((e) => e.status === "pending");
-  const flags: Array<{ staff: OpsStaff; day: OpsDay }> = [];
-  for (const s of data.staff) {
-    for (const d of months.get(s.id)?.days ?? []) {
-      if (d.status !== "missing" && d.status !== "extra") continue;
-      // 코치가 신고한 날은 '출근 신고'에서 본다
-      if (duty && dutyLiveFor(duty.reports, s.id, d.date).length > 0) continue;
-      flags.push({ staff: s, day: d });
-    }
-  }
-  flags.sort((a, b) => b.day.date.localeCompare(a.day.date));
+  const flags = dutyCheckFlags(data.staff, months, duty?.reports ?? null);
   const shownFlags = showAll ? flags : flags.slice(0, 5);
 
   const openStaff = data.staff.find((s) => s.id === staffSheet?.staff?.id) ?? null;
