@@ -395,6 +395,35 @@ var sessionRateFor = (rates, kind, date) => {
     return pick(1)[0]?.session_rate ?? null;
   return hits[0]?.session_rate ?? null;
 };
+var ptModeSizeAt = (modes, userId, date) => {
+  if (!modes?.length || !userId)
+    return 1;
+  let best = null;
+  for (const m of modes) {
+    if (m.user_id !== userId || m.from_date > date)
+      continue;
+    if (!best || m.from_date > best.from_date)
+      best = m;
+  }
+  return best ? Math.max(1, Math.min(5, best.team_size)) : 1;
+};
+var ptTicketWithMode = (ticket, size) => {
+  if (size < 2 || classifyTicket(ticket).teamSize !== 1)
+    return ticket;
+  return `${size}:1 ${ticket ?? "PT"}`;
+};
+var applyPtModes = (d, modes, today) => {
+  if (!modes?.some((m) => m.team_size >= 2))
+    return d;
+  return {
+    ...d,
+    ...d.members ? { members: d.members.map((m) => ({ ...m, ticket: ptTicketWithMode(m.ticket, ptModeSizeAt(modes, m.user_id, today)) })) } : {},
+    ...d.events ? { events: d.events.map((e) => ({ ...e, ticket_name: ptTicketWithMode(e.ticket_name, ptModeSizeAt(modes, e.member_user_id, e.work_date)) })) } : {},
+    ...d.sessions ? {
+      sessions: d.sessions.map((s) => ({ ...s, ticket_name: ptTicketWithMode(s.ticket_name, ptModeSizeAt(modes, s.member_user_id, s.session_date)) }))
+    } : {}
+  };
+};
 var perUseRate = (rates, ticket, date) => {
   const kind = classifyTicket(ticket);
   const rate = sessionRateFor(rates, kind, date);
@@ -495,8 +524,9 @@ function buildPayTaxText(input, opts = {}) {
   }
   const pts = [];
   if (input.pt && input.pt.rates.length) {
+    const pt = applyPtModes({ members: input.pt.members, events: input.pt.events }, input.pt.modes ?? [], input.today);
     for (const st of input.staff.filter((x) => x.pt_freelancer)) {
-      const sum = computePtMonth(input.pt.events, input.pt.members, input.pt.rates, st.id);
+      const sum = computePtMonth(pt.events ?? [], pt.members ?? [], input.pt.rates, st.id);
       const g = sum.gross ?? 0;
       if (g <= 0)
         continue;

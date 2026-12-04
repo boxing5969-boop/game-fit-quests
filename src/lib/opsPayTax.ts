@@ -5,7 +5,7 @@
 // PT 수당(2026-12-04 대표님 「PT 금액도 같이 보내줘」): 근무 탭과 같은 차감 기록 기준(computePtMonth) · 3.3%(withholding33) — 따로 한 묶음.
 import { computeStaffMonth, type OpsCheckin, type OpsEntry, type OpsRule, type OpsStaff } from "./opsWork";
 import { staffPay, type PayConfirm, type StaffPayTerms } from "./opsPayroll";
-import { computePtMonth, withholding33, type OpsPtEvent, type OpsPtMember, type OpsPtRate } from "./opsPt";
+import { applyPtModes, computePtMonth, withholding33, type OpsPtEvent, type OpsPtMember, type OpsPtMemberMode, type OpsPtRate } from "./opsPt";
 
 export const PAY_TAX_MAX_CHARS = 1200;
 
@@ -21,7 +21,7 @@ export interface PayTaxInput {
   terms: (StaffPayTerms & { staff_id: string })[];
   confirms: PayConfirm[];
   /** PT 위탁 코치 수당 자료(ops_pt_month 와 같은 모양) — 없으면 PT 칸 없음 */
-  pt?: { events: OpsPtEvent[]; members: OpsPtMember[]; rates: OpsPtRate[] } | null;
+  pt?: { events: OpsPtEvent[]; members: OpsPtMember[]; rates: OpsPtRate[]; modes?: OpsPtMemberMode[] } | null;
 }
 
 export interface PayTaxResult {
@@ -88,8 +88,10 @@ export function buildPayTaxText(input: PayTaxInput, opts: { revised?: boolean } 
   }
   const pts: PtLine[] = [];
   if (input.pt && input.pt.rates.length) {
+    // 2:1 PT 회원 — 근무 탭(useOpsPtMonth)과 똑같이 수업권 이름에 「2:1」을 입힌 뒤 셈한다(2026-12-04 · 빠뜨려 240만 원이 더 크게 나갔다)
+    const pt = applyPtModes({ members: input.pt.members, events: input.pt.events }, input.pt.modes ?? [], input.today);
     for (const st of input.staff.filter((x) => x.pt_freelancer)) {
-      const sum = computePtMonth(input.pt.events, input.pt.members, input.pt.rates, st.id);
+      const sum = computePtMonth(pt.events ?? [], pt.members ?? [], input.pt.rates, st.id);
       const g = sum.gross ?? 0;
       if (g <= 0) continue;
       const w = withholding33(g);
