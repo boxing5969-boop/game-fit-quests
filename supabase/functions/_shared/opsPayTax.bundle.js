@@ -377,6 +377,86 @@ function staffPay(opts) {
   return { fromContract, holidayWeekday, insurance, weeks, statement };
 }
 
+// src/lib/opsPt.ts
+var classifyTicket = (name) => {
+  const s = (name ?? "").replace(/\s+/g, " ");
+  const sessions = Number(s.match(/(\d+)\s*회/)?.[1] ?? NaN);
+  const team = Number(s.match(/(\d+)\s*인/)?.[1] ?? NaN) || Number(s.match(/(\d+)\s*:\s*1/)?.[1] ?? NaN) || (/팀|세미|그룹/.test(s) ? 4 : 1);
+  return {
+    teamSize: team >= 1 && team <= 10 ? team : 1,
+    sessions: Number.isFinite(sessions) && sessions > 0 ? sessions : null,
+    .../수업당/.test(s) ? { perClass: true } : {}
+  };
+};
+var sessionRateFor = (rates, kind, date) => {
+  const pick = (size) => rates.filter((r) => r.team_size === size && (kind.sessions == null || r.sessions === kind.sessions) && r.valid_from <= date).sort((a, b) => b.valid_from.localeCompare(a.valid_from));
+  const hits = pick(kind.teamSize);
+  if (!hits.length && kind.teamSize === 2)
+    return pick(1)[0]?.session_rate ?? null;
+  return hits[0]?.session_rate ?? null;
+};
+var perUseRate = (rates, ticket, date) => {
+  const kind = classifyTicket(ticket);
+  const rate = sessionRateFor(rates, kind, date);
+  if (rate == null)
+    return null;
+  return kind.perClass ? rate : Math.round(rate / kind.teamSize);
+};
+var countsForPay = (e) => e.status === "auto" || e.status === "confirmed";
+var withholding33 = (gross) => {
+  const income = Math.floor(gross * 3 / 1000) * 10;
+  const local = Math.floor(income / 100) * 10;
+  return { income, local, total: income + local, net: gross - income - local };
+};
+var computePtMonth = (events, members, rates, coachId) => {
+  const mine = coachId ? events.filter((e) => e.coach_staff_id === coachId) : events;
+  const byKey = new Map;
+  const keyOf = (userId, name) => userId ?? `name:${name}`;
+  for (const m of members) {
+    byKey.set(keyOf(m.user_id, m.name), {
+      key: keyOf(m.user_id, m.name),
+      name: m.name,
+      ticket: m.ticket,
+      usedThisMonth: 0,
+      remaining: m.remaining,
+      endDate: m.end_date,
+      pay: rates ? 0 : null
+    });
+  }
+  let uses = 0;
+  let gross = 0;
+  let unpriced = 0;
+  for (const e of mine) {
+    if (!countsForPay(e))
+      continue;
+    const key = keyOf(e.member_user_id, e.member_name);
+    const row = byKey.get(key) ?? (() => {
+      const r = { key, name: e.member_name, ticket: e.ticket_name, usedThisMonth: 0, remaining: e.after, endDate: null, pay: rates ? 0 : null };
+      byKey.set(key, r);
+      return r;
+    })();
+    row.usedThisMonth += e.used;
+    uses += e.used;
+    if (rates) {
+      const per = perUseRate(rates, e.ticket_name ?? row.ticket, e.work_date);
+      if (per == null)
+        unpriced += e.used;
+      else {
+        gross += per * e.used;
+        row.pay = (row.pay ?? 0) + per * e.used;
+      }
+    }
+  }
+  const list = [...byKey.values()].filter((r) => r.usedThisMonth > 0 || r.remaining != null).sort((a, b) => b.usedThisMonth - a.usedThisMonth || (a.remaining ?? 999) - (b.remaining ?? 999) || a.name.localeCompare(b.name));
+  return {
+    uses,
+    gross: rates ? gross : null,
+    unpriced,
+    toCheck: mine.filter((e) => e.status === "check"),
+    members: list
+  };
+};
+
 // src/lib/opsPayTax.ts
 var PAY_TAX_MAX_CHARS = 1200;
 var won = (n) => Math.round(n).toLocaleString("ko-KR");
@@ -385,7 +465,7 @@ var hours = (min) => {
   const m = Math.round(min % 60);
   return m ? `${h}시간 ${m}분` : `${h}시간`;
 };
-function buildPayTaxText(input) {
+function buildPayTaxText(input, opts = {}) {
   const byId = new Map;
   for (const s of input.staff)
     byId.set(s.id, s);
@@ -413,29 +493,44 @@ function buildPayTaxText(input) {
       firstMonthSkip: s.insurance.firstMonthSkip
     });
   }
-  if (!lines.length)
+  const pts = [];
+  if (input.pt && input.pt.rates.length) {
+    for (const st of input.staff.filter((x) => x.pt_freelancer)) {
+      const sum = computePtMonth(input.pt.events, input.pt.members, input.pt.rates, st.id);
+      const g = sum.gross ?? 0;
+      if (g <= 0)
+        continue;
+      const w = withholding33(g);
+      pts.push({ name: st.name, uses: sum.uses, gross: g, tax: w.total, net: w.net });
+    }
+  }
+  if (!lines.length && !pts.length)
     return null;
   const mm = Number(input.month.slice(5, 7));
   const yy = input.month.slice(0, 4);
-  const head = `[${input.branch}] ${yy}년 ${mm}월 급여 지급 내역`;
-  const sub = "마이복서153 근무 기록으로 셈한 지급액이에요. 이 금액대로 입금했어요.";
+  const head = `[${input.branch}] ${yy}년 ${mm}월 급여 지급 내역${opts.revised ? " (수정본)" : ""}`;
+  const sub = opts.revised ? "앞서 보낸 내역을 고쳤어요. 이 내역으로 신고해 주세요." : "마이복서153 근무 기록으로 셈한 지급액이에요. 이 금액대로 입금했어요.";
   const full = (l) => l.freelance ? [`■ ${l.name} (프리랜서 3.3%)`, `입금 ${won(l.net)} · 지급 ${won(l.gross)} · 원천 ${won(l.tax)} · ${hours(l.min)}`] : [
     `■ ${l.name}`,
     `입금 ${won(l.net)} · 세전 ${won(l.gross)} · ${hours(l.min)}`,
     `기본급 ${won(l.base)} · 주휴 ${won(l.holiday)} · 4대보험 ${won(l.ins)}${l.firstMonthSkip ? "(입사월)" : ""} · 소득세 ${won(l.tax)}`
   ];
   const short = (l) => l.freelance ? [`■ ${l.name}(3.3%) 입금 ${won(l.net)} · 지급 ${won(l.gross)}`] : [`■ ${l.name} 입금 ${won(l.net)} · 세전 ${won(l.gross)}`];
-  const gross = lines.reduce((a, l) => a + l.gross, 0);
-  const net = lines.reduce((a, l) => a + l.net, 0);
-  const tail = [
-    `합계 ${lines.length}명 · 입금 ${won(net)} · 세전 ${won(gross)}`,
-    "PT 수당은 별도 정산이라 빠져 있어요."
-  ];
-  const compose = (fmt) => [head, sub, "", ...lines.flatMap(fmt), "", ...tail].join(`
+  const ptFull = (p) => [`■ ${p.name} PT ${p.uses}회`, `입금 ${won(p.net)} · 수당 ${won(p.gross)} · 3.3% ${won(p.tax)}`];
+  const ptShort = (p) => [`■ ${p.name} PT ${p.uses}회 입금 ${won(p.net)} · 수당 ${won(p.gross)}`];
+  const ptBlock = (fmt) => pts.length ? ["", "[PT 수당 · 프리랜서 3.3%]", ...pts.flatMap(fmt)] : [];
+  const payGross = lines.reduce((a, l) => a + l.gross, 0);
+  const payNet = lines.reduce((a, l) => a + l.net, 0);
+  const ptGross = pts.reduce((a, p) => a + p.gross, 0);
+  const ptNet = pts.reduce((a, p) => a + p.net, 0);
+  const gross = payGross + ptGross;
+  const net = payNet + ptNet;
+  const tail = pts.length ? [`급여 ${lines.length}명 입금 ${won(payNet)} · PT ${pts.length}명 입금 ${won(ptNet)}`, `총 입금 ${won(net)} · 세전 ${won(gross)}`] : [`합계 ${lines.length}명 · 입금 ${won(net)} · 세전 ${won(gross)}`];
+  const compose = (fmt, pf = ptFull) => [head, sub, "", ...lines.flatMap(fmt), ...ptBlock(pf), "", ...tail].join(`
 `);
   let text = compose(full);
   if (text.length > PAY_TAX_MAX_CHARS)
-    text = compose(short);
+    text = compose(short, ptShort);
   if (text.length > PAY_TAX_MAX_CHARS) {
     const more = "…(나머지는 마이복서153 운영본부 > 근무)";
     const body = [head, sub, ""];
@@ -446,10 +541,10 @@ function buildPayTaxText(input) {
         break;
       body.push(...short(l));
     }
-    text = [...body, more, "", ...tail].join(`
+    text = [...body, more, ...ptBlock(ptShort), "", ...tail].join(`
 `);
   }
-  return { text, people: lines.length, gross, net };
+  return { text, people: lines.length + pts.length, gross, net };
 }
 export {
   PAY_TAX_MAX_CHARS,

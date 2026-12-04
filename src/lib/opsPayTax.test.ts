@@ -23,7 +23,7 @@ describe("세무 담당자 급여 카톡 글", () => {
     expect(r.text).toContain("입금 ");
     expect(r.text).toContain("■ 가나0");
     expect(r.text).toContain("합계 2명");
-    expect(r.text).toContain("PT 수당은 별도");
+    expect(r.text).not.toContain("PT 수당");
     expect(r.text.length).toBeLessThanOrEqual(PAY_TAX_MAX_CHARS);
     expect(r.gross).toBeGreaterThan(r.net);
   });
@@ -31,6 +31,27 @@ describe("세무 담당자 급여 카톡 글", () => {
     const r = buildPayTaxText(input(40))!;
     expect(r.text.length).toBeLessThanOrEqual(PAY_TAX_MAX_CHARS);
     expect(r.text).toContain("합계 40명");
+  });
+  it("PT 위탁 코치는 PT 수당 칸 · 3.3% · 총 입금", () => {
+    const base = input(1);
+    const coach = staff("c1", "마바", { kind: "freelancer", pay_type: "none", hourly_wage: null, pt_freelancer: true });
+    const ev = (id: string) => ({ id, member_user_id: "u1", member_name: "합성회원", ticket_name: "PT 10회", before: 10, after: 9, used: 1, kind: "use", status: "auto", coach_staff_id: "c1", work_date: "2026-11-10", detected_at: "2026-11-10T10:00:00Z", note: null });
+    const r = buildPayTaxText(
+      {
+        ...base,
+        staff: [...base.staff, coach],
+        pt: {
+          events: [ev("e1"), ev("e2")] as never,
+          members: [{ user_id: "u1", name: "합성회원", ticket: "PT 10회", remaining: 8, end_date: null, checked_at: null }] as never,
+          rates: [{ team_size: 1, sessions: 10, session_rate: 30000, valid_from: "2026-01-01" }] as never,
+        },
+      },
+      { revised: true },
+    )!;
+    expect(r.text).toContain("(수정본)");
+    expect(r.text).toContain("[PT 수당 · 프리랜서 3.3%]");
+    expect(r.text).toContain("■ 마바 PT 2회");
+    expect(r.text).toContain("총 입금");
   });
   it("근무자가 없으면 null", () => {
     expect(buildPayTaxText(input(0))).toBeNull();

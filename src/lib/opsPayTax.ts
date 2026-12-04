@@ -1,9 +1,11 @@
 // 세무 담당자 급여 카톡 글 (2026-12-04)
 // 지난달 근무 기록 → 근무자별 시간 · 기본급 · 주휴 · 세전 · 공제 · 실수령 → 1,200자 안 카톡 한 통.
 // 화면(근무 탭 급여 명세)과 같은 셈(computeStaffMonth · staffPay)을 그대로 쓴다 — 숫자 이원화 금지.
-// 서버(Edge Function ops-pay-tax)는 이 파일을 묶어서(bun build) 쓴다. PT 수당은 넣지 않는다(따로 정산).
+// 서버(Edge Function ops-pay-tax)는 이 파일을 묶어서(bun build) 쓴다.
+// PT 수당(2026-12-04 대표님 「PT 금액도 같이 보내줘」): 근무 탭과 같은 차감 기록 기준(computePtMonth) · 3.3%(withholding33) — 따로 한 묶음.
 import { computeStaffMonth, type OpsCheckin, type OpsEntry, type OpsRule, type OpsStaff } from "./opsWork";
 import { staffPay, type PayConfirm, type StaffPayTerms } from "./opsPayroll";
+import { computePtMonth, withholding33, type OpsPtEvent, type OpsPtMember, type OpsPtRate } from "./opsPt";
 
 export const PAY_TAX_MAX_CHARS = 1200;
 
@@ -18,6 +20,8 @@ export interface PayTaxInput {
   checkins: OpsCheckin[];
   terms: (StaffPayTerms & { staff_id: string })[];
   confirms: PayConfirm[];
+  /** PT 위탁 코치 수당 자료(ops_pt_month 와 같은 모양) — 없으면 PT 칸 없음 */
+  pt?: { events: OpsPtEvent[]; members: OpsPtMember[]; rates: OpsPtRate[] } | null;
 }
 
 export interface PayTaxResult {
@@ -48,7 +52,15 @@ interface Line {
   firstMonthSkip: boolean;
 }
 
-export function buildPayTaxText(input: PayTaxInput): PayTaxResult | null {
+interface PtLine {
+  name: string;
+  uses: number;
+  gross: number;
+  tax: number;
+  net: number;
+}
+
+export function buildPayTaxText(input: PayTaxInput, opts: { revised?: boolean } = {}): PayTaxResult | null {
   const byId = new Map<string, OpsStaff>();
   for (const s of input.staff) byId.set(s.id, s);
   const ctx = { rules: input.rules, entries: input.entries, checkins: input.checkins, staffById: byId, today: input.today };
@@ -74,12 +86,24 @@ export function buildPayTaxText(input: PayTaxInput): PayTaxResult | null {
       firstMonthSkip: s.insurance.firstMonthSkip,
     });
   }
-  if (!lines.length) return null;
+  const pts: PtLine[] = [];
+  if (input.pt && input.pt.rates.length) {
+    for (const st of input.staff.filter((x) => x.pt_freelancer)) {
+      const sum = computePtMonth(input.pt.events, input.pt.members, input.pt.rates, st.id);
+      const g = sum.gross ?? 0;
+      if (g <= 0) continue;
+      const w = withholding33(g);
+      pts.push({ name: st.name, uses: sum.uses, gross: g, tax: w.total, net: w.net });
+    }
+  }
+  if (!lines.length && !pts.length) return null;
 
   const mm = Number(input.month.slice(5, 7));
   const yy = input.month.slice(0, 4);
-  const head = `[${input.branch}] ${yy}년 ${mm}월 급여 지급 내역`;
-  const sub = "마이복서153 근무 기록으로 셈한 지급액이에요. 이 금액대로 입금했어요.";
+  const head = `[${input.branch}] ${yy}년 ${mm}월 급여 지급 내역${opts.revised ? " (수정본)" : ""}`;
+  const sub = opts.revised
+    ? "앞서 보낸 내역을 고쳤어요. 이 내역으로 신고해 주세요."
+    : "마이복서153 근무 기록으로 셈한 지급액이에요. 이 금액대로 입금했어요.";
 
   // 입금액을 맨 앞에 — 세무 담당자는 이 금액으로 신고한다(2026-12-04 대표님)
   const full = (l: Line) =>
@@ -95,16 +119,24 @@ export function buildPayTaxText(input: PayTaxInput): PayTaxResult | null {
       ? [`■ ${l.name}(3.3%) 입금 ${won(l.net)} · 지급 ${won(l.gross)}`]
       : [`■ ${l.name} 입금 ${won(l.net)} · 세전 ${won(l.gross)}`];
 
-  const gross = lines.reduce((a, l) => a + l.gross, 0);
-  const net = lines.reduce((a, l) => a + l.net, 0);
-  const tail = [
-    `합계 ${lines.length}명 · 입금 ${won(net)} · 세전 ${won(gross)}`,
-    "PT 수당은 별도 정산이라 빠져 있어요.",
-  ];
+  const ptFull = (p: PtLine) => [`■ ${p.name} PT ${p.uses}회`, `입금 ${won(p.net)} · 수당 ${won(p.gross)} · 3.3% ${won(p.tax)}`];
+  const ptShort = (p: PtLine) => [`■ ${p.name} PT ${p.uses}회 입금 ${won(p.net)} · 수당 ${won(p.gross)}`];
+  const ptBlock = (fmt: (p: PtLine) => string[]) => (pts.length ? ["", "[PT 수당 · 프리랜서 3.3%]", ...pts.flatMap(fmt)] : []);
 
-  const compose = (fmt: (l: Line) => string[]) => [head, sub, "", ...lines.flatMap(fmt), "", ...tail].join("\n");
+  const payGross = lines.reduce((a, l) => a + l.gross, 0);
+  const payNet = lines.reduce((a, l) => a + l.net, 0);
+  const ptGross = pts.reduce((a, p) => a + p.gross, 0);
+  const ptNet = pts.reduce((a, p) => a + p.net, 0);
+  const gross = payGross + ptGross;
+  const net = payNet + ptNet;
+  const tail = pts.length
+    ? [`급여 ${lines.length}명 입금 ${won(payNet)} · PT ${pts.length}명 입금 ${won(ptNet)}`, `총 입금 ${won(net)} · 세전 ${won(gross)}`]
+    : [`합계 ${lines.length}명 · 입금 ${won(net)} · 세전 ${won(gross)}`];
+
+  const compose = (fmt: (l: Line) => string[], pf: (p: PtLine) => string[] = ptFull) =>
+    [head, sub, "", ...lines.flatMap(fmt), ...ptBlock(pf), "", ...tail].join("\n");
   let text = compose(full);
-  if (text.length > PAY_TAX_MAX_CHARS) text = compose(short);
+  if (text.length > PAY_TAX_MAX_CHARS) text = compose(short, ptShort);
   if (text.length > PAY_TAX_MAX_CHARS) {
     // 그래도 넘치면(근무자가 아주 많을 때) 앞사람부터 넣고 나머지는 앱에서
     const more = "…(나머지는 마이복서153 운영본부 > 근무)";
@@ -114,7 +146,7 @@ export function buildPayTaxText(input: PayTaxInput): PayTaxResult | null {
       if ([...next, "", ...tail, more].join("\n").length > PAY_TAX_MAX_CHARS) break;
       body.push(...short(l));
     }
-    text = [...body, more, "", ...tail].join("\n");
+    text = [...body, more, ...ptBlock(ptShort), "", ...tail].join("\n");
   }
-  return { text, people: lines.length, gross, net };
+  return { text, people: lines.length + pts.length, gross, net };
 }

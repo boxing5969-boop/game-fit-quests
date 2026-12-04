@@ -5,7 +5,7 @@
 //   - 보낼 지점 = 153OS 쪽 PAYROLL_TAX_CONTACTS 에 세무 담당자가 있는 지점(지금 선릉역점). 받는 번호는 153OS 만 안다.
 // 글은 앱 근무 탭과 같은 셈(_shared/opsPayTax.bundle.js = src/lib/opsPayTax.ts 묶음). PT 수당은 넣지 않는다.
 // 153OS 가 세무 담당자와 함께 대표님께도 같은 글을 한 통 보낸다(사본 · 2026-12-04).
-// body { branch?, month?: 'YYYY-MM', dry?: true, owner_copy?: true } — owner_copy 면 이미 보낸 달도 대표님 사본만 다시(기록 안 남김). — dry 면 보내지 않고 글자 수 · 사람 수만(이름 · 금액 없음).
+// body { branch?, month?: 'YYYY-MM', dry?: true, owner_copy?: true, resend?: true } — owner_copy 면 이미 보낸 달도 대표님 사본만 다시(기록 안 남김). — dry 면 보내지 않고 글자 수 · 사람 수만(이름 · 금액 없음).
 // 로그에는 지점 · 결과 코드만.
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -39,6 +39,8 @@ Deno.serve(async (req) => {
   const body: any = await req.json().catch(() => ({}));
   const dry = body?.dry === true;
   const ownerCopy = body?.owner_copy === true;
+  // resend — 근무 탭을 고친 뒤 그 달을 「수정본」으로 세무 담당자 + 대표님께 다시(2026-12-04)
+  const resend = body?.resend === true;
   const month = MONTH.test(String(body?.month ?? "")) ? `${body.month}-01` : prevMonthKst();
   const branches = body?.branch ? TAX_BRANCHES.filter((b) => b === body.branch) : TAX_BRANCHES;
   const out: any[] = [];
@@ -51,12 +53,20 @@ Deno.serve(async (req) => {
       continue;
     }
     const { data: done } = await app.from("ops_pay_remind_log").select("kind").eq("branch_name", branch).eq("month", data.month).eq("kind", "tax_monthly").maybeSingle();
-    if (done && !ownerCopy) {
+    if (done && !ownerCopy && !resend) {
       out.push({ branch, code: "ALREADY_SENT" });
       continue;
     }
+    // PT 수당(차감 기록 기준) — 못 읽으면 PT 칸 없이 보내지 않고 멈춘다(세무 신고가 빠지지 않게)
+    const { data: pt, error: ptErr } = await app.rpc("_ops_pay_tax_pt", { p_branch: branch, p_month: data.month });
+    if (ptErr || !pt) {
+      console.error("[ops-pay-tax] pt", branch, ptErr?.code);
+      out.push({ branch, code: "PT_DATA_FAILED" });
+      continue;
+    }
     const r = buildPayTaxText(
-      { branch, month: data.month, today: data.today, staff: data.staff, rules: data.rules, entries: data.entries, checkins: data.checkins, terms: data.terms, confirms: data.confirms },
+      { branch, month: data.month, today: data.today, staff: data.staff, rules: data.rules, entries: data.entries, checkins: data.checkins, terms: data.terms, confirms: data.confirms, pt },
+      { revised: resend && !!done },
     );
     if (!r) {
       out.push({ branch, code: "NO_PAY" });
@@ -81,7 +91,7 @@ Deno.serve(async (req) => {
     }
     // 먼저 기록(두 번 보내지 않게) → 보내기 실패면 기록을 지워 다음 날 다시
     const logKind = "tax_monthly";
-    const { error: insErr } = await app.from("ops_pay_remind_log").insert({ branch_name: branch, month: data.month, kind: logKind });
+    const { error: insErr } = done ? { error: null } : await app.from("ops_pay_remind_log").insert({ branch_name: branch, month: data.month, kind: logKind });
     if (insErr) {
       out.push({ branch, code: "ALREADY_SENT" });
       continue;
@@ -101,13 +111,13 @@ Deno.serve(async (req) => {
       ok = false;
     }
     if (!ok) {
-      await app.from("ops_pay_remind_log").delete().eq("branch_name", branch).eq("month", data.month).eq("kind", logKind);
+      if (!done) await app.from("ops_pay_remind_log").delete().eq("branch_name", branch).eq("month", data.month).eq("kind", logKind);
       console.error("[ops-pay-tax] send failed", branch, status);
       out.push({ branch, code: "SEND_FAILED", status });
       continue;
     }
     console.log("[ops-pay-tax] sent", branch, r.text.length);
-    out.push({ branch, code: "SENT", chars: r.text.length, people: r.people });
+    out.push({ branch, code: resend && done ? "RESENT" : "SENT", chars: r.text.length, people: r.people });
   }
   return json({ ok: true, month, results: out });
 });
