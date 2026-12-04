@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPayStatement, estimateIncomeTax, floor10, holidayPayTotal, holidayWeeks, insuranceDeduction } from "./opsPayroll";
+import { afterDurunuri, buildPayStatement, durunuriActive, durunuriEnd, estimateIncomeTax, floor10, holidayPayTotal, holidayWeeks, insuranceDeduction } from "./opsPayroll";
 
 // 11월 2026 — 11/2(월) 입사 · 월~금 하루 6시간(주 30시간) · 시급 15,000원 (대표님 12/4 유현동 님 화면)
 const novDays = () => {
@@ -102,5 +102,38 @@ describe("소득세 예상 · 명세", () => {
     expect(s).toMatchObject({ incomeTax: 21000, localTax: 2100, taxConfirmed: true, net: 2_130_000 - 19170 - 23100 });
     const f = buildPayStatement({ basePay: 1_000_000, holidayPay: 0, freelance: true, insurance: { employment: false, pension: false, health: false }, month: "2026-11-01", startDate: null });
     expect(f).toMatchObject({ incomeTax: 30000, localTax: 3000, net: 967000 });
+  });
+});
+
+describe("두루누리 (2026-12-04 대표님 「체크하면 적용 · 안 하면 적용 안 함」)", () => {
+  const all = { employment: true, pension: true, health: true };
+  it("체크한 달부터 36개월만", () => {
+    expect(durunuriActive("2026-12-01", "2026-12-01")).toBe(true);
+    expect(durunuriActive("2026-11-01", "2026-12-01")).toBe(false);
+    expect(durunuriActive("2029-11-01", "2026-12-01")).toBe(true);
+    expect(durunuriActive("2029-12-01", "2026-12-01")).toBe(false);
+    expect(durunuriActive("2026-12-01", null)).toBe(false);
+    expect(durunuriEnd("2026-12-01")).toBe("2029-11");
+  });
+  it("국민연금 · 고용보험만 20% — 건강보험 · 장기요양은 그대로", () => {
+    const off = insuranceDeduction(2_130_000, all, "2026-12-01", "2026-11-02");
+    const on = insuranceDeduction(2_130_000, all, "2026-12-01", "2026-11-02", true);
+    expect(on.pension).toBe(afterDurunuri(off.pension));
+    expect(on.employment).toBe(afterDurunuri(off.employment));
+    expect(on.health).toBe(off.health);
+    expect(on.ltc).toBe(off.ltc);
+    expect(on.durunuri).toBe(true);
+    expect(on.durunuriSaved).toBe(off.total - on.total);
+    expect(off.durunuriSaved).toBe(0);
+    expect(afterDurunuri(101_170)).toBe(101_170 - 80_930);
+  });
+  it("명세 — 체크 안 하면 예전 그대로 · 체크하면 실수령이 는다", () => {
+    const a = { basePay: 2_000_000, holidayPay: 0, freelance: false, insurance: all, month: "2026-12-01", startDate: "2026-10-01" };
+    const off = buildPayStatement(a);
+    const on = buildPayStatement({ ...a, durunuri: true });
+    expect(on.net - off.net).toBe(on.insurance.durunuriSaved);
+    expect(buildPayStatement({ ...a, durunuri: false }).net).toBe(off.net);
+    // 업무위탁은 두루누리와 상관없음
+    expect(buildPayStatement({ ...a, freelance: true, durunuri: true }).insurance.durunuri).toBe(false);
   });
 });
