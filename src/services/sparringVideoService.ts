@@ -589,6 +589,8 @@ export interface SelfStatus {
   audio_me?: boolean;
   /** 12-03 스파링 소리까지 동의(새 판 sa2) */
   audio_all_me?: boolean;
+  /** 12-04 우리 지점 링 영상에 소리를 넣나(서버 스위치 app_settings sparvid_ring_audio · 처음엔 꺼짐) — false 면 소리 줄 · 🔊 표시를 숨긴다 */
+  ring_audio?: boolean;
   /** 12-03 같이 찍힌 스파링 영상 자동으로 받기 */
   auto_accept?: boolean;
   incoming?: SelfIncoming[];
@@ -690,6 +692,8 @@ export interface AudioMy {
   reason?: string | null;
   /** 우리 지점 코치님 · 운영진 */
   staff?: boolean;
+  /** 12-04 우리 지점 링 영상에 소리를 넣나 — false 면 「영상 소리」 줄을 숨긴다(동의는 그대로 남음) */
+  ring_audio?: boolean;
   agreed_at?: string | null;
 }
 

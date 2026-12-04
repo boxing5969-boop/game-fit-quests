@@ -1,9 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import { writeFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ role: "super_admin" as string }));
+// 링 카메라 지점인가(「영상 찍기」 칸) — 기본은 꺼짐(예전 시험과 같다)
+const ring = vi.hoisted(() => ({ rec: false }));
+vi.mock("@/services/ringcamOn", () => ({ useRingRecOn: () => ring.rec, useRingCamOn: () => false }));
 
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ user: { id: "u-test" }, profile: { diet_program_enabled: false }, role: auth.role }),
@@ -38,6 +42,7 @@ const saved = () => JSON.parse(localStorage.getItem("153menu:layout:u-test") ?? 
 beforeEach(() => {
   localStorage.clear();
   auth.role = "super_admin";
+  ring.rec = false;
 });
 afterEach(() => {
   document.body.removeAttribute("data-menu-dragging");
@@ -120,5 +125,29 @@ describe("전체 메뉴 편집 — 아이폰처럼 옮기고 빼고 바로가기
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// 영상 칸 (2026-12-04 대표님 「메뉴를 만들어서 회원님들이 본인의 영상을 볼수있도록 하자」)
+describe("전체 메뉴 — 영상 칸", () => {
+  const order = (...labels: string[]) => {
+    const text = document.body.textContent ?? "";
+    return labels.map((l) => text.indexOf(l));
+  };
+  it("링 카메라 지점 회원 — MY복서 다음 「영상 찍기」 · 「내 영상」 · 로드맵", () => {
+    auth.role = "member";
+    ring.rec = true;
+    renderGrid();
+    const dir = process.env.SNAP_DIR;
+    if (dir) writeFileSync(`${dir}/menu-member.html`, document.body.innerHTML);
+    const idx = order("MY복서", "영상 찍기", "내 영상", "로드맵");
+    expect(idx.every((i) => i >= 0)).toBe(true);
+    expect([...idx].sort((a, b) => a - b)).toEqual(idx);
+  });
+  it("링 카메라가 없는 지점 회원 — 「내 영상」만", () => {
+    auth.role = "member";
+    renderGrid();
+    expect(screen.queryByText("영상 찍기")).toBeNull();
+    expect(screen.getByText("내 영상")).toBeInTheDocument();
   });
 });

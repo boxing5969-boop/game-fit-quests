@@ -6,7 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // 🎥 훈련 영상 줄 — 12-03 밤 대표님 「간편하게 … 직관적이고」: 작은 [찍기·받기] 대신 큰 단추 「● 지금 찍기」 · 「끝나고 받기」
 //    → 링 영상 창을 그 칸으로 바로 연다 (docs/features/64-스파링-영상.md)
 
-const state = vi.hoisted(() => ({ self: { available: true, checked_in: true } as Record<string, unknown> | null }));
+const state = vi.hoisted(() => ({
+  self: { available: true, checked_in: true } as Record<string, unknown> | null,
+  mine: [] as Record<string, unknown>[],
+}));
 
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ user: { id: "u1" }, role: "member", profile: { name: "이용희", nickname: "" } }),
@@ -14,7 +17,7 @@ vi.mock("@/contexts/AuthContext", () => ({
 vi.mock("@/services/sparringVideoService", () => {
   const empty = () => ({ data: [], isFetched: true, isSuccess: true, refetch: vi.fn() });
   return {
-    useMySparringVideos: empty,
+    useMySparringVideos: () => ({ data: state.mine, isFetched: true, isSuccess: true, refetch: vi.fn() }),
     useSharedVideos: empty,
     useReported: () => ({ data: [], isFetched: true, isSuccess: false }),
     useFeedbackRequests: () => ({ data: [], isFetched: true, isSuccess: false }),
@@ -48,6 +51,7 @@ const renderEntry = (url = "/missions") =>
 describe("SparringVideoEntry — 큰 단추 두 개", () => {
   beforeEach(() => {
     state.self = { available: true, checked_in: true };
+    state.mine = [];
   });
 
   it("링 카메라 지점이면 「● 지금 찍기」 · 「끝나고 받기」 — 누르면 그 칸으로 연다", () => {
@@ -83,6 +87,28 @@ describe("SparringVideoEntry — 큰 단추 두 개", () => {
   it("알림 주소(?selfrec=<요청 id>)는 칸을 정하지 않는다", () => {
     renderEntry("/missions?selfrec=r9");
     expect(screen.getByTestId("rec-sheet")).toHaveTextContent("none");
+  });
+
+  it("전체 메뉴 「내 영상」(?sparvid=mine)으로 들어오면 목록이 「내 영상」 칸으로 열린다 (12-04)", () => {
+    renderEntry("/missions?sparvid=mine");
+    const dialog = screen.getByRole("dialog", { name: "훈련 영상" });
+    expect(within(dialog).getByRole("tab", { name: /내 영상/ })).toHaveAttribute("aria-selected", "true");
+    expect(within(dialog).getByText(/지금 찍기」로 찍으면 몇 분 뒤 여기로 와요/)).toBeInTheDocument();
+  });
+
+  it("내 영상이 있으면 그 목록 — 링 영상 · 피드백 수가 보인다", () => {
+    const base = { provider: "storage", external_id: "x", title: null, branch: "153복싱짐 선릉역점", match_code: null, rounds: null,
+      my_share_ok: false, others_share_ok: null, poster_path: null, status: "ready" };
+    state.mine = [
+      { ...base, video_id: "v1", kind: "mitt", recorded_at: "2026-12-04T09:31:00+09:00", opponent_name: null, comment_count: 0 },
+      { ...base, video_id: "v2", kind: "sparring", recorded_at: "2026-12-03T21:40:00+09:00", opponent_name: "김민수", comment_count: 2 },
+    ];
+    renderEntry("/missions?sparvid=mine");
+    const dialog = screen.getByRole("dialog", { name: "훈련 영상" });
+    snap("entry-mine");
+    expect(within(dialog).getByRole("tab", { name: "내 영상 2" })).toHaveAttribute("aria-selected", "true");
+    expect(within(dialog).getByText("이용희 vs 김민수")).toBeInTheDocument();
+    expect(within(dialog).getByText("코치 피드백 2")).toBeInTheDocument();
   });
 
   it("링 카메라가 없는 지점은 큰 단추 없이 「+ 올리기」만", () => {

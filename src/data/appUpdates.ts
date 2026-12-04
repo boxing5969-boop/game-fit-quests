@@ -20,6 +20,20 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261204-my-videos-menu",
+    date: "2026-12-04",
+    title: "전체 메뉴에 「내 영상」이 생겼어요",
+    lines: ["내가 찍은 · 받은 · 올린 훈련 영상을 한 번에 봐요", "코치님 피드백도 거기서 바로 확인해요"],
+    link: { to: "/missions?sparvid=mine", label: "내 영상 보기" },
+  },
+  {
+    id: "20261204-ring-sound-off",
+    date: "2026-12-04",
+    title: "링 영상 소리는 잠시 꺼 두었어요",
+    lines: ["링 밖 소리가 더 크게 들어가 영상이 소리 없이 와요", "「영상 소리」 동의는 그대로 남아 있어요"],
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261204-ops-pay-statement",
     date: "2026-12-04",
     title: "근무 탭 — 내 급여 명세(주휴수당 · 4대보험 · 실수령)",

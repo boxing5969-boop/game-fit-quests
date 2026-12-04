@@ -64,13 +64,16 @@ describe("전체 메뉴 — 지점 회의실 칸", () => {
 });
 
 describe("전체 메뉴 — 로드맵 칸 (2026-10-30 대표님 \"로드맵 메뉴가 안 보여\")", () => {
-  it("회원 메뉴 2번째 칸 — MY복서 바로 다음", () => {
+  // 2026-12-04 그 앞에 영상 칸(대표님 「메뉴를 만들어서 회원님들이 본인의 영상을 볼수있도록 하자」) — 회원은 MY복서 · 내 영상 다음
+  it("회원 메뉴 3번째 칸 — MY복서 · 내 영상 다음", () => {
     const entries = buildAppMenu({ diet: false, staff: false, office: false });
-    const second = entries[1];
-    expect(second && "path" in second ? [second.path, second.label] : null).toEqual(["/rank-up", "로드맵"]);
+    const third = entries[2];
+    expect(entries[1] && "path" in entries[1] ? entries[1].path : null).toBe("/missions?sparvid=mine");
+    expect(third && "path" in third ? [third.path, third.label] : null).toEqual(["/rank-up", "로드맵"]);
   });
-  it("코치진에게도 보인다 — 153운영본부 다음", () => {
+  it("코치진에게도 보인다 — 153운영본부 · 내 영상 다음", () => {
     const paths = flatAppMenu({ diet: false, staff: true, office: true }).map((m) => m.path);
-    expect(paths.indexOf("/rank-up")).toBe(paths.indexOf("/office") + 1);
+    expect(paths.indexOf("/missions?sparvid=mine")).toBe(paths.indexOf("/office") + 1);
+    expect(paths.indexOf("/rank-up")).toBe(paths.indexOf("/office") + 2);
   });
 });

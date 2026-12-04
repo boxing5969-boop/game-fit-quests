@@ -133,6 +133,22 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
     expect(screen.getByRole("switch", { name: "같이 찍힌 영상 자동으로 받기" })).toBeInTheDocument();
   });
 
+  it("링 소리 스위치가 꺼진 지점(ring_audio false) — 「소리 없이 와요」 · 사람 줄 🔊 없음 (12-04)", () => {
+    const { unmount } = renderSheet(base, { initialMode: "live" });
+    fireEvent.click(screen.getByRole("button", { name: /^🥊 스파링/ }));
+    expect(screen.getByRole("button", { name: /김지온/ })).toHaveTextContent("🔊");
+    unmount();
+    renderSheet({ ...base, ring_audio: false }, { initialMode: "live" });
+    expect(screen.getByRole("button", { name: /설정 · 소리 · 자동 받기/ })).toHaveTextContent("소리 없이 와요");
+    fireEvent.click(screen.getByRole("button", { name: /^🥊 스파링/ }));
+    expect(screen.getByRole("button", { name: /김지온/ })).not.toHaveTextContent("🔊");
+    expect(screen.queryByText(/🔊 = 소리 동의/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /설정 · 소리 · 자동 받기/ }));
+    snap("live-sound-off");
+    expect(screen.getByText(/지금은 링 영상에 소리를 넣지 않아요/)).toBeInTheDocument();
+    expect(screen.getByText(/지금은 소리 없이 와요/)).toBeInTheDocument();
+  });
+
   it("스파링 — 누구랑 했는지 고르고 받기 → 서버에 그 10분 · 상대", async () => {
     mocks.afterRequest.mockResolvedValue({ ok: true, status: "pending", request_id: "r1", partner_name: "함은미", expires_at: "", when: "오늘 12:08~12:18" });
     renderSheet(base);

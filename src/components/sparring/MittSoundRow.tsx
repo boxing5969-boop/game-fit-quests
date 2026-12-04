@@ -8,6 +8,8 @@
  *   켜기 전에 알림(MITT_AUDIO_POINTS)을 펼쳐 보여 주고 「동의하고 켜기」로만 켠다 · 끄기는 한 번 더 묻고 바로.
  *   쓰는 곳: 회원 셀프 촬영(SelfRecordSheet 미트) · 「내 영상」 맨 위 · 링 카메라 창(코치님).
  *   만 18세 미만 · 보호자 계정은 켤 수 없다(서버도 막음).
+ *   12-04 대표님 「소리는 끄거나 링위 소리만 … 링밖에 소리가 더 잘들려서 그리고 소리 음질이 너무 안좋아」 → 링 소리 스위치
+ *   (app_settings sparvid_ring_audio · 처음엔 꺼짐)가 꺼진 지점은 이 줄을 숨긴다(서버 ring_audio false). 동의 기록은 그대로 남는다.
  */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -23,7 +25,8 @@ const MittSoundRow = ({ who: whoProp = "member", className }: { who?: "member" |
   const [open, setOpen] = useState<null | "on" | "off">(null);
   const [busy, setBusy] = useState(false);
   const d = q.data;
-  if (!d) return null;
+  // 우리 지점 링 영상에 소리를 넣지 않는 동안(서버 스위치)은 동의 줄도 숨긴다 — 켜도 소리가 안 들어가 헷갈리기만 한다
+  if (!d || d.ring_audio === false) return null;
   // 코치용 줄은 서버가 우리 지점 코치님 · 운영진이라고 한 분에게만 — 회원이 옛 링크로 링 카메라 창을 열어도 회원 문구로 (2026-12-03 검수)
   const who = whoProp === "coach" && d.staff ? "coach" : "member";
 

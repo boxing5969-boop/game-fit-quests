@@ -745,8 +745,11 @@ const Body = ({
   );
   // 코치님이 회원 미트를 찍으면 소리는 그 회원도 동의했을 때만(회원 미트 소리 동의는 목록에 없어 서버가 정한다)
   const staffTarget = liveMode ? liveTarget : afterTarget;
-  const audioPreview =
-    kind === "mitt" && staff && staffTarget?.user_id
+  // 12-04 링 소리 스위치(서버 app_settings sparvid_ring_audio · 처음엔 꺼짐)가 꺼진 지점 — 소리 줄 · 🔊 표시를 다 숨긴다
+  const ringAudio = s?.ring_audio !== false;
+  const audioPreview = !ringAudio
+    ? { on: false, text: "소리 없이 와요 · 지금은 링 영상에 소리를 넣지 않아요" }
+    : kind === "mitt" && staff && staffTarget?.user_id
       ? s?.audio_me
         ? { on: false, text: `${staffTarget.name} 님도 「영상 소리」를 켰으면 미트 소리도 담겨요` }
         : mittAudioPreview(false, null)
@@ -1093,7 +1096,7 @@ const Body = ({
               >
                 {on && <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />}
                 <span className="min-w-0 flex-1 truncate text-label font-bold text-foreground">{c.name}</span>
-                <span className="shrink-0 text-micro text-muted-foreground">{c.audio_ok ? "🔊" : c.title}</span>
+                <span className="shrink-0 text-micro text-muted-foreground">{ringAudio && c.audio_ok ? "🔊" : c.title}</span>
               </button>
             );
           })}
@@ -1125,7 +1128,7 @@ const Body = ({
             <PersonRow
               key={c.user_id}
               name={c.name}
-              side={c.audio_all ? `🔊 ${c.title}` : c.title}
+              side={ringAudio && c.audio_all ? `🔊 ${c.title}` : c.title}
               coach
               on={p?.user_id === c.user_id}
               onClick={() => setP(p?.user_id === c.user_id ? null : { user_id: c.user_id, name: c.name, coach: true, audio_all: !!c.audio_all })}
@@ -1135,7 +1138,7 @@ const Body = ({
             <PersonRow
               key={x.user_id}
               name={x.name}
-              side={`${x.audio_all ? "🔊 " : ""}${hhmmOf(x.checked_in_at)} 출석`}
+              side={`${ringAudio && x.audio_all ? "🔊 " : ""}${hhmmOf(x.checked_in_at)} 출석`}
               on={p?.user_id === x.user_id}
               onClick={() => setP(p?.user_id === x.user_id ? null : { user_id: x.user_id, name: x.name, audio_all: !!x.audio_all })}
             />
@@ -1314,7 +1317,7 @@ const Body = ({
                       ? "영상 동의가 없는 분이 있어 영상으로 만들지 않아요"
                       : done.forMember
                         ? `${done.forMember} 님 「내 영상」에 들어가요 · 처음엔 ${done.forMember} 님만 봐요 · 다 되면 알림이 가요`
-                        : `${done.auto ? `${done.name} 님이 「자동으로 받기」를 켜 두셔서 바로 만들어요 · ` : ""}「훈련 영상 › 내 영상」에 들어와요 · 다 되면 알림이 가요 · 처음엔 나만 보여요${done.audio ? " · 🔊 소리도 담겨요" : ""}`}
+                        : `${done.auto ? `${done.name} 님이 「자동으로 받기」를 켜 두셔서 바로 만들어요 · ` : ""}「내 영상」에 들어와요 · 다 되면 알림이 가요 · 처음엔 나만 보여요${done.audio ? " · 🔊 소리도 담겨요" : ""}`}
                 </p>
                 <div className={cn("mt-3 grid gap-2", done.forMember ? "grid-cols-1" : "grid-cols-2")}>
                   <button
@@ -1435,7 +1438,7 @@ const Body = ({
                       livePartner,
                       setLivePartner,
                       "오늘 출석한 다른 회원님이 아직 없어요",
-                      "누르면 바로 찍어요 · 끝나면 상대가 한 번 확인해요(「자동으로 받기」를 켠 분은 바로) · 🔊 = 소리 동의",
+                      `누르면 바로 찍어요 · 끝나면 상대가 한 번 확인해요(「자동으로 받기」를 켠 분은 바로)${ringAudio ? " · 🔊 = 소리 동의" : ""}`,
                     )
                   ) : staff ? (
                     targetList(livePeople, liveTarget, setLiveTarget, "오늘 출석한 회원님이 아직 없어요")
@@ -1558,7 +1561,7 @@ const Body = ({
                           partner,
                           setPartner,
                           "그 시간에 출석한 다른 회원님이 없어요",
-                          "상대 휴대폰에 확인 알림이 가요 · 상대가 「자동으로 받기」를 켰으면 바로 만들어요 · 🔊 = 소리 동의",
+                          `상대 휴대폰에 확인 알림이 가요 · 상대가 「자동으로 받기」를 켰으면 바로 만들어요${ringAudio ? " · 🔊 = 소리 동의" : ""}`,
                         )
                       ) : staff ? (
                         targetList(people, afterTarget, setAfterTarget, "그 시간에 출석한 회원님이 없어요")
@@ -1600,7 +1603,7 @@ const Body = ({
                       </div>
                       <p className="text-micro leading-relaxed text-muted-foreground">
                         영상은 나와 같이 나온 사람 · 우리 지점 코치님만 봐요 · 끝나고 받은 영상은 처음엔 나만 보여요 · 30일 뒤 저절로 지워져요 ·
-                        소리는 같이 나온 사람이 모두 「영상 소리」를 켰을 때만
+                        {ringAudio ? " 소리는 같이 나온 사람이 모두 「영상 소리」를 켰을 때만" : " 지금은 소리 없이 와요"}
                         {myName ? ` · 제목은 「${kind === "sparring" ? `${myName} vs 상대` : `${myName} · 미트`}」로 보여요` : ""}
                       </p>
                     </div>

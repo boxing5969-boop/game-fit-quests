@@ -6,6 +6,7 @@
  *   · 칸: 「우리 지점」(같은 지점 · 나온 사람이 모두 공개를 켠 영상) / 「내 영상」(내가 나오거나 올린 영상 · 피드백 · 가려짐)
  *     / 「코치 확인」(코치 · 지점장만 — 신고로 가려진 영상 · 피드백 요청)
  *   · 주소 `/missions?sparvid=<영상 id>` → 그 영상, `?sparvid=1`(전체 메뉴 「훈련 영상」 · 신고 알림) → 목록. 연 뒤 주소에서 지운다.
+ *     `?sparvid=mine`(12-04 전체 메뉴 「내 영상」 · 홈 링 영상 「내 영상 ›」) → 목록을 「내 영상」 칸으로.
  *   · 2026-12-02 회원 셀프 촬영(대표님 「셀프 촬영 만들어」): 링 카메라가 있는 지점이면 [● 촬영](SelfRecordSheet) ·
  *     받은 요청 · 촬영 중 · 기다림은 줄 아래 띠 · `?selfrec=<요청 id>` · `?selfrec=live` · `?selfrec=1` → 촬영 창.
  *   · 2026-12-03 「운동 끝나고 받기」(대표님 「해줘」): [받기] → 링 영상 받기 창(구간 고르기 · 미트 · 스파링) · 확인 요청은 띠 「확인하기」.
@@ -321,7 +322,11 @@ const ListSheet = ({
         {tab === "mine" && onSelfRec && <MittSoundRow className="mb-3" />}
         {tab === "mine" &&
           (mine.length === 0 ? (
-            <Empty>아직 내 영상이 없어요 · 미트 · 스파링 영상을 올리고 코치님 피드백을 받아 보세요</Empty>
+            <Empty>
+              {onSelfRec
+                ? "아직 내 영상이 없어요 · 위 「● 지금 찍기」로 찍으면 몇 분 뒤 여기로 와요"
+                : "아직 내 영상이 없어요 · 미트 · 스파링 영상을 올리고 코치님 피드백을 받아 보세요"}
+            </Empty>
           ) : (
             <ul className="space-y-2">
               {mine.map((v) => {
@@ -496,7 +501,11 @@ const SparringVideoEntry = () => {
     const s = shared.find((v) => v.video_id === want);
     const q = requests.find((v) => v.video_id === want);
     const r = reported.find((v) => v.video_id === want);
-    if (m) setOpenVideo(fromMine(m));
+    if (want === "mine") {
+      // 전체 메뉴 「내 영상」 — 내 영상이 없어도 그 칸(찍기 · 올리기 안내가 거기 있다)
+      setTab("mine");
+      setListOpen(true);
+    } else if (m) setOpenVideo(fromMine(m));
     else if (r) setOpenVideo(fromReported(r));
     else if (s) setOpenVideo(fromShared(s, coach));
     else if (q) setOpenVideo(fromRequest(q));

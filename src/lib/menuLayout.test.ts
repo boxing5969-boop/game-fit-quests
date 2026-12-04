@@ -258,6 +258,25 @@ describe("영상 찍기 칸", () => {
   });
   it("있으면 MY복서 바로 다음 단독 칸", () => {
     const top = buildAppMenu({ diet: false, ringrec: true }).map((e) => (isMenuFolder(e) ? e.folder : e.path));
-    expect(top.slice(0, 2)).toEqual(["/myboxer", "/missions?selfrec=live"]);
+    expect(top.slice(0, 3)).toEqual(["/myboxer", "/missions?selfrec=live", "/missions?sparvid=mine"]);
+  });
+});
+
+// 내 영상 칸 (2026-12-04 대표님 「메뉴를 만들어서 회원님들이 본인의 영상을 볼수있도록 하자」) — 회원 모두 · 링 카메라가 없어도
+describe("내 영상 칸", () => {
+  it("링 카메라가 없는 지점도 MY복서 다음 단독 칸", () => {
+    const top = buildAppMenu({ diet: false, ringrec: false }).map((e) => (isMenuFolder(e) ? e.folder : e.path));
+    expect(top.slice(0, 2)).toEqual(["/myboxer", "/missions?sparvid=mine"]);
+  });
+  it("코치진은 153운영본부가 먼저 · 영상 칸은 링 카메라 다음", () => {
+    const top = buildAppMenu({ diet: false, staff: true, office: true, ringcam: true, ringrec: true }).map((e) =>
+      isMenuFolder(e) ? e.folder : e.path,
+    );
+    expect(top.slice(0, 5)).toEqual(["/myboxer", "/office", "/missions?ringcam=1", "/missions?selfrec=live", "/missions?sparvid=mine"]);
+  });
+  it("묶음 「훈련 영상」(우리 지점 영상부터)은 그대로 남는다", () => {
+    const all = buildAppMenu({ diet: false }).flatMap((e) => (isMenuFolder(e) ? e.items.map((i) => i.path) : [e.path]));
+    expect(all).toContain("/missions?sparvid=1");
+    expect(all.filter((p) => p === "/missions?sparvid=mine")).toHaveLength(1);
   });
 });

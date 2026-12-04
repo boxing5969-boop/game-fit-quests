@@ -35,9 +35,15 @@ describe("HomeRingRecCard", () => {
     renderCard();
     const dir = process.env.SNAP_DIR;
     if (dir) writeFileSync(`${dir}/home-card.html`, document.body.innerHTML);
-    expect(screen.getByText(/찍고 3~7분 뒤 「내 영상」에서 봐요/)).toBeInTheDocument();
+    expect(screen.getByText(/찍고 3~7분 뒤에 봐요/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /지금 찍기/ }));
     expect(screen.getByTestId("where")).toHaveTextContent("/missions?selfrec=live");
+  });
+
+  it("오른쪽 위 「내 영상 ›」 → 훈련 영상 창 「내 영상」 칸 (12-04)", () => {
+    renderCard();
+    fireEvent.click(screen.getByRole("button", { name: "내 영상" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/missions?sparvid=mine");
   });
 
   it("「끝나고 받기」 → 받기 칸", () => {

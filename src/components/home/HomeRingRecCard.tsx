@@ -3,10 +3,11 @@
  *   대표님 「회원님들이 영상 촬영 홈화면에도 있고 전체 화면에도 있고 직관적이고 심플하게 촬영 버튼 누르고 촬영하고
  *   촬영끝누르면 언제 확인할수있는지 안내해줘」.
  *   누르면 훈련 탭 「링 영상 찍기 · 받기」 창이 그 칸으로 바로 열린다(/missions?selfrec=live · after → SparringVideoEntry).
+ *   12-04 대표님 「메뉴를 만들어서 회원님들이 본인의 영상을 볼수있도록 하자」 → 오른쪽 위 「내 영상 ›」(/missions?sparvid=mine · 전체 메뉴 「내 영상」 칸과 같은 곳).
  *   링 카메라가 없는 지점 · 보호자 계정 · 서버 함수가 없을 때는 아무것도 그리지 않는다.
  */
 import { useNavigate } from "react-router-dom";
-import { Video } from "lucide-react";
+import { ChevronRight, Video } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
 import { useRingRecOn } from "@/services/ringcamOn";
@@ -18,11 +19,20 @@ const HomeRingRecCard = () => {
   if (!on) return null;
   return (
     <section className="rounded-2xl border border-border bg-card p-3 shadow-elev-1" aria-label="링 영상">
-      <p className="mb-2 flex items-center gap-1.5 px-1 text-label font-bold text-foreground">
+      <div className="mb-2 flex items-center gap-1.5 pl-1">
         <Video className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-        링 영상
-        <span className="min-w-0 truncate font-normal text-muted-foreground">· 찍고 3~7분 뒤 「내 영상」에서 봐요</span>
-      </p>
+        <p className="min-w-0 flex-1 truncate text-label font-bold text-foreground">
+          링 영상 <span className="font-normal text-muted-foreground">· 찍고 3~7분 뒤에 봐요</span>
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate("/missions?sparvid=mine")}
+          className="flex min-h-[40px] shrink-0 items-center gap-0.5 rounded-full border border-border bg-card pl-3 pr-2 text-label font-bold text-foreground transition-transform active:scale-[0.98]"
+        >
+          내 영상
+          <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+        </button>
+      </div>
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
