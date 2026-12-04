@@ -10,6 +10,7 @@
 //   Deno 를 쓰지 않는 순수 TS — 앱 테스트가 그대로 불러 검사한다.
 
 import { KO_STYLE } from "./koStyle.ts";
+import { PLUS_PROMPT_RULES } from "./mindPlus.ts";
 
 /* ───────────────────────── 문항 ───────────────────────── */
 
@@ -257,12 +258,14 @@ export const CARD_SYSTEM = `너는 한국 복싱짐에서 15년 동안 수천 �
 9. 회원이 스파링을 무섭다고 했으면 sparring 은 권하지 않는 쪽(미트 · 짝 드릴로 자신감부터).
 10. 회원이 연락을 부담스러워하면 retention 은 연락 대신 다음에 왔을 때 할 말로.
 
+${PLUS_PROMPT_RULES}
+
 ${KO_STYLE}`;
 
 const WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 export { WEEK as STYLE_WEEK };
 
-export function buildCardUser(input: { nickname: string; scores: StyleScores; behavior: StyleBehavior }): string {
+export function buildCardUser(input: { nickname: string; scores: StyleScores; behavior: StyleBehavior; plus?: string[] | null }): string {
   const { scores: s, behavior: b } = input;
   const axisLine = (ax: StyleAxis) => {
     const [a, z] = AXIS_LETTERS[ax];
@@ -278,7 +281,9 @@ ${prefs}
 [출석 기록 — 최근 8주]
 - 출석 ${b.visits8w}번 · 자주 오는 요일 ${b.weekdays || "기록 없음"} · 보통 ${b.usualHour === null ? "시간 기록 없음" : `${b.usualHour}시쯤`}
 - 가장 길게 쉰 기간 ${b.longestGapDays === null ? "기록 없음" : `${b.longestGapDays}일`} · 첫 출석부터 ${b.daysSinceFirst === null ? "기록 없음" : `${b.daysSinceFirst}일`}
-- 지금 ${b.league ?? "리그 모름"} ${b.level ?? ""}레벨 · PT ${b.pt ? "받는 중" : "아님"}
+- 지금 ${b.league ?? "리그 모름"} ${b.level ?? ""}레벨 · PT ${b.pt ? "받는 중" : "아님"}${
+    input.plus?.length ? `\n[마음 지도(2부) — 회원이 직접 답한 검사 · 지도 요령으로만]\n${input.plus.map((l) => `- ${l}`).join("\n")}` : ""
+  }
 위 자료로 지도 카드를 JSON 으로 만들어 줘.`;
 }
 

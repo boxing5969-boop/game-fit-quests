@@ -20,6 +20,21 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261205-mind-plus",
+    date: "2026-12-05",
+    title: "마음 지도 — 성향 검사 2부가 생겼어요",
+    lines: ["안정형 · 불안형 · 회피형 · 혼란형 관계 스타일과 에니어그램까지", "운동 동기 · 힘들 때 반응도 알아보고 나에게 맞는 지도를 받아요"],
+    link: MY_RECORD,
+  },
+  {
+    id: "20261205-manual-feedback",
+    date: "2026-12-05",
+    title: "매뉴얼 탭 — 피드백 칸 · 2권 10장 「몰입시키기」",
+    lines: ["대표님 · 지점장님 피드백을 매뉴얼 탭에서 받고 확인해요", "코치님 마음 지도(성향 검사 2부)도 153 기준 칸에서 할 수 있어요"],
+    audience: "staff",
+    link: { to: "/office?tab=manual&view=feedback", label: "피드백 칸 열기" },
+  },
+  {
     id: "20261204-my-videos-menu",
     date: "2026-12-04",
     title: "전체 메뉴에 「내 영상」이 생겼어요",

@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import MindPlusView from "@/components/mind/MindPlusView";
 import { DmSheet } from "@/components/dm/DmParts";
 import {
   agoKo,
@@ -274,8 +275,9 @@ export function MindViewSheet({
       subtitle={m ? `${agoKo(m.updated_at)} 저장 · 본인과 대표님만 봐요` : undefined}
       footer={uid ? <PrimaryButton onClick={() => onWrite(uid)}>이 코치님께 피드백 쓰기</PrimaryButton> : undefined}
     >
+      {uid && <MindPlusView userId={uid} />}
       {!m ? (
-        <p className="text-body text-muted-foreground">아직 카드가 없어요</p>
+        <p className="mt-3 text-body text-muted-foreground">아직 성향 카드가 없어요</p>
       ) : (
         <>
           {m.summary ? (

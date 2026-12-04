@@ -38,6 +38,7 @@ import {
   TAILOR_SYSTEM,
   type MindProfileInput,
 } from "../_shared/coachMind.ts";
+import { cleanPlusAnswers, PLUS_PROMPT_RULES, plusMissing, plusSummaryLines, scorePlus } from "../_shared/mindPlus.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -285,13 +286,22 @@ Deno.serve(async (req) => {
     // 카드 내용은 본인 · 대표님만 — 지점장님 몫 지시문에는 '전하는 법' 답만 넣는다(맞춘 글은 보낸 분이 읽으니
     // MBTI · 힘들 때 · 직접 쓴 한 줄 · 전달 설명서는 모델에게도 주지 않는다)
     const full = me?.hq === true;
+    // 마음 지도(2부 · 2026-12-04) — 코치님 결과는 대표님만 보니 대표님 몫 지시문에만 넣는다(서버가 다시 채점)
+    let plusNote = "";
+    if (full) {
+      const { data: pr } = await db.from("mind_plus_profiles").select("answers").eq("user_id", coachId).maybeSingle();
+      const pa = pr ? cleanPlusAnswers(pr.answers) : null;
+      if (pa && plusMissing(pa).length === 0) {
+        plusNote = `\n\n[마음 지도(2부) — 코치님이 직접 답한 검사 · 말하는 순서 · 길이 · 말투 · 맺음에만 쓰고 글에 유형 이름을 쓰지 않는다]\n${plusSummaryLines(scorePlus(pa)).map((l) => `- ${l}`).join("\n")}\n${PLUS_PROMPT_RULES}`;
+      }
+    }
     const coachName = String(target.person?.name ?? "");
     const coachTitle = String(target.person?.title ?? "");
     const r = await askChecked(
       {
         feature: "coach_mind_tailor",
         system: TAILOR_SYSTEM,
-        user: buildTailorUser({ name: coachName, title: coachTitle }, core, profile, full ? profile.summary : null, full ? "full" : "delivery"),
+        user: buildTailorUser({ name: coachName, title: coachTitle }, core, profile, full ? profile.summary : null, full ? "full" : "delivery") + plusNote,
         schema: TAILOR_SCHEMA,
         maxTokens: 10000,
         uid,
