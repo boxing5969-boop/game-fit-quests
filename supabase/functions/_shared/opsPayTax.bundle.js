@@ -455,6 +455,7 @@ var computePtMonth = (events, members, rates, coachId) => {
   let uses = 0;
   let gross = 0;
   let unpriced = 0;
+  const teams = new Map;
   for (const e of mine) {
     if (!countsForPay(e))
       continue;
@@ -466,6 +467,19 @@ var computePtMonth = (events, members, rates, coachId) => {
     })();
     row.usedThisMonth += e.used;
     uses += e.used;
+    const tk = classifyTicket(e.ticket_name ?? row.ticket);
+    if (rates && tk.teamSize >= 2 && !tk.perClass) {
+      const rate = sessionRateFor(rates, tk, e.work_date);
+      if (rate == null)
+        unpriced += e.used;
+      else {
+        const gk = `${e.coach_staff_id ?? ""}|${e.work_date}|${tk.teamSize}|${tk.sessions ?? ""}`;
+        const g = teams.get(gk) ?? { rate, size: tk.teamSize, items: [] };
+        g.items.push({ row, used: e.used, key });
+        teams.set(gk, g);
+      }
+      continue;
+    }
     if (rates) {
       const per = perUseRate(rates, e.ticket_name ?? row.ticket, e.work_date);
       if (per == null)
@@ -475,6 +489,21 @@ var computePtMonth = (events, members, rates, coachId) => {
         row.pay = (row.pay ?? 0) + per * e.used;
       }
     }
+  }
+  for (const g of teams.values()) {
+    const total = g.items.reduce((n, x) => n + x.used, 0);
+    const perMember = new Map;
+    for (const x of g.items)
+      perMember.set(x.key, (perMember.get(x.key) ?? 0) + x.used);
+    const classes = Math.max(Math.max(...perMember.values()), Math.ceil(total / g.size));
+    const pay = classes * g.rate;
+    gross += pay;
+    let left = pay;
+    g.items.forEach((x, i) => {
+      const part = i === g.items.length - 1 ? left : Math.round(pay * x.used / total);
+      left -= part;
+      x.row.pay = (x.row.pay ?? 0) + part;
+    });
   }
   const list = [...byKey.values()].filter((r) => r.usedThisMonth > 0 || r.remaining != null).sort((a, b) => b.usedThisMonth - a.usedThisMonth || (a.remaining ?? 999) - (b.remaining ?? 999) || a.name.localeCompare(b.name));
   return {

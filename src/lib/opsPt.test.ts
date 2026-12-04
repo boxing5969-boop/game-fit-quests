@@ -48,6 +48,17 @@ describe("153운영본부 PT 수당", () => {
     expect(computePtMonth(team, [], rates, "c1").gross).toBe(80000);
   });
 
+  it("2:1 · 팀은 수업 1번 = 팀 1회 수당 — 혼자 와도 같고, 둘 다 와도 같다 (12/4 대표님)", () => {
+    const r2 = [...rates, { team_size: 1, sessions: 20, session_rate: 30000, valid_from: "2026-01-01" }];
+    const two = (m: string, date: string, used = 1) => ev({ member_user_id: m, member_name: m, ticket_name: "2:1 퍼스널 트레이닝 20회권", work_date: date, used });
+    expect(computePtMonth([two("a", "2026-11-25"), two("b", "2026-11-25")], [], r2, "c1").gross).toBe(30000);
+    expect(computePtMonth([two("a", "2026-11-26")], [], r2, "c1").gross).toBe(30000);
+    expect(computePtMonth([two("a", "2026-11-27", 2)], [], r2, "c1").gross).toBe(60000);
+    expect(computePtMonth([two("a", "2026-11-28"), two("b", "2026-11-28"), two("c", "2026-11-28"), two("d", "2026-11-28")], [], r2, "c1").gross).toBe(60000);
+    const solo = ["a"].map((m) => ev({ member_user_id: m, member_name: m, ticket_name: "팀PT 4인 10회" }));
+    expect(computePtMonth(solo, [], rates, "c1").gross).toBe(80000);
+  });
+
   it("확인 전(수업권 끝남) · 뺀 기록은 수당에 넣지 않는다", () => {
     const s = computePtMonth(
       [ev({}), ev({ used: 2, before: 9, after: 7 }), ev({ kind: "ended", status: "check" }), ev({ status: "excluded" })],

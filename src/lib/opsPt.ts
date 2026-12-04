@@ -232,6 +232,10 @@ export const computePtMonth = (
   let uses = 0;
   let gross = 0;
   let unpriced = 0;
+  // 2:1 · 팀 수업권(차감이 팀원마다 잡히는 것) — 같은 코치 · 같은 날 · 같은 수업권 종류는 수업으로 묶어 「수업 1번 = 팀 1회 수당」
+  //   (2026-12-04 대표님 「2:1 이면 1명만 와도 동일하게 3만원이고 2명 다 와도 동일하게 3만원이야」 — 기록 기준 달 teamClasses 와 같은 뜻)
+  //   수업 수 = max(한 회원의 그날 차감 수, ⌈그날 차감 합 ÷ 정원⌉) — 혼자 와도 1번 · 둘 다 와도 1번 · 연속 2회는 2번 · 두 팀이 같은 날이면 2번
+  const teams = new Map<string, { rate: number; size: number; items: { row: OpsPtMemberRow; used: number; key: string }[] }>();
   for (const e of mine) {
     if (!countsForPay(e)) continue;
     const key = keyOf(e.member_user_id, e.member_name);
@@ -244,6 +248,18 @@ export const computePtMonth = (
       })();
     row.usedThisMonth += e.used;
     uses += e.used;
+    const tk = classifyTicket(e.ticket_name ?? row.ticket);
+    if (rates && tk.teamSize >= 2 && !tk.perClass) {
+      const rate = sessionRateFor(rates, tk, e.work_date);
+      if (rate == null) unpriced += e.used;
+      else {
+        const gk = `${e.coach_staff_id ?? ""}|${e.work_date}|${tk.teamSize}|${tk.sessions ?? ""}`;
+        const g = teams.get(gk) ?? { rate, size: tk.teamSize, items: [] };
+        g.items.push({ row, used: e.used, key });
+        teams.set(gk, g);
+      }
+      continue;
+    }
     if (rates) {
       const per = perUseRate(rates, e.ticket_name ?? row.ticket, e.work_date);
       if (per == null) unpriced += e.used;
@@ -252,6 +268,21 @@ export const computePtMonth = (
         row.pay = (row.pay ?? 0) + per * e.used;
       }
     }
+  }
+  for (const g of teams.values()) {
+    const total = g.items.reduce((n, x) => n + x.used, 0);
+    const perMember = new Map<string, number>();
+    for (const x of g.items) perMember.set(x.key, (perMember.get(x.key) ?? 0) + x.used);
+    const classes = Math.max(Math.max(...perMember.values()), Math.ceil(total / g.size));
+    const pay = classes * g.rate;
+    gross += pay;
+    // 회원 줄에는 차감 수만큼 나눠 보인다(합계는 수업 수 × 팀 1회 수당 그대로)
+    let left = pay;
+    g.items.forEach((x, i) => {
+      const part = i === g.items.length - 1 ? left : Math.round((pay * x.used) / total);
+      left -= part;
+      x.row.pay = (x.row.pay ?? 0) + part;
+    });
   }
   // 이번 달 수업한 회원이 위로, 그다음 남은 횟수가 적은 순
   const list = [...byKey.values()]
