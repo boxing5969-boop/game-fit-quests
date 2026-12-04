@@ -234,7 +234,8 @@ export const computePtMonth = (
   let unpriced = 0;
   // 2:1 · 팀 수업권(차감이 팀원마다 잡히는 것) — 같은 코치 · 같은 날 · 같은 수업권 종류는 수업으로 묶어 「수업 1번 = 팀 1회 수당」
   //   (2026-12-04 대표님 「2:1 이면 1명만 와도 동일하게 3만원이고 2명 다 와도 동일하게 3만원이야」 — 기록 기준 달 teamClasses 와 같은 뜻)
-  //   수업 수 = max(한 회원의 그날 차감 수, ⌈그날 차감 합 ÷ 정원⌉) — 혼자 와도 1번 · 둘 다 와도 1번 · 연속 2회는 2번 · 두 팀이 같은 날이면 2번
+  //   수업 수 = max(한 회원의 그날 차감 수, ⌈그날 차감 합 ÷ 정원⌉) — 혼자 와도 1번 · 둘 다 와도 1번 · 두 팀이 같은 날이면 2번
+  //   PT 는 하루 두 번 하지 않는다(대표님) — 한 날 차감 2회는 밀린 차감이 한꺼번에 잡힌 것이라 2번(1:1 차감 기준과 같게)
   const teams = new Map<string, { rate: number; size: number; items: { row: OpsPtMemberRow; used: number; key: string }[] }>();
   for (const e of mine) {
     if (!countsForPay(e)) continue;
