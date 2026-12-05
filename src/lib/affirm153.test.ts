@@ -136,7 +136,7 @@ describe("153 확언 (2026-12-05 · 예씨처럼)", () => {
   });
 
   it("화면 목록 = DB 목록 (카테고리 · 문구 종류 · 테마)", () => {
-    const sql = readFileSync("supabase/migrations/20261206032826_affirm153_yessi_all.sql", "utf8");
+    const sql = readFileSync("supabase/migrations/20261205185719_affirm153_yessi_all.sql", "utf8");
     const cats = sql.match(/_affirm_all_cats\(\)[\s\S]*?select array\[([^\]]+)\]/)![1];
     expect(cats.replace(/[\s']/g, "").split(",")).toEqual([...AFFIRM_CATS]);
     const themes = sql.match(/_affirm_themes\(\)[\s\S]*?select array\[([^\]]+)\]/)![1];

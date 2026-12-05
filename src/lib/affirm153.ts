@@ -13,7 +13,7 @@
  *     카테고리 5개 더(사랑 · 행복 · 건강 · 성공 · 동기부여 · 모두 220개) · 나만의 문구 종류(확언 · 목표 · 명언 · 할 일 · 아이디어) ·
  *     감사 일기(하루 5줄 · 날짜별 · 이어 쓴 날 · 최근 20줄은 오늘의 확언 · 알림에 섞임) · 직접 그린 동물 배경 6종(lib/affirmAnimals) ·
  *     테마를 서버에도(위젯 · 안드로이드 잠금화면이 같은 테마) · 위젯 통로(affirm_widget_key → affirm_widget — 2 · 3단계 앱이 쓴다).
- *   DB: supabase/migrations/20261205175521_affirm153.sql · 20261206032826_affirm153_yessi_all.sql
+ *   DB: supabase/migrations/20261205175521_affirm153.sql · 20261205185719_affirm153_yessi_all.sql
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
