@@ -1,6 +1,6 @@
 /**
  * 🖼 확언 잠금화면 배경 만들기 (2026-12-05 대표님 「예씨처럼」) — 누를 때만 받는 조각(AffirmSection 이 lazy 로 연다).
- *   배경(밤하늘 · 새벽 · 153 민트 · 화이트 · 내 사진) 고르기 → 미리보기 → 저장(휴대폰은 공유 창 → 사진에 저장, 컴퓨터는 내려받기)
+ *   배경(밤하늘 · 새벽 · 153 민트 · 라벤더 · 하늘 · 화이트 · 내 사진) 고르기 → 미리보기 → 저장(휴대폰은 공유 창 → 사진에 저장, 컴퓨터는 내려받기)
  *   → 휴대폰 배경화면(잠금화면)으로 설정하는 길 안내. 내 사진은 기기 안에서만 쓰고 서버로 보내지 않는다.
  */
 import { useEffect, useRef, useState } from "react";
@@ -11,12 +11,14 @@ import { useBackClose } from "@/hooks/useBackClose";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { WALLPAPER_BGS, renderAffirmWallpaper, type WallpaperBg } from "@/lib/affirmWallpaper";
 import { shareOrSaveImage } from "@/lib/monthCardImage";
+import { readAffirmTheme } from "@/lib/affirm153";
 
 const isIos = () => typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 const AffirmWallpaperSheet = ({ open, text, onClose }: { open: boolean; text: string; onClose: () => void }) => {
   useBackClose(open, onClose);
-  const [bg, setBg] = useState<WallpaperBg>("night");
+  // 잠금화면처럼 보기에서 고른 테마로 시작
+  const [bg, setBg] = useState<WallpaperBg>(readAffirmTheme);
   const [photo, setPhoto] = useState<File | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [url, setUrl] = useState<string | null>(null);

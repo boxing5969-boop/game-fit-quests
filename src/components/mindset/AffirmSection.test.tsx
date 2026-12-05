@@ -24,7 +24,7 @@ vi.mock("@/lib/affirm153", async (orig) => {
           { id: "c01", cat: "confidence", text: "나는 오늘도 한 걸음 더" },
           { id: "c02", cat: "confidence", text: "내 주먹에는 시간이 실려 있다" },
         ],
-        settings: { push_on: false, slots: [1, 2, 3], cats: ["confidence", "steady", "diet", "mental", "thanks"] },
+        settings: { push_on: false, times: [450, 750, 1260], cats: ["confidence", "steady", "diet", "mental", "thanks", "proverb"] },
         favs: [],
         hidden: [],
         mine: [],
@@ -57,7 +57,7 @@ describe("153마인드셋 「확언」 칸 (2026-12-05)", () => {
 
   it("즐겨찾기 · 그만 보기는 서버로", () => {
     render(<AffirmSection onMeditate={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: /즐겨찾기/ }));
+    fireEvent.click(screen.getByRole("button", { pressed: false, name: /즐겨찾기/ }));
     expect(mutate).toHaveBeenLastCalledWith({ kind: "mark", item: "c01", mark: "fav" }, expect.anything());
     fireEvent.click(screen.getByRole("button", { name: /그만 보기/ }));
     expect(mutate).toHaveBeenLastCalledWith({ kind: "mark", item: "c01", mark: "hide" }, expect.anything());
@@ -68,9 +68,23 @@ describe("153마인드셋 「확언」 칸 (2026-12-05)", () => {
     fireEvent.click(screen.getByRole("switch", { name: /확언 알림/ }));
     expect(enable).toHaveBeenCalledTimes(1);
     expect(mutate).toHaveBeenLastCalledWith(
-      { kind: "settings", push_on: true, slots: [1, 2, 3], cats: ["confidence", "steady", "diet", "mental", "thanks"] },
+      { kind: "settings", push_on: true, times: [450, 750, 1260], cats: ["confidence", "steady", "diet", "mental", "thanks", "proverb"] },
       expect.anything(),
     );
+  });
+
+  it("카테고리 카드를 누르면 잠금화면처럼 보기 · ✓ 는 섞기 저장", async () => {
+    render(<AffirmSection onMeditate={vi.fn()} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "자신감 섞기" }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      { kind: "settings", push_on: false, times: [450, 750, 1260], cats: ["steady", "diet", "mental", "thanks", "proverb"] },
+      expect.anything(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /크게 보기/ }));
+    const dlg = await screen.findByRole("dialog", { name: "확언 잠금화면처럼 보기" });
+    expect(dlg).toHaveTextContent("나는 오늘도 한 걸음 더");
+    fireEvent.click(screen.getAllByRole("button", { name: "다음 확언" })[0]);
+    expect(dlg).toHaveTextContent("내 주먹에는 시간이 실려 있다");
   });
 
   it("휴대폰 알림이 이미 켜져 있으면 다시 묻지 않는다", () => {

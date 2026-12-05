@@ -6,17 +6,26 @@
  */
 import logoUrl from "@/assets/branding/153-logo-white.png";
 import { wrapLines } from "@/lib/monthCardImage";
+import { AFFIRM_THEMES, type AffirmTheme } from "@/lib/affirm153";
 
 export const WP_W = 1080;
 export const WP_H = 2340;
 
-export type WallpaperBg = "night" | "dawn" | "mint" | "white" | "photo";
-export const WALLPAPER_BGS: readonly { key: Exclude<WallpaperBg, "photo">; label: string; swatch: string }[] = [
-  { key: "night", label: "밤하늘", swatch: "linear-gradient(180deg,#070b1a,#1e2a55)" },
-  { key: "dawn", label: "새벽", swatch: "linear-gradient(180deg,#f97316,#db2777,#4c1d95)" },
-  { key: "mint", label: "153 민트", swatch: "linear-gradient(180deg,#29C39C,#0f4c5c)" },
-  { key: "white", label: "화이트", swatch: "linear-gradient(180deg,#ffffff,#eef1f4)" },
-];
+/** 배경 = 잠금화면처럼 보기와 같은 테마(lib/affirm153 AFFIRM_THEMES) + 내 사진 */
+export type WallpaperBg = AffirmTheme | "photo";
+export const WALLPAPER_BGS: readonly { key: AffirmTheme; label: string; swatch: string }[] = AFFIRM_THEMES.map((t) => ({
+  key: t.key,
+  label: t.label,
+  swatch: t.css,
+}));
+const STOPS: Record<AffirmTheme, [number, string][]> = {
+  night: [[0, "#070b1a"], [0.55, "#111a38"], [1, "#1e2a55"]],
+  dawn: [[0, "#f97316"], [0.5, "#db2777"], [1, "#4c1d95"]],
+  mint: [[0, "#29C39C"], [1, "#0f4c5c"]],
+  lavender: [[0, "#ede9fe"], [0.55, "#c4b5fd"], [1, "#a78bfa"]],
+  sky: [[0, "#e0f2fe"], [0.55, "#bae6fd"], [1, "#7dd3fc"]],
+  white: [[0, "#ffffff"], [1, "#eef1f4"]],
+};
 
 const FONT = '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif';
 const font = (weight: number, px: number) => `${weight} ${px}px ${FONT}`;
@@ -45,23 +54,9 @@ function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: numb
   ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
 }
 
-function paintBg(ctx: CanvasRenderingContext2D, bg: Exclude<WallpaperBg, "photo">) {
+function paintBg(ctx: CanvasRenderingContext2D, bg: AffirmTheme) {
   const g = ctx.createLinearGradient(0, 0, 0, WP_H);
-  if (bg === "night") {
-    g.addColorStop(0, "#070b1a");
-    g.addColorStop(0.55, "#111a38");
-    g.addColorStop(1, "#1e2a55");
-  } else if (bg === "dawn") {
-    g.addColorStop(0, "#f97316");
-    g.addColorStop(0.5, "#db2777");
-    g.addColorStop(1, "#4c1d95");
-  } else if (bg === "mint") {
-    g.addColorStop(0, "#29C39C");
-    g.addColorStop(1, "#0f4c5c");
-  } else {
-    g.addColorStop(0, "#ffffff");
-    g.addColorStop(1, "#eef1f4");
-  }
+  for (const [at, color] of STOPS[bg]) g.addColorStop(at, color);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, WP_W, WP_H);
   if (bg === "night") {
@@ -91,7 +86,7 @@ export async function renderAffirmWallpaper(input: WallpaperInput): Promise<Blob
   const label = input.label ?? "오늘의 확언";
   await loadFonts(`${input.text} ${label} MY BOXER 153`);
 
-  let light = input.bg === "white";
+  let light = input.bg !== "photo" && !!AFFIRM_THEMES.find((t) => t.key === input.bg)?.light;
   let usedPhoto = false;
   if (input.bg === "photo" && input.photo) {
     const url = URL.createObjectURL(input.photo);

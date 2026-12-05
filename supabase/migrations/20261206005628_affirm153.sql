@@ -1,20 +1,22 @@
 -- 153 확언 (2026-12-05 대표님 「예씨처럼 … 마이복서 153에 예씨의 모든 기능 삽입하자」 → 1단계 전부 · 알림 하루 3번(기본 꺼짐) · 작업판 myboxer:affirm)
 --   예씨(Yessi) = 잠금화면 확언 앱(확언 · 명언 · 내 목표 · 카테고리 · 즐겨찾기 · 숨기기 · 사진 배경 · 알림 확언).
 --   마이복서153 은 웹 앱이라 잠금화면을 직접 바꿀 수 없어서 → 휴대폰 알림(잠금화면에 뜸) + 잠금화면 배경 이미지 만들기로 같은 효과.
---   · affirm_items    — 153 확언 100개(자신감 · 꾸준함 · 다이어트 · 멘탈 · 감사 20개씩, 직접 씀) — 화면 · 알림이 같은 글을 쓴다
---   · affirm_settings — 알림 켜기(기본 꺼짐) · 시간(1 아침 7:30 · 2 점심 12:30 · 3 밤 9:00 KST) · 고른 카테고리
+--   · affirm_items    — 153 확언 100개(자신감 · 꾸준함 · 다이어트 · 멘탈 · 감사 20개씩, 직접 씀) + 격언 20개(예씨의 '명언' 자리 —
+--                       누구 말인지 틀릴 일이 없는 우리 속담 · 사자성어만) — 화면 · 알림이 같은 글을 쓴다
+--   · affirm_settings — 알림 켜기(기본 꺼짐) · 알림 시간(하루 0시부터 분 · 30분 단위 · 6:00~21:30 · 5개까지 · 기본 7:30 · 12:30 · 21:00) · 고른 카테고리
 --   · affirm_marks    — 즐겨찾기(fav) · 숨기기(hide)
---   · affirm_mine     — 나만의 확언 · 목표(20개까지 · 60자)
---   · _affirm_pick(회원, 날짜, 칸) — 그날의 확언(칸 1 = 앱 「오늘의 확언」 = 아침 알림). 회원마다 섞은 순서 · 날마다 다른 자리
---   · affirm_push_slot(칸) — 크론이 부른다. 알림을 켠 회원 + 휴대폰 알림을 켠 기기가 있는 회원에게만 notifications 한 줄
---     (title '오늘의 확언' · 읽음으로 넣어 빨간 숫자 없음 · 알림함 목록에서는 화면이 뺀다 · 2시간 안에 또 보내지 않음)
+--   · affirm_mine     — 나만의 문구(확언 · 목표 · 감사, 20개까지 · 60자)
+--   · _affirm_pick(회원, 날짜, 칸) — 그날의 확언(칸 1 = 앱 「오늘의 확언」 = 그날 첫 알림). 회원마다 섞은 순서 · 날마다 다른 자리
+--   · affirm_push_tick() — 크론이 30분마다 부른다. 지금 시각을 알림 시간으로 고른 회원 + 휴대폰 알림을 켠 기기가 있는 회원에게만
+--     notifications 한 줄(title '오늘의 확언' · 읽음으로 넣어 빨간 숫자 없음 · 알림함 목록에서는 화면이 뺀다 · 25분 안에 또 보내지 않음)
+--   (2026-12-06 대표님 「Craft Anything 방식으로 예씨 마이복서153 버전 복제」 — 예씨처럼 알림 시간을 고르고 · 나만의 문구 종류를 나눈다)
 --   표는 함수로만(RLS 켜고 정책 없음 · 표 권한 없음). 기존 함수 · 표는 그대로.
---   화면: src/components/mindset/AffirmSection.tsx(153마인드셋 「확언」 칸) · src/components/home/HomeAffirmLine.tsx · src/lib/affirm153.ts
+--   화면: src/components/mindset/AffirmSection.tsx(153마인드셋 「확언」 칸) · AffirmFullscreen.tsx(잠금화면처럼 보기) · src/components/home/HomeAffirmLine.tsx · src/lib/affirm153.ts
 
 -- ── 표 ──────────────────────────────────────────────────────────────
 create table if not exists public.affirm_items (
   id     text primary key check (id ~ '^[a-z][0-9]{2}$'),
-  cat    text not null check (cat in ('confidence', 'steady', 'diet', 'mental', 'thanks')),
+  cat    text not null check (cat in ('confidence', 'steady', 'diet', 'mental', 'thanks', 'proverb')),
   body   text not null check (char_length(body) between 2 and 80),
   sort   smallint not null default 0,
   active boolean not null default true
@@ -23,8 +25,8 @@ create table if not exists public.affirm_items (
 create table if not exists public.affirm_settings (
   user_id    uuid primary key references auth.users(id) on delete cascade,
   push_on    boolean not null default false,
-  slots      smallint[] not null default '{1,2,3}',
-  cats       text[] not null default '{confidence,steady,diet,mental,thanks}',
+  times      smallint[] not null default '{450,750,1260}',
+  cats       text[] not null default '{confidence,steady,diet,mental,thanks,proverb}',
   updated_at timestamptz not null default now()
 );
 
@@ -40,6 +42,7 @@ create table if not exists public.affirm_mine (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references auth.users(id) on delete cascade,
   body       text not null check (char_length(body) between 2 and 60),
+  kind       text not null default 'affirm' check (kind in ('affirm', 'goal', 'thanks')),
   created_at timestamptz not null default now()
 );
 create index if not exists affirm_mine_user_idx on public.affirm_mine (user_id, created_at);
@@ -155,7 +158,28 @@ insert into public.affirm_items (id, cat, body, sort) values
   ('t17', 'thanks', '작은 것에 감사하면 큰 힘이 생긴다.', 97),
   ('t18', 'thanks', '운동하는 시간은 나에게 주는 선물이다.', 98),
   ('t19', 'thanks', '오늘의 땀이 내일의 건강으로 돌아온다.', 99),
-  ('t20', 'thanks', '153 건강과 행복. 오늘도 그 길 위에 있다.', 100)
+  ('t20', 'thanks', '153 건강과 행복. 오늘도 그 길 위에 있다.', 100),
+
+  ('p01', 'proverb', '천 리 길도 한 걸음부터.', 101),
+  ('p02', 'proverb', '시작이 반이다.', 102),
+  ('p03', 'proverb', '티끌 모아 태산.', 103),
+  ('p04', 'proverb', '낙숫물이 댓돌을 뚫는다.', 104),
+  ('p05', 'proverb', '칠전팔기. 일곱 번 넘어져도 여덟 번 일어난다.', 105),
+  ('p06', 'proverb', '고생 끝에 낙이 온다.', 106),
+  ('p07', 'proverb', '급할수록 돌아가라.', 107),
+  ('p08', 'proverb', '구슬이 서 말이라도 꿰어야 보배.', 108),
+  ('p09', 'proverb', '백지장도 맞들면 낫다.', 109),
+  ('p10', 'proverb', '우공이산. 꾸준히 하면 산도 옮긴다.', 110),
+  ('p11', 'proverb', '마부작침. 도끼를 갈아 바늘을 만든다.', 111),
+  ('p12', 'proverb', '대기만성. 큰 그릇은 늦게 이루어진다.', 112),
+  ('p13', 'proverb', '일취월장. 날마다 달마다 자란다.', 113),
+  ('p14', 'proverb', '초지일관. 처음 먹은 마음을 끝까지.', 114),
+  ('p15', 'proverb', '유비무환. 준비하면 걱정이 없다.', 115),
+  ('p16', 'proverb', '절차탁마. 갈고 닦아 빛을 낸다.', 116),
+  ('p17', 'proverb', '호랑이 굴에 들어가도 정신만 차리면 산다.', 117),
+  ('p18', 'proverb', '열 번 찍어 안 넘어가는 나무 없다.', 118),
+  ('p19', 'proverb', '자강불식. 스스로 힘쓰며 쉬지 않는다.', 119),
+  ('p20', 'proverb', '뜻이 있는 곳에 길이 있다.', 120)
 on conflict (id) do nothing;
 
 -- ── 그날의 확언 ─────────────────────────────────────────────────────
@@ -170,7 +194,7 @@ as $fn$
   with st as (
     select coalesce(
       (select s.cats from public.affirm_settings s where s.user_id = p_uid and cardinality(s.cats) > 0),
-      array['confidence', 'steady', 'diet', 'mental', 'thanks']
+      array['confidence', 'steady', 'diet', 'mental', 'thanks', 'proverb']
     ) as cats
   ), cand as (
     select i.id, i.cat, i.body
@@ -203,31 +227,32 @@ declare
   v_uid uuid := auth.uid();
   v_day date := (now() at time zone 'Asia/Seoul')::date;
   v_on boolean;
-  v_slots smallint[];
+  v_times smallint[];
   v_cats text[];
 begin
   if v_uid is null then raise exception '로그인이 필요합니다'; end if;
-  select s.push_on, s.slots, s.cats into v_on, v_slots, v_cats from public.affirm_settings s where s.user_id = v_uid;
+  select s.push_on, s.times, s.cats into v_on, v_times, v_cats from public.affirm_settings s where s.user_id = v_uid;
   return jsonb_build_object(
     'day', v_day,
     'items', (select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'cat', i.cat, 'text', i.body) order by i.sort, i.id), '[]'::jsonb)
                 from public.affirm_items i where i.active),
     'settings', jsonb_build_object(
       'push_on', coalesce(v_on, false),
-      'slots', to_jsonb(coalesce(v_slots, '{1,2,3}'::smallint[])),
-      'cats', to_jsonb(coalesce(v_cats, array['confidence', 'steady', 'diet', 'mental', 'thanks']))),
+      'times', to_jsonb(coalesce(v_times, '{450,750,1260}'::smallint[])),
+      'cats', to_jsonb(coalesce(v_cats, array['confidence', 'steady', 'diet', 'mental', 'thanks', 'proverb']))),
     'favs', (select coalesce(jsonb_agg(m.item_id order by m.created_at desc), '[]'::jsonb)
                from public.affirm_marks m where m.user_id = v_uid and m.kind = 'fav'),
     'hidden', (select coalesce(jsonb_agg(m.item_id order by m.created_at desc), '[]'::jsonb)
                  from public.affirm_marks m where m.user_id = v_uid and m.kind = 'hide'),
-    'mine', (select coalesce(jsonb_agg(jsonb_build_object('id', 'm:' || m.id::text, 'text', m.body) order by m.created_at), '[]'::jsonb)
+    'mine', (select coalesce(jsonb_agg(jsonb_build_object('id', 'm:' || m.id::text, 'text', m.body, 'kind', m.kind) order by m.created_at), '[]'::jsonb)
                from public.affirm_mine m where m.user_id = v_uid),
     'today', (select jsonb_build_object('id', p.id, 'cat', p.cat, 'text', p.body) from public._affirm_pick(v_uid, v_day, 1) p limit 1)
   );
 end
 $fn$;
 
-create or replace function public.affirm_save_settings(p_push_on boolean, p_slots int[], p_cats text[])
+-- 알림 시간 = 하루 0시부터 분(30분 단위 · 6:00~21:30 · 5개까지). 밤 10시 ~ 아침 6시는 보내지 않는다.
+create or replace function public.affirm_save_settings(p_push_on boolean, p_times int[], p_cats text[])
 returns jsonb
 language plpgsql
 security definer
@@ -235,22 +260,23 @@ set search_path to 'public'
 as $fn$
 declare
   v_uid uuid := auth.uid();
-  v_slots smallint[];
+  v_times smallint[];
   v_cats text[];
 begin
   if v_uid is null then raise exception '로그인이 필요합니다'; end if;
-  select coalesce(array_agg(distinct s order by s), '{}') into v_slots
-    from unnest(coalesce(p_slots, '{}'::int[])) as s where s between 1 and 3;
+  select coalesce(array_agg(distinct t order by t), '{}') into v_times
+    from unnest(coalesce(p_times, '{}'::int[])) as t where t between 360 and 1290 and t % 30 = 0;
+  if cardinality(v_times) > 5 then raise exception '알림 시간은 5개까지 고를 수 있어요'; end if;
   select coalesce(array_agg(distinct c order by c), '{}') into v_cats
-    from unnest(coalesce(p_cats, '{}'::text[])) as c where c in ('confidence', 'steady', 'diet', 'mental', 'thanks');
-  if cardinality(v_cats) = 0 then v_cats := array['confidence', 'steady', 'diet', 'mental', 'thanks']; end if;
-  if coalesce(p_push_on, false) and cardinality(v_slots) = 0 then
+    from unnest(coalesce(p_cats, '{}'::text[])) as c where c in ('confidence', 'steady', 'diet', 'mental', 'thanks', 'proverb');
+  if cardinality(v_cats) = 0 then v_cats := array['confidence', 'steady', 'diet', 'mental', 'thanks', 'proverb']; end if;
+  if coalesce(p_push_on, false) and cardinality(v_times) = 0 then
     raise exception '알림 받을 시간을 하나 이상 골라 주세요';
   end if;
-  insert into public.affirm_settings (user_id, push_on, slots, cats, updated_at)
-  values (v_uid, coalesce(p_push_on, false), case when cardinality(v_slots) = 0 then '{1,2,3}'::smallint[] else v_slots end, v_cats, now())
+  insert into public.affirm_settings (user_id, push_on, times, cats, updated_at)
+  values (v_uid, coalesce(p_push_on, false), case when cardinality(v_times) = 0 then '{450,750,1260}'::smallint[] else v_times end, v_cats, now())
   on conflict (user_id) do update
-    set push_on = excluded.push_on, slots = excluded.slots, cats = excluded.cats, updated_at = now();
+    set push_on = excluded.push_on, times = excluded.times, cats = excluded.cats, updated_at = now();
   return public.affirm_state();
 end
 $fn$;
@@ -278,7 +304,7 @@ begin
 end
 $fn$;
 
-create or replace function public.affirm_mine_add(p_text text)
+create or replace function public.affirm_mine_add(p_text text, p_kind text default 'affirm')
 returns jsonb
 language plpgsql
 security definer
@@ -291,10 +317,11 @@ begin
   if v_uid is null then raise exception '로그인이 필요합니다'; end if;
   if char_length(v_text) < 2 then raise exception '두 글자 이상 적어 주세요'; end if;
   if char_length(v_text) > 60 then raise exception '60자까지 적을 수 있어요'; end if;
+  if coalesce(p_kind, 'affirm') not in ('affirm', 'goal', 'thanks') then raise exception '알 수 없는 종류예요'; end if;
   if (select count(*) from public.affirm_mine m where m.user_id = v_uid) >= 20 then
-    raise exception '나만의 확언은 20개까지 만들 수 있어요';
+    raise exception '나만의 문구는 20개까지 만들 수 있어요';
   end if;
-  insert into public.affirm_mine (user_id, body) values (v_uid, v_text);
+  insert into public.affirm_mine (user_id, body, kind) values (v_uid, v_text, coalesce(p_kind, 'affirm'));
   return public.affirm_state();
 end
 $fn$;
@@ -319,43 +346,47 @@ $fn$;
 revoke all on function public.affirm_state() from public, anon;
 revoke all on function public.affirm_save_settings(boolean, int[], text[]) from public, anon;
 revoke all on function public.affirm_mark(text, text) from public, anon;
-revoke all on function public.affirm_mine_add(text) from public, anon;
+revoke all on function public.affirm_mine_add(text, text) from public, anon;
 revoke all on function public.affirm_mine_remove(text) from public, anon;
 grant execute on function public.affirm_state() to authenticated;
 grant execute on function public.affirm_save_settings(boolean, int[], text[]) to authenticated;
 grant execute on function public.affirm_mark(text, text) to authenticated;
-grant execute on function public.affirm_mine_add(text) to authenticated;
+grant execute on function public.affirm_mine_add(text, text) to authenticated;
 grant execute on function public.affirm_mine_remove(text) to authenticated;
 
--- ── 알림 (크론) ─────────────────────────────────────────────────────
--- 칸 1 아침 7:30 · 2 점심 12:30 · 3 밤 9:00 (KST). 알림을 켠 회원 + 휴대폰 알림이 켜진 기기가 있는 회원만.
--- 읽음으로 넣는다(빨간 숫자 없음) — 휴대폰 알림(push-send)은 read_at 을 보지 않는다. 같은 회원에게 2시간 안에 또 보내지 않는다.
-create or replace function public.affirm_push_slot(p_slot int)
+-- ── 알림 (크론 · 30분마다) ─────────────────────────────────────────
+-- 지금(KST) 시각을 알림 시간으로 고른 회원 + 휴대폰 알림이 켜진 기기가 있는 회원만. 그날 몇 번째 알림인지(고른 시간 순서)가 칸 번호 →
+-- 첫 알림 = 앱 「오늘의 확언」과 같은 글. 읽음으로 넣는다(빨간 숫자 없음) — 휴대폰 알림(push-send)은 read_at 을 보지 않는다.
+-- 크론이 두 번 돌아도 같은 회원에게 25분 안에 또 보내지 않는다.
+create or replace function public.affirm_push_tick(p_at timestamptz default now())
 returns int
 language plpgsql
 security definer
 set search_path to 'public'
 as $fn$
 declare
-  v_day date := (now() at time zone 'Asia/Seoul')::date;
+  v_local timestamp := p_at at time zone 'Asia/Seoul';
+  v_day date := v_local::date;
+  v_min int := extract(hour from v_local)::int * 60 + (extract(minute from v_local)::int / 30) * 30;
   v_n int := 0;
 begin
-  if p_slot is null or p_slot not between 1 and 3 then return 0; end if;
+  if v_min < 360 or v_min > 1290 then return 0; end if;
   insert into public.notifications (user_id, title, body, link, read_at)
   select s.user_id, '오늘의 확언', left(p.body, 200), '/myboxer/visualization?affirm=1', now()
     from public.affirm_settings s
-    cross join lateral public._affirm_pick(s.user_id, v_day, p_slot) p
-   where s.push_on and p_slot = any (s.slots)
+    cross join lateral (
+      select array_position(array(select t from unnest(s.times) as t order by t), v_min::smallint) as slot
+    ) k
+    cross join lateral public._affirm_pick(s.user_id, v_day, k.slot) p
+   where s.push_on and v_min::smallint = any (s.times)
      and exists (select 1 from public.push_subscriptions ps where ps.user_id = s.user_id and ps.active)
      and not exists (
        select 1 from public.notifications n
-        where n.user_id = s.user_id and n.title = '오늘의 확언' and n.created_at > now() - interval '2 hours');
+        where n.user_id = s.user_id and n.title = '오늘의 확언' and n.created_at > now() - interval '25 minutes');
   get diagnostics v_n = row_count;
   return v_n;
 end
 $fn$;
-revoke all on function public.affirm_push_slot(int) from public, anon, authenticated;
+revoke all on function public.affirm_push_tick(timestamptz) from public, anon, authenticated;
 
-select cron.schedule('affirm-push-1', '30 22 * * *', $cron$select public.affirm_push_slot(1)$cron$);
-select cron.schedule('affirm-push-2', '30 3 * * *', $cron$select public.affirm_push_slot(2)$cron$);
-select cron.schedule('affirm-push-3', '0 12 * * *', $cron$select public.affirm_push_slot(3)$cron$);
+select cron.schedule('affirm-push', '0,30 * * * *', $cron$select public.affirm_push_tick()$cron$);
