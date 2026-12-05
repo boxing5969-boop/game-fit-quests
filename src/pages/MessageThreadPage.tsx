@@ -31,6 +31,7 @@ import { isEmojiOnly, splitDmLinks } from "@/lib/dmText";
 import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
 import { openCredentialChange } from "@/lib/appEvents";
 import { cn } from "@/lib/utils";
+import { useKeyboardViewport } from "@/hooks/useKeyboardViewport";
 import { DmAvatar, DmKindBadge, DmSheet } from "@/components/dm/DmParts";
 import NameBadge from "@/components/badges/NameBadge";
 import DmReportSheet from "@/components/dm/DmReportSheet";
@@ -220,6 +221,9 @@ const ThreadScreen = ({ threadId, toUserId }: { threadId: string | null; toUserI
   const reasonText = threadId ? data?.reason_text ?? null : peerQ.data?.reason_text ?? null;
   const suspendedUntil = data?.suspended_until ?? summary?.suspended_until ?? null;
   const firstSending = !threadId && pending.some((p) => !p.failed);
+
+  // 키보드가 덮으면 보이는 영역 { 높이, 위치 } — 화면을 거기에 붙인다 (hooks/useKeyboardViewport)
+  const kb = useKeyboardViewport();
 
   // ── 스크롤: 처음엔 맨 아래, 새 메시지는 바닥 근처에 있을 때만 따라 내려간다 ──
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -417,7 +421,16 @@ const ThreadScreen = ({ threadId, toUserId }: { threadId: string | null; toUserI
   return (
     // 100dvh = 키보드가 올라오면 줄어드는 높이 (모르는 브라우저는 h-screen)
     // 아이폰: body 가 상태바만큼 위 여백을 갖고 있어 그만큼 빼야 아래 입력창이 화면 밖으로 밀리지 않는다 (2026-10-01)
-    <div className="flex h-screen flex-col bg-background" style={{ height: "calc(100dvh - env(safe-area-inset-top, 0px))" }}>
+    // 키보드가 화면을 덮는 브라우저(안드로이드 크롬 · 삼성 인터넷 · 아이폰)는 보이는 영역에 붙인다 — 그대로 두면 입력 칸을
+    // 다시 누를 때마다 브라우저가 화면을 한 번 더 밀어 올렸다 (2026-12-05 봄 회원님 신고 · Android 10 삼성 인터넷 · 지점 회의실과 같은 방법)
+    <div
+      className={cn("flex flex-col bg-background", kb ? "fixed inset-x-0 z-[60]" : "h-screen")}
+      style={
+        kb
+          ? { top: kb.top, height: kb.h, paddingTop: "env(safe-area-inset-top, 0px)" }
+          : { height: "calc(100dvh - env(safe-area-inset-top, 0px))" }
+      }
+    >
       {/* 머리글 */}
       <header className="z-30 shrink-0 border-b-[0.5px] border-black/[0.1] bg-background/[0.86] backdrop-blur-xl backdrop-saturate-[1.8] dark:border-white/[0.08]">
         <div className="mx-auto flex max-w-lg items-center gap-2.5 px-3 py-2.5">

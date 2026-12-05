@@ -5,6 +5,7 @@
  *   · 알림의 '바로 가기'는 /feedback?inbox=1&id=<신고> — 그 신고를 강조하고 화면 가운데로 데려온다.
  *   · 댓글(2026-11-11 대표님 「오류신고에 댓글 남길수있게해줘」 · 2026-11-19 올림): 카드마다 '댓글' → FeedbackThread. 신고한 회원에게만 보이고 알림이 간다.
  *     마지막 댓글이 회원 것이면 '회원 답글' 표시 · 거르기(counts.waiting).
+ *   · 사진(2026-12-05 대표님 「사진으로 업로드해서 제보할수있게하자」): 신고 글 아래 작게 · 누르면 크게 — FeedbackShots · lib/feedbackShots.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,6 +14,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import FeedbackThread from "@/components/feedback/FeedbackThread";
+import FeedbackShots from "@/components/feedback/FeedbackShots";
+import { useFeedbackShots } from "@/lib/feedbackShots";
 import { APP_FEEDBACK_INBOX_KEY, feedbackWhenText, waitingForStaff, type FeedbackStatus } from "@/lib/appFeedback";
 
 export { APP_FEEDBACK_INBOX_KEY, type FeedbackStatus };
@@ -130,6 +133,7 @@ const Avatar = ({ src, name }: { src: string | null; name: string }) => {
 const AppFeedbackInbox = ({ focusId }: { focusId?: string | null }) => {
   const qc = useQueryClient();
   const inbox = useAppFeedbackInbox(true);
+  const shots = useFeedbackShots(true).data;
   const counts = inbox.data?.counts;
   const [filter, setFilter] = useState<Filter | null>(null);
   // 알림에서 특정 신고를 열었으면 '전체'로, 아니면 새 신고가 있을 때 '새 신고'부터
@@ -287,6 +291,7 @@ const AppFeedbackInbox = ({ focusId }: { focusId?: string | null }) => {
                 </div>
 
                 <p className="mt-3 whitespace-pre-line break-words text-label leading-relaxed text-foreground">{it.content}</p>
+                <FeedbackShots shots={shots?.get(it.id)} />
 
                 {(device || it.page_path) && (
                   <p className="mt-2.5 flex items-start gap-1.5 text-label leading-snug text-muted-foreground">

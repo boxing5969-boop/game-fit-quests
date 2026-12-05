@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Send } from "lucide-react";
+import { ArrowLeft, ImagePlus, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { AppPage, PageHeader } from "@/components/ui/rankingup";
 import AppFeedbackInbox, { useAppFeedbackInbox } from "@/components/feedback/AppFeedbackInbox";
 import MyFeedbackList, { useMyAppFeedback } from "@/components/feedback/MyFeedbackList";
 import { MY_APP_FEEDBACK_KEY, feedbackTabFromParams, type FeedbackTab } from "@/lib/appFeedback";
+import { FEEDBACK_SHOTS_KEY, FEEDBACK_SHOTS_MAX, pickFeedbackShots, uploadFeedbackShots } from "@/lib/feedbackShots";
 
 // ── 오류/불편 신고 (2026-10-11 대표님: "앱 오류나 안되는 부분 보내는 기능") ──
 // 보낸 내용은 public.app_feedback 에 저장되고, DB 트리거가 대표님(super_admin)에게
@@ -18,6 +19,8 @@ import { MY_APP_FEEDBACK_KEY, feedbackTabFromParams, type FeedbackTab } from "@/
 // '받은 신고' 탭(components/feedback/AppFeedbackInbox). 알림 바로 가기 = /feedback?inbox=1&id=<신고>.
 // 2026-11-11 대표님 「오류신고에 댓글 남길수있게해줘」(2026-11-19 올림) → 신고마다 댓글(운영진 ↔ 신고한 회원) + 모두에게 '내 신고' 탭
 // (components/feedback/MyFeedbackList · 처리 상태 · 새 답글). 회원 알림 바로 가기 = /feedback?mine=1&id=<신고>.
+// 2026-12-05 대표님 「사진으로 업로드해서 제보할수있게하자」(봄 회원님 「이미지 첨부가 안 됩니다」) → 「사진 붙이기」 3장까지 ·
+// 줄여서 비공개 보관함 feedback-shots 에 먼저 올리고 경로를 app_feedback.image_paths 에 (lib/feedbackShots).
 
 const CATEGORIES = ["오류", "불편", "제안"] as const;
 
@@ -61,6 +64,18 @@ const FeedbackPage = () => {
   const [content, setContent] = useState("");
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  // 붙인 사진 — 보내기 전 미리보기(기기 안 주소 · 빼거나 화면을 떠나면 지운다)
+  const [shots, setShots] = useState<File[]>([]);
+  const shotUrls = useMemo(() => shots.map((f) => URL.createObjectURL(f)), [shots]);
+  useEffect(() => () => shotUrls.forEach((u) => URL.revokeObjectURL(u)), [shotUrls]);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const addShots = (list: FileList | null) => {
+    if (!list?.length) return;
+    const r = pickFeedbackShots(shots, Array.from(list));
+    setShots(r.files);
+    if (r.notImage) toast.error("사진 파일만 붙일 수 있어요");
+    else if (r.skipped) toast.error(`사진은 ${FEEDBACK_SHOTS_MAX}장까지 붙일 수 있어요`);
+  };
 
   const handleSubmit = async () => {
     if (!user) return;
@@ -71,19 +86,25 @@ const FeedbackPage = () => {
     }
     setSending(true);
     try {
+      // 사진을 먼저 올린다 — 하나라도 못 올리면 신고는 보내지 않는다(다시 누르면 처음부터)
+      const imagePaths = shots.length ? await uploadFeedbackShots(user.id, shots) : [];
       // app_feedback 은 생성 타입(types.ts)에 아직 없어 from 캐스팅으로 넣는다.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { error } = await (supabase as any).from("app_feedback").insert({
         user_id: user.id,
         category,
         content: text,
         page_path: null,
         device_info: navigator.userAgent.slice(0, 300),
+        ...(imagePaths.length ? { image_paths: imagePaths } : {}),
       });
       if (error) throw error;
       setDone(true);
+      setShots([]);
       void qc.invalidateQueries({ queryKey: MY_APP_FEEDBACK_KEY });
-    } catch (err: any) {
-      toast.error("전송 실패: " + (err?.message ?? "잠시 후 다시 시도해주세요"));
+      if (imagePaths.length) void qc.invalidateQueries({ queryKey: FEEDBACK_SHOTS_KEY });
+    } catch (err) {
+      toast.error("전송 실패: " + ((err as { message?: string } | null)?.message ?? "잠시 후 다시 시도해주세요"));
     } finally {
       setSending(false);
     }
@@ -204,6 +225,52 @@ const FeedbackPage = () => {
             className="w-full resize-none rounded-2xl border border-border bg-card p-4 text-body text-foreground placeholder:text-muted-foreground/70 focus:border-primary focus:outline-none"
           />
 
+          {/* 사진 붙이기 — 화면 캡처 3장까지 */}
+          <div>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              aria-label="신고 사진 고르기"
+              onChange={(e) => {
+                addShots(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <div className="flex flex-wrap gap-2">
+              {shots.map((f, i) => (
+                <div key={`${f.name}-${i}`} className="relative h-20 w-20 overflow-hidden rounded-xl bg-secondary ring-1 ring-border/60">
+                  <img src={shotUrls[i]} alt={`붙인 사진 ${i + 1}`} className="h-full w-full object-cover" />
+                  <button
+                    type="button"
+                    aria-label={`사진 ${i + 1} 빼기`}
+                    disabled={sending}
+                    onClick={() => setShots((s) => s.filter((_, k) => k !== i))}
+                    className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white active:scale-95"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+              {shots.length < FEEDBACK_SHOTS_MAX && (
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => fileRef.current?.click()}
+                  className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border bg-card text-muted-foreground active:scale-95 disabled:opacity-50"
+                >
+                  <ImagePlus className="h-5 w-5" />
+                  <span className="text-micro font-bold">사진 붙이기</span>
+                </button>
+              )}
+            </div>
+            <p className="mt-1.5 px-1 text-label text-muted-foreground">
+              화면 캡처를 붙이면 더 빨리 고칠 수 있어요 · {FEEDBACK_SHOTS_MAX}장까지 ({shots.length}/{FEEDBACK_SHOTS_MAX})
+            </p>
+          </div>
+
           <button
             type="button"
             onClick={handleSubmit}
@@ -211,7 +278,7 @@ const FeedbackPage = () => {
             className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 text-body font-extrabold text-primary-foreground shadow-elev-1 transition-transform active:scale-[0.98] disabled:opacity-50"
           >
             <Send className="h-4 w-4" />
-            {sending ? "보내는 중…" : "대표님에게 보내기"}
+            {sending ? (shots.length ? "사진 올리는 중…" : "보내는 중…") : "대표님에게 보내기"}
           </button>
 
           <p className="px-1 text-center text-label leading-relaxed text-muted-foreground">

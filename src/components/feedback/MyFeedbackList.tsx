@@ -4,6 +4,7 @@
  *   · 데이터: get_my_app_feedback (최근 50개 · 새 답글 수). 댓글은 FeedbackThread.
  *   · 알림 바로 가기 /feedback?mine=1&id=<신고> — 그 신고의 댓글을 펼치고 화면 가운데로.
  *   · 예전엔 신고를 보내면 다시 볼 곳이 없었다.
+ *   · 붙인 사진(2026-12-05)은 글 아래 작게 · 누르면 크게 — FeedbackShots.
  */
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -11,6 +12,8 @@ import { Loader2, MessageCircle, RotateCcw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import FeedbackThread from "@/components/feedback/FeedbackThread";
+import FeedbackShots from "@/components/feedback/FeedbackShots";
+import { useFeedbackShots } from "@/lib/feedbackShots";
 import {
   FEEDBACK_CATEGORY_CLS,
   MEMBER_STATUS_LABEL,
@@ -61,6 +64,7 @@ const STATUS_CLS: Record<FeedbackStatus, string> = {
 
 const MyFeedbackList = ({ focusId, onWrite }: { focusId?: string | null; onWrite: () => void }) => {
   const q = useMyAppFeedback(true);
+  const shots = useFeedbackShots(true).data;
   const [open, setOpen] = useState<Set<string>>(() => new Set(focusId ? [focusId] : []));
 
   // 알림으로 다른 신고를 열면(주소만 바뀜) 그 신고도 펼친다
@@ -146,6 +150,7 @@ const MyFeedbackList = ({ focusId, onWrite }: { focusId?: string | null; onWrite
               </div>
 
               <p className="mt-3 whitespace-pre-line break-words text-body leading-relaxed text-foreground">{it.content}</p>
+              <FeedbackShots shots={shots?.get(it.id)} />
 
               <button
                 type="button"

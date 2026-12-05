@@ -22,6 +22,7 @@ import { useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronLeft, ChevronUp, DoorOpen, Maximize2, Minimize2, Pin, Send, Video } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useKeyboardViewport } from "@/hooks/useKeyboardViewport";
 import OfficeScene, { type SceneTalk } from "@/components/office/OfficeScene";
 import {
   Decisions,
@@ -56,37 +57,6 @@ const talkMs = (text: string) => Math.min(9000, 4200 + text.length * 60);
 /** 쓰는 중 신호 간격 (받는 쪽은 4.5초 동안 '…') */
 const TYPING_EVERY_MS = 2500;
 
-/**
- * 키보드가 화면을 덮고 있으면 보이는 영역 { 높이, 위치 } — 아니면 null.
- *   아이폰(사파리 · 앱) · 안드로이드 크롬은 키보드가 페이지 높이를 줄이지 않고 덮는다 → 보이는 높이에 맞춰 화면을 줄인다.
- */
-const useKeyboardViewport = () => {
-  const [vv, setVv] = useState<{ h: number; top: number } | null>(null);
-  useEffect(() => {
-    const v = window.visualViewport;
-    if (!v) return;
-    let raf = 0;
-    const update = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const full = Math.max(window.innerHeight, document.documentElement.clientHeight);
-        const open = full - v.height > 120 && Math.abs(v.scale - 1) < 0.01;
-        const h = Math.round(v.height);
-        const top = Math.round(v.offsetTop);
-        setVv((prev) => (!open ? null : prev && prev.h === h && prev.top === top ? prev : { h, top }));
-      });
-    };
-    update();
-    v.addEventListener("resize", update);
-    v.addEventListener("scroll", update);
-    return () => {
-      cancelAnimationFrame(raf);
-      v.removeEventListener("resize", update);
-      v.removeEventListener("scroll", update);
-    };
-  }, []);
-  return vv;
-};
 
 const OfficeRoomPage = () => {
   const navigate = useNavigate();

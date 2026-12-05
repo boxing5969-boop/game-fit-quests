@@ -20,6 +20,14 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261205-feedback-photos",
+    date: "2026-12-05",
+    title: "오류 신고에 사진을 붙일 수 있어요",
+    lines: ["화면 캡처를 3장까지 붙여서 보내요", "메시지 대화방에서 입력 칸을 다시 누르면 화면이 밀려 올라가던 것도 고쳤어요"],
+    fromMember: true,
+    link: { to: "/feedback", label: "오류 신고 열기" },
+  },
+  {
     id: "20261205-mind-plus",
     date: "2026-12-05",
     title: "마음 지도 — 성향 검사 2부가 생겼어요",
