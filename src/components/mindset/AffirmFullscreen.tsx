@@ -2,6 +2,7 @@
  * 📱 확언 잠금화면처럼 보기 — 예씨(Yessi)의 잠금화면 경험을 앱 안에서 (2026-12-06 대표님 「Craft Anything 방식으로 예씨 마이복서153 버전 복제」)
  *   큰 시계 · 날짜 · 가운데 확언 한 줄 · 테마 배경(이 기기에 기억) · 옆으로 밀거나 눌러서 다음 · ♥ · 공유 · 배경 이미지로 저장.
  *   예씨의 글 · 그림 · 테마는 쓰지 않는다(153 글 · 153 색). 휴대폰 뒤로가기로 닫힌다.
+ *   2026-12-06 동물 테마 6종(직접 그린 그림 · lib/affirmAnimals) — 확언 아래에 동물. 고른 테마는 서버에도(위젯이 같은 테마).
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -9,10 +10,10 @@ import { ChevronLeft, ChevronRight, Heart, ImageIcon, Palette, Share2, X } from 
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
+import { animalDataUrl } from "@/lib/affirmAnimals";
 import {
-  AFFIRM_CAT_LABEL,
   AFFIRM_THEMES,
-  affirmMineKindLabel,
+  affirmItemTitle,
   nextAffirm,
   readAffirmTheme,
   saveAffirmTheme,
@@ -131,11 +132,12 @@ const AffirmFullscreen = ({
         {cur ? (
           <>
             <span className={cn("text-label font-bold", th.light ? "text-[#29C39C]" : "text-amber-300")}>
-              {cur.cat === "mine" ? `나만의 ${affirmMineKindLabel(cur.kind ?? "affirm")}` : AFFIRM_CAT_LABEL[cur.cat]}
+              {affirmItemTitle(cur)}
             </span>
             <span className={cn("mt-3 break-keep text-title font-black leading-snug", ink)} style={{ textShadow: th.light ? "none" : "0 2px 18px rgba(0,0,0,0.35)" }} aria-live="polite">
               {cur.text}
             </span>
+            {th.animal && <img src={animalDataUrl(th.animal)} alt="" aria-hidden className="mt-6 w-[46vw] max-w-[200px]" draggable={false} />}
           </>
         ) : (
           <span className={cn("text-body font-bold", sub)}>보여 줄 확언이 없어요</span>

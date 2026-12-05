@@ -28,6 +28,12 @@ vi.mock("@/lib/affirm153", async (orig) => {
         favs: [],
         hidden: [],
         mine: [],
+        journal: [
+          { id: "m:j1", text: "동료가 있어 고마웠다", day: "2026-12-06" },
+          { id: "m:j2", text: "코치님께 감사", day: "2026-12-05" },
+        ],
+        journal_days: 2,
+        journal_streak: 2,
         today: { id: "c01", cat: "confidence", text: "나는 오늘도 한 걸음 더" },
       }),
     }),
@@ -92,5 +98,21 @@ describe("153마인드셋 「확언」 칸 (2026-12-05)", () => {
     render(<AffirmSection onMeditate={vi.fn()} />);
     fireEvent.click(screen.getByRole("switch", { name: /확언 알림/ }));
     expect(enable).not.toHaveBeenCalled();
+  });
+
+  it("2차(12/6) — 새 카테고리 · 문구 5종 · 감사 일기 적기", () => {
+    render(<AffirmSection onMeditate={vi.fn()} />);
+    for (const c of ["사랑", "행복", "건강", "성공", "동기부여"]) expect(screen.getByRole("checkbox", { name: `${c} 섞기` })).toBeInTheDocument();
+    for (const k of ["확언", "목표", "명언", "할 일", "아이디어"]) expect(screen.getByRole("radio", { name: k })).toBeInTheDocument();
+    expect(screen.getByText("2일째 · 모두 2일")).toBeInTheDocument();
+    expect(screen.getByText("오늘")).toBeInTheDocument();
+    expect(screen.getByText("어제")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "감사 일기 한 줄" }), { target: { value: "맛있는 저녁" } });
+    fireEvent.click(screen.getByRole("button", { name: "감사 일기 적기" }));
+    expect(mutate).toHaveBeenLastCalledWith({ kind: "mineAdd", text: "맛있는 저녁", mineKind: "thanks" }, expect.anything());
+    fireEvent.click(screen.getByRole("radio", { name: "할 일" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "나만의 문구" }), { target: { value: "스트레칭 10분" } });
+    fireEvent.click(screen.getByRole("button", { name: "나만의 문구 넣기" }));
+    expect(mutate).toHaveBeenLastCalledWith({ kind: "mineAdd", text: "스트레칭 10분", mineKind: "todo" }, expect.anything());
   });
 });

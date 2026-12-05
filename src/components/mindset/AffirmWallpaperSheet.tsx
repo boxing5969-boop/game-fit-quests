@@ -1,6 +1,6 @@
 /**
  * 🖼 확언 잠금화면 배경 만들기 (2026-12-05 대표님 「예씨처럼」) — 누를 때만 받는 조각(AffirmSection 이 lazy 로 연다).
- *   배경(밤하늘 · 새벽 · 153 민트 · 라벤더 · 하늘 · 화이트 · 내 사진) 고르기 → 미리보기 → 저장(휴대폰은 공유 창 → 사진에 저장, 컴퓨터는 내려받기)
+ *   배경(밤하늘 · 새벽 · 153 민트 · 라벤더 · 하늘 · 화이트 · 동물 6종(12/6) · 내 사진) 고르기 → 미리보기 → 저장(휴대폰은 공유 창 → 사진에 저장, 컴퓨터는 내려받기)
  *   → 휴대폰 배경화면(잠금화면)으로 설정하는 길 안내. 내 사진은 기기 안에서만 쓰고 서버로 보내지 않는다.
  */
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { useBackClose } from "@/hooks/useBackClose";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { WALLPAPER_BGS, renderAffirmWallpaper, type WallpaperBg } from "@/lib/affirmWallpaper";
+import { animalDataUrl } from "@/lib/affirmAnimals";
 import { shareOrSaveImage } from "@/lib/monthCardImage";
 import { readAffirmTheme } from "@/lib/affirm153";
 
@@ -83,7 +84,9 @@ const AffirmWallpaperSheet = ({ open, text, onClose }: { open: boolean; text: st
                   bg === b.key ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-muted-foreground",
                 )}
               >
-                <span className="h-4 w-4 rounded-full ring-1 ring-border" style={{ background: b.swatch }} aria-hidden />
+                <span className="flex h-4 w-4 items-center justify-center overflow-hidden rounded-full ring-1 ring-border" style={{ background: b.swatch }} aria-hidden>
+                  {b.animal && <img src={animalDataUrl(b.animal)} alt="" className="h-4 w-4 object-contain" />}
+                </span>
                 {b.label}
               </button>
             ))}

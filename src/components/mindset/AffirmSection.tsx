@@ -7,9 +7,36 @@
  *   2026-12-06 대표님 「Craft Anything 방식으로 예씨 마이복서153 버전 복제」 — 공개 스토어 화면 8장(겉모습만)과 나란히 놓고
  *     빈 칸(잠금화면 보기 · 카테고리 카드 · 알림 시간 · 문구 종류 · 테마)을 채웠다. 예씨의 글 · 그림 · 테마 이름은 쓰지 않는다.
  *   153마인드셋 화면 안의 칸이라 같은 밤하늘 · 금빛 모양. 알림을 누르면 /myboxer/visualization?affirm=1 → 이 칸으로.
+ *   2026-12-06 대표님 「예씨의 모든 기능이 다 들어가야 돼」 — 카테고리 11개(사랑 · 행복 · 건강 · 성공 · 동기부여 더함) ·
+ *     나만의 문구 5종(확언 · 목표 · 명언 · 할 일 · 아이디어) · 감사 일기(하루 5줄 · 날짜별 · 이어 쓴 날) · 동물 테마(잠금화면처럼 보기).
  */
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { Apple, BellRing, Brain, Check, EyeOff, Flame, HandHeart, Heart, ImageIcon, Loader2, Maximize2, PenLine, Play, Plus, Repeat, RotateCw, ScrollText, X } from "lucide-react";
+import {
+  Apple,
+  BellRing,
+  Brain,
+  Check,
+  EyeOff,
+  Flame,
+  Flower2,
+  HandHeart,
+  Heart,
+  HeartPulse,
+  ImageIcon,
+  Loader2,
+  Maximize2,
+  NotebookPen,
+  PenLine,
+  Play,
+  Plus,
+  Repeat,
+  RotateCw,
+  ScrollText,
+  Smile,
+  Trophy,
+  X,
+  Zap,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -19,22 +46,27 @@ import {
   AFFIRM_CATS,
   AFFIRM_CAT_LABEL,
   AFFIRM_DEFAULT_TIMES,
+  AFFIRM_JOURNAL_DAY_MAX,
   AFFIRM_MINE_KINDS,
   AFFIRM_MINE_LEN,
   AFFIRM_MINE_MAX,
   AFFIRM_TIME_MAX,
   AFFIRM_TIME_OPTIONS,
+  adoptServerTheme,
   affirmCandidates,
+  affirmItemTitle,
   affirmListOf,
   affirmMindSession,
   affirmMineKindLabel,
   affirmTimeLabel,
+  journalGroups,
   nextAffirm,
   useAffirmAction,
   useAffirmState,
   type AffirmCat,
   type AffirmItem,
   type AffirmMineKind,
+  type AffirmState,
 } from "@/lib/affirm153";
 
 const AffirmWallpaperSheet = lazy(() => import("./AffirmWallpaperSheet"));
@@ -42,10 +74,15 @@ const AffirmFullscreen = lazy(() => import("./AffirmFullscreen"));
 
 const CAT_ICON: Record<AffirmCat, LucideIcon> = {
   confidence: Flame,
+  love: Flower2,
+  happy: Smile,
+  health: HeartPulse,
   steady: Repeat,
   diet: Apple,
   mental: Brain,
   thanks: HandHeart,
+  success: Trophy,
+  motive: Zap,
   proverb: ScrollText,
 };
 
@@ -68,11 +105,13 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
   const [wpItem, setWpItem] = useState<AffirmItem | null>(null);
   const [viewer, setViewer] = useState<Viewer | null>(null);
   const [mineText, setMineText] = useState("");
-  const [mineKind, setMineKind] = useState<AffirmMineKind>("affirm");
+  const [mineKind, setMineKind] = useState<Exclude<AffirmMineKind, "thanks">>("affirm");
   const [showHidden, setShowHidden] = useState(false);
 
   // 오늘의 확언이 바뀌면(날짜가 넘어감) 처음으로
   useEffect(() => setCurrentId(null), [st?.today?.id]);
+  // 새 기기 — 서버에 저장된 테마를 이 기기 테마로
+  useEffect(() => adoptServerTheme(st?.theme), [st?.theme]);
 
   if (q.isLoading)
     return (
@@ -124,7 +163,7 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
       {
         onSuccess: () => {
           setMineText("");
-          toast.success(`나만의 ${affirmMineKindLabel(mineKind)}을 넣었어요 · 알림에도 섞여 나와요`);
+          toast.success(`「${affirmMineKindLabel(mineKind)}」 넣었어요 · 오늘의 확언과 알림에 섞여 나와요`);
         },
         onError: (e) => toast.error((e as Error).message),
       },
@@ -154,7 +193,7 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
         <div className="relative flex items-center justify-between gap-2">
           <p className="text-micro font-black tracking-wide text-amber-200/85">
             {today ? "오늘의 확언" : "확언"}
-            {current ? ` · ${current.cat === "mine" ? `나만의 ${affirmMineKindLabel(current.kind ?? "affirm")}` : AFFIRM_CAT_LABEL[current.cat]}` : ""}
+            {current ? ` · ${affirmItemTitle(current)}` : ""}
           </p>
           {current && (
             <button
@@ -258,6 +297,19 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
             <span className="min-w-0">
               <span className="block text-label font-black text-amber-50">나만의 문구</span>
               <span className="block text-micro text-amber-200/55">{st.mine.length}개</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => openViewer(affirmListOf(st, "journal"), null)}
+            className="col-span-2 flex items-center gap-2.5 rounded-2xl border border-emerald-300/20 bg-emerald-400/10 p-3 text-left active:scale-[0.98]"
+          >
+            <NotebookPen className="h-5 w-5 shrink-0 text-emerald-300" />
+            <span className="min-w-0">
+              <span className="block text-label font-black text-amber-50">감사 일기</span>
+              <span className="block text-micro text-amber-200/55">
+                {st.journal.length}줄{st.journalStreak > 0 ? ` · ${st.journalStreak}일째 이어 쓰는 중` : ""}
+              </span>
             </span>
           </button>
           {AFFIRM_CATS.map((c) => {
@@ -364,7 +416,7 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
         )}
       </div>
 
-      {/* 나만의 문구 — 확언 · 목표 · 감사 */}
+      {/* 나만의 문구 — 확언 · 목표 · 명언 · 할 일 · 아이디어 */}
       <div className="rounded-3xl border border-amber-200/10 bg-black/30 p-4">
         <p className="text-label font-bold text-amber-50">나만의 문구</p>
         <p className="text-micro text-amber-200/55">직접 쓴 말도 오늘의 확언 · 알림에 섞여 나와요 ({st.mine.length}/{AFFIRM_MINE_MAX})</p>
@@ -391,7 +443,7 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
         )}
         {st.mine.length < AFFIRM_MINE_MAX && (
           <>
-            <div className="mt-2 flex gap-1.5" role="radiogroup" aria-label="문구 종류">
+            <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="문구 종류">
               {AFFIRM_MINE_KINDS.map((k) => (
                 <button key={k.kind} type="button" role="radio" aria-checked={mineKind === k.kind} onClick={() => setMineKind(k.kind)} className={chip(mineKind === k.kind)}>
                   {k.label}
@@ -422,6 +474,8 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
           </>
         )}
       </div>
+
+      <JournalCard st={st} busy={act.isPending} run={run} onPick={(id) => setCurrentId(id)} />
 
       {/* 숨긴 확언 */}
       {hiddenItems.length > 0 && (
@@ -468,6 +522,99 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
         </Suspense>
       )}
     </section>
+  );
+};
+
+/** 감사 일기 — 예씨의 감사일기 자리: 하루 5줄 · 날짜별로 쌓이고 · 이어 쓴 날 · 최근 20줄은 오늘의 확언 · 알림에 섞인다 */
+const JournalCard = ({
+  st,
+  busy,
+  run,
+  onPick,
+}: {
+  st: AffirmState;
+  busy: boolean;
+  run: (a: { kind: "mineAdd"; text: string; mineKind: AffirmMineKind } | { kind: "mineRemove"; id: string }, ok?: string) => void;
+  onPick: (id: string) => void;
+}) => {
+  const [text, setText] = useState("");
+  const [all, setAll] = useState(false);
+  const groups = useMemo(() => journalGroups(st.journal, st.day), [st.journal, st.day]);
+  const todayCount = st.journal.filter((j) => j.day === st.day).length;
+  const shown = all ? groups : groups.slice(0, 4);
+  const add = () => {
+    const t = text.trim();
+    if (t.length < 2) return toast("두 글자 이상 적어 주세요");
+    run({ kind: "mineAdd", text: t, mineKind: "thanks" }, "감사 일기에 적었어요");
+    setText("");
+  };
+  return (
+    <div className="rounded-3xl border border-emerald-300/15 bg-black/30 p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-label font-bold text-amber-50">감사 일기</p>
+        <p className="text-micro font-bold text-emerald-200/80">
+          {st.journalStreak > 0 ? `${st.journalStreak}일째 · ` : ""}모두 {st.journalDays}일
+        </p>
+      </div>
+      <p className="text-micro text-amber-200/55">
+        오늘 고마웠던 일 한 줄 · 쓴 감사는 오늘의 확언과 알림에도 섞여요 (오늘 {todayCount}/{AFFIRM_JOURNAL_DAY_MAX})
+      </p>
+      {todayCount < AFFIRM_JOURNAL_DAY_MAX && (
+        <div className="mt-2 flex gap-2">
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value.slice(0, AFFIRM_MINE_LEN))}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+            }}
+            placeholder="예) 오늘 같이 운동한 동료가 있어 고마웠다"
+            aria-label="감사 일기 한 줄"
+            className="h-11 min-w-0 flex-1 rounded-xl border border-emerald-200/15 bg-black/40 px-3 text-label text-amber-50 placeholder:text-amber-200/30 focus:border-emerald-300/60 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={add}
+            disabled={busy || text.trim().length < 2}
+            aria-label="감사 일기 적기"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-400 text-[#06231a] active:scale-95 disabled:opacity-40"
+          >
+            <Plus className="h-5 w-5" />
+          </button>
+        </div>
+      )}
+      {shown.length > 0 && (
+        <div className="mt-3 space-y-3">
+          {shown.map((g) => (
+            <div key={g.day}>
+              <p className="text-micro font-black text-emerald-200/80">{g.label}</p>
+              <ul className="mt-1 space-y-1.5">
+                {g.entries.map((j) => (
+                  <li key={j.id} className="flex items-center gap-2 rounded-xl bg-black/30 px-3 py-2">
+                    <button type="button" onClick={() => onPick(j.id)} className="min-w-0 flex-1 break-keep text-left text-label font-bold text-amber-50">
+                      {j.text}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="이 감사 지우기"
+                      disabled={busy}
+                      onClick={() => run({ kind: "mineRemove", id: j.id }, "지웠어요")}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-amber-100/50 active:scale-95"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {groups.length > 4 && (
+        <button type="button" aria-expanded={all} onClick={() => setAll((v) => !v)} className={cn(chip(all), "mt-3")}>
+          {all ? "접기" : `지난 감사 더 보기 (${groups.length - 4}일)`}
+        </button>
+      )}
+    </div>
   );
 };
 

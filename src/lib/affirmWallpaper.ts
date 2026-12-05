@@ -3,20 +3,23 @@
  *   웹 앱은 잠금화면을 직접 바꿀 수 없어서, 확언을 넣은 배경 이미지를 만들어 휴대폰에 저장 → 배경화면(잠금화면)으로 쓰게 한다.
  *   글은 화면 가운데보다 조금 아래(위쪽은 잠금화면 시계 자리). 내 사진은 기기 안에서만 쓰고 서버로 보내지 않는다.
  *   누를 때만 받는 조각(AffirmWallpaperSheet) — 그리기 도구는 이번 달 운동 카드(monthCardImage)와 같은 것을 쓴다.
+ *   2026-12-06 동물 테마 6종 — 파스텔 바탕 + 글 아래에 직접 그린 동물(lib/affirmAnimals · 같은 SVG 를 캔버스에).
  */
 import logoUrl from "@/assets/branding/153-logo-white.png";
 import { wrapLines } from "@/lib/monthCardImage";
 import { AFFIRM_THEMES, type AffirmTheme } from "@/lib/affirm153";
+import { ANIMAL_H, ANIMAL_W, animalDataUrl, type AnimalKind } from "@/lib/affirmAnimals";
 
 export const WP_W = 1080;
 export const WP_H = 2340;
 
 /** 배경 = 잠금화면처럼 보기와 같은 테마(lib/affirm153 AFFIRM_THEMES) + 내 사진 */
 export type WallpaperBg = AffirmTheme | "photo";
-export const WALLPAPER_BGS: readonly { key: AffirmTheme; label: string; swatch: string }[] = AFFIRM_THEMES.map((t) => ({
+export const WALLPAPER_BGS: readonly { key: AffirmTheme; label: string; swatch: string; animal?: AnimalKind }[] = AFFIRM_THEMES.map((t) => ({
   key: t.key,
   label: t.label,
   swatch: t.css,
+  animal: t.animal,
 }));
 const STOPS: Record<AffirmTheme, [number, string][]> = {
   night: [[0, "#070b1a"], [0.55, "#111a38"], [1, "#1e2a55"]],
@@ -25,6 +28,12 @@ const STOPS: Record<AffirmTheme, [number, string][]> = {
   lavender: [[0, "#ede9fe"], [0.55, "#c4b5fd"], [1, "#a78bfa"]],
   sky: [[0, "#e0f2fe"], [0.55, "#bae6fd"], [1, "#7dd3fc"]],
   white: [[0, "#ffffff"], [1, "#eef1f4"]],
+  puppy: [[0, "#FFEFE2"], [1, "#FFD9C2"]],
+  kitty: [[0, "#FDEBF3"], [1, "#F9CFE3"]],
+  bunny: [[0, "#E3FBEA"], [1, "#BFF2D0"]],
+  bear: [[0, "#FFF6D9"], [1, "#FCE3A6"]],
+  panda: [[0, "#F0FAE0"], [1, "#D4F0B0"]],
+  chick: [[0, "#E6F5FE"], [1, "#BFE6FB"]],
 };
 
 const FONT = '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif';
@@ -147,6 +156,18 @@ export async function renderAffirmWallpaper(input: WallpaperInput): Promise<Blob
   }
   ctx.shadowBlur = 0;
   ctx.shadowColor = "transparent";
+
+  // 동물 테마 — 글 아래 가운데에 동물(아래 153 표시와 겹치지 않게 크기를 줄인다)
+  const animal = input.bg !== "photo" ? AFFIRM_THEMES.find((t) => t.key === input.bg)?.animal : undefined;
+  if (animal) {
+    const img = await loadImage(animalDataUrl(animal));
+    if (img) {
+      const top = y - lh + 90;
+      const room = WP_H - 260 - top;
+      const w = Math.min(440, (room * ANIMAL_W) / ANIMAL_H);
+      if (w > 160) ctx.drawImage(img, (WP_W - w) / 2, top, w, (w * ANIMAL_H) / ANIMAL_W);
+    }
+  }
 
   // 아래 — 153 표시
   const markY = WP_H - 200;

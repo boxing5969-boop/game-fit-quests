@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261206-affirm153-more",
+    date: "2026-12-06",
+    title: "확언 — 감사 일기 · 동물 배경 · 테마 11개",
+    lines: [
+      "사랑 · 행복 · 건강 · 성공 · 동기부여가 더해져 확언이 220개예요",
+      "감사 일기: 하루 한 줄씩 쌓이고 오늘의 확언에도 나와요",
+      "명언 · 할 일 · 아이디어 적기 · 강아지 · 고양이 · 토끼 배경",
+    ],
+    link: { to: "/myboxer/visualization?affirm=1", label: "확언 보러 가기" },
+  },
+  {
     id: "20261206-affirm153",
     date: "2026-12-06",
     title: "153마인드셋 — 오늘의 확언이 생겼어요",
