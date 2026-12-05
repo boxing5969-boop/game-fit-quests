@@ -9,7 +9,7 @@
  *     잠금화면처럼 보기(AffirmFullscreen · 시계 · 날짜 · 밀어서 다음 · 테마) · 카테고리 카드 · 알림 시간 고르기 · 나만의 문구 종류(확언 · 목표 · 감사).
  *     예씨의 글 · 그림 · 테마 이름은 쓰지 않는다(153 글 · 153 색).
  *   글(확언 100개 + 격언 20개 — 예씨의 '명언' 자리는 누구 말인지 틀릴 일이 없는 속담 · 사자성어로)은 DB affirm_items 가 정본 — 화면 · 알림이 같은 글을 쓴다. 오늘의 확언도 서버가 고른다(_affirm_pick · 아침 알림과 같은 글).
- *   DB: supabase/migrations/20261206005628_affirm153.sql
+ *   DB: supabase/migrations/20261205175521_affirm153.sql
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
