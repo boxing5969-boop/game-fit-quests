@@ -4,8 +4,8 @@
 --   · affirm_items    — 153 확언 100개(자신감 · 꾸준함 · 다이어트 · 멘탈 · 감사 20개씩, 직접 씀) + 격언 20개(예씨의 '명언' 자리 —
 --                       누구 말인지 틀릴 일이 없는 우리 속담 · 사자성어만) — 화면 · 알림이 같은 글을 쓴다
 --   · affirm_settings — 알림 켜기(기본 꺼짐) · 알림 시간(하루 0시부터 분 · 30분 단위 · 6:00~21:30 · 5개까지 · 기본 7:30 · 12:30 · 21:00) · 고른 카테고리
---   · affirm_marks    — 즐겨찾기(fav) · 숨기기(hide)
---   · affirm_mine     — 나만의 문구(확언 · 목표 · 감사, 20개까지 · 60자)
+--   · affirm_marks    — 즐겨찾기(fav) · 숨기기(hide) · 되돌림(none — 줄은 남기고 표시만 지움)
+--   · affirm_mine     — 나만의 문구(확언 · 목표 · 감사, 20개까지 · 60자 · 지우기 = removed_at 만 찍음 · 하루 50번까지 넣기)
 --   · _affirm_pick(회원, 날짜, 칸) — 그날의 확언(칸 1 = 앱 「오늘의 확언」 = 그날 첫 알림). 회원마다 섞은 순서 · 날마다 다른 자리
 --   · affirm_push_tick() — 크론이 30분마다 부른다. 지금 시각을 알림 시간으로 고른 회원 + 휴대폰 알림을 켠 기기가 있는 회원에게만
 --     notifications 한 줄(title '오늘의 확언' · 읽음으로 넣어 빨간 숫자 없음 · 알림함 목록에서는 화면이 뺀다 · 25분 안에 또 보내지 않음)
@@ -33,7 +33,7 @@ create table if not exists public.affirm_settings (
 create table if not exists public.affirm_marks (
   user_id    uuid not null references auth.users(id) on delete cascade,
   item_id    text not null references public.affirm_items(id) on delete cascade,
-  kind       text not null check (kind in ('fav', 'hide')),
+  kind       text not null check (kind in ('fav', 'hide', 'none')),
   created_at timestamptz not null default now(),
   primary key (user_id, item_id)
 );
@@ -43,7 +43,8 @@ create table if not exists public.affirm_mine (
   user_id    uuid not null references auth.users(id) on delete cascade,
   body       text not null check (char_length(body) between 2 and 60),
   kind       text not null default 'affirm' check (kind in ('affirm', 'goal', 'thanks')),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  removed_at timestamptz
 );
 create index if not exists affirm_mine_user_idx on public.affirm_mine (user_id, created_at);
 
@@ -202,7 +203,7 @@ as $fn$
      where i.active and i.cat = any (st.cats)
        and not exists (select 1 from public.affirm_marks m where m.user_id = p_uid and m.item_id = i.id and m.kind = 'hide')
     union all
-    select 'm:' || m.id::text, 'mine', m.body from public.affirm_mine m where m.user_id = p_uid
+    select 'm:' || m.id::text, 'mine', m.body from public.affirm_mine m where m.user_id = p_uid and m.removed_at is null
   ), ord as (
     select c.id, c.cat, c.body,
            row_number() over (order by md5(c.id || p_uid::text)) - 1 as rn,
@@ -245,7 +246,7 @@ begin
     'hidden', (select coalesce(jsonb_agg(m.item_id order by m.created_at desc), '[]'::jsonb)
                  from public.affirm_marks m where m.user_id = v_uid and m.kind = 'hide'),
     'mine', (select coalesce(jsonb_agg(jsonb_build_object('id', 'm:' || m.id::text, 'text', m.body, 'kind', m.kind) order by m.created_at), '[]'::jsonb)
-               from public.affirm_mine m where m.user_id = v_uid),
+               from public.affirm_mine m where m.user_id = v_uid and m.removed_at is null),
     'today', (select jsonb_build_object('id', p.id, 'cat', p.cat, 'text', p.body) from public._affirm_pick(v_uid, v_day, 1) p limit 1)
   );
 end
@@ -294,12 +295,9 @@ begin
   if v_uid is null then raise exception '로그인이 필요합니다'; end if;
   if p_kind not in ('fav', 'hide', 'none') then raise exception '알 수 없는 표시예요'; end if;
   if not exists (select 1 from public.affirm_items i where i.id = p_item) then raise exception '없는 확언이에요'; end if;
-  if p_kind = 'none' then
-    delete from public.affirm_marks m where m.user_id = v_uid and m.item_id = p_item;
-  else
-    insert into public.affirm_marks (user_id, item_id, kind) values (v_uid, p_item, p_kind)
-    on conflict (user_id, item_id) do update set kind = excluded.kind, created_at = now();
-  end if;
+  -- 되돌리기(none)도 같은 줄의 표시만 바꾼다 — 화면 · 알림은 fav · hide 만 본다
+  insert into public.affirm_marks (user_id, item_id, kind) values (v_uid, p_item, p_kind)
+  on conflict (user_id, item_id) do update set kind = excluded.kind, created_at = now();
   return public.affirm_state();
 end
 $fn$;
@@ -318,8 +316,11 @@ begin
   if char_length(v_text) < 2 then raise exception '두 글자 이상 적어 주세요'; end if;
   if char_length(v_text) > 60 then raise exception '60자까지 적을 수 있어요'; end if;
   if coalesce(p_kind, 'affirm') not in ('affirm', 'goal', 'thanks') then raise exception '알 수 없는 종류예요'; end if;
-  if (select count(*) from public.affirm_mine m where m.user_id = v_uid) >= 20 then
+  if (select count(*) from public.affirm_mine m where m.user_id = v_uid and m.removed_at is null) >= 20 then
     raise exception '나만의 문구는 20개까지 만들 수 있어요';
+  end if;
+  if (select count(*) from public.affirm_mine m where m.user_id = v_uid and m.created_at > now() - interval '1 day') >= 50 then
+    raise exception '오늘은 문구를 충분히 넣었어요 · 내일 이어서 넣어 주세요';
   end if;
   insert into public.affirm_mine (user_id, body, kind) values (v_uid, v_text, coalesce(p_kind, 'affirm'));
   return public.affirm_state();
@@ -338,7 +339,7 @@ declare
 begin
   if v_uid is null then raise exception '로그인이 필요합니다'; end if;
   if v_raw !~ '^[0-9a-f-]{36}$' then raise exception '없는 확언이에요'; end if;
-  delete from public.affirm_mine m where m.user_id = v_uid and m.id = v_raw::uuid;
+  update public.affirm_mine m set removed_at = now() where m.user_id = v_uid and m.id = v_raw::uuid and m.removed_at is null;
   return public.affirm_state();
 end
 $fn$;
