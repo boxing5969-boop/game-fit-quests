@@ -9,6 +9,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { normalizeNotification, type AppNotification } from "@/lib/notifications";
+import { AFFIRM_PUSH_TITLE } from "@/lib/affirm153";
 
 export const NOTIF_KEY = ["153notif"] as const;
 const PAGE = 30;
@@ -51,6 +52,8 @@ export function useMyNotifications() {
         .from("notifications")
         .select(COLS)
         .eq("user_id", user!.id)
+        // 확언 알림(하루 최대 세 번 · 읽음으로 들어옴)은 휴대폰 잠금화면용 — 알림함 목록엔 쌓지 않는다 (2026-12-05 · lib/affirm153)
+        .neq("title", AFFIRM_PUSH_TITLE)
         .order("created_at", { ascending: false })
         .limit(PAGE);
       if (pageParam) q = q.lt("created_at", pageParam);

@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261206-affirm153",
+    date: "2026-12-06",
+    title: "153마인드셋 — 오늘의 확언이 생겼어요",
+    lines: [
+      "날마다 바뀌는 확언 한 줄 · 1분 명상 · 잠금화면 배경 만들기",
+      "확언 알림을 켜면 아침 · 점심 · 밤에 휴대폰 잠금화면으로 와요",
+      "나만의 확언과 목표도 적어 두면 섞여서 나와요",
+    ],
+    link: { to: "/myboxer/visualization?affirm=1", label: "확언 보러 가기" },
+  },
+  {
     id: "20261205-feedback-photos",
     date: "2026-12-05",
     title: "오류 신고에 사진을 붙일 수 있어요",

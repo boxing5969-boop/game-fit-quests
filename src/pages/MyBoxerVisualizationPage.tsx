@@ -8,10 +8,12 @@
  *   · 오늘의 추천 — 시간대 · 오늘 했는지 · 153 PB 기록
  *   · 세션 8개(운동 전 · 기술 · 스파링 · 153 PB · 다시 일어서기 · 호흡 · 운동 후 · 미래의 나)
  *   · 내 목표 한 문장 · 나의 한마디 — 대본에 들어간다
+ *   · 확언 칸(2026-12-05 대표님 「예씨처럼」) — 오늘의 확언 · 1분 명상 · 잠금화면 배경 · 확언 알림 · 나만의 확언 (components/mindset/AffirmSection)
+ *     확언 알림을 누르면 ?affirm=1 → 이 칸으로 내려온다.
  *   튜토리얼(Day 4) 표식: mindset-session-picker · mindset-intro · mindset-session-list · mindset-session-card
  */
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { ArrowLeft, Check, Flame, Play, Timer } from "lucide-react";
@@ -29,6 +31,7 @@ import {
 import { estimateMinutes, type MindVars } from "@/features/myboxer-visualization/useMindPlayer";
 import { useMindsetStats, useSaveMindsetProfile } from "@/services/mindsetService";
 import { fetchTest153Summary } from "@/services/test153Service";
+import AffirmSection from "@/components/mindset/AffirmSection";
 
 const CATEGORY_ORDER: MindCategory[] = ["pre", "skill", "fight", "pb", "reset", "breath", "recover", "future"];
 const CUE_PRESETS = ["가드 업", "한 번 더", "숨부터", "내 리듬", "끝까지"];
@@ -47,6 +50,22 @@ const MyBoxerVisualizationPage = () => {
   const { user } = useAuth();
   const [active, setActive] = useState<MindSession | null>(null);
   const { data: stats } = useMindsetStats();
+  const [params] = useSearchParams();
+  const affirmFocus = params.get("affirm") === "1";
+  // 확언 알림 · 홈 「오늘의 확언」에서 왔으면 확언 칸으로 (칸이 불러진 뒤 한 번)
+  useEffect(() => {
+    if (!affirmFocus || active) return;
+    let tries = 0;
+    const t = window.setInterval(() => {
+      const el = document.getElementById("affirm");
+      tries += 1;
+      if (el && el.getBoundingClientRect().height > 80) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.clearInterval(t);
+      } else if (tries > 20) window.clearInterval(t);
+    }, 150);
+    return () => window.clearInterval(t);
+  }, [affirmFocus, active]);
 
   const { data: pbSummary } = useQuery({
     queryKey: ["test153", "summary", user?.id],
@@ -213,6 +232,9 @@ const MyBoxerVisualizationPage = () => {
             </span>
           </div>
         </button>
+
+        {/* 확언 — 예씨처럼 (2026-12-05) */}
+        <AffirmSection onMeditate={setActive} />
 
         {/* 세션 목록 */}
         <div data-tour="mindset-session-list" className="space-y-5">

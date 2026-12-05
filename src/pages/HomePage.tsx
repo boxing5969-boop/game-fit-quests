@@ -73,6 +73,7 @@ import WorkoutFinishPrompt from "@/components/guardian/WorkoutFinishPrompt";
 import GuestEventPopup from "@/components/notices/GuestEventPopup";
 import BirthdayCongratsCard from "@/components/home/BirthdayCongratsCard";
 import GrowthLessonCard from "@/components/home/GrowthLessonCard";
+import HomeAffirmLine from "@/components/home/HomeAffirmLine";
 import OfficeEntryCard from "@/components/office/OfficeEntryCard";
 import HomeCleanCard from "@/components/home/HomeCleanCard";
 import HomeRingRecCard from "@/components/home/HomeRingRecCard";
@@ -715,6 +716,8 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           <CommunityTodayStrip />
           {/* 🎂 오늘 생일인 동료가 운동하러 왔거나 오늘 내 생일일 때만 보인다 (2026-10-16 대표님) */}
           <BirthdayCongratsCard />
+          {/* 🌅 오늘의 확언 한 줄 — 누르면 153마인드셋 「확언」 칸 (2026-12-05 대표님 「예씨처럼」) */}
+          <HomeAffirmLine />
           {/* 🌱 오늘의 1분 성장 교육 — 대표님이 공유한 글을 복싱에 옮긴 짧은 이야기 + 오늘의 방향 (2026-10-27 대표님) */}
           <GrowthLessonCard />
           {/* ⏱ 내 운동 시간 + 💚 153과 함께하며 (2026-10-22 대표님: "마일리지 · 오늘의 시작 · 출석은 빼고,

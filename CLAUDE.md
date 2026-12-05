@@ -135,7 +135,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [11 커뮤니티 글 공개 범위 · 운영진 보기 권한](docs/features/11-커뮤니티-글-공개-범위-운영진-보기-권한.md) — `src/components/engagement/ChampionJournalSheet.tsx`
 - [12 커뮤니티 1단계 — 홈 띠 · 153/댓글 알림 · 받은 1…](docs/features/12-커뮤니티-1단계.md) — `src/components/home/CommunityTodayStrip.tsx`
 - [13 운동 모집 '오늘 같이 해요' 1 · 2단계](docs/features/13-운동-모집-오늘-같이-해요-1-2단계.md) — `src/components/engagement/PartnerCallSheet.tsx`
-- [14 153마인드셋 — 시각화 훈련](docs/features/14-153마인드셋.md) — `src/pages/MyBoxerVisualizationPage.tsx`
+- [14 153마인드셋 — 시각화 훈련 · 153 확언(예씨처럼 · 오늘의 확언 · 알림 · 잠금화면 배경 · 1분 명상)](docs/features/14-153마인드셋.md) — `src/pages/MyBoxerVisualizationPage.tsx` · `src/lib/affirm153.ts`
 - [15 라이브보드(TV) 회원 정보 잠그기](docs/features/15-라이브보드.md) — `src/lib/boardKey.ts`
 - [16 153 PB 라이브보드 — TV pb1 「코스 보드」 · p…](docs/features/16-153-PB-라이브보드.md) — `src/pages/LiveBoardPb153Page.tsx`
 - [17 라이브보드 TV 화면 바꾸기](docs/features/17-라이브보드-TV-화면-바꾸기.md) — `src/pages/LiveBoardPickerPage.tsx`
