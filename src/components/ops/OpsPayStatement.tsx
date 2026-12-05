@@ -3,7 +3,9 @@
  *   지급(기본급 · 주휴수당) → 공제(4대보험 · 소득세) → 실수령. 근무자 카드 「이번 달」(대표님 · 회계매니저) ·
  *   코치님 화면 「내 근무」(본인 것만)이 같은 카드를 쓴다. 계산은 src/lib/opsPayroll.ts · 확정은 ops_pay_confirm.
  *   두루누리 칸(2026-12-04 대표님 「체크하면 적용되고 체크하지 않으면 적용시키지 않고」) — 대표님 · 회계매니저가 체크하면
- *   그 달부터 36개월 국민연금 · 고용보험 80% 를 뺀다(ops_durunuri_set). 코치님에게는 적용 중일 때 안내만.
+ *   그 달부터 36개월 국민연금 · 고용보험 80% 를 뺀다(ops_durunuri_set).
+ *   두루누리는 대표님 · 회계매니저 화면에만(2026-12-05 대표님 「코치님들한테 보이지 말고 나만 보이게」) — 코치님 「내 근무」에는
+ *   '두루누리' 글자 · 지원 % 안내가 없다. 공제 금액은 실제로 떼는 금액(줄어든 금액) 그대로 — 임금명세서는 실제 공제액과 같아야 한다.
  */
 const ym = (iso: string) => `${iso.slice(0, 4)}년 ${Number(iso.slice(5, 7))}월`;
 import { useState } from "react";
@@ -82,6 +84,8 @@ const OpsPayStatement = ({
   const durShow = !s.freelance && (pay.insurance.pension || pay.insurance.employment);
   const durFrom = pay.durunuriFrom;
   const durOnHere = durunuriActive(month, durFrom);
+  // 코치님 화면에선 두루누리로 줄어든 줄에 요율(%)을 붙이지 않는다 — 금액과 % 가 안 맞아 보이지 않게
+  const durHidden = ins.durunuri && !canConfirm;
   const toggleDur = () => {
     const on = !durFrom;
     durSet.mutate(
@@ -182,15 +186,15 @@ const OpsPayStatement = ({
           <>
             {pay.insurance.pension && (
               <Row
-                label="국민연금 4.75%"
-                sub={ins.durunuri && !ins.firstMonthSkip ? "두루누리 80% 지원" : undefined}
+                label={durHidden ? "국민연금" : "국민연금 4.75%"}
+                sub={canConfirm && ins.durunuri && !ins.firstMonthSkip ? "두루누리 80% 지원" : undefined}
                 value={ins.firstMonthSkip ? "다음 달부터" : fmtWon(ins.pension)}
                 muted={ins.firstMonthSkip}
               />
             )}
             {pay.insurance.health && <Row label="건강보험 3.595%" value={ins.firstMonthSkip ? "다음 달부터" : fmtWon(ins.health)} muted={ins.firstMonthSkip} />}
             {pay.insurance.health && <Row label="장기요양" sub="건강보험료 × 13.14%" value={ins.firstMonthSkip ? "다음 달부터" : fmtWon(ins.ltc)} muted={ins.firstMonthSkip} />}
-            {pay.insurance.employment && <Row label="고용보험 0.9%" sub={ins.durunuri ? "두루누리 80% 지원" : undefined} value={fmtWon(ins.employment)} />}
+            {pay.insurance.employment && <Row label={durHidden ? "고용보험" : "고용보험 0.9%"} sub={canConfirm && ins.durunuri ? "두루누리 80% 지원" : undefined} value={fmtWon(ins.employment)} />}
             <Row label="소득세" sub={s.taxConfirmed ? "확정" : `예상 · 부양가족 ${s.dependents}명`} value={fmtWon(s.incomeTax)} />
             <Row label="지방소득세" sub="소득세 × 10%" value={fmtWon(s.localTax)} />
           </>
@@ -198,7 +202,7 @@ const OpsPayStatement = ({
         <Row label="공제 합계" value={fmtWon(s.deductTotal)} strong />
       </dl>
 
-      {/* 두루누리 — 대표님 · 회계매니저: 체크 칸 / 코치님: 적용 중일 때 안내만 */}
+      {/* 두루누리 — 대표님 · 회계매니저에게만 체크 칸 (코치님 화면엔 없음) */}
       {durShow && canConfirm && (
         <button
           type="button"
@@ -234,11 +238,6 @@ const OpsPayStatement = ({
             {s.gross >= 2_700_000 && <span className="mt-0.5 block text-label text-muted-foreground">월 보수 270만 원 이상이면 지원 대상이 아니에요</span>}
           </span>
         </button>
-      )}
-      {durShow && !canConfirm && ins.durunuri && (
-        <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-label font-bold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300">
-          두루누리 지원 중 — 국민연금 · 고용보험의 80% 를 나라가 내줘서 공제가 {fmtWon(ins.durunuriSaved)} 줄었어요
-        </p>
       )}
 
       <ul className="mt-3 space-y-1 text-label text-muted-foreground">
