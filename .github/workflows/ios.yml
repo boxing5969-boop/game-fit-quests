@@ -14,7 +14,8 @@ name: iOS 앱 빌드
 
 on:
   push:
-    branches: [main]
+    # preview/affirm-widget = 확언 위젯(2026-12-06) 맥 빌드 · TestFlight 시험용 갈래
+    branches: [main, "preview/affirm-widget"]
     paths:
       - "ios-app/**"
       - ".github/workflows/ios.yml"
@@ -107,6 +108,18 @@ jobs:
           app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --strict-match-identifier \
             --certificate-key "@file:$RUNNER_TEMP/keys/cert.pem" --create --delete-stale-profiles > fetch.log 2>&1 \
             || { echo "::error::인증서·프로필 준비 실패"; tail -15 fetch.log; exit 1; }
+
+          # 153 확언 위젯(잠금화면 · 홈) 확장 — 앱 ID 가 없으면 만들고 프로필도 받는다 (2026-12-06)
+          WIDGET_ID="${BUNDLE_ID}.AffirmWidget"
+          app-store-connect bundle-ids list --bundle-id-identifier "$WIDGET_ID" --strict-match-identifier --json > wid.json 2>wid.err \
+            || { echo "::error::위젯 앱 ID 확인 실패"; tail -5 wid.err; exit 1; }
+          if [ -z "$(python3 -c "import json;d=json.load(open('wid.json'));print(d[0]['id'] if d else '')")" ]; then
+            app-store-connect bundle-ids create "$WIDGET_ID" --name "MyBoxer153 Affirm Widget" --platform IOS --json > widc.json
+            echo "::notice::위젯 앱 ID 새로 만듦: $WIDGET_ID"
+          fi
+          app-store-connect fetch-signing-files "$WIDGET_ID" --type IOS_APP_STORE --strict-match-identifier \
+            --certificate-key "@file:$RUNNER_TEMP/keys/cert.pem" --create --delete-stale-profiles > fetch-widget.log 2>&1 \
+            || { echo "::error::위젯 프로필 준비 실패"; tail -15 fetch-widget.log; exit 1; }
           keychain initialize
           keychain add-certificates
           xcode-project use-profiles --project ios/App/App.xcodeproj

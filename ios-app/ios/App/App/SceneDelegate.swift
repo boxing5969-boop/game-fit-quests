@@ -1,12 +1,15 @@
 import UIKit
 import Capacitor
 import AuthenticationServices
+import Security
+import WidgetKit
 
 // 마이복서153 아이폰 앱 — myboxer153.com 을 담는 화면 + 앱 전용 기능 2개.
 // 이 파일 하나에 모아 둔다 (Xcode 프로젝트 파일을 손으로 고치지 않으려고).
 //   · WebAuth    : 구글·카카오 로그인을 '안전한 로그인 창'(ASWebAuthenticationSession)으로 연다.
 //                  구글은 앱 속 웹 화면(WKWebView)에서 로그인을 막기 때문에 꼭 필요하다.
 //   · AppleSignIn: 애플로 로그인 (App Store 심사 4.8 — 카카오·구글 로그인이 있으면 애플 로그인도 있어야 한다)
+//   · AffirmWidget: 153 확언 위젯(잠금화면 · 홈) 열쇠를 공유 키체인에 넣고 위젯을 새로 그린다 (2026-12-06 · 위젯은 AffirmWidget 폴더)
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
@@ -35,6 +38,7 @@ class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(WebAuthPlugin())
         bridge?.registerPluginInstance(AppleSignInPlugin())
+        bridge?.registerPluginInstance(AffirmWidgetPlugin())
     }
 
     override func viewDidLoad() {
@@ -152,5 +156,81 @@ public class AppleSignInPlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationCont
 
     public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
         return bridge?.viewController?.view.window ?? ASPresentationAnchor()
+    }
+}
+
+/// 153 확언 위젯 — 웹(lib/affirmWidget)이 위젯 열쇠 · 서버 주소 · 공개 키를 넘기면 공유 키체인에 넣고 위젯을 새로 그린다.
+///   위젯(AffirmWidget 폴더)이 같은 키체인 묶음(AffirmKeychainGroup)에서 읽어 DB affirm_widget 을 부른다.
+///   잠금화면에서도 읽히게 '처음 잠금 해제 뒤'로 넣는다. 로그아웃하면 clear 로 지운다.
+@objc(AffirmWidgetPlugin)
+public class AffirmWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "AffirmWidgetPlugin"
+    public let jsName = "AffirmWidget"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "setup", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "reload", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clear", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise)
+    ]
+
+    private let service = "kr.boxing153.myboxer.affirm"
+    private let accounts = ["token", "url", "key"]
+
+    private var group: String? {
+        guard let g = Bundle.main.object(forInfoDictionaryKey: "AffirmKeychainGroup") as? String,
+              !g.isEmpty, !g.contains("$("), !g.hasPrefix(".") else { return nil }
+        return g
+    }
+
+    private func query(_ account: String) -> [String: Any] {
+        var q: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        if let g = group { q[kSecAttrAccessGroup as String] = g }
+        return q
+    }
+
+    private func put(_ account: String, _ value: String) -> Bool {
+        let q = query(account)
+        SecItemDelete(q as CFDictionary)
+        var add = q
+        add[kSecValueData as String] = Data(value.utf8)
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    private func has(_ account: String) -> Bool {
+        var q = query(account)
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        return SecItemCopyMatching(q as CFDictionary, nil) == errSecSuccess
+    }
+
+    @objc func setup(_ call: CAPPluginCall) {
+        guard let token = call.getString("token"), token.range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil,
+              let url = call.getString("url"), url.hasPrefix("https://"),
+              let key = call.getString("key"), !key.isEmpty else {
+            call.reject("값이 올바르지 않습니다", "BAD_ARGS")
+            return
+        }
+        let ok = put("token", token) && put("url", url) && put("key", key)
+        WidgetCenter.shared.reloadAllTimelines()
+        call.resolve(["ok": ok])
+    }
+
+    @objc func reload(_ call: CAPPluginCall) {
+        WidgetCenter.shared.reloadAllTimelines()
+        call.resolve()
+    }
+
+    @objc func clear(_ call: CAPPluginCall) {
+        for a in accounts { SecItemDelete(query(a) as CFDictionary) }
+        WidgetCenter.shared.reloadAllTimelines()
+        call.resolve()
+    }
+
+    @objc func status(_ call: CAPPluginCall) {
+        call.resolve(["hasToken": has("token")])
     }
 }

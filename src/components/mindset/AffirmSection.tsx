@@ -33,6 +33,7 @@ import {
   RotateCw,
   ScrollText,
   Smile,
+  Smartphone,
   Trophy,
   X,
   Zap,
@@ -41,6 +42,8 @@ import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { deniedHelp, usePushNotifications } from "@/hooks/usePushNotifications";
+import { isIosApp } from "@/lib/iosApp";
+import { syncAffirmWidget, type AffirmWidgetSync } from "@/lib/affirmWidget";
 import type { MindSession } from "@/features/myboxer-visualization/visualizationContent";
 import {
   AFFIRM_CATS,
@@ -477,6 +480,8 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
 
       <JournalCard st={st} busy={act.isPending} run={run} onPick={(id) => setCurrentId(id)} />
 
+      {isIosApp() && <WidgetCard />}
+
       {/* 숨긴 확언 */}
       {hiddenItems.length > 0 && (
         <button type="button" aria-expanded={showHidden} onClick={() => setShowHidden((v) => !v)} className={chip(showHidden)}>
@@ -522,6 +527,42 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
         </Suspense>
       )}
     </section>
+  );
+};
+
+/** 잠금화면 · 홈 위젯 (아이폰 앱에서만 · 2026-12-06 2단계) — 열쇠를 넘기고 붙이는 법 안내 */
+const WidgetCard = () => {
+  const [state, setState] = useState<AffirmWidgetSync | "wait">("wait");
+  useEffect(() => {
+    let alive = true;
+    syncAffirmWidget().then((r) => alive && setState(r));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return (
+    <div className="rounded-3xl border border-amber-200/10 bg-black/30 p-4">
+      <div className="flex items-center gap-3">
+        <Smartphone className="h-5 w-5 shrink-0 text-amber-300" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-body font-black text-amber-50">잠금화면 위젯</span>
+          <span className="block text-micro text-amber-200/60">휴대폰을 켤 때마다 시계 아래에 오늘의 확언이 보여요</span>
+        </span>
+      </div>
+      {state === "ok" ? (
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-micro leading-relaxed text-amber-100/85">
+          <li>잠금화면을 길게 누르기 → 「사용자화」 → 잠금 화면</li>
+          <li>시계 아래 「위젯 추가」 → 마이복서153 → 「153 확언」</li>
+          <li>홈 화면은 빈 곳을 길게 누르기 → 왼쪽 위 + → 마이복서153</li>
+        </ol>
+      ) : state === "unsupported" ? (
+        <p className="mt-3 text-micro leading-relaxed text-amber-100/80">마이복서153 앱을 새 판으로 업데이트하면 쓸 수 있어요</p>
+      ) : state === "error" ? (
+        <button type="button" onClick={() => syncAffirmWidget(true).then(setState)} className={cn(chip(false), "mt-3")}>
+          위젯 연결 다시 하기
+        </button>
+      ) : null}
+    </div>
   );
 };
 

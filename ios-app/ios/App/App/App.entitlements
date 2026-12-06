@@ -13,5 +13,9 @@
 		<string>applinks:myboxer153.com</string>
 		<string>webcredentials:myboxer153.com</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)kr.boxing153.myboxer.shared</string>
+	</array>
 </dict>
 </plist>

@@ -215,6 +215,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // 웹은 브라우저 구독을 지우면 끝나지만, 애플 기기 토큰은 그대로 살아 있다 (2026-10-19)
     if (isIosApp()) {
       await import("@/lib/pushClient").then((m) => m.disablePush()).catch(() => false);
+      // 확언 위젯(잠금화면 · 홈)의 열쇠도 지운다 — 다음 사람에게 앞사람 확언이 보이지 않게 (2026-12-06)
+      await import("@/lib/affirmWidget").then((m) => m.clearAffirmWidget()).catch(() => undefined);
     }
     await supabase.auth.signOut();
     setUser(null);

@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { MindSession } from "@/features/myboxer-visualization/visualizationContent";
 import type { AnimalKind } from "@/lib/affirmAnimals";
+import { reloadAffirmWidget } from "@/lib/affirmWidget";
 
 /** 카테고리 — DB _affirm_all_cats() 와 같은 순서 (사랑 · 행복 · 건강 · 성공 · 동기부여 = 2026-12-06 예씨 카테고리 자리) */
 export type AffirmCat = "confidence" | "love" | "happy" | "health" | "steady" | "diet" | "mental" | "thanks" | "success" | "motive" | "proverb";
@@ -125,7 +126,7 @@ export function saveAffirmTheme(t: AffirmTheme): void {
   }
   try {
     void Promise.resolve(rpc("affirm_save_theme", { p_theme: t })).then(
-      () => undefined,
+      () => reloadAffirmWidget(),
       () => undefined,
     );
   } catch {
@@ -326,7 +327,10 @@ export function useAffirmAction() {
       if (error) throw err(error, "저장하지 못했어요 · 잠시 뒤 다시 해 주세요");
       return parseAffirmState(data);
     },
-    onSuccess: (st) => qc.setQueryData(AFFIRM_KEY, st),
+    onSuccess: (st) => {
+      qc.setQueryData(AFFIRM_KEY, st);
+      reloadAffirmWidget(); // 아이폰 앱 위젯도 새로 (웹에서는 아무것도 안 함)
+    },
   });
 }
 
