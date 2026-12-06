@@ -874,9 +874,12 @@ function InventorySection({
   // DB 에 미리 알려진 것 외의 카테고리(halo 등)가 있어도 일단 살려 두고,
   // 렌더할 때 라벨만 fallback 처리. 하드코딩된 4개로 제한하면 사용자가
   // "이미 보유" 인데 UI 에서 사라지는 버그가 난다.
+  // 단, 산 복서(category 'boxer')는 꾸미기가 아니다 — 위 「보유 복서」(ownedStyles 에 이미 합침)에만 보이고
+  // 칸으로 돌리지 않는다(2026-12-06: 칸으로 돌다 레벨 규칙 표에 없는 종류라 화면이 멈췄고 · 보유 수도 두 번 셌다).
   const groupedCustomizations = useMemo(() => {
     const groups: Record<string, string[]> = {};
     for (const item of ownedCustomizations) {
+      if (item.category === "boxer") continue;
       (groups[item.category] ??= []).push(item.item_key);
     }
     return groups;

@@ -368,3 +368,17 @@ describe("resolveDisplayName (D1 override rule)", () => {
     expect(resolveDisplayName("effect", "clover", "클로버")).toBe("클로버");
   });
 });
+
+describe("표에 없는 종류 — 멈추지 않고 규칙 없음(가격만)으로 (2026-12-06 캐릭터 스튜디오)", () => {
+  // 산 복서는 user_owned_customizations 에 category 'boxer' 로 들어온다 — 인벤토리가 이 종류로 물어도 화면이 멈추면 안 된다
+  const boxer = "boxer" as UnlockCategory;
+  const halo = "halo" as UnlockCategory;
+  it("이름 · 잠금 · 상태 · 살 수 있나 · 목록", () => {
+    expect(resolveDisplayName(boxer, "champ_01", "챔피언")).toBe("챔피언");
+    expect(isItemUnlocked(halo, "gold", 1)).toBe(true);
+    expect(getUnlockStatus(1, { category: boxer, itemKey: "champ_01" })).toEqual({ requiredLevel: null, locked: false, message: "" });
+    expect(canPurchaseItem(1, { category: halo, itemKey: "gold" })).toBe(true);
+    expect(getUnlockedItems(boxer, 40)).toEqual([]);
+    expect(getLockedItems(halo, 1)).toEqual([]);
+  });
+});

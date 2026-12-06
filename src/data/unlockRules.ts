@@ -207,6 +207,14 @@ const UNLOCK_INDEX: Record<UnlockCategory, Map<string, UnlockRule>> = {
 };
 
 /**
+ * 레벨 규칙 표 찾기 — 표에 없는 종류(산 복서 'boxer' · 후광 'halo' 등)는 규칙 없음(가격만)으로 본다.
+ *   2026-12-06: 복서를 산 사람의 캐릭터 스튜디오 인벤토리가 표에 없는 'boxer' 를 찾다 멈춰 화면이 열리지 않았다.
+ */
+const rulesOf = (category: string): Map<string, UnlockRule> | undefined =>
+  (UNLOCK_INDEX as Partial<Record<string, Map<string, UnlockRule>>>)[category];
+const ruleOf = (category: string, itemKey: string): UnlockRule | undefined => rulesOf(category)?.get(itemKey);
+
+/**
  * O(1) lookup. Returns undefined if the item is NOT under level-based
  * control (i.e. price-only purchasable from the existing shop).
  */
@@ -214,7 +222,7 @@ export function getUnlockRule(
   category: UnlockCategory,
   itemKey: string,
 ): UnlockRule | undefined {
-  return UNLOCK_INDEX[category].get(itemKey);
+  return ruleOf(category, itemKey);
 }
 
 /**
@@ -227,7 +235,7 @@ export function isItemUnlocked(
   itemKey: string,
   userLevel: number,
 ): boolean {
-  const rule = UNLOCK_INDEX[category].get(itemKey);
+  const rule = ruleOf(category, itemKey);
   if (!rule) return true; // not under level control
   return userLevel >= rule.requiredLevel;
 }
@@ -242,7 +250,7 @@ export function getLockMessage(
   itemKey: string,
   userLevel: number,
 ): string {
-  const rule = UNLOCK_INDEX[category].get(itemKey);
+  const rule = ruleOf(category, itemKey);
   if (!rule) return "";
   if (userLevel >= rule.requiredLevel) return "";
   return `Lv.${rule.requiredLevel} 해금`;
@@ -272,7 +280,7 @@ export function resolveDisplayName(
   itemKey: string,
   fallbackLabel: string,
 ): string {
-  const rule = UNLOCK_INDEX[category].get(itemKey);
+  const rule = ruleOf(category, itemKey);
   return rule?.displayNameOverride ?? fallbackLabel;
 }
 
@@ -476,7 +484,7 @@ export function getUnlockStatus(
   userLevel: number,
   item: UnlockItemRef,
 ): UnlockStatus {
-  const rule = UNLOCK_INDEX[item.category].get(item.itemKey);
+  const rule = ruleOf(item.category, item.itemKey);
   if (!rule) {
     return { requiredLevel: null, locked: false, message: "" };
   }
@@ -493,7 +501,7 @@ export function getUnlockedItems(
   category: UnlockCategory,
   userLevel: number,
 ): UnlockRule[] {
-  return Array.from(UNLOCK_INDEX[category].values()).filter(
+  return Array.from(rulesOf(category)?.values() ?? []).filter(
     (r) => userLevel >= r.requiredLevel,
   );
 }
@@ -503,7 +511,7 @@ export function getLockedItems(
   category: UnlockCategory,
   userLevel: number,
 ): UnlockRule[] {
-  return Array.from(UNLOCK_INDEX[category].values()).filter(
+  return Array.from(rulesOf(category)?.values() ?? []).filter(
     (r) => userLevel < r.requiredLevel,
   );
 }
@@ -528,7 +536,7 @@ export function canPurchaseItem(
   userLevel: number,
   item: UnlockItemRef,
 ): boolean {
-  const rule = UNLOCK_INDEX[item.category].get(item.itemKey);
+  const rule = ruleOf(item.category, item.itemKey);
   if (!rule) return true;
   return userLevel >= rule.requiredLevel;
 }
