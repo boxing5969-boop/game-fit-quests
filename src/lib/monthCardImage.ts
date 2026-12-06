@@ -34,14 +34,14 @@ const WEEK = ["월", "화", "수", "목", "금", "토", "일"];
 type Ctx = CanvasRenderingContext2D;
 
 /** 글자를 먼저 받아 둔다 (Pretendard 는 쓰는 글자 묶음만 내려받는다 — 못 받으면 기기 글꼴로) */
-async function loadFonts(texts: string[]): Promise<void> {
+export async function loadFonts(texts: string[]): Promise<void> {
   if (typeof document === "undefined" || !document.fonts?.load) return;
   const sample = texts.join(" ");
   const tasks = [800, 700, 600].map((w) => document.fonts.load(`${w} 40px "Pretendard Variable"`, sample).catch(() => []));
   await Promise.race([Promise.all(tasks), new Promise((r) => setTimeout(r, 2500))]);
 }
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+export function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.decoding = "async";
@@ -51,7 +51,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);

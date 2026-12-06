@@ -27,6 +27,8 @@ export interface CustomizationOption {
   requirement?: "hall_of_fame";
   /** @deprecated — use league field instead */
   blackOnly?: boolean;
+  /** 코치 칭찬 선물로만 받는 아이템 — 살 수 없다(서버 가격표에 없음 · coach_gift_send 만 넣는다). 2026-12-06 캐릭터 1단계 */
+  giftOnly?: boolean;
 }
 
 export interface CustomizationCategory {
@@ -158,7 +160,18 @@ const TITLE_OPTIONS: CustomizationOption[] = [
   { key: "eternal_153",     label: "ETERNAL 153",        price: 120000, league: "legend", rarity: "legendary", description: "153의 영원한 전설", requirement: "hall_of_fame" },
   { key: "king_of_ring",    label: "킹 오브 더 링",     price: 150000, league: "legend", rarity: "legendary", description: "링의 절대 지배자", requirement: "hall_of_fame" },
   { key: "god_fist",        label: "갓피스트",           price: 180000, league: "legend", rarity: "legendary", description: "신의 주먹", requirement: "hall_of_fame" },
+  // ── 코치 칭찬 선물 전용 (2026-12-06 대표님 「추천대로 진행」 · 캐릭터 1단계) — 살 수 없고, 코치님이 수업 중에 칭찬과 함께 준다.
+  //    키 목록은 서버 _coach_gift_keys() 와 같아야 한다 (src/lib/coachGift.ts COACH_GIFT_KEYS · 시험 coachGift.test.ts)
+  { key: "gift_mvp",        label: "오늘의 MVP",        price: 0,      league: "white", rarity: "rare",      description: "코치님이 오늘 가장 빛난 회원에게 줘요", giftOnly: true },
+  { key: "gift_coach_pick", label: "코치 픽",           price: 0,      league: "white", rarity: "rare",      description: "코치님이 콕 집어 칭찬한 회원", giftOnly: true },
+  { key: "gift_steady",     label: "꾸준함 챔피언",     price: 0,      league: "white", rarity: "rare",      description: "빠지지 않고 오는 꾸준함", giftOnly: true },
+  { key: "gift_form",       label: "자세 마스터",       price: 0,      league: "white", rarity: "rare",      description: "자세가 눈에 띄게 좋아졌어요", giftOnly: true },
+  { key: "gift_grit",       label: "투지 만점",         price: 0,      league: "white", rarity: "rare",      description: "끝까지 포기하지 않은 라운드", giftOnly: true },
+  { key: "gift_rocket",     label: "성장 로켓",         price: 0,      league: "white", rarity: "rare",      description: "실력이 쑥 늘었어요", giftOnly: true },
 ];
+
+/** 코치 칭찬 선물 칭호 6개 (선물 창 · 스튜디오가 같이 쓴다) */
+export const COACH_GIFT_TITLES: CustomizationOption[] = TITLE_OPTIONS.filter((o) => o.giftOnly);
 
 // ===== AURA OPTIONS (상점용) =====
 const AURA_OPTIONS: CustomizationOption[] = [
@@ -319,6 +332,13 @@ export const TITLE_LABELS: Record<string, { text: string; color: string }> = {
   eternal_153:     { text: "💎 ETERNAL 153",       color: "text-amber-400" },
   king_of_ring:    { text: "👑 킹 오브 더 링",    color: "text-yellow-400" },
   god_fist:        { text: "🥊 갓피스트",          color: "text-rose-400" },
+  // 코치 칭찬 선물 (2026-12-06)
+  gift_mvp:        { text: "🏅 오늘의 MVP",        color: "text-amber-500" },
+  gift_coach_pick: { text: "⭐ 코치 픽",           color: "text-emerald-600" },
+  gift_steady:     { text: "📅 꾸준함 챔피언",     color: "text-teal-600" },
+  gift_form:       { text: "🎯 자세 마스터",       color: "text-sky-600" },
+  gift_grit:       { text: "🔥 투지 만점",         color: "text-orange-500" },
+  gift_rocket:     { text: "🚀 성장 로켓",         color: "text-rose-500" },
 };
 
 

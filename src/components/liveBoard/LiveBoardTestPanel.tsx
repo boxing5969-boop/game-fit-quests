@@ -42,6 +42,8 @@ export interface LiveBoardTestPanelProps {
   onBirthdaySample?: () => void;
   /** 🏆 153 레코드 보유자 입장 — 금색 환영 화면 10초 + 카드 금색 띠 + 아래 금색 띠 미리보기 (2026-10-19) */
   onRecordSample?: () => void;
+  /** 🥊 캐릭터 회원 입장 — 캐릭터 크게 · 사진 작게 (2026-12-06 캐릭터 1단계) */
+  onCharacterSample?: () => void;
 }
 
 const PRESETS = [1, 2, 5, 12, 30, 45];
@@ -56,6 +58,7 @@ const LiveBoardTestPanel = ({
   onAddMedalSamples,
   onBirthdaySample,
   onRecordSample,
+  onCharacterSample,
 }: LiveBoardTestPanelProps) => {
   const [expanded, setExpanded] = useState(true);
 
@@ -121,7 +124,7 @@ const LiveBoardTestPanel = ({
                 </div>
 
                 {/* 실제 회원 미리보기 — 메달·사진·캐릭터가 실제로 어떻게 보이는지 (이 기기에서만) */}
-                {(onAddReal || onAddMedalSamples || onBirthdaySample || onRecordSample) && (
+                {(onAddReal || onAddMedalSamples || onBirthdaySample || onRecordSample || onCharacterSample) && (
                   <div>
                     <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
                       실제 모습 미리보기
@@ -161,6 +164,15 @@ const LiveBoardTestPanel = ({
                           title="153 레코드 보유자가 들어온 것처럼 — 금색 환영 화면 10초 + 카드 금색 띠 + 아래 금색 띠"
                         >
                           🏆 153 레코드 회원 입장
+                        </button>
+                      )}
+                      {onCharacterSample && (
+                        <button
+                          onClick={onCharacterSample}
+                          className="rounded-lg bg-emerald-500/20 px-2.5 py-1.5 text-xs font-black text-emerald-100 hover:bg-emerald-500/35"
+                          title="캐릭터를 고른 회원이 들어온 것처럼 — 캐릭터 크게 · 사진 작게"
+                        >
+                          🥊 캐릭터 회원 입장
                         </button>
                       )}
                     </div>

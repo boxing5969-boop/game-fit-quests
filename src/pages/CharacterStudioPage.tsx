@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Shuffle,
@@ -31,6 +31,9 @@ import { useWallet } from "@/hooks/useWallet";
 import { useLevelCycleProgress, promotionHint } from "@/hooks/useLevelCycleProgress";
 import { useCoachToday, type CoachToday } from "@/hooks/useCoachToday";
 import CharacterSprite from "@/components/CharacterSprite";
+import { GrowthBadges, GrowthGlow, GrowthStagesCard, GrowthSummary } from "@/components/character/CharacterGrowth";
+import { useAttendanceHistory } from "@/hooks/useAttendanceHistory";
+import { logCharacterStudioView } from "@/services/coachGiftService";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -97,6 +100,16 @@ const LEAGUE_COLORS: Record<string, string> = {
 const CharacterStudioPage = () => {
   const navigate = useNavigate();
   const { user, progress, role, profile } = useAuth();
+  // ?tab=customize&cat=title — 코치 칭찬 선물 알림에서 바로 꾸미기 · 칭호로 (2026-12-06 캐릭터 1단계)
+  const [params] = useSearchParams();
+  const tabParam = params.get("tab");
+  const catParam = params.get("cat");
+  // 성장하는 캐릭터 — 연속 출석 주(불꽃) · 스튜디오 열람 기록(하루 한 줄)
+  const { data: attendanceHistory } = useAttendanceHistory();
+  const weekStreak = attendanceHistory?.weekStreak ?? 0;
+  useEffect(() => {
+    if (user?.id) void logCharacterStudioView();
+  }, [user?.id]);
   const { data: assignment } = useMemberCharacterAssignment();
   const { data: templatePresets } = useTemplatePresets();
   const { data: walletData } = useWallet();
@@ -126,7 +139,9 @@ const CharacterStudioPage = () => {
     [currentLeague, currentLevel]
   );
 
-  const [activeTab, setActiveTab] = useState<string>("my");
+  const [activeTab, setActiveTab] = useState<string>(
+    TABS.some((t) => t.key === tabParam) ? (tabParam as string) : "my",
+  );
   const [selectedStyle, setSelectedStyle] = useState<string>(currentStyle || "male_01");
   const [activeFilter, setActiveFilter] = useState<string>("white");
   const [pendingCustomization, setPendingCustomization] = useState<CharacterCustomization>(currentCustomization);
@@ -513,7 +528,8 @@ const CharacterStudioPage = () => {
 
             <div className="relative flex flex-col items-center">
               {/* Character */}
-              <div className="mb-5 flex h-44 w-44 items-center justify-center">
+              <div className="relative mb-5 flex h-44 w-44 items-center justify-center">
+                <GrowthGlow league={currentLeague} level={currentLevel} />
                 <CharacterSprite
                   style={selectedStyle}
                   userId={user?.id}
@@ -525,6 +541,7 @@ const CharacterStudioPage = () => {
                   className="!w-40 !h-40"
                   priority
                 />
+                <GrowthBadges league={currentLeague} level={currentLevel} weekStreak={weekStreak} />
               </div>
 
               {/* Name */}
@@ -546,6 +563,9 @@ const CharacterStudioPage = () => {
                   {currentMilestone.icon} {currentMilestone.label}
                 </p>
               )}
+
+              {/* 성장 단계 · 그날 한마디 (2026-12-06 캐릭터 1단계) */}
+              <GrowthSummary league={currentLeague} level={currentLevel} weekStreak={weekStreak} seed={user?.id ?? "guest"} />
             </div>
           </section>
 
@@ -634,6 +654,7 @@ const CharacterStudioPage = () => {
           )}
           {activeTab === "customize" && (
             <CustomizeTab
+              initialCat={catParam}
               customization={pendingCustomization}
               onChange={setPendingCustomization}
               league={currentLeague}
@@ -1067,7 +1088,9 @@ function InventorySection({
 }
 
 // ========== CUSTOMIZE TAB ==========
-function CustomizeTab({ customization, onChange, league, level, bossesCleared, isInHallOfFame, isAdmin, walletBalance }: {
+function CustomizeTab({ initialCat, customization, onChange, league, level, bossesCleared, isInHallOfFame, isAdmin, walletBalance }: {
+  /** 처음 열 칸 (?cat=title) — 없거나 모르는 값이면 첫 칸 */
+  initialCat?: string | null;
   customization: CharacterCustomization;
   onChange: (c: CharacterCustomization) => void;
   league: string;
@@ -1087,7 +1110,9 @@ function CustomizeTab({ customization, onChange, league, level, bossesCleared, i
     }),
     [league, level, bossesCleared, isInHallOfFame],
   );
-  const [activeCat, setActiveCat] = useState(CUSTOMIZATION_CATEGORIES[0].code);
+  const [activeCat, setActiveCat] = useState(
+    CUSTOMIZATION_CATEGORIES.some((c) => c.code === initialCat) ? (initialCat as string) : CUSTOMIZATION_CATEGORIES[0].code,
+  );
 
   // 구매 관련 — 아이템 상점처럼 미소유 유료 아이템 클릭 시 구매 모달 오픈.
   const ownedSet = useOwnedSet();
@@ -1104,6 +1129,11 @@ function CustomizeTab({ customization, onChange, league, level, bossesCleared, i
   };
 
   const handleSelect = (catCode: string, opt: CustomizationOption) => {
+    // 코치 칭찬 선물 칭호 — 살 수 없다. 받은 회원만 단다 (2026-12-06 캐릭터 1단계)
+    if (opt.giftOnly && !isItemOwned(catCode, opt.key)) {
+      toast("코치님이 수업 중에 칭찬과 함께 선물하는 칭호예요 🎁");
+      return;
+    }
     // HoF 게이트 — 서버 purchase_customization 의 hof_required 에러와 동일 경로.
     if (opt.requirement === "hall_of_fame" && !isInHallOfFame) {
       toast("명예의 전당 입성 후 구매 가능");
@@ -1207,7 +1237,8 @@ function CustomizeTab({ customization, onChange, league, level, bossesCleared, i
 
           // 구매 여부 — 실제 user_owned_customizations 기록 기준.
           // admin 도 예외 없음 (구매하면 "보유", 안 했으면 미보유).
-          const owned = opt.price > 0 && isItemOwned(activeCat, opt.key);
+          const owned = (opt.price > 0 || !!opt.giftOnly) && isItemOwned(activeCat, opt.key);
+          const giftLocked = !!opt.giftOnly && !owned;
 
           const displayLabel = resolveDisplayName(
             activeCat as UnlockCategory,
@@ -1259,8 +1290,15 @@ function CustomizeTab({ customization, onChange, league, level, bossesCleared, i
               >
                 {displayLabel}
               </span>
-              {/* 가격/상태 — 아이템 상점 톤. 소유자는 "보유", 미소유 유료는 가격, 0원은 FREE. */}
-              {opt.price > 0 && owned ? (
+              {/* 가격/상태 — 아이템 상점 톤. 소유자는 "보유", 미소유 유료는 가격, 0원은 FREE, 코치 선물 칭호는 "코치 선물". */}
+              {giftLocked ? (
+                <span className="inline-flex items-center gap-0.5 text-micro font-bold leading-none text-primary">🎁 코치 선물</span>
+              ) : opt.giftOnly && owned ? (
+                <span className="inline-flex items-center gap-0.5 text-micro font-bold leading-none text-success">
+                  <Check className="h-2.5 w-2.5" />
+                  받은 선물
+                </span>
+              ) : opt.price > 0 && owned ? (
                 <span className="inline-flex items-center gap-0.5 text-micro font-bold leading-none text-success">
                   <Check className="h-2.5 w-2.5" />
                   보유
@@ -1937,6 +1975,8 @@ function GrowthTab({ league, level }: { league: string; level: number }) {
 
   return (
     <div className="space-y-3 animate-slide-up">
+      {/* 성장 단계 — 리그마다 핸드랩 → 글러브 → 리그 스트랩 → 오라 (2026-12-06 캐릭터 1단계) */}
+      <GrowthStagesCard league={league} level={level} />
       <p className="text-label text-muted-foreground">레벨을 올리고 새로운 캐릭터 보상을 해금하세요!</p>
 
       {UNLOCK_MILESTONES.map((m, idx) => {

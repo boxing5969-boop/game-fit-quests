@@ -7,6 +7,7 @@ import { resolveBranchCode } from "@/lib/branchAlias";
 import logoWhite from "@/assets/branding/153-logo-white.png";
 import { supabase } from "@/integrations/supabase/client";
 import { isBoardKeyError, readBoardKey } from "@/lib/boardKey";
+import { popupLook } from "@/lib/boardPopupLook";
 import { usePb153AutoSwitch } from "@/hooks/usePb153AutoSwitch";
 import { useTvRemote } from "@/hooks/useTvRemote";
 import { tvSlotFrom, type TvScreen } from "@/lib/tvRemote";
@@ -39,6 +40,7 @@ import {
 import birthdayCake from "@/assets/birthday/cake.webp";
 import fxAurora from "@/assets/effects/fx_aurora.png";
 import fxGoldConfetti from "@/assets/effects/fx_gold_confetti.png";
+import sampleSmallPhoto from "@/assets/boxers/boxer_3.png";
 
 /** 🎂 생일 회원 입장 환영은 보통(7초)보다 길게 — 다 같이 보고 축하할 시간 (2026-10-16 대표님) */
 const POPUP_MS = 7000;
@@ -558,6 +560,8 @@ const LiveBoardPage = () => {
   );
   const [popupAvatarUrl, setPopupAvatarUrl] = useState<string | null>(null);
   const [popupPartsJson, setPopupPartsJson] = useState<{ style?: string; customization?: Record<string, unknown> } | null>(null);
+  /** 캐릭터 옆 작은 사진 — 캐릭터를 고른 회원(카드 표시 auto) (2026-12-06 캐릭터 1단계 · lib/boardPopupLook) */
+  const [popupSmallPhoto, setPopupSmallPhoto] = useState<string | null>(null);
   /** 🎂 지금 환영 화면의 회원이 오늘 생일인가 — 오로라·축하 문구·12초 (2026-10-16) */
   const [popupBirthday, setPopupBirthday] = useState(false);
   /** 지금 환영 화면의 회원이 153 레코드 보유자면 기록 이름들 — 금빛 판·10초 (2026-10-19) */
@@ -913,7 +917,7 @@ const LiveBoardPage = () => {
   const popupSeqRef = useRef(0);
   const triggerPopup = useCallback(async (event: CheckinEvent) => {
     const seq = ++popupSeqRef.current;
-    const [person, isBirthday] = await Promise.all([
+    const [person, isBirthday, kidRows] = await Promise.all([
       // 사진·캐릭터를 새로 읽는다 — 오늘 사진을 새로 올린 회원도 바로 (TV 전용 읽기, 실패하면 알던 값)
       fetchPeople([event.user_id]).then((m) => m?.get(event.user_id) ?? null),
       // 🎂 오늘 생일인가 — 입실 행이 들어온 뒤라 DB 가 이 회원을 '오늘 온 회원'으로 본다 (실패하면 보통 환영)
@@ -927,17 +931,29 @@ const LiveBoardPage = () => {
           return false;
         }
       })(),
+      // 👧 아이 회원(미성년 · 보호자 연결)인가 — 사진 대신 캐릭터 (2026-12-06 · board_kids, 실패하면 아이 아님)
+      boardRpc<{ user_id: string }>("board_kids", { p_user_ids: [event.user_id] }),
     ]);
     if (seq !== popupSeqRef.current) return; // 그 사이 더 새 입실이 왔다
     // 시범 지점 TV 만 사진을 환영 화면에 쓴다 — 다른 지점은 어제처럼 캐릭터
-    const avatar = boardPhotos ? (person ? person.avatar_url || null : avatarCacheRef.current[event.user_id] ?? null) : null;
+    const photo = person ? person.avatar_url || null : avatarCacheRef.current[event.user_id] ?? null;
     const partsJson = person?.parts_json ?? charLookMapRef.current[event.user_id] ?? null;
+    // 캐릭터를 고른 회원은 캐릭터를 크게 · 사진은 작게, 아이 회원은 사진 없이 (2026-12-06 대표님 「추천대로 진행」)
+    const look = popupLook({
+      boardPhotos,
+      avatarUrl: photo,
+      hasCharacter: !!partsJson,
+      pref: person?.card_mode as "auto" | "photo" | "character" | null | undefined,
+      kid: !!kidRows?.some((r) => r.user_id === event.user_id),
+    });
+    const avatar = look.avatar;
 
     if (popupTimeoutRef.current) clearTimeout(popupTimeoutRef.current);
     if (isBirthday) setBirthdayIds((prev) => (prev.has(event.user_id) ? prev : new Set(prev).add(event.user_id)));
     const records = recordMapRef.current[event.user_id]?.length ? recordMapRef.current[event.user_id] : null;
     setPopupAvatarUrl(avatar);
     setPopupPartsJson(partsJson);
+    setPopupSmallPhoto(look.smallPhoto);
     setPopupBirthday(isBirthday);
     setPopupRecords(records);
     setLatestPopup(event);
@@ -946,7 +962,7 @@ const LiveBoardPage = () => {
       () => setShowPopup(false),
       isBirthday ? BIRTHDAY_POPUP_MS : records ? RECORD_POPUP_MS : POPUP_MS,
     );
-  }, [fetchPeople, boardPhotos, branchName]);
+  }, [fetchPeople, boardRpc, boardPhotos, branchName]);
 
   /**
    * member_progress 의 current_level 이 증가할 때 인터럽트 발동.
@@ -1222,6 +1238,7 @@ const LiveBoardPage = () => {
     popupSeqRef.current += 1; // 읽는 중이던 실제 입실 환영이 이 미리보기를 덮지 않게
     setPopupAvatarUrl(target.avatar_url ?? null);
     setPopupPartsJson(target.partsJson ?? null);
+    setPopupSmallPhoto(null);
     setPopupBirthday(true);
     setLatestPopup({
       id: target.id,
@@ -1236,6 +1253,32 @@ const LiveBoardPage = () => {
   }, [mockMembers]);
   // 🏆 153 레코드 보유자 입장 미리보기 (2026-10-19) — 금색 환영 화면 10초 → 카드 금색 띠 + 아래 금색 띠.
   //   '실제 회원 미리보기'로 올린 회원이 있으면 그 회원으로, 없으면 가상 회원 1명. 이 기기 화면에서만 (다음 읽기 때 실제 목록으로 돌아간다).
+  // 🥊 캐릭터 회원 입장 미리보기 (2026-12-06 캐릭터 1단계) — 캐릭터를 크게 · 사진은 옆에 작게.
+  //   '실제 회원 미리보기'로 올린 캐릭터 회원이 있으면 그 회원으로, 없으면 예시 캐릭터 + 예시 작은 그림(사진 자리). 이 기기 화면에서만.
+  const handleMockCharacter = useCallback(() => {
+    const real = mockMembers.find((m) => !m.birthday && m.partsJson);
+    const target: MockActiveMember = real
+      ? { ...real, startedAt: Date.now() }
+      : generateMockMember({ fresh: true, usedNames: new Set(mockMembers.map((m) => m.name)) });
+    const parts = real?.partsJson ?? { style: "female_01", customization: { aura: "aura_mint", effect: "stars", title: "gift_mvp" } };
+    if (popupTimeoutRef.current) clearTimeout(popupTimeoutRef.current);
+    popupSeqRef.current += 1; // 읽는 중이던 실제 입실 환영이 이 미리보기를 덮지 않게
+    setPopupAvatarUrl(null);
+    setPopupPartsJson(parts);
+    setPopupSmallPhoto(real ? real.avatar_url ?? null : sampleSmallPhoto);
+    setPopupBirthday(false);
+    setPopupRecords(null);
+    setLatestPopup({
+      id: target.id,
+      user_id: target.user_id,
+      display_name_snapshot: target.name,
+      league_snapshot: target.league,
+      level_snapshot: target.level,
+      checked_in_at: new Date().toISOString(),
+    });
+    setShowPopup(true);
+    popupTimeoutRef.current = setTimeout(() => setShowPopup(false), POPUP_MS);
+  }, [mockMembers]);
   const handleMockRecord = useCallback(() => {
     const real = mockMembers.find((m) => !m.birthday && (m.avatar_url || m.partsJson));
     const target: MockActiveMember = real
@@ -1254,6 +1297,7 @@ const LiveBoardPage = () => {
     popupSeqRef.current += 1; // 읽는 중이던 실제 입실 환영이 이 미리보기를 덮지 않게
     setPopupAvatarUrl(target.avatar_url ?? null);
     setPopupPartsJson(target.partsJson ?? null);
+    setPopupSmallPhoto(null);
     setPopupBirthday(false);
     setPopupRecords(records);
     setLatestPopup({
@@ -1507,13 +1551,24 @@ const LiveBoardPage = () => {
                     </div>
                   ) : popupPartsJson ? (
                     <div className="relative">
+                      {/* 캐릭터를 사진 자리만큼 크게 (h-72 · 2026-12-06 캐릭터 1단계 — 예전 128px) */}
                       <CharacterSprite
                         partsJson={popupPartsJson}
                         size="lg"
                         league={(latestPopup.league_snapshot as "white" | "blue" | "red" | "black") || "white"}
                         level={latestPopup.level_snapshot}
                         animate
+                        className="!h-72 !w-72"
                       />
+                      {/* 캐릭터 옆 작은 사진 — 코치님이 얼굴로 알아보게 (2026-12-06 캐릭터 1단계) */}
+                      {popupSmallPhoto && (
+                        <img
+                          src={popupSmallPhoto}
+                          alt=""
+                          className="absolute -right-8 bottom-6 z-10 h-28 w-28 rounded-full object-cover ring-4 ring-white/80 shadow-[0_8px_30px_rgba(0,0,0,0.55)]"
+                          onError={() => setPopupSmallPhoto(null)}
+                        />
+                      )}
                     </div>
                   ) : (
                     <div className="relative">
@@ -1994,6 +2049,7 @@ const LiveBoardPage = () => {
           onAddMedalSamples={handleMockMedalSamples}
           onBirthdaySample={handleMockBirthday}
           onRecordSample={handleMockRecord}
+          onCharacterSample={handleMockCharacter}
         />
       )}
 

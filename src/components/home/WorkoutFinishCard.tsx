@@ -21,9 +21,10 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Timer, Check } from "lucide-react";
+import { Timer, Check, Share2 } from "lucide-react";
 import { toast } from "sonner";
 
+import TrainingCardSheet from "@/components/character/TrainingCardSheet";
 import WorkoutFixSheet, { WorkoutFixNotice } from "@/components/home/WorkoutFixSheet";
 import { useFinishWorkout, useMyWorkoutFix, useMyWorkoutToday } from "@/hooks/useWorkoutTime";
 import { todayFix, yesterdayFix, type WorkoutFixItem } from "@/lib/workoutFix";
@@ -34,6 +35,8 @@ const WorkoutFinishCard = () => {
   const finish = useFinishWorkout();
   const { data: fixItems } = useMyWorkoutFix();
   const [fixOpen, setFixOpen] = useState<WorkoutFixItem | null>(null);
+  // 운동 끝 인증 카드 (2026-12-06 캐릭터 1단계 — 「트레이닝 N일차」 · 내 캐릭터 · 스토리 크기)
+  const [cardOpen, setCardOpen] = useState(false);
   const sheet = <WorkoutFixSheet item={fixOpen} onClose={() => setFixOpen(null)} />;
 
   if (!data?.checked_in) {
@@ -64,6 +67,7 @@ const WorkoutFinishCard = () => {
         const xp = res.xp_granted ?? 0;
         toast.success(
           `오늘 ${formatMinutes(res.minutes)} 운동했어요${xp > 0 ? ` · XP +${xp}` : ""} 🥊`,
+          { action: { label: "인증 카드", onClick: () => setCardOpen(true) } },
         );
       },
       onError: (e: unknown) => {
@@ -120,6 +124,17 @@ const WorkoutFinishCard = () => {
           끝난 시각 고르기
         </button>
       )}
+      {done && (
+        <button
+          type="button"
+          onClick={() => setCardOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-primary/10 px-3 py-2 text-label font-bold text-primary transition-all active:scale-95"
+          aria-label="오늘 운동 인증 카드 만들기"
+        >
+          <Share2 className="h-4 w-4" aria-hidden />
+          인증 카드
+        </button>
+      )}
       {!done && !tFix && (
         <button
           type="button"
@@ -132,6 +147,7 @@ const WorkoutFinishCard = () => {
         </button>
       )}
       {sheet}
+      <TrainingCardSheet open={cardOpen} onOpenChange={setCardOpen} minutes={data.elapsed_minutes ?? null} />
     </motion.div>
   );
 };

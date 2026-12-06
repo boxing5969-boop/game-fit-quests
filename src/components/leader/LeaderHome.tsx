@@ -10,9 +10,10 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Camera, Check, ChevronRight, MessageCircle } from "lucide-react";
+import { Camera, Check, ChevronRight, Gift, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 
+import CoachGiftSheet from "@/components/character/CoachGiftSheet";
 import CoachDailyCard from "@/components/leader/CoachDailyCard";
 import LeaderPhotoSheet, { type LeaderPhotoTarget } from "@/components/leader/LeaderPhotoSheet";
 import OwnerKpiCard from "@/components/leader/OwnerKpiCard";
@@ -180,6 +181,8 @@ export interface LeaderHomeViewProps {
   onPhoto?: (row: LeaderRow) => void;
   onNote?: (row: StarterRow) => void;
   onBranch?: (branch: string) => void;
+  /** 「칭찬 선물」 창 열기 (2026-12-06 캐릭터 1단계 — 오늘 온 회원에게 칭호 선물) */
+  onGift?: () => void;
   /** 머리 아래 맨 위 칸 — 코치 매일 리포트 · 오늘 미션 */
   top?: ReactNode;
   /** 그보다 위 — 관장님 숫자(관장 · 지점장 · 본사) */
@@ -188,7 +191,7 @@ export interface LeaderHomeViewProps {
 }
 
 /** 그리기만 — 화면 확인 · 시험용 (데이터는 아래 LeaderHome) */
-export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact, onUndo, onPhoto, onNote, onBranch, top, owner, className }: LeaderHomeViewProps) => {
+export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact, onUndo, onPhoto, onNote, onBranch, onGift, top, owner, className }: LeaderHomeViewProps) => {
   const [tab, setTab] = useState<"expiring" | "winback">("expiring");
   const [allExp, setAllExp] = useState(false);
   const [allSt, setAllSt] = useState(false);
@@ -239,10 +242,23 @@ export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact,
           <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-micro font-black text-foreground">{ROLE_LABEL[role]}</span>
         )}
       </div>
-      <p className="mt-2 flex items-center gap-1.5 text-label font-bold text-emerald-700 dark:text-emerald-300">
-        <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden />
-        지금 체육관 {data.counts.here}명 · 우선 회원 {priorityHere}명
-      </p>
+      <div className="mt-2 flex items-center justify-between gap-2">
+        <p className="flex min-w-0 items-center gap-1.5 text-label font-bold text-emerald-700 dark:text-emerald-300">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden />
+          <span className="truncate">지금 체육관 {data.counts.here}명 · 우선 회원 {priorityHere}명</span>
+        </p>
+        {onGift && (
+          <button
+            type="button"
+            onClick={onGift}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3 py-1.5 text-label font-black text-primary transition-transform active:scale-95"
+            aria-label="칭찬 선물 주기"
+          >
+            <Gift className="h-4 w-4" aria-hidden />
+            칭찬 선물
+          </button>
+        )}
+      </div>
       {owner && <div className="mt-3">{owner}</div>}
       {top && <div className="mt-3">{top}</div>}
 
@@ -482,6 +498,7 @@ const LeaderHome = ({ className }: { className?: string }) => {
   const undo = useLeaderUndo();
   const [photoFor, setPhotoFor] = useState<LeaderPhotoTarget | null>(null);
   const [noteFor, setNoteFor] = useState<StarterRow | null>(null);
+  const [giftOpen, setGiftOpen] = useState(false);
 
   if (!maybeStaff || !data?.on) return null;
 
@@ -532,6 +549,7 @@ const LeaderHome = ({ className }: { className?: string }) => {
         onPhoto={demo ? undefined : (r) => setPhotoFor({ userId: r.userId, name: r.name, photoPath: r.photoPath })}
         onNote={demo ? undefined : (r) => setNoteFor(r)}
         onBranch={(b) => setBranch(b)}
+        onGift={() => setGiftOpen(true)}
         top={daily?.on ? <CoachDailyCard data={daily} photoUrls={urls.data} busyMember={busyId} onAction={onMission} /> : undefined}
         owner={
           ownerData?.on ? (
@@ -544,6 +562,12 @@ const LeaderHome = ({ className }: { className?: string }) => {
           ) : undefined
         }
         className={className}
+      />
+      <CoachGiftSheet
+        open={giftOpen}
+        onOpenChange={setGiftOpen}
+        branch={data.role === "admin" ? data.branch ?? null : null}
+        demo={demo}
       />
       {!demo && (
         <>
