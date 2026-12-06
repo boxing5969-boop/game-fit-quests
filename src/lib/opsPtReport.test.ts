@@ -139,6 +139,42 @@ describe("오류 신고 — 관리자 고치기", () => {
     expect(ptReportFix(report({ kind: "wrong_count", session_id: wrong.id }), res)).toBeNull();
     expect(ptReportFix(report({ kind: "wrong_date", session_id: wrong.id, right_date: "2026-11-11", status: "fixed" }), res)).toBeNull();
   });
+  it("그 밖 · 횟수 — 기록이 아직 차감 대기면 「고쳤어요」 잠금 · 맞아지면 「그 밖」은 맞다고 (2026-12-06)", () => {
+    // 11/23 · 11/24 수업 → 11/26 아침 한꺼번에 2회 차감 → 자동 기록이 11/24 「2회」로 몰아 넣음 → 코치가 적은 11/23 은 차감 대기
+    const s23 = ses("a", "2026-11-23", { late: true, reviewed_at: "2026-11-26T21:55:00+09:00", created_at: "2026-11-26T17:50:00+09:00" });
+    const s24 = ses("a", "2026-11-24", { uses: 2, source: "auto", created_at: "2026-11-26T09:50:00+09:00" });
+    const d26 = data("2026-12-06", {
+      sessions: [s23, s24],
+      events: [ev("a", "2026-11-26", "2026-11-26T00:45:08+00:00", { used: 2, before: 3, after: 1 })],
+      attendance: [came("a", "2026-11-23", "20:02"), came("a", "2026-11-24", "20:00")],
+    });
+    const stuck = matchPtRecord(d26);
+    expect(ptReportFix(report({ kind: "other", session_id: s23.id, about_date: "2026-11-23" }), stuck)).toEqual({
+      type: "waiting",
+      text: "11/23 기록이 아직 「차감 대기」예요 — 브로제이 차감이 잡히면(보통 1시간 안) 「고쳤어요」를 누를 수 있어요",
+    });
+    expect(ptReportFix(report({ kind: "wrong_count", session_id: s23.id }), stuck)).toMatchObject({ type: "waiting" });
+    // 11/24 를 1회로 바로잡으면 11/26 의 남은 1회가 11/23(늦은 차감)과 짝 → 「그 밖」은 맞다고 · 횟수 신고는 직접 확인 그대로
+    const fixed = matchPtRecord({ ...d26, sessions: [s23, { ...s24, uses: 1 }] });
+    expect(ptReportFix(report({ kind: "other", session_id: s23.id }), fixed)).toEqual({ type: "done", text: "지금은 기록 · 차감이 맞아요" });
+    expect(ptReportFix(report({ kind: "wrong_count", session_id: s23.id }), fixed)).toBeNull();
+    // 이틀 안(차감 확인 중) · 수업권 끝남 확인에 묶인 기록도 잠금 — 까닭이 다르다
+    const s5 = ses("b", "2026-12-05");
+    const att5 = [came("b", "2026-12-05", "19:00")];
+    expect(ptReportFix(report({ kind: "other", member_user_id: "b", session_id: s5.id }), matchPtRecord(data("2026-12-06", { sessions: [s5], attendance: att5 })))).toEqual({
+      type: "waiting",
+      text: "12/5 기록의 차감을 아직 확인 중이에요 — 브로제이 차감이 잡히면 「고쳤어요」를 누를 수 있어요",
+    });
+    const held = matchPtRecord(
+      data("2026-12-06", { sessions: [s5], attendance: att5, events: [ev("b", "2026-12-05", "2026-12-05T01:45:00+00:00", { status: "check", used: 9, before: 20, after: 11 })] }),
+    );
+    expect(ptReportFix(report({ kind: "other", member_user_id: "b", session_id: s5.id }), held)).toEqual({
+      type: "waiting",
+      text: "12/5 기록은 「확인할 것」의 수업권 끝남 차감과 묶여 있어요 — 그것부터 확인해 주세요",
+    });
+    // 기록 없이 차감만 짚은 신고는 그대로(직접 확인)
+    expect(ptReportFix(report({ kind: "other", event_id: "e-x" }), stuck)).toBeNull();
+  });
   it("열린 신고 수 — 코치별", () => {
     const list = [report({ status: "open" }), report({ status: "open", coach_staff_id: "coach-2" }), report({ status: "fixed" })];
     expect(ptReportOpenCount(list)).toBe(2);

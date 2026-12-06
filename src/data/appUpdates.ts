@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261206-pt-auto-one-a-day",
+    date: "2026-12-06",
+    title: "PT 기록 — 한꺼번에 2회 차감해도 꼬이지 않게",
+    lines: [
+      "자동 기록은 하루 1회만 — 남은 1회는 「사유 없는 차감」에서 날짜를 골라요",
+      "오류 신고는 기록이 아직 「차감 대기」면 「고쳤어요」를 누를 수 없어요",
+      "차감이 잡혀 기록이 맞아지면 「지금은 기록 · 차감이 맞아요」로 알려 줘요",
+    ],
+    link: { to: "/office?tab=work&pt=today", label: "근무 탭 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261206-affirm153-more",
     date: "2026-12-06",
     title: "확언 — 감사 일기 · 동물 배경 · 테마 11개",

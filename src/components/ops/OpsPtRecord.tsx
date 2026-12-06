@@ -33,6 +33,7 @@ import {
   ptCounts,
   ptDraftError,
   ptDraftPayload,
+  ptAutoNoteRest,
   ptMemberName,
   ptMemberSub,
   ptMonthCompare,
@@ -147,9 +148,9 @@ const emptyDraft = (today: string, more: Partial<PtDraft> = {}): PtDraft => ({
 });
 
 // ───────────────────────── 기록 한 줄 ─────────────────────────
-/** 서버가 넣은 자동 기록(브로제이 차감 + 그날 입장) — 「자동」 표시가 같은 말을 하니 기본 메모는 줄에 다시 쓰지 않는다 */
+/** 서버가 넣은 자동 기록(브로제이 차감 + 그날 입장) — 「자동」 표시가 같은 말을 하니 기본 메모는 줄에 다시 쓰지 않는다(뒤에 붙은 말만 · 12-06) */
 const isAutoRow = (r: PtRow) => r.s.source === "auto";
-const shownNote = (r: PtRow) => (isAutoRow(r) && r.s.note?.startsWith("자동 기록") ? null : r.s.note);
+const shownNote = (r: PtRow) => (isAutoRow(r) ? ptAutoNoteRest(r.s.note) : r.s.note);
 const AUTO_HINT = "브로제이 차감 + 그날 입장으로 앱이 넣은 기록이에요 — 다르면 고치거나 지워 주세요";
 
 const RecordRow = ({ r, onClick }: { r: PtRow; onClick: () => void }) => {

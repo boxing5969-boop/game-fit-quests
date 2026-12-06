@@ -3,6 +3,7 @@
  *
  *   PtReportSheet       — 코치: 무엇이 틀렸나요(6) · 실제 수업 날짜(입장한 날 칩) · 메모 → 보내기(대표님 · 지점장 알림)
  *   PtReportList        — 코치: 보낸 오류 신고(확인 중 · 고쳤어요 · 그대로 둬요 + 답) / 관리자: 받은 신고 → 신고대로 고치기 · 처리
+ *                         (그 기록이 아직 차감 대기면 「고쳤어요」 대신 까닭 + 「차감 대기 중」 — 2026-12-06)
  *   PtReportResolveSheet — 관리자: 고쳤어요 · 그대로 둬요 + 한마디 → 보낸 코치에게 알림
  *   판단 · 글은 src/lib/opsPtReport.ts, 서버는 src/services/opsPtReportService.ts. 고치기 자체는 기존 기록 시트(OpsPtRecord)가 한다.
  */
@@ -355,6 +356,7 @@ export const PtReportList = ({
                 <li key={r.id} className="rounded-xl border border-amber-200 bg-amber-50 p-3">
                   <ReportItem r={r} manage />
                   {fix?.type === "done" && <p className="mt-1 text-label font-bold text-primary">{fix.text}</p>}
+                  {fix?.type === "waiting" && <p className="mt-1 text-label font-bold text-amber-800">{fix.text}</p>}
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -364,7 +366,7 @@ export const PtReportList = ({
                     >
                       그대로 둬요
                     </button>
-                    {fix && fix.type !== "done" ? (
+                    {fix && (fix.type === "edit" || fix.type === "new" || fix.type === "void") ? (
                       <button
                         type="button"
                         disabled={busy}
@@ -376,11 +378,11 @@ export const PtReportList = ({
                     ) : (
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || fix?.type === "waiting"}
                         onClick={() => onResolve?.({ report: r, status: "fixed", reply: fix?.type === "done" ? fix.text : undefined })}
                         className="h-10 rounded-xl bg-primary px-3 text-label font-black text-primary-foreground active:scale-[0.98] disabled:opacity-50"
                       >
-                        고쳤어요
+                        {fix?.type === "waiting" ? "차감 대기 중" : "고쳤어요"}
                       </button>
                     )}
                   </div>

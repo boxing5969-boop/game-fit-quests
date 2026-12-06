@@ -6,6 +6,7 @@ import {
   addDays,
   dayDiff,
   matchPtRecord,
+  ptAutoNoteRest,
   ptCounts,
   ptDraftError,
   ptDraftPayload,
@@ -466,5 +467,20 @@ describe("자동 기록 (2026-11-12 근무 1단계)", () => {
     expect(m.can_set).toBe(true);
     expect(buildPtSample("2026-11-12", true).can_set).toBe(false);
     expect(applyPtDemo(m, { type: "auto", on: false }).auto).toBe(false);
+  });
+});
+
+describe("자동 기록 메모 — 줄에 보일 말 (2026-12-06)", () => {
+  it("기본 말은 빼고 뒤에 붙은 말만 · 자동 기록으로 시작하지 않으면 그대로", () => {
+    expect(ptAutoNoteRest("자동 기록 — 브로제이 차감 + 그날 입장")).toBeNull();
+    expect(ptAutoNoteRest("자동 기록 — 브로제이 차감 + 그날 입장 · 한꺼번에 2회 차감 중 1회 — 나머지는 수업한 날을 코치님이 적어요")).toBe(
+      "한꺼번에 2회 차감 중 1회 — 나머지는 수업한 날을 코치님이 적어요",
+    );
+    expect(ptAutoNoteRest("자동 기록 — 브로제이 차감 + 그날 입장 · 12/6 2회→1회 바로잡음 — 11/26 한꺼번에 2회 차감에 11/23 수업도 들어 있음")).toBe(
+      "12/6 2회→1회 바로잡음 — 11/26 한꺼번에 2회 차감에 11/23 수업도 들어 있음",
+    );
+    expect(ptAutoNoteRest("차감이 먼저 잡힌 수업 — 그 뒤 입장으로 자동 기록")).toBe("차감이 먼저 잡힌 수업 — 그 뒤 입장으로 자동 기록");
+    expect(ptAutoNoteRest(null)).toBeNull();
+    expect(ptAutoNoteRest("")).toBeNull();
   });
 });

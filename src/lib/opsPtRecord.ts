@@ -539,6 +539,16 @@ export const ptCounts = (res: PtMatchResult, coachId: string | null, manage: boo
   };
 };
 
+/**
+ * 자동 기록 메모 중 줄에 보일 말 — 기본 말(「자동 기록 — 브로제이 차감 + 그날 입장」)은 「자동」 표시와 같은 말이라 빼고,
+ *   뒤에 붙은 말(「한꺼번에 2회 차감 중 1회 …」 · 바로잡은 메모)만 남긴다(2026-12-06). 「자동 기록」으로 시작하지 않는 메모는 그대로.
+ */
+export const ptAutoNoteRest = (note: string | null | undefined): string | null => {
+  if (!note) return null;
+  if (!note.startsWith("자동 기록")) return note;
+  return note.split(" · ").slice(1).join(" · ").trim() || null;
+};
+
 /** 줄 오른쪽 한마디 */
 export const ptRowStatus = (r: PtRow): { text: string; tone: "ok" | "warn" | "muted" } => {
   if (r.needReason) return { text: "출석 체크 없음 · 사유 필요", tone: "warn" };

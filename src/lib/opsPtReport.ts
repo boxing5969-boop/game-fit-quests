@@ -5,6 +5,7 @@
  *   코치: 기록 한 줄 · 사유 없는 차감 · 차감 대기 · 「오늘 PT」 아래 단추 → 무엇이 틀렸나요 + 실제 수업 날짜 + 메모 → 보내기.
  *   관리자(대표님 · 지점장): 근무자 카드 'PT' 탭 맨 위 「오류 신고」 → [신고대로 고치기](기존 기록 시트로 고친 뒤 '고쳤어요')
  *     · [처리](고쳤어요 · 그대로 둬요 + 한마디) → 보낸 코치에게 알림.
+ *     · 그 밖 · 횟수 · 회원 신고는 그 기록이 아직 차감을 못 찾았으면(차감 대기 · 확인 중) 「고쳤어요」를 막는다(2026-12-06 — ptReportFix 'waiting').
  *   서버는 신고만 저장한다 — 기록을 고치는 길은 기존 ops_pt_session_save · ops_pt_session_void 하나(검사 · 늦은 기록 규칙이 한 곳에).
  *   글(종류 이름 · 막힘 말)은 서버와 같다 — 바꾸면 두 곳을 같이.
  */
@@ -168,7 +169,9 @@ export type PtReportFix =
   | { type: "edit"; row: PtRow; date: string }
   | { type: "new"; member_user_id: string | null; member_name: string; date: string }
   | { type: "void"; row: PtRow }
-  | { type: "done"; text: string };
+  | { type: "done"; text: string }
+  /** 그 기록이 아직 차감을 못 찾음 — 「고쳤어요」를 막고 까닭을 보여 준다(2026-12-06) */
+  | { type: "waiting"; text: string };
 
 export const ptReportFix = (r: PtReport, res: PtMatchResult | null): PtReportFix | null => {
   if (r.status !== "open" || !res) return null;
@@ -191,6 +194,21 @@ export const ptReportFix = (r: PtReport, res: PtMatchResult | null): PtReportFix
     if (!row) return r.session?.status === "void" ? { type: "done", text: "그 기록은 지워졌어요" } : null;
     return { type: "void", row };
   }
+  // 그 밖 · 횟수 · 회원 — 앱에서 바로 고칠 길이 없는 신고(2026-12-06 대표님 「자꾸 이렇게 꼬이지 않게 만들자」):
+  //   그 기록이 아직 차감을 못 찾았으면(차감 대기 · 확인 중) 「고쳤어요」를 막는다. 기록이 그대로인데 「고쳤어요」 알림이 가서
+  //   같은 신고가 네 번 온 일이 있었다(11/23 수업 — 한꺼번에 2회 차감이 다른 날 자동 기록에 몰려 있었음). 「그 밖」은 맞아지면 맞다고 알려 준다.
+  if (row && (row.state === "wait" || row.state === "pending")) {
+    const day = mdOf(row.s.session_date);
+    if (row.heldByCheck) return { type: "waiting", text: `${day} 기록은 「확인할 것」의 수업권 끝남 차감과 묶여 있어요 — 그것부터 확인해 주세요` };
+    return {
+      type: "waiting",
+      text:
+        row.state === "pending"
+          ? `${day} 기록의 차감을 아직 확인 중이에요 — 브로제이 차감이 잡히면 「고쳤어요」를 누를 수 있어요`
+          : `${day} 기록이 아직 「차감 대기」예요 — 브로제이 차감이 잡히면(보통 1시간 안) 「고쳤어요」를 누를 수 있어요`,
+    };
+  }
+  if (r.kind === "other" && row && row.state === "ok") return { type: "done", text: "지금은 기록 · 차감이 맞아요" };
   return null;
 };
 
