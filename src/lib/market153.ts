@@ -55,6 +55,11 @@ export interface MarketProduct {
   maxQty: number;
   leadNote: string | null;
   soldOut: boolean;
+  // ── 비회원 공개 화면(market_public_home)에만 온다 — price 가 일반가일 때 ──
+  /** 153 회원가 */
+  memberPrice?: number | null;
+  /** 택배로 보낼 수 있는가(큰 기구는 지점에서만) */
+  shipOk?: boolean;
   // ── 운영진에게만 온다 ──
   active?: boolean;
   sort?: number;
@@ -211,6 +216,8 @@ export function normalizeProduct(raw: unknown): MarketProduct | null {
     leadNote: str(raw.lead_note),
     soldOut: raw.sold_out === true,
   };
+  if ("member_price" in raw) p.memberPrice = num(raw.member_price);
+  if ("ship_ok" in raw) p.shipOk = raw.ship_ok !== false;
   if ("active" in raw) {
     p.active = raw.active === true;
     p.sort = num(raw.sort) ?? 100;
