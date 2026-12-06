@@ -347,7 +347,8 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
       },
     });
     expect(screen.getByText("찍는 중")).toBeInTheDocument();
-    expect(screen.getByText(/2:0[5-9]/)).toBeInTheDocument();
+    // 지난 시간 큰 숫자만 — 「지금 끝내면 22:07~」 같은 시각 글(22시 · 12시 · 2시 0x분)과 겹치지 않게 처음부터 끝까지 맞춘다
+    expect(screen.getByText(/^2:0[5-9]$/)).toBeInTheDocument();
     expect(screen.getByText(/끝을 누를 때까지 · 최대 30분/)).toBeInTheDocument();
     expect(screen.getByText(/지금 끝내면/)).toHaveTextContent(/\d{2}:\d{2}~\d{2}:\d{2}쯤 「내 영상」에서 봐요/);
     snap("live-recording");
