@@ -382,7 +382,8 @@ const GymRaidSheet = ({ open, onClose }: Props) => {
               ) : (
                 raids.map((raid) => {
                   const notStarted = raid.status === "active" && raid.start_date > today;
-                  const manageable = canManage && raid.status === "active";
+                  // 주간 보스(attendance)는 서버가 매주 만들고 닫는다 — 손으로 끝내지 않는다
+                  const manageable = canManage && raid.status === "active" && raid.raid_type !== "attendance";
                   const meta = [
                     raid.created_by_name ? `${raid.created_by_name}님이 열었어요` : null,
                     notStarted ? `${dayText(raid.start_date)}부터 세요` : null,

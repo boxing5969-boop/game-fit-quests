@@ -44,6 +44,9 @@ export interface LiveBoardTestPanelProps {
   onRecordSample?: () => void;
   /** 🥊 캐릭터 회원 입장 — 캐릭터 크게 · 사진 작게 (2026-12-06 캐릭터 1단계) */
   onCharacterSample?: () => void;
+  /** 🔔 이 지점 TV 입장음 켜짐 · 켜고 끄기 (2026-12-06 캐릭터 2단계 · set_board_sound) */
+  soundOn?: boolean;
+  onToggleSound?: () => void;
 }
 
 const PRESETS = [1, 2, 5, 12, 30, 45];
@@ -59,6 +62,8 @@ const LiveBoardTestPanel = ({
   onBirthdaySample,
   onRecordSample,
   onCharacterSample,
+  soundOn,
+  onToggleSound,
 }: LiveBoardTestPanelProps) => {
   const [expanded, setExpanded] = useState(true);
 
@@ -176,6 +181,26 @@ const LiveBoardTestPanel = ({
                         </button>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {/* 🔔 입장음 — 이 지점 TV 에 저장 (모든 TV 가 5분 안에 따라온다) */}
+                {onToggleSound && (
+                  <div>
+                    <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                      입장음
+                    </p>
+                    <button
+                      onClick={onToggleSound}
+                      className={`w-full rounded-lg px-2.5 py-2 text-left text-xs font-black transition-colors ${
+                        soundOn
+                          ? "bg-emerald-500/25 text-emerald-100 hover:bg-emerald-500/40"
+                          : "bg-gray-700 text-gray-300 hover:bg-gray-600"
+                      }`}
+                      title="회원이 들어올 때 고른 입장음(없으면 링 벨)을 울려요 — 이 지점 TV 모두"
+                    >
+                      {soundOn ? "🔔 입장음 켜짐 · 누르면 끄기" : "🔕 입장음 꺼짐 · 누르면 켜기"}
+                    </button>
                   </div>
                 )}
 

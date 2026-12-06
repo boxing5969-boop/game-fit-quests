@@ -20,6 +20,29 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261206-season1",
+    date: "2026-12-06",
+    title: "153 시즌 1 · 윈터 링 — 무료 시즌 패스",
+    lines: [
+      "체육관에 온 날 1점 · 한 주 3번이면 1점 더 · 칸마다 시즌 아이템",
+      "매주 우리 지점 보스를 함께 쓰러뜨리면 온 회원 모두 보스 칭호",
+      "레벨이 오르면 승리 포즈 · 생일 · 100일 · 첫 스파링 기념 칭호도",
+    ],
+    link: { to: "/character-studio?tab=season", label: "시즌 열기" },
+  },
+  {
+    id: "20261206-tv-entrance-sound",
+    date: "2026-12-06",
+    title: "TV 입장음 — 지점마다 켜고 끄기",
+    lines: [
+      "TV 시험 패널의 「입장음」을 켜면 회원이 들어올 때 소리가 나요",
+      "회원님이 꾸미기 「입장음」에서 고른 소리 · 없으면 링 벨",
+      "TV 왼쪽 아래에 안내가 뜨면 화면을 한 번 눌러 소리를 열어요",
+    ],
+    link: { to: "/manager/live-board", label: "TV 화면 고르기" },
+    audience: "staff",
+  },
+  {
     id: "20261206-character-grow",
     date: "2026-12-06",
     title: "캐릭터가 트레이닝과 함께 자라요",

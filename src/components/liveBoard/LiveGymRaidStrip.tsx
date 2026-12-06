@@ -15,13 +15,14 @@
  *   · 매 30초 재fetch
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Flag } from "lucide-react";
 
+import WeeklyBossBar from "@/components/engagement/WeeklyBossBar";
 import { supabase } from "@/integrations/supabase/client";
 
-interface RaidRow {
+export interface LiveRaidRow {
   id: string;
   title: string;
   raid_type: string;
@@ -29,7 +30,10 @@ interface RaidRow {
   target_value: number;
   status: string;
   end_date: string;
+  /** 주간 보스(attendance)만 — board_gym_raids 가 준다 (2026-12-06 캐릭터 2단계) */
+  metadata?: { boss?: string; boss_name?: string; boss_emoji?: string; reward_title_label?: string } | null;
 }
+type RaidRow = LiveRaidRow;
 
 const RAID_TYPE_EMOJI: Record<string, string> = {
   quiz_correct: "🧠",
@@ -38,6 +42,7 @@ const RAID_TYPE_EMOJI: Record<string, string> = {
   journal_write: "📖",
   quest_xp: "⭐",
   respect_points: "🎖",
+  attendance: "🥊",
 };
 
 const RAID_TYPE_LABEL: Record<string, string> = {
@@ -47,21 +52,34 @@ const RAID_TYPE_LABEL: Record<string, string> = {
   journal_write: "일기 작성",
   quest_xp: "QUEST XP",
   respect_points: "RP",
+  attendance: "체육관에 온 날",
 };
 
 export interface LiveGymRaidStripProps {
   branchName: string;
   /** "center" = 가로 그리드 (기본), "sidebar" = 세로 스택 (우측 패널용) */
   variant?: "center" | "sidebar";
+  /**
+   * TV 열쇠로 읽기 (board_gym_raids · 2026-12-06) — TV 는 로그인이 없어 표를 바로 읽으면 늘 비어 띠가 안 보였다.
+   * null 이면 읽기 실패 — 그전 화면을 그대로 둔다. 없으면 예전처럼 표를 바로 읽는다.
+   */
+  load?: () => Promise<RaidRow[] | null>;
 }
 
-const LiveGymRaidStrip = ({ branchName, variant = "center" }: LiveGymRaidStripProps) => {
+const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp }: LiveGymRaidStripProps) => {
   const [raids, setRaids] = useState<RaidRow[]>([]);
+  const loadRef = useRef(loadProp);
+  loadRef.current = loadProp;
 
   useEffect(() => {
     if (!branchName) return;
 
     const load = async () => {
+      if (loadRef.current) {
+        const rows = await loadRef.current().catch(() => null);
+        if (rows) setRaids(rows);
+        return;
+      }
       try {
         const { data } = await supabase
           .from("boxing_gym_raids")
@@ -121,6 +139,29 @@ const LiveGymRaidStrip = ({ branchName, variant = "center" }: LiveGymRaidStripPr
               : 0,
           );
           const completed = percentage >= 100 || r.status === "completed";
+
+          if (r.raid_type === "attendance") {
+            return (
+              <div
+                key={r.id}
+                className={`rounded-xl border ${isSidebar ? "px-3 py-2.5" : "px-4 py-3"} ${
+                  completed ? "border-yellow-500/50 bg-yellow-500/5" : "border-red-500/40 bg-red-500/5"
+                }`}
+                style={{ boxShadow: completed ? "0 0 30px hsla(42, 90%, 64%, 0.4)" : undefined }}
+              >
+                <WeeklyBossBar
+                  tone="dark"
+                  compact={isSidebar}
+                  emoji={r.metadata?.boss_emoji || "🥊"}
+                  name={r.metadata?.boss_name || r.title.replace(/^이번 주 보스\s*·\s*/, "")}
+                  hp={Math.round(r.target_value)}
+                  hit={Math.round(r.current_value)}
+                  defeated={completed}
+                  rewardLabel={r.metadata?.reward_title_label || "보스 칭호"}
+                />
+              </div>
+            );
+          }
 
           return (
             <div

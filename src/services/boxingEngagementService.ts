@@ -1078,7 +1078,9 @@ export type GymRaidType =
   | "cheer_sent"
   | "journal_write"
   | "quest_xp"
-  | "respect_points";
+  | "respect_points"
+  // 주간 보스 — 체육관에 온 날마다 한 방 (2026-12-06 캐릭터 2단계 · raid_boss_tick 이 만들고 채운다)
+  | "attendance";
 
 export type GymRaidStatus = "draft" | "active" | "completed" | "ended";
 

@@ -32,6 +32,8 @@ import {
 } from "@/lib/titleMatchChallenge";
 import TitleAttemptList, { AttemptDots } from "./TitleAttemptList";
 import TitleTeachTab from "./TitleTeachTab";
+import VictoryPoseSheet from "@/components/character/VictoryPoseSheet";
+import type { VictoryMoment } from "@/lib/victoryPose";
 import { toGlobalLevel } from "@/lib/rankLabels";
 import { TEACH_SERIES_TITLE, TEACH_TAB_LABEL, teachDayFromParam, type TeachDay } from "@/lib/titleTeachLessons";
 import { cn } from "@/lib/utils";
@@ -63,6 +65,8 @@ const TitleMatchChallengeCard = ({ league, level }: Props) => {
     return () => window.clearTimeout(t);
   }, [whyDay]);
   const { data: state, isLoading } = useTitleMatchState();
+  // 🏆 통과 뒤 승리 포즈 (2026-12-06 캐릭터 2단계)
+  const [victory, setVictory] = useState<VictoryMoment | null>(null);
   const request = useRequestTitleMatch();
   const cancel = useCancelTitleMatch();
 
@@ -239,15 +243,30 @@ const TitleMatchChallengeCard = ({ league, level }: Props) => {
             <TitleAttemptList attempts={lastChallenge?.attempts ?? []} max={max} />
           </div>
         ) : phase === "cleared" ? (
-          <p className="rounded-2xl bg-status-complete/10 px-4 py-3 text-center text-label font-black text-status-complete">
-            🎉 통과! {nextLeagueKo(league)} 리그로 올라갔어요
-          </p>
+          <div className="space-y-2">
+            <p className="rounded-2xl bg-status-complete/10 px-4 py-3 text-center text-label font-black text-status-complete">
+              🎉 통과! {nextLeagueKo(league)} 리그로 올라갔어요
+            </p>
+            {LEAGUE_ORDER.indexOf(league) >= 0 && LEAGUE_ORDER.indexOf(league) < LEAGUE_ORDER.length - 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = LEAGUE_ORDER[LEAGUE_ORDER.indexOf(league) + 1];
+                  setVictory({ kind: "league", league: next, levelInLeague: 1, level: toGlobalLevel(next, 1) });
+                }}
+                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-2xl border border-amber-300 bg-amber-50 text-label font-black text-amber-700 transition-transform active:scale-[0.98]"
+              >
+                🏆 승리 포즈 보고 동료에게 자랑하기
+              </button>
+            )}
+          </div>
         ) : (
           <p className="rounded-2xl bg-muted px-4 py-3 text-center text-label font-bold text-muted-foreground">
             레벨 {toGlobalLevel(league, 10)}이 되면 여기서 신청할 수 있어요 · 지금 레벨 {toGlobalLevel(state?.rank ?? league, state?.level ?? level)}
           </p>
         )}
       </div>
+      <VictoryPoseSheet moment={victory} onClose={() => setVictory(null)} />
     </section>
   );
 };

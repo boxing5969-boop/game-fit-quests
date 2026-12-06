@@ -12,6 +12,8 @@ export interface CharacterCustomization {
   aura?: string;
   nameplate?: string;
   halo?: string;
+  /** 체육관 TV 입장음 (2026-12-06 캐릭터 2단계) — 그 지점 TV 소리를 켰을 때만 울린다 */
+  sound?: string;
 }
 
 export type ItemLeague = "white" | "blue" | "red" | "black" | "legend";
@@ -29,6 +31,11 @@ export interface CustomizationOption {
   blackOnly?: boolean;
   /** 코치 칭찬 선물로만 받는 아이템 — 살 수 없다(서버 가격표에 없음 · coach_gift_send 만 넣는다). 2026-12-06 캐릭터 1단계 */
   giftOnly?: boolean;
+  /** 살 수 없고 기록으로만 받는 아이템 (2026-12-06 캐릭터 2단계) — season: 시즌 패스 칸 · raid: 주간 보스 · anniv: 기념일.
+   *  서버 가격표에 없다(그 길의 서버 함수만 넣는다 · 키는 src/lib/season153.ts 시험이 마이그레이션과 맞춰 본다) */
+  earnOnly?: "season" | "raid" | "anniv";
+  /** 시즌 상점 한정 — 그 시즌 동안만 「시즌」 탭에서 산다(season_shop_buy). 꾸미기 칸에서는 살 수 없다 */
+  seasonShop?: string;
 }
 
 export interface CustomizationCategory {
@@ -87,6 +94,11 @@ const EFFECT_OPTIONS: CustomizationOption[] = [
   { key: "galaxy_ring",    label: "은하 링",       price: 25000, league: "black", rarity: "legendary", description: "은하수가 회전하는 우주급 이펙트", blackOnly: true },
   { key: "champion_glory", label: "챔피언 글로리", price: 35000, league: "black", rarity: "legendary", description: "황금 승리의 빛과 컨페티 — 챔피언의 영광", blackOnly: true },
   { key: "ko_impact",      label: "KO 임팩트",     price: 50000, league: "black", rarity: "legendary", description: "황금 충격파가 터지는 최강의 피니시 이펙트", blackOnly: true },
+  // ── 153 시즌 1 「윈터 링」 (2026-12-06 캐릭터 2단계) — 시즌 패스 칸 · 시즌 상점에서만 (서버 character_season_tiers · character_season_shop)
+  { key: "s1_snowpunch",     label: "첫눈 펀치",   price: 0,    league: "white", rarity: "uncommon", description: "시즌 1 패스 2칸 보상", earnOnly: "season" },
+  { key: "s1_snowfirework",  label: "눈꽃 불꽃",   price: 0,    league: "white", rarity: "rare",     description: "시즌 1 패스 5칸 보상", earnOnly: "season" },
+  { key: "s1_icespark",      label: "빙결 스파크", price: 0,    league: "white", rarity: "epic",     description: "시즌 1 패스 8칸 보상", earnOnly: "season" },
+  { key: "s1_shop_blizzard", label: "눈보라",      price: 6000, league: "white", rarity: "epic",     description: "시즌 1 상점 한정", seasonShop: "s1" },
 ];
 
 // ===== FRAMES =====
@@ -123,6 +135,11 @@ const FRAME_OPTIONS: CustomizationOption[] = [
   { key: "inferno",      label: "인페르노",       price: 8000,  league: "black", rarity: "epic",     description: "지옥불 프레임", blackOnly: true },
   { key: "void",         label: "보이드",         price: 10000, league: "black", rarity: "epic",     description: "공허의 어둠 프레임", blackOnly: true },
   { key: "eternal",      label: "이터널",         price: 15000, league: "black", rarity: "epic",     description: "영원의 빛 프레임", blackOnly: true },
+  // ── 153 시즌 1 「윈터 링」 (2026-12-06 캐릭터 2단계)
+  { key: "s1_frost",         label: "서리 링",         price: 0,    league: "white", rarity: "uncommon",  description: "시즌 1 패스 3칸 보상", earnOnly: "season" },
+  { key: "s1_ribbon",        label: "골드 리본 링",    price: 0,    league: "white", rarity: "rare",      description: "시즌 1 패스 6칸 보상", earnOnly: "season" },
+  { key: "s1_champion",      label: "시즌1 챔피언 링", price: 0,    league: "white", rarity: "legendary", description: "시즌 1 패스 9칸 보상", earnOnly: "season" },
+  { key: "s1_shop_xmasring", label: "크리스마스 링",   price: 4000, league: "white", rarity: "rare",      description: "시즌 1 상점 한정", seasonShop: "s1" },
 ];
 
 // ===== TITLES =====
@@ -168,6 +185,26 @@ const TITLE_OPTIONS: CustomizationOption[] = [
   { key: "gift_form",       label: "자세 마스터",       price: 0,      league: "white", rarity: "rare",      description: "자세가 눈에 띄게 좋아졌어요", giftOnly: true },
   { key: "gift_grit",       label: "투지 만점",         price: 0,      league: "white", rarity: "rare",      description: "끝까지 포기하지 않은 라운드", giftOnly: true },
   { key: "gift_rocket",     label: "성장 로켓",         price: 0,      league: "white", rarity: "rare",      description: "실력이 쑥 늘었어요", giftOnly: true },
+  // ── 153 시즌 1 「윈터 링」 (2026-12-06 캐릭터 2단계) — 패스 칸 · 상점 한정
+  { key: "s1_rookie",       label: "시즌1 루키",        price: 0,      league: "white", rarity: "common",    description: "시즌 1 패스 1칸 보상", earnOnly: "season" },
+  { key: "s1_firstsweat",   label: "새해 첫 땀",        price: 0,      league: "white", rarity: "uncommon",  description: "시즌 1 패스 4칸 보상", earnOnly: "season" },
+  { key: "s1_steady",       label: "겨울 꾸준러",       price: 0,      league: "white", rarity: "rare",      description: "시즌 1 패스 7칸 보상", earnOnly: "season" },
+  { key: "s1_finisher",     label: "시즌1 완주",        price: 0,      league: "white", rarity: "legendary", description: "시즌 1 패스 마지막 칸 보상", earnOnly: "season" },
+  { key: "s1_shop_xmas",    label: "크리스마스 복서",   price: 2000,   league: "white", rarity: "uncommon",  description: "시즌 1 상점 한정", seasonShop: "s1" },
+  { key: "s1_shop_winter",  label: "윈터 파이터",       price: 3000,   league: "white", rarity: "rare",      description: "시즌 1 상점 한정", seasonShop: "s1" },
+  // ── 주간 보스 8종 — 지점이 함께 쓰러뜨리면 그 주에 온 회원 모두 (서버 _raid_boss_catalog · raid_boss_tick)
+  { key: "raid_bag",        label: "샌드백 브레이커",   price: 0,      league: "white", rarity: "rare",      description: "주간 보스 「아이언 샌드백」 승리", earnOnly: "raid" },
+  { key: "raid_speed",      label: "스피드볼 헌터",     price: 0,      league: "white", rarity: "rare",      description: "주간 보스 「스피드볼 폭풍」 승리", earnOnly: "raid" },
+  { key: "raid_mitt",       label: "미트 크래셔",       price: 0,      league: "white", rarity: "rare",      description: "주간 보스 「강철 미트」 승리", earnOnly: "raid" },
+  { key: "raid_rope",       label: "줄넘기 토네이도",   price: 0,      league: "white", rarity: "rare",      description: "주간 보스 「줄넘기 회오리」 승리", earnOnly: "raid" },
+  { key: "raid_tire",       label: "타이어 헌터",       price: 0,      league: "white", rarity: "rare",      description: "주간 보스 「타이어 골렘」 승리", earnOnly: "raid" },
+  { key: "raid_burpee",     label: "버피 슬레이어",     price: 0,      league: "white", rarity: "rare",      description: "주간 보스 「버피 드래곤」 승리", earnOnly: "raid" },
+  { key: "raid_round",      label: "라운드 정복자",     price: 0,      league: "white", rarity: "rare",      description: "주간 보스 「3분 종소리 마왕」 승리", earnOnly: "raid" },
+  { key: "raid_shadow",     label: "그림자 KO",         price: 0,      league: "white", rarity: "rare",      description: "주간 보스 「그림자 복서」 승리", earnOnly: "raid" },
+  // ── 기념 칭호 — 생일 · 첫 출석 100일 · 첫 스파링 (서버 anniv_tick)
+  { key: "anniv_birthday",   label: "생일 주인공",      price: 0,      league: "white", rarity: "rare",      description: "생일에 받는 칭호", earnOnly: "anniv" },
+  { key: "anniv_day100",     label: "153 100일",        price: 0,      league: "white", rarity: "rare",      description: "첫 출석부터 100일", earnOnly: "anniv" },
+  { key: "anniv_first_spar", label: "첫 스파링",        price: 0,      league: "white", rarity: "rare",      description: "첫 스파링을 마치면", earnOnly: "anniv" },
 ];
 
 /** 코치 칭찬 선물 칭호 6개 (선물 창 · 스튜디오가 같이 쓴다) */
@@ -204,6 +241,28 @@ const AURA_OPTIONS: CustomizationOption[] = [
   { key: "aura_celestial",      label: "천체 오라",      price: 320000, league: "legend", rarity: "legendary", description: "별과 우주의 오라", requirement: "hall_of_fame" },
 ];
 
+// ===== ENTRANCE SOUNDS (2026-12-06 캐릭터 2단계) =====
+// 체육관 TV 입장 화면에서 울리는 소리 — 그 지점 TV 소리를 켰을 때만 (지점장 · 코치님이 TV 시험 패널에서 켠다).
+// 파일 없이 기기에서 만드는 소리(src/lib/entranceSound.ts). 서버 가격표 customization_prices('sound').
+const SOUND_OPTIONS: CustomizationOption[] = [
+  { key: "sound_bell",    label: "링 벨",         price: 0,    league: "white", rarity: "common",   description: "땡땡땡 — 기본 링 벨" },
+  { key: "sound_combo",   label: "원투 펀치",     price: 1500, league: "white", rarity: "common",   description: "팡팡 — 미트 치는 소리" },
+  { key: "sound_crowd",   label: "관중 함성",     price: 3000, league: "white", rarity: "uncommon", description: "와아 — 관중 함성" },
+  { key: "sound_drum",    label: "드럼 롤",       price: 3000, league: "white", rarity: "uncommon", description: "두구두구 — 심벌" },
+  { key: "sound_horn",    label: "에어혼",        price: 4000, league: "white", rarity: "rare",     description: "빠앙 — 경기장 에어혼" },
+  { key: "sound_fanfare", label: "챔피언 팡파르", price: 6000, league: "white", rarity: "epic",     description: "빰빠밤 — 챔피언 입장" },
+];
+
+/** 입장음 그림 (꾸미기 칸 · 시즌 탭) */
+export const SOUND_ICONS: Record<string, string> = {
+  sound_bell: "🔔",
+  sound_combo: "🥊",
+  sound_crowd: "📣",
+  sound_drum: "🥁",
+  sound_horn: "📯",
+  sound_fanfare: "🎺",
+};
+
 // ===== HALO OPTIONS (마스터 전용 후광) =====
 export const HALO_OPTIONS: CustomizationOption[] = [
   { key: "none",           label: "없음",         price: 0,      league: "black", rarity: "epic",      description: "후광 없음", blackOnly: true },
@@ -223,6 +282,7 @@ export const CUSTOMIZATION_CATEGORIES: CustomizationCategory[] = [
   { code: "frame",  label: "프레임", icon: "🖼️", options: FRAME_OPTIONS },
   { code: "title",  label: "칭호",   icon: "🏷️", options: TITLE_OPTIONS },
   { code: "aura",   label: "오라",   icon: "🌀",  options: AURA_OPTIONS },
+  { code: "sound",  label: "입장음", icon: "🔔",  options: SOUND_OPTIONS },
 ];
 
 // ===== Visual rendering helpers =====
@@ -271,6 +331,11 @@ export const EFFECT_EMOJIS: Record<string, string> = {
   galaxy_ring:    "🌠",
   champion_glory: "🏆",
   ko_impact:      "🥊",
+  // 153 시즌 1 (2026-12-06)
+  s1_snowpunch:     "🌨️",
+  s1_snowfirework:  "🎇",
+  s1_icespark:      "💠",
+  s1_shop_blizzard: "🌬️",
 };
 
 export const FRAME_STYLES: Record<string, string> = {
@@ -302,6 +367,11 @@ export const FRAME_STYLES: Record<string, string> = {
   inferno:       "ring-3 ring-orange-500/80 shadow-[0_0_24px_rgba(249,115,22,0.7)]",
   void:          "ring-3 ring-gray-900/90 shadow-[0_0_20px_rgba(0,0,0,0.8)]",
   eternal:       "ring-3 ring-amber-300/90 shadow-[0_0_30px_rgba(251,191,36,0.8)] animate-pulse",
+  // 153 시즌 1 (2026-12-06)
+  s1_frost:         "ring-2 ring-sky-200/90 shadow-[0_0_18px_rgba(186,230,253,0.85)] animate-[breathe_3s_ease-in-out_infinite]",
+  s1_ribbon:        "ring-2 ring-amber-400/90 shadow-[0_0_18px_rgba(251,191,36,0.55)] animate-[breathe_2.5s_ease-in-out_infinite]",
+  s1_champion:      "ring-[3px] ring-amber-300/95 shadow-[0_0_26px_rgba(125,211,252,0.85)] animate-[sparkle_2s_ease-in-out_infinite]",
+  s1_shop_xmasring: "ring-2 ring-red-500/85 shadow-[0_0_18px_rgba(34,197,94,0.6)] animate-[breathe_2s_ease-in-out_infinite]",
 };
 
 export const TITLE_LABELS: Record<string, { text: string; color: string }> = {
@@ -339,6 +409,24 @@ export const TITLE_LABELS: Record<string, { text: string; color: string }> = {
   gift_form:       { text: "🎯 자세 마스터",       color: "text-sky-600" },
   gift_grit:       { text: "🔥 투지 만점",         color: "text-orange-500" },
   gift_rocket:     { text: "🚀 성장 로켓",         color: "text-rose-500" },
+  // 153 시즌 1 · 주간 보스 · 기념 칭호 (2026-12-06 캐릭터 2단계)
+  s1_rookie:        { text: "❄️ 시즌1 루키",        color: "text-sky-500" },
+  s1_firstsweat:    { text: "🌅 새해 첫 땀",        color: "text-orange-500" },
+  s1_steady:        { text: "🧣 겨울 꾸준러",       color: "text-rose-500" },
+  s1_finisher:      { text: "🏆 시즌1 완주",        color: "text-amber-500" },
+  s1_shop_xmas:     { text: "🎄 크리스마스 복서",   color: "text-green-600" },
+  s1_shop_winter:   { text: "⛄ 윈터 파이터",       color: "text-cyan-600" },
+  raid_bag:         { text: "🥊 샌드백 브레이커",   color: "text-red-600" },
+  raid_speed:       { text: "⚡ 스피드볼 헌터",     color: "text-yellow-500" },
+  raid_mitt:        { text: "🛡️ 미트 크래셔",      color: "text-slate-600" },
+  raid_rope:        { text: "🌪️ 줄넘기 토네이도",  color: "text-teal-600" },
+  raid_tire:        { text: "🛞 타이어 헌터",       color: "text-stone-600" },
+  raid_burpee:      { text: "🐉 버피 슬레이어",     color: "text-emerald-600" },
+  raid_round:       { text: "🔔 라운드 정복자",     color: "text-amber-600" },
+  raid_shadow:      { text: "👤 그림자 KO",         color: "text-zinc-700" },
+  anniv_birthday:   { text: "🎂 생일 주인공",       color: "text-pink-500" },
+  anniv_day100:     { text: "💯 153 100일",         color: "text-red-500" },
+  anniv_first_spar: { text: "🤜 첫 스파링",         color: "text-orange-600" },
 };
 
 

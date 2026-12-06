@@ -19,7 +19,9 @@ import MedalMark, { setPreviewMedal } from "@/components/MedalMark";
 import { Building2, Clock, X, Trophy, RotateCcw, Medal } from "lucide-react";
 import { toast } from "sonner";
 import LiveBoardEmptyState from "@/components/liveBoard/LiveBoardEmptyState";
-import LiveGymRaidStrip from "@/components/liveBoard/LiveGymRaidStrip";
+import LiveGymRaidStrip, { type LiveRaidRow } from "@/components/liveBoard/LiveGymRaidStrip";
+import { entranceSoundReady, playEntranceSound, tryResumeEntranceSound, unlockEntranceSound } from "@/lib/entranceSound";
+import { fetchBoardSound, setBoardSound } from "@/services/seasonService";
 import LiveSpotlightStage from "@/components/liveBoard/LiveSpotlightStage";
 import LiveCompactGrid from "@/components/liveBoard/LiveCompactGrid";
 import NameBadge from "@/components/badges/NameBadge";
@@ -315,6 +317,55 @@ const LiveBoardPage = () => {
     setKeyRequired(false);
     return Array.isArray(data) ? (data as T[]) : [];
   }, [branchName]);
+  // 🔔 입장음 (2026-12-06 캐릭터 2단계) — 지점 TV 소리를 켰을 때만(branch_display_settings.sound_enabled · board_sound).
+  //   브라우저가 소리를 막으면(사람이 화면을 누른 적 없음) 왼쪽 아래 「한 번 눌러 입장음 켜기」 — 20분 새로고침 뒤에도 다시 필요할 수 있다.
+  const [soundOn, setSoundOn] = useState(false);
+  const [audioReady, setAudioReady] = useState(false);
+  const soundOnRef = useRef(false);
+  useEffect(() => {
+    soundOnRef.current = soundOn;
+  }, [soundOn]);
+  useEffect(() => {
+    if (!branchName) return;
+    let alive = true;
+    const read = () =>
+      void fetchBoardSound(branchName, readBoardKey(branchName)).then((on) => {
+        if (alive) setSoundOn(on);
+      });
+    read();
+    const t = setInterval(read, 5 * 60_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [branchName]);
+  useEffect(() => {
+    if (!soundOn || audioReady) return;
+    void tryResumeEntranceSound().then((ok) => ok && setAudioReady(true));
+    const onTap = () => {
+      unlockEntranceSound();
+      window.setTimeout(() => setAudioReady(entranceSoundReady()), 300);
+    };
+    window.addEventListener("pointerdown", onTap);
+    return () => window.removeEventListener("pointerdown", onTap);
+  }, [soundOn, audioReady]);
+  const handleToggleSound = useCallback(async () => {
+    if (!branchName) return;
+    const next = !soundOn;
+    if (next) unlockEntranceSound(); // 누른 순간 — 소리가 열린다
+    const r = await setBoardSound(branchName, next);
+    if (!r.ok) {
+      toast.error(r.message);
+      return;
+    }
+    toast.success(r.message);
+    setSoundOn(next);
+    if (next) {
+      setAudioReady(entranceSoundReady());
+      playEntranceSound("sound_bell");
+    }
+  }, [branchName, soundOn]);
+
   /** 마지막으로 읽은 오늘 출석 (최신이 앞) — 운동 중 카드의 이름 대신 쓰기 */
   const todayRowsRef = useRef<TodayCheckinRow[]>([]);
   /** 이미 본 출석 id — 새 출석에만 환영 화면을 띄운다 (첫 읽기는 조용히 기억만) */
@@ -954,6 +1005,8 @@ const LiveBoardPage = () => {
     setPopupAvatarUrl(avatar);
     setPopupPartsJson(partsJson);
     setPopupSmallPhoto(look.smallPhoto);
+    // 🔔 입장음 — 지점 TV 소리를 켰을 때만 · 고른 소리가 없으면 링 벨 (2026-12-06 캐릭터 2단계)
+    if (soundOnRef.current) playEntranceSound((partsJson?.customization as { sound?: string } | undefined)?.sound);
     setPopupBirthday(isBirthday);
     setPopupRecords(records);
     setLatestPopup(event);
@@ -1260,7 +1313,10 @@ const LiveBoardPage = () => {
     const target: MockActiveMember = real
       ? { ...real, startedAt: Date.now() }
       : generateMockMember({ fresh: true, usedNames: new Set(mockMembers.map((m) => m.name)) });
-    const parts = real?.partsJson ?? { style: "female_01", customization: { aura: "aura_mint", effect: "stars", title: "gift_mvp" } };
+    const parts = real?.partsJson ?? { style: "female_01", customization: { aura: "aura_mint", effect: "stars", title: "gift_mvp", sound: "sound_fanfare" } };
+    // 미리보기는 누른 순간이라 소리가 열린다 — TV 소리를 꺼 둔 지점에서도 들어 보게
+    unlockEntranceSound();
+    playEntranceSound((parts.customization as { sound?: string } | undefined)?.sound);
     if (popupTimeoutRef.current) clearTimeout(popupTimeoutRef.current);
     popupSeqRef.current += 1; // 읽는 중이던 실제 입실 환영이 이 미리보기를 덮지 않게
     setPopupAvatarUrl(null);
@@ -2022,7 +2078,13 @@ const LiveBoardPage = () => {
 
           {/* 짐 레이드 — sidebar variant (오늘 방문 자리에 표시) */}
           <div className="flex-shrink-0 overflow-y-auto p-4">
-            {branchName && <LiveGymRaidStrip branchName={branchName} variant="sidebar" />}
+            {branchName && (
+              <LiveGymRaidStrip
+                branchName={branchName}
+                variant="sidebar"
+                load={() => boardRpc<LiveRaidRow>("board_gym_raids", {})}
+              />
+            )}
           </div>
         </div>
         )}
@@ -2050,7 +2112,16 @@ const LiveBoardPage = () => {
           onBirthdaySample={handleMockBirthday}
           onRecordSample={handleMockRecord}
           onCharacterSample={handleMockCharacter}
+          soundOn={soundOn}
+          onToggleSound={() => void handleToggleSound()}
         />
+      )}
+
+      {/* 🔇 소리가 막힌 TV — 한 번 누르면 입장음이 열린다 (지점 TV 소리를 켰을 때만) */}
+      {soundOn && !audioReady && (
+        <div className="pointer-events-none fixed bottom-4 left-4 z-[70] rounded-xl border border-white/15 bg-black/70 px-3 py-2 text-sm font-bold text-gray-200">
+          🔇 화면을 한 번 눌러 입장음을 켜 주세요
+        </div>
       )}
 
       {/* Popup animation keyframes */}

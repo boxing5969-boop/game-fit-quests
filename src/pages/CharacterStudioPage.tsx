@@ -34,6 +34,10 @@ import CharacterSprite from "@/components/CharacterSprite";
 import { GrowthBadges, GrowthGlow, GrowthStagesCard, GrowthSummary } from "@/components/character/CharacterGrowth";
 import { useAttendanceHistory } from "@/hooks/useAttendanceHistory";
 import { logCharacterStudioView } from "@/services/coachGiftService";
+import SeasonPassTab from "@/components/character/SeasonPassTab";
+import { useSeasonPass } from "@/services/seasonService";
+import { EARN_HINT, EARN_LABEL, seasonProgress } from "@/lib/season153";
+import { playEntranceSound, unlockEntranceSound } from "@/lib/entranceSound";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
@@ -41,6 +45,7 @@ import {
   CUSTOMIZATION_CATEGORIES,
   EFFECT_EMOJIS,
   TITLE_LABELS,
+  SOUND_ICONS,
   AURA_CONFIG,
   HALO_CONFIGS,
   HALO_OPTIONS,
@@ -64,6 +69,8 @@ import {
 
 const TABS = [
   { key: "my", label: "내 캐릭터" },
+  // ❄️ 153 시즌 패스 · 이번 주 보스 · 시즌 상점 (2026-12-06 캐릭터 2단계)
+  { key: "season", label: "시즌" },
   { key: "preset", label: "복서" },
   { key: "customize", label: "꾸미기" },
   { key: "growth", label: "성장" },
@@ -104,6 +111,8 @@ const CharacterStudioPage = () => {
   const [params] = useSearchParams();
   const tabParam = params.get("tab");
   const catParam = params.get("cat");
+  // ?demo=season — 시즌 탭을 예시로 (미리보기 · 화면 확인용)
+  const seasonDemo = params.get("demo") === "season";
   // 성장하는 캐릭터 — 연속 출석 주(불꽃) · 스튜디오 열람 기록(하루 한 줄)
   const { data: attendanceHistory } = useAttendanceHistory();
   const weekStreak = attendanceHistory?.weekStreak ?? 0;
@@ -145,6 +154,13 @@ const CharacterStudioPage = () => {
   const [selectedStyle, setSelectedStyle] = useState<string>(currentStyle || "male_01");
   const [activeFilter, setActiveFilter] = useState<string>("white");
   const [pendingCustomization, setPendingCustomization] = useState<CharacterCustomization>(currentCustomization);
+  // 시즌 탭에서 「달기」로 넘어올 때 꾸미기의 그 칸을 연다
+  const [customCat, setCustomCat] = useState<string | null>(null);
+  const seasonQ = useSeasonPass(!!user?.id || seasonDemo, seasonDemo);
+  const seasonClaimable = useMemo(() => {
+    const s = seasonQ.data?.season;
+    return s && s.phase !== "soon" ? seasonProgress(s.points, s.tiers).claimable.length : 0;
+  }, [seasonQ.data]);
 
   // Sync local state from server assignment exactly once after it loads.
   // Without this, a page refresh leaves selectedStyle stuck on "male_01"
@@ -595,6 +611,9 @@ const CharacterStudioPage = () => {
                   )}
                 >
                   {t.label}
+                  {t.key === "season" && seasonClaimable > 0 && (
+                    <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" aria-label="받을 보상 있음" />
+                  )}
                 </button>
               );
             })}
@@ -652,9 +671,22 @@ const CharacterStudioPage = () => {
               onPurchaseClick={(char) => setPurchaseModal(char)}
             />
           )}
+          {activeTab === "season" && (
+            <SeasonPassTab
+              state={seasonQ.data}
+              loading={seasonQ.isLoading}
+              walletBalance={walletData?.gems_balance ?? 0}
+              demo={seasonDemo}
+              onGoCustomize={(cat) => {
+                setCustomCat(cat ?? null);
+                setActiveTab("customize");
+              }}
+            />
+          )}
           {activeTab === "customize" && (
             <CustomizeTab
-              initialCat={catParam}
+              initialCat={customCat ?? catParam}
+              onGoSeason={() => setActiveTab("season")}
               customization={pendingCustomization}
               onChange={setPendingCustomization}
               league={currentLeague}
@@ -927,6 +959,7 @@ function InventorySection({
     title:  { label: "칭호",   icon: "🏷️" },
     aura:   { label: "오라",   icon: "🌀" },
     halo:   { label: "후광",   icon: "👑" },
+    sound:  { label: "입장음", icon: "🔔" },
   };
 
   // 실제로 보유한 카테고리 목록을 동적으로 추출 — 4종 이외 항목도 포함.
@@ -1088,9 +1121,11 @@ function InventorySection({
 }
 
 // ========== CUSTOMIZE TAB ==========
-function CustomizeTab({ initialCat, customization, onChange, league, level, bossesCleared, isInHallOfFame, isAdmin, walletBalance }: {
+function CustomizeTab({ initialCat, onGoSeason, customization, onChange, league, level, bossesCleared, isInHallOfFame, isAdmin, walletBalance }: {
   /** 처음 열 칸 (?cat=title) — 없거나 모르는 값이면 첫 칸 */
   initialCat?: string | null;
+  /** 시즌 상점 한정 아이템을 누르면 「시즌」 탭으로 (2026-12-06 캐릭터 2단계) */
+  onGoSeason?: () => void;
   customization: CharacterCustomization;
   onChange: (c: CharacterCustomization) => void;
   league: string;
@@ -1129,9 +1164,25 @@ function CustomizeTab({ initialCat, customization, onChange, league, level, boss
   };
 
   const handleSelect = (catCode: string, opt: CustomizationOption) => {
+    // 입장음 — 누르면 먼저 들려준다(사기 전에도). 손가락으로 누른 순간이라 소리가 열린다 (2026-12-06 캐릭터 2단계)
+    if (catCode === "sound") {
+      unlockEntranceSound();
+      playEntranceSound(opt.key);
+    }
     // 코치 칭찬 선물 칭호 — 살 수 없다. 받은 회원만 단다 (2026-12-06 캐릭터 1단계)
     if (opt.giftOnly && !isItemOwned(catCode, opt.key)) {
       toast("코치님이 수업 중에 칭찬과 함께 선물하는 칭호예요 🎁");
+      return;
+    }
+    // 시즌 보상 · 보스 보상 · 기념 칭호 — 살 수 없다. 기록으로만 받는다 (2026-12-06 캐릭터 2단계)
+    if (opt.earnOnly && !isItemOwned(catCode, opt.key)) {
+      toast(EARN_HINT[opt.earnOnly]);
+      return;
+    }
+    // 시즌 상점 한정 — 「시즌」 탭에서 산다 (꾸미기 칸 가격표에는 없다)
+    if (opt.seasonShop && !isItemOwned(catCode, opt.key)) {
+      toast("시즌 상점 한정이에요 · 「시즌」 탭에서 살 수 있어요");
+      onGoSeason?.();
       return;
     }
     // HoF 게이트 — 서버 purchase_customization 의 hof_required 에러와 동일 경로.
@@ -1237,8 +1288,11 @@ function CustomizeTab({ initialCat, customization, onChange, league, level, boss
 
           // 구매 여부 — 실제 user_owned_customizations 기록 기준.
           // admin 도 예외 없음 (구매하면 "보유", 안 했으면 미보유).
-          const owned = (opt.price > 0 || !!opt.giftOnly) && isItemOwned(activeCat, opt.key);
+          const owned = (opt.price > 0 || !!opt.giftOnly || !!opt.earnOnly || !!opt.seasonShop) && isItemOwned(activeCat, opt.key);
           const giftLocked = !!opt.giftOnly && !owned;
+          // 2단계: 기록으로만 받는 것 · 시즌 상점 한정
+          const earnLocked = !!opt.earnOnly && !owned;
+          const shopLocked = !!opt.seasonShop && !owned;
 
           const displayLabel = resolveDisplayName(
             activeCat as UnlockCategory,
@@ -1293,6 +1347,15 @@ function CustomizeTab({ initialCat, customization, onChange, league, level, boss
               {/* 가격/상태 — 아이템 상점 톤. 소유자는 "보유", 미소유 유료는 가격, 0원은 FREE, 코치 선물 칭호는 "코치 선물". */}
               {giftLocked ? (
                 <span className="inline-flex items-center gap-0.5 text-micro font-bold leading-none text-primary">🎁 코치 선물</span>
+              ) : earnLocked && opt.earnOnly ? (
+                <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-micro font-bold leading-none text-sky-600">{EARN_LABEL[opt.earnOnly]}</span>
+              ) : shopLocked ? (
+                <span className="inline-flex items-center gap-0.5 whitespace-nowrap text-micro font-bold leading-none text-sky-600">❄️ 시즌 상점</span>
+              ) : (opt.earnOnly || opt.seasonShop) && owned ? (
+                <span className="inline-flex items-center gap-0.5 text-micro font-bold leading-none text-success">
+                  <Check className="h-2.5 w-2.5" />
+                  받은 것
+                </span>
               ) : opt.giftOnly && owned ? (
                 <span className="inline-flex items-center gap-0.5 text-micro font-bold leading-none text-success">
                   <Check className="h-2.5 w-2.5" />
@@ -1597,6 +1660,11 @@ function OptionPreview({ category, optionKey }: { category: string; optionKey: s
       inferno:       "border-red-600 shadow-red-600/30",
       void:          "border-gray-900 shadow-gray-900/30",
       eternal:       "border-amber-200 shadow-amber-200/30",
+      // 153 시즌 1 (2026-12-06)
+      s1_frost:         "border-sky-200 shadow-sky-200/40",
+      s1_ribbon:        "border-amber-400 shadow-amber-400/40",
+      s1_champion:      "border-amber-300 shadow-sky-300/50",
+      s1_shop_xmasring: "border-red-500 shadow-green-500/40",
     };
     return (
       <div className={`h-8 w-8 rounded-full border-2 shadow-md ${colors[optionKey] || "border-border"}`} />
@@ -1618,6 +1686,9 @@ function OptionPreview({ category, optionKey }: { category: string; optionKey: s
         style={{ background: bg }}
       />
     );
+  }
+  if (category === "sound") {
+    return <span className="text-title">{SOUND_ICONS[optionKey] ?? "🔔"}</span>;
   }
   if (category === "halo") {
     const cfg = HALO_CONFIGS[optionKey];

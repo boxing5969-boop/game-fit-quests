@@ -24,6 +24,7 @@ export const RAID_TYPE_LABEL: Record<GymRaidType, string> = {
   journal_write: "오늘 운동 한 줄",
   quest_xp: "QUEST XP 누적",
   respect_points: "응원 점수 누적",
+  attendance: "체육관에 온 날 한 방",
 };
 
 export const RAID_TYPE_EMOJI: Record<GymRaidType, string> = {
@@ -33,6 +34,7 @@ export const RAID_TYPE_EMOJI: Record<GymRaidType, string> = {
   journal_write: "📖",
   quest_xp: "⭐",
   respect_points: "🎖",
+  attendance: "🥊",
 };
 
 export function getRaidTypeLabel(type: GymRaidType): string {

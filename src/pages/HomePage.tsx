@@ -30,6 +30,8 @@ import SelfChallengeFlow from "@/components/SelfChallengeFlow";
 //   회원이 QR 체크인 버튼 누를 때만 다운로드. 평소 홈 진입엔 불필요.
 // QR 체크인은 폐지 — 출석은 입구 얼굴 인식으로 자동 기록된다 (2026-09-02).
 import LevelUpModal from "@/components/LevelUpModal";
+import HomeSeasonCard from "@/components/home/HomeSeasonCard";
+import VictoryPoseHost from "@/components/character/VictoryPoseHost";
 // 단계 47 — 홈 상단 정리: 오늘 할 일 / 오삼이 한마디 (기존 컴포넌트 0 변경)
 import TodayFocusCard from "@/components/home/TodayFocusCard";
 import OsamiHomeNote from "@/components/home/OsamiHomeNote";
@@ -710,6 +712,11 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               />
             )
           )}
+          {/* ❄️ 153 시즌 · 이번 주 보스 · 새 기념 칭호 — 회원에게만 (2026-12-06 대표님 「다음단계도가자」 · 캐릭터 2단계).
+              레벨 퀘스트 바로 아래 — 레벨(나 혼자 성장) 다음에 시즌 · 보스(지점이 함께) */}
+          <HomeSeasonCard />
+          {/* 🏆 승리 포즈 — 지난번 본 레벨보다 올랐으면 한 번 (다른 창이 닫힌 뒤에). 화면에는 그때만 그린다 */}
+          <VictoryPoseHost />
           {/* 👊 오늘 우리 체육관 — 커뮤니티 입구 한 줄 (2026-10-27 대표님 "니가 추천해주는대로 진행", 커뮤니티 보고서 1단계) */}
           {/* 👪 우리 아이 — 회원이면서 자녀의 보호자인 분께만 (2026-11-23) */}
           <GuardianHomeCard />

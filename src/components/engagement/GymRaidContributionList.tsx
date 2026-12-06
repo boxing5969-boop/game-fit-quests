@@ -11,6 +11,8 @@ import {
   getRaidTypeLabel,
 } from "@/data/gymRaidMessages";
 import type { GymRaidRow } from "@/services/boxingEngagementService";
+import { bossOfWeek } from "@/lib/season153";
+import WeeklyBossBar from "./WeeklyBossBar";
 
 export interface GymRaidContributionListProps {
   raid: GymRaidRow;
@@ -25,6 +27,30 @@ const GymRaidContributionList = ({
 }: GymRaidContributionListProps) => {
   const completed = raid.status === "completed";
   const canClaim = completed && !raid.reward_claimed && raid.my_contribution > 0;
+
+  // 주간 보스 (2026-12-06 캐릭터 2단계) — 보상(칭호)은 저절로 들어가서 받기 단추가 없다
+  if (raid.raid_type === "attendance") {
+    const boss = bossOfWeek(raid.start_date);
+    return (
+      <div className="rounded-card border border-red-200 bg-card p-3.5">
+        <WeeklyBossBar
+          emoji={boss.emoji}
+          name={raid.title.replace(/^이번 주 보스\s*·\s*/, "") || boss.name}
+          hp={Math.round(raid.target_value)}
+          hit={Math.round(raid.current_value)}
+          defeated={completed || raid.current_value >= raid.target_value}
+          rewardLabel={boss.titleLabel}
+          myHits={raid.my_contribution}
+        />
+        {raid.reward_claimed && (
+          <p className="mt-2 flex items-center gap-1 text-micro text-emerald-700">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            「{boss.titleLabel}」 칭호 받음 · 꾸미기에서 달 수 있어요
+          </p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-card border border-border bg-card p-3.5">

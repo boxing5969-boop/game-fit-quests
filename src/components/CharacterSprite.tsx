@@ -346,6 +346,11 @@ const PREMIUM_EFFECTS: Record<string, [string, string]> = {
   lotus:        ["🪷", "✨"],
   sakura_storm: ["🌸", "💮"],
   rose_gold:    ["🌹", "✨"],
+  // 153 시즌 1 「윈터 링」 (2026-12-06 캐릭터 2단계) — 시즌 패스 칸 · 시즌 상점 이펙트
+  s1_snowpunch:     ["🌨️", "🥊"],
+  s1_snowfirework:  ["🎇", "❄️"],
+  s1_icespark:      ["💠", "✨"],
+  s1_shop_blizzard: ["🌬️", "❄️"],
 };
 
 const EffectOverlay: React.FC<{ effect: string; size: string }> = ({ effect, size }) => {
