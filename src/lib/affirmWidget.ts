@@ -63,4 +63,13 @@ export function androidAffirmIntent(o: { token: string; key: string } | "off"): 
   return `intent://affirm/${path}#Intent;scheme=myboxer153;package=${ANDROID_APP_PACKAGE};S.browser_fallback_url=${fallback};end`;
 }
 
+/**
+ * 안드로이드 「알림창 확언」 카드를 보여 줄지 — 새 앱(2.0.0 · 버전 코드 2026120601)이 구글 플레이에 올라간 뒤 true 로.
+ * 옛 앱에서 누르면 구글 플레이(업데이트 없음)로만 가서 헷갈리니 그 전엔 숨긴다. 미리 보려면 주소에 ?affirmAndroid=1.
+ */
+export const ANDROID_AFFIRM_READY = false;
+export function showAndroidAffirm(search = typeof location === "undefined" ? "" : location.search): boolean {
+  return ANDROID_AFFIRM_READY || /[?&]affirmAndroid=1\b/.test(search);
+}
+
 export const affirmPublishableKey = (): string => (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ?? "";

@@ -44,7 +44,7 @@ import { cn } from "@/lib/utils";
 import { deniedHelp, usePushNotifications } from "@/hooks/usePushNotifications";
 import { isIosApp } from "@/lib/iosApp";
 import { isInAndroidApp } from "@/lib/androidApp";
-import { affirmPublishableKey, androidAffirmIntent, getAffirmWidgetToken, syncAffirmWidget, type AffirmWidgetSync } from "@/lib/affirmWidget";
+import { affirmPublishableKey, androidAffirmIntent, getAffirmWidgetToken, showAndroidAffirm, syncAffirmWidget, type AffirmWidgetSync } from "@/lib/affirmWidget";
 import type { MindSession } from "@/features/myboxer-visualization/visualizationContent";
 import {
   AFFIRM_CATS,
@@ -482,7 +482,7 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
       <JournalCard st={st} busy={act.isPending} run={run} onPick={(id) => setCurrentId(id)} />
 
       {isIosApp() && <WidgetCard />}
-      {!isIosApp() && isInAndroidApp() && <AndroidAffirmCard />}
+      {!isIosApp() && isInAndroidApp() && showAndroidAffirm() && <AndroidAffirmCard />}
 
       {/* 숨긴 확언 */}
       {hiddenItems.length > 0 && (

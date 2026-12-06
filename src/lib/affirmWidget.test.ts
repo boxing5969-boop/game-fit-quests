@@ -7,7 +7,7 @@ const syncNative = vi.fn(async () => "ok" as const);
 const reloadNative = vi.fn(async () => undefined);
 vi.mock("./affirmWidgetNative", () => ({ syncNative, reloadNative, clearNative: vi.fn(async () => undefined) }));
 
-import { androidAffirmIntent, reloadAffirmWidget, syncAffirmWidget } from "./affirmWidget";
+import { androidAffirmIntent, reloadAffirmWidget, showAndroidAffirm, syncAffirmWidget } from "./affirmWidget";
 
 describe("확언 위젯 연결 (2026-12-06 · 아이폰 앱만)", () => {
   it("웹 · 안드로이드는 아무것도 안 한다", async () => {
@@ -31,5 +31,8 @@ describe("확언 위젯 연결 (2026-12-06 · 아이폰 앱만)", () => {
     expect(on.startsWith("intent://affirm/setup?t=" + "a".repeat(32) + "&k=sb_publishable_x#Intent;scheme=myboxer153;package=kr.boxing153.myboxer;")).toBe(true);
     expect(on).toContain("S.browser_fallback_url=https%3A%2F%2Fplay.google.com");
     expect(androidAffirmIntent("off").startsWith("intent://affirm/off#Intent;scheme=myboxer153;")).toBe(true);
+    // 새 앱이 플레이에 올라가기 전엔 숨김 · ?affirmAndroid=1 로 미리 보기
+    expect(showAndroidAffirm("")).toBe(false);
+    expect(showAndroidAffirm("?affirm=1&affirmAndroid=1")).toBe(true);
   });
 });
