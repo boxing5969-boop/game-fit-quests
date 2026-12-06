@@ -32,7 +32,6 @@ create table if not exists public.coach_gifts (
 create index if not exists coach_gifts_coach_day on public.coach_gifts (coach_id, kst_date);
 create index if not exists coach_gifts_member_day on public.coach_gifts (member_id, kst_date);
 alter table public.coach_gifts enable row level security;
-drop policy if exists coach_gifts_read_own on public.coach_gifts;
 create policy coach_gifts_read_own on public.coach_gifts for select to authenticated
   using (member_id = auth.uid() or coach_id = auth.uid());
 revoke all on public.coach_gifts from anon;

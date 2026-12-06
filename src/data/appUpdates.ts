@@ -20,6 +20,29 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261206-character-grow",
+    date: "2026-12-06",
+    title: "캐릭터가 트레이닝과 함께 자라요",
+    lines: [
+      "리그마다 핸드랩 → 글러브 → 리그 스트랩 → 오라로 자라요",
+      "운동이 끝나면 「인증 카드」로 트레이닝 일차를 남겨요",
+      "TV 입장 화면에 내 캐릭터가 크게 · 코치님 칭찬 칭호 선물도",
+    ],
+    link: { to: "/character-studio", label: "캐릭터 보러 가기" },
+  },
+  {
+    id: "20261206-coach-gift",
+    date: "2026-12-06",
+    title: "칭찬 선물 — 수업 중 잘한 회원에게 칭호를",
+    lines: [
+      "지도자 홈 「칭찬 선물」에서 오늘 온 회원을 골라 칭호를 줘요",
+      "코치님 1명 하루 5번 · 회원님은 하루 한 번 받아요",
+      "칭찬 한마디를 함께 쓰면 회원님 알림에 같이 가요",
+    ],
+    link: { to: "/", label: "지도자 홈 열기" },
+    audience: "staff",
+  },
+  {
     id: "20261206-pt-auto-one-a-day",
     date: "2026-12-06",
     title: "PT 기록 — 한꺼번에 2회 차감해도 꼬이지 않게",
