@@ -1,6 +1,6 @@
 /**
  * ❄️ 153 시즌 패스 · 주간 보스 · 기념 칭호 — 앱 쪽 순수 계산 (2026-12-06 대표님 「다음단계도가자」 · 캐릭터 업그레이드 2단계)
- *   서버 정본: supabase/migrations/20261206200750_character_step2.sql (season_pass_state 하나가 시즌 · 이번 주 보스 · 새 기념 칭호를 준다)
+ *   서버 정본: supabase/migrations/20261206125714_character_step2.sql (season_pass_state 하나가 시즌 · 이번 주 보스 · 새 기념 칭호를 준다)
  *   · 시즌 점수 = 시즌 동안 체육관에 온 날(하루 1점) + 한 주에 3번 이상 온 주마다 1점 더 (_season_points)
  *   · 칸 보상 = 그 시즌에만 받는 아이템(earnOnly "season") · 받기는 시즌이 끝나고 7일까지
  *   · 시즌 상점 = 시즌 동안만 챔피언 머니로 사는 한정 아이템(seasonShop) — season_shop_buy

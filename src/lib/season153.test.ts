@@ -17,7 +17,7 @@ import {
   seasonWhenText,
 } from "@/lib/season153";
 
-const SQL = readFileSync("supabase/migrations/20261206200750_character_step2.sql", "utf8");
+const SQL = readFileSync("supabase/migrations/20261206125714_character_step2.sql", "utf8");
 
 describe("서버 마이그레이션과 앱 아이템 키가 같다", () => {
   it("시즌 1 칸 보상 10개 — 앱에 있고 시즌 보상(earnOnly season)이다", () => {
