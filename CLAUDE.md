@@ -181,7 +181,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [57 동기부여 1단계 — 첫 4주 8번 · 이른 출석 축하 · 코…](docs/features/57-동기부여-1단계.md) — `src/lib/motivation153.ts`
 - [58 153플레이 「음악」 탭 — 체육관 자동재생](docs/features/58-153플레이-음악-탭.md) — `src/data/gymMusic.ts`
 - [59 153 굿즈 사전예약 — 플리스 집업](docs/features/59-153-굿즈-사전예약.md) — `src/lib/goodsPreorder.ts`
-- [60 153 마켓 1단계 — 회원 용품 주문: 앱 주문 → 데스크…](docs/features/60-153-마켓-1단계.md) — `src/lib/market153.ts`
+- [60 153 마켓 1단계 — 회원 용품 주문: 앱 주문 → 데스크… · 2단계 비회원 판매 · 공유 · 택배(12/7 · 스위치 꺼짐)](docs/features/60-153-마켓-1단계.md) — `src/lib/market153.ts` · `src/lib/marketGuest.ts` · Edge `market-guest`
 - [61 Claude API 크레딧](docs/features/61-Claude-API-크레딧.md)
 - [62 보호자 계정 · 우리 아이 · 운동을 끝낼까요?](docs/features/62-보호자-계정.md) — `src/lib/guardian.ts`
 - [63 얼굴 출석 키오스크 — 출석 · 퇴장 버튼 · 10초 자동 출석 · 앱 셀카 등록(face-enroll) · 153OS 특징값 암호화](docs/features/63-얼굴-출석-키오스크.md) — `src/pages/FaceKioskPage.tsx` · `src/components/face/`

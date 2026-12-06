@@ -7,12 +7,15 @@
  *   보이는 범위(서버가 정한다): 대표님 · 관리자 = 전 지점(지점 고르기) · 지점장 · 코치 = 자기 지점.
  *   도매가 · 남는 돈 · 상품 고치기는 대표님 · 관리자에게만(board.boss).
  *   예시 화면 ?demo=1 — 서버를 부르지 않는다(지어낸 회원 · 지어낸 가격).
+ *   2026-12-07 「비회원」 칸 — 비회원 판매 스위치 · 비회원 주문(카톡 결제 링크 · 송장) · 상품마다 공유 숫자(MarketGuestPanel).
+ *     알림 링크 /manager?tab=market&mk=guest 로 들어오면 이 칸부터.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Copy, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import MarketProductsAdmin from "@/components/admin/MarketProductsAdmin";
+import MarketGuestPanel from "@/components/admin/MarketGuestPanel";
 import { OrderStatusChip } from "@/components/market/MarketParts";
 import { shortBranch } from "@/lib/dmPeople";
 import {
@@ -33,9 +36,11 @@ import {
   type MarketOrder,
 } from "@/lib/market153";
 import { useMarketAdminActions, useMarketBoard, type OrderSetInput } from "@/services/marketService";
+import { guestTodoCount } from "@/lib/marketGuest";
+import { useGuestBoard } from "@/services/marketGuestService";
 import { cn } from "@/lib/utils";
 
-type PanelTab = "orders" | "products" | "wishes";
+type PanelTab = "orders" | "guest" | "products" | "wishes";
 
 const inputCls =
   "h-11 w-full rounded-xl border border-border bg-card px-3.5 text-body text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40";
@@ -381,9 +386,14 @@ const GroupBlock = ({
 
 const MarketOrdersPanel = () => {
   const [branch, setBranch] = useState<string | null>(null);
-  const [tab, setTab] = useState<PanelTab>("orders");
+  // 비회원 주문 알림(/manager?tab=market&mk=guest)으로 들어오면 「비회원」 칸부터
+  const [tab, setTab] = useState<PanelTab>(() =>
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mk") === "guest" ? "guest" : "orders",
+  );
   const [busyId, setBusyId] = useState<string | null>(null);
   const q = useMarketBoard(branch);
+  const guestQ = useGuestBoard(branch);
+  const guestTodo = guestQ.data?.available ? guestTodoCount(guestQ.data.orders) : 0;
   const { setOrder, demo } = useMarketAdminActions(branch);
   const board = q.data;
 
@@ -471,6 +481,7 @@ const MarketOrdersPanel = () => {
   const showBranch = board.scope === "all" && !branch;
   const tabs: { key: PanelTab; label: string; n: number; dot?: boolean }[] = [
     { key: "orders", label: "주문", n: todo },
+    ...(guestQ.data?.available ? [{ key: "guest" as const, label: "비회원", n: guestTodo }] : []),
     { key: "products", label: "상품", n: board.products.length, dot: warnCount > 0 },
     { key: "wishes", label: "요청", n: board.wishes.length },
   ];
@@ -522,7 +533,7 @@ const MarketOrdersPanel = () => {
         )}
       </div>
 
-      <div className="grid grid-cols-3 gap-1 rounded-2xl bg-secondary p-1" role="tablist" aria-label="153 마켓 관리">
+      <div className={cn("grid gap-1 rounded-2xl bg-secondary p-1", tabs.length > 3 ? "grid-cols-4" : "grid-cols-3")} role="tablist" aria-label="153 마켓 관리">
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -555,6 +566,8 @@ const MarketOrdersPanel = () => {
           )}
         </div>
       )}
+
+      {tab === "guest" && <MarketGuestPanel branch={branch} products={board.products} showBranch={showBranch} />}
 
       {tab === "products" && <MarketProductsAdmin board={board} branch={branch} />}
 
