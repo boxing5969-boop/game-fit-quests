@@ -94,7 +94,7 @@ export const APP_UPDATES: readonly AppUpdate[] = [
   {
     id: "20261206-affirm153-more",
     date: "2026-12-06",
-    title: "확언 — 감사 일기 · 동물 배경 · 테마 11개",
+    title: "확언 — 감사 일기 · 동물 배경 · 주제 11개",
     lines: [
       "사랑 · 행복 · 건강 · 성공 · 동기부여가 더해져 확언이 220개예요",
       "감사 일기: 하루 한 줄씩 쌓이고 오늘의 확언에도 나와요",
