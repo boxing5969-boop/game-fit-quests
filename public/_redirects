@@ -25,4 +25,9 @@
 # 대상은 /watch/ (끝 '/') — /watch/index.html 로 쓰면 Pages 가 그 주소를 /watch/ 로 308 보내 버려 이 줄이 안 먹고 SPA 로 떨어진다(12/3 확인)
 /watch/*   /watch/   200
 
+# 153 마켓 공유 링크 — 카톡 · 문자 미리보기용 정적 HTML → /market?p=…&inv=… (2026-12-07 · 문서 60)
+# 대상은 /m/ (끝 '/') — /watch 와 같은 까닭(/m/index.html 로 쓰면 308 으로 SPA 에 떨어진다)
+/m    /m/   200
+/m/*  /m/   200
+
 /*  /index.html  200

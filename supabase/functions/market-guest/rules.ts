@@ -69,7 +69,7 @@ export const GUEST_MESSAGES = {
   order_no: "주문 번호를 다시 확인해 주세요 (예: G261207-1A2B)",
   server: "잠시 연결이 끊겼어요. 다시 눌러 주세요",
   login: "로그인한 운영진만 할 수 있어요",
-  pay_not_ready: "결제선생 연결 정보가 없어요 — 대표님께 알려 주세요",
+  pay_not_ready: "결제선생 연결 정보가 없어요. 대표님께 알려 주세요",
 } as const;
 
 export type GuestMessageKey = keyof typeof GUEST_MESSAGES;

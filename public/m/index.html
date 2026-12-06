@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>153마켓 · 153복싱짐이 고른 복싱용품</title>
+<meta name="description" content="153복싱짐이 고른 복싱용품 · 카카오톡으로 결제하고 택배로 받아요. 가격은 인터넷 최저가와 견줘 보세요.">
+<!-- 153 마켓 공유 링크 (2026-12-07 대표님 「153마켓 다른 사람에게 공유가능하게해줘 상품마다 홍보를통해 전국민에게판매하자」)
+     /m/<상품 번호 앞 8자>?inv=<공유한 회원 코드> → 이 페이지가 카톡 · 문자 · iMessage 미리보기(아래 og)를 주고
+     바로 /market?p=<8자>&inv=<코드> 로 넘긴다(그 상품 창이 열리고 · 열어 봄을 한 번 센다 · 회원 초대 코드는 앱이 기억).
+     _redirects 의 「/m/*  /m/  200」 — /watch 와 같은 까닭으로 대상은 끝 '/'. og:image 는 절대 주소 · 그림을 바꾸면 ?v= 를 올린다. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="153마켓">
+<meta property="og:title" content="153마켓 · 153복싱짐이 고른 복싱용품">
+<meta property="og:description" content="글러브 · 핸드랩 · 복싱화 · 보호구. 카톡으로 결제하고 택배로 받아요">
+<meta property="og:url" content="https://myboxer153.com/m/">
+<meta property="og:image" content="https://myboxer153.com/m/og.jpg?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="153마켓 · 153복싱짐이 고른 복싱용품">
+<meta name="twitter:description" content="글러브 · 핸드랩 · 복싱화 · 보호구. 카톡으로 결제하고 택배로 받아요">
+<meta name="twitter:image" content="https://myboxer153.com/m/og.jpg?v=1">
+<meta name="robots" content="noindex">
+<style>
+  html,body{margin:0;background:#fff;color:#191F28;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+  main{max-width:420px;margin:0 auto;padding:72px 24px;text-align:center}
+  h1{font-size:22px;margin:0 0 8px}
+  p{font-size:15px;color:#6B7684;margin:0 0 24px}
+  a{display:inline-block;padding:14px 24px;border-radius:14px;background:#191F28;color:#fff;text-decoration:none;font-weight:700}
+</style>
+<script>
+  (function () {
+    try {
+      var seg = location.pathname.replace(/^\/m\/?/, "").split("/")[0] || "";
+      var id = /^[0-9a-f]{8}[0-9a-f-]{0,28}$/i.test(seg) ? seg.toLowerCase() : "";
+      var inv = new URLSearchParams(location.search).get("inv") || "";
+      var q = [];
+      if (id) q.push("p=" + encodeURIComponent(id));
+      if (/^[A-Za-z0-9]{6,12}$/.test(inv)) q.push("inv=" + encodeURIComponent(inv.toUpperCase()));
+      location.replace("/market" + (q.length ? "?" + q.join("&") : ""));
+    } catch (e) {
+      location.replace("/market");
+    }
+  })();
+</script>
+</head>
+<body>
+<main>
+  <h1>153마켓</h1>
+  <p>153복싱짐이 고른 복싱용품으로 가는 중이에요</p>
+  <a href="/market">153마켓 열기</a>
+</main>
+</body>
+</html>

@@ -9,8 +9,11 @@
  *   예시 화면 /market?demo=1 — 서버를 부르지 않는다(가격은 지어낸 숫자).
  *   2026-11-26 BOXRAW 공식 앰버서더 칸(BoxrawCard · data/boxraw.ts) — 앰버서더 지점(선릉역점)만 「어디서 사 오나」 줄 아래에. 주문은 공식몰에서.
  *   계산 · 글 lib/market153 · 읽고 쓰기 services/marketService.
+ *   2026-12-07 비회원 판매(대표님 「회원가입없이 쇼핑 · 공유 · 상품마다 홍보로 전국 판매」): 로그인하지 않았거나 우리 지점 마켓이 꺼진 계정은
+ *     비회원 화면(components/market/MarketGuestView — 공개 스위치가 꺼져 있으면 준비 중). 회원 화면은 그대로 + 공개가 켜져 있으면
+ *     상품 창에 공유 단추(내 초대 코드가 붙은 /m/ 링크 · 홍보 이미지) · 공유 링크(?p=)로 들어오면 그 상품 창.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, ChevronRight, RotateCcw, ShoppingBag, Store } from "lucide-react";
 
@@ -22,6 +25,7 @@ import MarketOrdersSheet from "@/components/market/MarketOrdersSheet";
 import MarketWishSheet from "@/components/market/MarketWishSheet";
 import BoxrawCard from "@/components/market/BoxrawCard";
 import { useAuth } from "@/contexts/AuthContext";
+import { useMyInviteCode } from "@/hooks/useCornerman";
 import { isBoxrawBranch } from "@/data/boxraw";
 import { isManagerRole } from "@/lib/rankLabels";
 import {
@@ -40,7 +44,13 @@ import {
   type MarketProduct,
 } from "@/lib/market153";
 import { isMarketDemo, useMarketHome } from "@/services/marketService";
+import { usePublicMarket, wantsGuestView } from "@/services/marketGuestService";
+import { productByShortId } from "@/lib/marketGuest";
+import { readShareParams } from "@/lib/marketShare";
 import { cn } from "@/lib/utils";
+
+// 비회원 화면은 그 화면을 열 때만 받는다 — 회원 마켓 묶음을 무겁게 하지 않게
+const MarketGuestView = lazy(() => import("@/components/market/MarketGuestView"));
 
 const FLOW = ["앱에서 주문", "데스크 결제", "체육관에서 받기"] as const;
 
@@ -70,13 +80,19 @@ const ProductTile = ({ product, home, onOpen }: { product: MarketProduct; home: 
   );
 };
 
-const MarketPage = () => {
+const MemberMarket = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { role } = useAuth();
   const demo = isMarketDemo();
   const q = useMarketHome();
   const home = q.data;
+  // 공개(비회원) 마켓이 켜져 있으면 회원도 상품을 공유할 수 있다 — 링크에 내 초대 코드
+  const shareRef = useRef(readShareParams(typeof window !== "undefined" ? window.location.search : ""));
+  const pub = usePublicMarket({ enabled: !!home?.on, view: shareRef.current.view, ref: shareRef.current.ref });
+  const canShare = !!pub.data?.on && (!pub.data.preview || demo || !!home?.staff);
+  const invite = useMyInviteCode(canShare && !demo);
+  const viewDone = useRef(false);
 
   const [cat, setCat] = useState<MarketCategory | "all">("all");
   const [picked, setPicked] = useState<MarketProduct | null>(null);
@@ -94,6 +110,21 @@ const MarketPage = () => {
     next.delete("orders");
     setParams(next, { replace: true });
   }, [params, setParams]);
+
+  // 공유 링크(?p=…)로 들어온 회원 — 그 상품 창을 한 번 연다
+  useEffect(() => {
+    if (!home?.on || viewDone.current || !shareRef.current.view) return;
+    viewDone.current = true;
+    const p = productByShortId(home.products, shareRef.current.view);
+    if (p) {
+      setPicked(p);
+      setProductOpen(true);
+    }
+    const next = new URLSearchParams(params);
+    next.delete("p");
+    next.delete("inv");
+    setParams(next, { replace: true });
+  }, [home, params, setParams]);
 
   const cats = useMemo(() => (home ? categoriesOf(home.products) : []), [home]);
   const shown = useMemo(
@@ -344,6 +375,7 @@ const MarketPage = () => {
             product={live}
             home={home}
             onSeeOrders={() => window.setTimeout(() => setOrdersOpen(true), 250)}
+            share={canShare ? { inviteCode: demo ? null : (invite.data ?? null) } : null}
           />
           <MarketOrdersSheet open={ordersOpen} onOpenChange={setOrdersOpen} home={home} />
           <MarketWishSheet open={wishOpen} onOpenChange={setWishOpen} preview={home.preview} />
@@ -351,6 +383,27 @@ const MarketPage = () => {
       )}
     </AppPage>
   );
+};
+
+/**
+ * /market — 회원 화면(우리 지점 마켓이 켜진 회원 · 운영진 · 대표님 미리 보기) 또는 비회원 화면.
+ *   비회원 화면: 로그인 안 함 · ?guest=1(로그인해도 비회원 화면 — 대표님 미리 보기 · 예시 ?demo=1&guest=1)
+ *     · 로그인했지만 우리 지점 마켓이 꺼진 계정(공개 스위치가 켜져 있으면 일반가로 산다).
+ */
+const MarketPage = () => {
+  const { user } = useAuth();
+  const demo = isMarketDemo();
+  const guestView = wantsGuestView();
+  const member = useMarketHome(!guestView);
+  const guest = guestView || (!user && !demo) || (!!user && !demo && !!member.data && !member.data.on);
+  if (guest) {
+    return (
+      <Suspense fallback={<OsLoading rows={4} label="마켓 불러오는 중" />}>
+        <MarketGuestView />
+      </Suspense>
+    );
+  }
+  return <MemberMarket />;
 };
 
 export default MarketPage;

@@ -310,3 +310,303 @@ export function applyMarketBoardDemo(board: MarketBoard, a: MarketBoardDemoActio
   products.sort((x, y) => (x.sort ?? 100) - (y.sort ?? 100) || x.name.localeCompare(y.name, "ko"));
   return { next: { ...board, products }, ok: true };
 }
+
+// ───────────────────────── 비회원 예시 (2026-12-07 · 153마켓 비회원 판매) ─────────────────────────
+//   `/market?demo=1&guest=1` (로그인해도 비회원 화면) · 운영진 주문함 「비회원」 칸 `?demo=1`.
+//   일반가는 서버와 같은 식(guestPriceOf)으로 예시 회원가 · 최저가에서 계산한다 — 숫자는 모두 지어낸 값.
+//   손님 이름 · 번호 · 주소도 지어낸 것. 예시에서 누른 것은 이 창(탭)에서만 바뀐다.
+
+import {
+  GUEST_OFF_PCT,
+  guestPriceOf,
+  guestStaffActions,
+  type CartLine,
+  type GuestBoard,
+  type GuestOrder,
+  type GuestOrderStatus,
+  type MarketPublicHome,
+} from "@/lib/marketGuest";
+
+/** 예시 상품 사진 — 공식 사진이 저장소에 있는 모델만 */
+const DEMO_IMAGES: Record<string, string> = {
+  "demo-glove-1": "/market/adidas-pwr100tg.webp",
+  "demo-glove-2": "/market/adidas-adisbg175.webp",
+  "demo-guard-1": "/market/adidas-adisbhg041.webp",
+};
+
+const DEMO_PICKUP = "153복싱짐 선릉역점";
+
+export function buildPublicHomeSample(today: string = todayKst()): MarketPublicHome {
+  const products = SEEDS.map((s, i) => {
+    const p = productOf(s, today, false, false, i);
+    return { ...p, image: DEMO_IMAGES[s.id] ?? null, price: guestPriceOf(p, GUEST_OFF_PCT), memberPrice: p.price, shipOk: true };
+  });
+  products.push({
+    id: "demo-bag-1",
+    category: "training",
+    brand: "아디다스",
+    name: "스탠딩 샌드백 (예시)",
+    model: null,
+    summary: "집에서 치는 큰 샌드백",
+    image: null,
+    options: [],
+    optionLabel: null,
+    price: 289_000,
+    listPrice: 320_000,
+    listOn: today,
+    comparePrice: 305_000,
+    compareSource: "예시",
+    compareOn: today,
+    maxQty: 1,
+    leadNote: "큰 기구라 지점에서만 받을 수 있어요",
+    soldOut: false,
+    memberPrice: 262_000,
+    shipOk: false,
+  });
+  return {
+    on: true,
+    preview: false,
+    branch: DEMO_PICKUP,
+    today,
+    staleDays: 14,
+    offPct: GUEST_OFF_PCT,
+    shipFee: 3_000,
+    freeShipOver: 100_000,
+    pickup: [DEMO_PICKUP],
+    seller: { name: "153복싱짐 선릉역점", owner: "이용희", bizNo: null, address: null, tel: null, mailOrderNo: null },
+    view: null,
+    products,
+  };
+}
+
+const guestOrderOf = (
+  id: string,
+  lines: { seed: Seed; option: string | null; qty: number }[],
+  status: GuestOrderStatus,
+  day: string,
+  o: Partial<GuestOrder> = {},
+): GuestOrder => {
+  const items = lines.map((l) => {
+    const unit = guestPriceOf({ price: l.seed.price, comparePrice: l.seed.compare ?? null, listPrice: l.seed.list });
+    return { productId: l.seed.id, name: productTitle(l.seed), option: l.option, qty: l.qty, unitPrice: unit, amount: unit * l.qty, image: DEMO_IMAGES[l.seed.id] ?? null };
+  });
+  const goods = items.reduce((s, it) => s + it.amount, 0);
+  const method = o.method ?? "ship";
+  const shipFee = method === "ship" && goods < 100_000 ? 3_000 : 0;
+  const after = (k: GuestOrderStatus[]) => k.includes(status);
+  return {
+    id,
+    orderNo: `G${day.slice(2, 4)}${day.slice(5, 7)}${day.slice(8, 10)}-${id.slice(-4).toUpperCase().padStart(4, "0")}`,
+    items,
+    goodsAmount: goods,
+    shipFee,
+    amount: goods + shipFee,
+    method,
+    pickupBranch: method === "pickup" ? DEMO_PICKUP : null,
+    shipAddr: method === "ship" ? "부산 해운대구 예시로 1 · 101동 1001호" : null,
+    status,
+    note: null,
+    payUrl: status === "billed" ? "https://example.com/pay-demo" : null,
+    createdAt: iso(day, "21:10"),
+    billedAt: status === "applied" ? null : iso(day, "21:30"),
+    paidAt: after(["paid", "ordered", "arrived", "shipped", "delivered"]) ? iso(day, "21:42") : null,
+    orderedAt: after(["ordered", "arrived", "shipped", "delivered"]) ? iso(addDays(day, 1), "10:10") : null,
+    arrivedAt: after(["arrived"]) || (method === "pickup" && status === "delivered") ? iso(addDays(day, 3), "14:00") : null,
+    shippedAt: after(["shipped", "delivered"]) && method === "ship" ? iso(addDays(day, 2), "16:20") : null,
+    shipCompany: after(["shipped", "delivered"]) && method === "ship" ? "CJ대한통운" : null,
+    shipTrack: after(["shipped", "delivered"]) && method === "ship" ? "000000000000" : null,
+    deliveredAt: status === "delivered" ? iso(addDays(day, 4), "11:00") : null,
+    canceledAt: status === "canceled" ? iso(day, "22:00") : null,
+    cancelReason: status === "canceled" ? "주문하신 분이 취소" : null,
+    buyerName: "손님",
+    buyerPhone: "010-****-0000",
+    ...o,
+  };
+};
+
+const staffView = (o: GuestOrder, name: string, phone: string): GuestOrder => ({
+  ...o,
+  buyerName: name,
+  buyerPhone: phone,
+  branch: DEMO_PICKUP,
+  shipZip: o.method === "ship" ? "48000" : null,
+  shipAddr1: o.method === "ship" ? "부산 해운대구 예시로 1" : null,
+  shipAddr2: o.method === "ship" ? "101동 1001호" : null,
+  shipMemo: o.method === "ship" ? "문 앞에 놓아 주세요" : null,
+  staffMemo: null,
+  billCount: o.billedAt ? 1 : 0,
+  hasBill: !!o.billedAt,
+  paidAmount: o.paidAt ? o.amount : null,
+  paidVia: o.paidAt ? "link" : null,
+  refName: null,
+});
+
+/** 운영진 「비회원」 칸 예시 — 단계마다 한 건씩 · 공유 숫자 */
+export function buildGuestBoardSample(today: string = todayKst(), boss = true): GuestBoard {
+  const d = (n: number) => addDays(today, n);
+  const orders: GuestOrder[] = [
+    staffView(guestOrderOf("demo-g-0001", [{ seed: seed("demo-glove-1"), option: "12oz", qty: 1 }], "applied", today), "김예시", "01000001111"),
+    staffView(guestOrderOf("demo-g-0002", [{ seed: seed("demo-wrap-1"), option: null, qty: 2 }], "billed", d(-1)), "이예시", "01000002222"),
+    staffView(
+      guestOrderOf("demo-g-0003", [{ seed: seed("demo-glove-2"), option: "12oz", qty: 1 }, { seed: seed("demo-wrap-1"), option: null, qty: 1 }], "paid", d(-1)),
+      "박예시",
+      "01000003333",
+    ),
+    staffView(guestOrderOf("demo-g-0004", [{ seed: seed("demo-training-1"), option: null, qty: 1 }], "arrived", d(-4), { method: "pickup" }), "최예시", "01000004444"),
+    staffView(guestOrderOf("demo-g-0005", [{ seed: seed("demo-guard-1"), option: "M", qty: 1 }], "shipped", d(-5)), "정예시", "01000005555"),
+    staffView(guestOrderOf("demo-g-0006", [{ seed: seed("demo-etc-1"), option: null, qty: 1 }], "delivered", d(-9)), "한예시", "01000006666"),
+  ];
+  orders[2].refName = "홍길동 회원";
+  return {
+    available: true,
+    boss,
+    scope: boss ? "all" : "branch",
+    branch: boss ? null : DEMO_PICKUP,
+    conf: {
+      on: false,
+      branch: DEMO_PICKUP,
+      offPct: GUEST_OFF_PCT,
+      shipFee: 3_000,
+      freeShipOver: 100_000,
+      pickup: [DEMO_PICKUP],
+      supplierOk: false,
+      mailOrderExempt: false,
+      sellerOk: true,
+      mailOrderOk: false,
+      mailOrderNo: null,
+      ready: false,
+    },
+    today,
+    orders,
+    stats: [
+      { productId: "demo-glove-1", share: 6, open: 41, orders: 2 },
+      { productId: "demo-glove-2", share: 3, open: 18, orders: 1 },
+      { productId: null, share: 4, open: 22, orders: 0 },
+      { productId: "demo-wrap-1", share: 1, open: 9, orders: 2 },
+    ],
+  };
+}
+
+export type GuestBoardDemoAction =
+  | { type: "set"; id: string; to: GuestOrderStatus; memo?: string | null; company?: string | null; track?: string | null }
+  | { type: "memo"; id: string; memo: string }
+  | { type: "bill"; id: string }
+  | { type: "cancel"; id: string; reason: string }
+  | { type: "public"; patch: Record<string, unknown> };
+
+export interface GuestDemoResult {
+  ok: boolean;
+  message?: string;
+  next: GuestBoard;
+  order?: GuestOrder;
+}
+
+export function applyGuestBoardDemo(board: GuestBoard, a: GuestBoardDemoAction): GuestDemoResult {
+  const now = new Date().toISOString();
+  if (a.type === "public") {
+    const c = { ...board.conf };
+    if ("supplier_ok" in a.patch) c.supplierOk = a.patch.supplier_ok === true;
+    if ("mail_order_exempt" in a.patch) c.mailOrderExempt = a.patch.mail_order_exempt === true;
+    c.mailOrderOk = !!c.mailOrderNo || c.mailOrderExempt;
+    c.ready = c.supplierOk && c.sellerOk && c.mailOrderOk;
+    if ("on" in a.patch) {
+      if (a.patch.on === true && !c.ready) return { ok: false, message: "켜기 조건이 다 맞지 않았어요", next: board };
+      c.on = a.patch.on === true;
+    }
+    if (!c.ready) c.on = false;
+    return { ok: true, next: { ...board, conf: c } };
+  }
+  const o = board.orders.find((x) => x.id === a.id);
+  if (!o) return { ok: false, message: "주문을 찾지 못했어요", next: board };
+  let next: GuestOrder = o;
+  if (a.type === "memo") next = { ...o, staffMemo: cleanText(a.memo) || null };
+  else if (a.type === "bill") {
+    if (o.status !== "applied" && o.status !== "billed") return { ok: false, message: "결제 전 주문만 결제 링크를 보낼 수 있어요", next: board };
+    next = { ...o, status: "billed", billedAt: now, hasBill: true, billCount: (o.billCount ?? 0) + 1 };
+  } else if (a.type === "cancel") {
+    if (o.status === "delivered" || o.status === "canceled") return { ok: false, message: "지금 단계에서는 취소할 수 없어요", next: board };
+    if (!cleanText(a.reason)) return { ok: false, message: "취소 사유를 100자 안으로 적어 주세요", next: board };
+    next = { ...o, status: "canceled", canceledAt: now, cancelReason: cleanText(a.reason) };
+  } else {
+    const allowed = guestStaffActions(o).find((x) => x.to === a.to);
+    if (!allowed) return { ok: false, message: "지금 단계에서는 바꿀 수 없어요", next: board };
+    if (allowed.needsTrack && !(a.track ?? "").replace(/\s+/g, "")) return { ok: false, message: "송장 번호를 넣어 주세요", next: board };
+    const back = allowed.kind === "back" && a.to !== "paid" && a.to !== "arrived";
+    next = {
+      ...o,
+      status: a.to,
+      paidAt: a.to === "paid" && !o.paidAt ? now : back && (a.to === "applied" || a.to === "billed") ? null : o.paidAt,
+      paidVia: a.to === "paid" && !o.paidAt ? "staff" : back && (a.to === "applied" || a.to === "billed") ? null : o.paidVia,
+      orderedAt: a.to === "ordered" && !back ? now : o.orderedAt,
+      arrivedAt: a.to === "arrived" ? now : o.arrivedAt,
+      shippedAt: a.to === "shipped" && !o.shippedAt ? now : o.shippedAt,
+      shipCompany: a.to === "shipped" && !o.shipTrack ? (a.company ?? "CJ대한통운") : back && o.status === "shipped" ? null : o.shipCompany,
+      shipTrack: a.to === "shipped" && !o.shipTrack ? (a.track ?? "").replace(/\s+/g, "") : back && o.status === "shipped" ? null : o.shipTrack,
+      deliveredAt: a.to === "delivered" ? now : o.status === "delivered" ? null : o.deliveredAt,
+    };
+  }
+  return { ok: true, order: next, next: { ...board, orders: board.orders.map((x) => (x.id === o.id ? next : x)) } };
+}
+
+// ── 비회원 예시 주문 (손님 화면) — 이 창(탭)에만 남는다 ──
+const DEMO_GUEST_STORE = "153market:demo-guest-orders";
+
+export function readDemoGuestOrders(): GuestOrder[] {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(DEMO_GUEST_STORE) ?? "[]") as unknown;
+    return Array.isArray(v) ? (v as GuestOrder[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDemoGuestOrders(list: GuestOrder[]) {
+  try {
+    window.sessionStorage.setItem(DEMO_GUEST_STORE, JSON.stringify(list.slice(0, 20)));
+  } catch {
+    /* 예시라 못 남겨도 괜찮다 */
+  }
+}
+
+/** 예시 주문 넣기 — 장바구니 그대로 「주문 접수」 한 건(인증번호는 아무 6자리) */
+export function placeDemoGuestOrder(
+  home: MarketPublicHome,
+  cart: readonly CartLine[],
+  input: { name: string; phone: string; method: "ship" | "pickup"; pickup: string | null; addr: string | null; note: string | null },
+): GuestOrder {
+  const items = cart.map((l) => {
+    const p = home.products.find((x) => x.id === l.productId);
+    const unit = p?.price ?? 0;
+    return { productId: l.productId, name: p ? productTitle(p) : "상품", option: l.option, qty: l.qty, unitPrice: unit, amount: unit * l.qty, image: p?.image ?? null };
+  });
+  const goods = items.reduce((s, it) => s + it.amount, 0);
+  const shipFee = input.method === "ship" && goods < home.freeShipOver ? home.shipFee : 0;
+  const day = todayKst();
+  const id = `demo-g-${Math.random().toString(16).slice(2, 6)}`;
+  const o: GuestOrder = {
+    ...guestOrderOf(id, [{ seed: SEEDS[0], option: null, qty: 1 }], "applied", day, { method: input.method }),
+    items,
+    goodsAmount: goods,
+    shipFee,
+    amount: goods + shipFee,
+    pickupBranch: input.method === "pickup" ? input.pickup : null,
+    shipAddr: input.method === "ship" ? input.addr : null,
+    note: input.note,
+    buyerName: input.name,
+    buyerPhone: `${input.phone.replace(/[^0-9]/g, "").slice(0, 3)}-****-${input.phone.replace(/[^0-9]/g, "").slice(-4)}`,
+    createdAt: new Date().toISOString(),
+    billedAt: null,
+  };
+  writeDemoGuestOrders([o, ...readDemoGuestOrders()]);
+  return o;
+}
+
+export function cancelDemoGuestOrder(orderNo: string): GuestOrder | null {
+  const list = readDemoGuestOrders();
+  const i = list.findIndex((o) => o.orderNo === orderNo);
+  if (i < 0) return null;
+  if (list[i].status !== "applied" && list[i].status !== "billed") return null;
+  list[i] = { ...list[i], status: "canceled", canceledAt: new Date().toISOString(), cancelReason: "주문하신 분이 취소" };
+  writeDemoGuestOrders(list);
+  return list[i];
+}

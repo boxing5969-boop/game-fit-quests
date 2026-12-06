@@ -4,7 +4,7 @@ import { peekPostLoginPath, rememberPostLoginPath } from "@/lib/postLoginRedirec
 import { ThemeProvider } from "next-themes";
 import ThemeColorSync from "@/components/theme/ThemeColorSync";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes, Navigate, useLocation } from "react-router-dom";
+import { BrowserRouter, Route, Routes, Navigate, useLocation, useParams } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -208,6 +208,31 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
+// 153 마켓 — 로그인 없이도 열린다(비회원 화면 · 2026-12-07 대표님 「회원가입없이 쇼핑가능하게」).
+// 로그인한 사람은 지금처럼 승인 · 지점 확인(ProtectedRoute)을 거친다.
+const MarketRoute = () => {
+  const { user, loading } = useAuth();
+  if (loading) return <RouteLoader />;
+  if (!user) return <MarketPage />;
+  return (
+    <ProtectedRoute>
+      <MarketPage />
+    </ProtectedRoute>
+  );
+};
+
+// 153 마켓 공유 링크(/m/<상품 8자>?inv=<코드>)가 앱 안에서 열리면 — 정적 미리보기 페이지(public/m) 대신 바로 마켓으로
+const MarketShareRedirect = () => {
+  const { short } = useParams();
+  const { search } = useLocation();
+  const q = new URLSearchParams();
+  if (short && /^[0-9a-f]{8}[0-9a-f-]{0,28}$/i.test(short)) q.set("p", short.toLowerCase());
+  const inv = new URLSearchParams(search).get("inv");
+  if (inv && /^[A-Za-z0-9]{6,12}$/.test(inv)) q.set("inv", inv.toUpperCase());
+  const qs = q.toString();
+  return <Navigate to={`/market${qs ? `?${qs}` : ""}`} replace />;
+};
+
 const ManagerRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, role, loading } = useAuth();
   // 알림 · 바로가기로 처음 열 때는 로그인(loading)이 끝난 뒤에도 역할을 잠깐 못 읽은 상태다 — 그때 넘기면 코치진도 홈으로 가 버린다.
@@ -295,7 +320,9 @@ const AppRoutes = () => {
   const signage = isSignageRoute(pathname);
   // 보호자 화면 · 보호자만 쓰는 계정 — 하단 탭 · 코치봇 · 회원 안내 창(튜토리얼 · 환영 · 편지 · 연동 권유)을 끈다 (2026-11-23)
   const guardianScreen = pathname.startsWith("/guardian") || isGuardianOnlyProfile(profile);
-  const memberChrome = !signage && !guardianScreen;
+  // 비회원 마켓(로그인 없이 /market · 2026-12-07) — 손님에게는 회원 하단 탭 · 코치봇을 띄우지 않는다
+  const guestShop = !user && pathname === "/market";
+  const memberChrome = !signage && !guardianScreen && !guestShop;
 
   // (2026-11-27) 옛 7일 캠프 글로벌 튜토리얼 오버라이드 부팅은 뺐다 — 레벨업 안내(LevelGuideHost)로 바뀌어 쓰는 곳이 없다.
 
@@ -441,7 +468,9 @@ const AppRoutes = () => {
         <Route path="/branch" element={<ProtectedRoute><BranchInfoPage /></ProtectedRoute>} />
         <Route path="/inquiries" element={<ProtectedRoute><InquiriesPage /></ProtectedRoute>} />
         <Route path="/inquiries/:id" element={<ProtectedRoute><InquiriesPage /></ProtectedRoute>} />
-        <Route path="/market" element={<ProtectedRoute><MarketPage /></ProtectedRoute>} />
+        <Route path="/market" element={<MarketRoute />} />
+        <Route path="/m" element={<MarketShareRedirect />} />
+        <Route path="/m/:short" element={<MarketShareRedirect />} />
         <Route path="/handwrap" element={<ProtectedRoute><HandWrapGuidePage /></ProtectedRoute>} />
         <Route path="/office" element={<ProtectedRoute><OfficePage /></ProtectedRoute>} />
         <Route path="/office/room" element={<ProtectedRoute><OfficeRoomPage /></ProtectedRoute>} />

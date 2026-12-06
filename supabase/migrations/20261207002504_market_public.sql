@@ -362,23 +362,23 @@ begin
       return jsonb_build_object('ok', false, 'code', 'NO_PRODUCT', 'message', '지금은 주문할 수 없는 상품이 있어요. 장바구니를 다시 확인해 주세요');
     end if;
     if v_p.sold_out then
-      return jsonb_build_object('ok', false, 'code', 'SOLD_OUT', 'message', v_p.name || ' — 지금은 품절이에요');
+      return jsonb_build_object('ok', false, 'code', 'SOLD_OUT', 'message', v_p.name || ': 지금은 품절이에요');
     end if;
     if jsonb_array_length(v_p.options) > 0 then
       if v_opt is null or not exists (select 1 from jsonb_array_elements_text(v_p.options) x where x = v_opt) then
         return jsonb_build_object('ok', false, 'code', 'OPTION',
-                                  'message', v_p.name || ' — ' || coalesce(v_p.option_label, '옵션') || '을(를) 골라 주세요');
+                                  'message', v_p.name || ': ' || coalesce(v_p.option_label, '옵션') || '을(를) 골라 주세요');
       end if;
     else
       v_opt := null;
     end if;
     if v_qty < 1 or v_qty > v_p.max_qty then
       return jsonb_build_object('ok', false, 'code', 'QTY',
-                                'message', v_p.name || ' — 한 번에 ' || v_p.max_qty || '개까지 주문할 수 있어요');
+                                'message', v_p.name || ': 한 번에 ' || v_p.max_qty || '개까지 주문할 수 있어요');
     end if;
     if v_method = 'ship' and not v_p.guest_ship then
       return jsonb_build_object('ok', false, 'code', 'SHIP_NO',
-                                'message', v_p.name || ' — 큰 기구라 지점에서만 받을 수 있어요');
+                                'message', v_p.name || ': 큰 기구라 지점에서만 받을 수 있어요');
     end if;
     if (v_p.id::text || '|' || coalesce(v_opt, '')) = any (v_keys) then
       return jsonb_build_object('ok', false, 'code', 'DUP', 'message', '같은 상품 · 같은 옵션은 한 줄로 담아 주세요');
@@ -444,7 +444,7 @@ begin
       v_staff,
       '마켓 비회원 주문 · ' || v_name,
       v_title || ' · ' || to_char(v_o.amount, 'FM999,999,999') || '원 · '
-        || case when v_method = 'ship' then '택배' else '지점에서 받기' end || ' — 확인하고 결제 링크를 보내 주세요',
+        || case when v_method = 'ship' then '택배' else '지점에서 받기' end || ' · 확인하고 결제 링크를 보내 주세요',
       '/manager?tab=market&mk=guest'
     );
   end loop;
@@ -522,7 +522,7 @@ begin
   returning * into v_o;
   for v_staff in select public._market_staff_ids(v_o.branch_name) loop
     perform public._market_notify(v_staff, '마켓 비회원 주문 취소 · ' || v_o.buyer_name,
-      v_o.order_no || ' — 주문하신 분이 결제 전에 취소했어요', '/manager?tab=market&mk=guest');
+      v_o.order_no || ' · 주문하신 분이 결제 전에 취소했어요', '/manager?tab=market&mk=guest');
   end loop;
   return jsonb_build_object('ok', true, 'order', public._market_guest_json(v_o, false),
                             'bill', case when v_was = 'billed' then v_bill end,
@@ -578,7 +578,7 @@ begin
       if p_price is not null and p_price <> v_o.amount then
         for v_staff in select public._market_staff_ids(v_o.branch_name) loop
           perform public._market_notify(v_staff, '마켓 비회원 결제 금액 확인 · ' || v_o.order_no,
-            '결제 ' || to_char(p_price, 'FM999,999,999') || '원 · 주문 ' || to_char(v_o.amount, 'FM999,999,999') || '원 — 결제선생에서 확인해 주세요',
+            '결제 ' || to_char(p_price, 'FM999,999,999') || '원 · 주문 ' || to_char(v_o.amount, 'FM999,999,999') || '원 · 결제선생에서 확인해 주세요',
             '/manager?tab=market&mk=guest');
         end loop;
         return jsonb_build_object('ok', false, 'code', 'PRICE');
@@ -589,7 +589,7 @@ begin
       returning * into v_o;
       for v_staff in select public._market_staff_ids(v_o.branch_name) loop
         perform public._market_notify(v_staff, '마켓 비회원 결제 완료 · ' || v_o.buyer_name,
-          v_title || ' · ' || to_char(v_o.amount, 'FM999,999,999') || '원 — 발주해 주세요', '/manager?tab=market&mk=guest');
+          v_title || ' · ' || to_char(v_o.amount, 'FM999,999,999') || '원 · 발주해 주세요', '/manager?tab=market&mk=guest');
       end loop;
       return jsonb_build_object('ok', true, 'status', 'paid');
     end if;
@@ -614,7 +614,7 @@ begin
     returning * into v_o;
     for v_staff in select public._market_staff_ids(v_o.branch_name) loop
       perform public._market_notify(v_staff, '마켓 비회원 결제 취소 · ' || v_o.buyer_name,
-        v_o.order_no || ' — 결제가 취소됐어요', '/manager?tab=market&mk=guest');
+        v_o.order_no || ' · 결제가 취소됐어요', '/manager?tab=market&mk=guest');
     end loop;
     return jsonb_build_object('ok', true, 'status', 'canceled');
   end if;

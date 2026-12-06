@@ -499,7 +499,7 @@ const clean = (s: string): string => (s ?? "").replace(/\s+/g, " ").trim();
 export function checkoutError(f: CheckoutForm, rows: readonly CartRow[], home: Pick<MarketPublicHome, "pickup">): string | null {
   if (rows.length === 0) return "장바구니가 비어 있어요";
   const bad = rows.find((r) => r.problem);
-  if (bad) return `${bad.product?.name ?? "상품"} — ${bad.problem}`;
+  if (bad) return `${bad.product?.name ?? "상품"}: ${bad.problem}`;
   const name = clean(f.name);
   if (!name || name.length > 30) return "주문하시는 분 이름을 30자 안으로 넣어 주세요";
   if (!isMobilePhone(f.phone)) return "휴대폰 번호를 다시 확인해 주세요";
@@ -507,7 +507,7 @@ export function checkoutError(f: CheckoutForm, rows: readonly CartRow[], home: P
     if (!f.pickup || !home.pickup.includes(f.pickup)) return "받으실 지점을 골라 주세요";
   } else {
     const blocked = shipBlocked(rows);
-    if (blocked.length > 0) return `${blocked[0].product?.name ?? "큰 기구"} — 큰 기구라 지점에서만 받을 수 있어요`;
+    if (blocked.length > 0) return `${blocked[0].product?.name ?? "큰 기구"}: 큰 기구라 지점에서만 받을 수 있어요`;
     const a1 = clean(f.addr1);
     if (a1.length < 5 || a1.length > 120) return "받으실 주소를 넣어 주세요";
     const zip = digitsOf(f.zip);
@@ -674,7 +674,7 @@ export interface GuestGroup {
 const GROUP_META: Record<GuestGroupKey, { title: string; hint: string }> = {
   applied: { title: "확인할 주문", hint: "재고를 보고 카톡 결제 링크를 보내요" },
   billed: { title: "결제 기다림", hint: "손님이 카톡 결제 링크로 결제하면 자동으로 넘어와요" },
-  paid: { title: "발주할 것", hint: "결제가 끝난 주문 — 골든챔스에 발주해요" },
+  paid: { title: "발주할 것", hint: "결제가 끝난 주문이에요. 골든챔스에 발주해요" },
   moving: { title: "도착 · 보낼 것", hint: "도착하면 택배로 보내거나 지점에서 전달해요" },
   shipped: { title: "택배 간 것", hint: "받으셨으면 「받았어요」" },
   closed: { title: "끝난 주문", hint: "받음 · 취소" },
@@ -768,7 +768,7 @@ export function guestGuide(home: Pick<MarketPublicHome, "shipFee" | "freeShipOve
     },
     {
       title: "배송",
-      body: `택배비 ${won(home.shipFee)} · 상품 ${won(home.freeShipOver)} 이상이면 무료예요. 결제 확인 뒤 보통 일주일 안에 보내고, 보내면 주문 조회에서 송장 번호를 볼 수 있어요.`,
+      body: `택배비 ${won(home.shipFee)} · 상품 ${won(home.freeShipOver)} 이상이면 무료예요. 결제 확인 뒤 보통 일주일 안에 보내요. 보낸 뒤에는 주문 조회에서 송장 번호를 볼 수 있어요.`,
     },
     ...(pickup
       ? [{ title: "지점에서 받기", body: `${pickup}에서 택배비 없이 받을 수 있어요. 도착하면 주문 조회에 「지점 도착」으로 떠요.` }]
@@ -779,7 +779,7 @@ export function guestGuide(home: Pick<MarketPublicHome, "shipFee" | "freeShipOve
     },
     {
       title: "가격 비교",
-      body: `「최저가보다 저렴」은 인터넷 최저가(배송비 포함)를 확인한 날과 함께 보여 드리고, ${home.staleDays}일이 지나면 숨겨요. 153복싱짐 회원은 회원가로 살 수 있어요.`,
+      body: `「최저가보다 저렴」은 인터넷 최저가(배송비 포함)를 확인한 날과 함께 보여 드려요. 확인한 지 ${home.staleDays}일이 지나면 숨겨요. 153복싱짐 회원은 회원가로 살 수 있어요.`,
     },
   ];
 }
@@ -788,7 +788,7 @@ export const GUEST_PRIVACY_TEXT =
   "수집 항목: 이름 · 휴대폰 번호 · (택배일 때) 주소 · 배송 메모 / 목적: 주문 확인 · 결제 링크 보내기 · 배송 · 교환 · 반품 · 문의 답변 / 보유 기간: 전자상거래법에 따라 계약 · 결제 기록 5년, 소비자 불만 · 분쟁 기록 3년 보관 뒤 지워요. 동의하지 않으면 주문할 수 없어요.";
 
 export const GUEST_TERMS_TEXT =
-  "주문 상품 · 금액 · 받는 방법을 확인했어요. 결제는 카카오톡으로 받는 결제 링크로 하고, 결제가 확인된 주문부터 준비해요. 취소 · 교환 · 반품은 판매 안내를 따라요.";
+  "주문 상품 · 금액 · 받는 방법을 확인했어요. 결제는 카카오톡으로 받는 결제 링크로 해요. 결제가 확인된 주문부터 준비해요. 취소 · 교환 · 반품은 판매 안내를 따라요.";
 
 /** 판매자 정보 줄 — 전자상거래법 사업자 정보 표시 */
 export function guestSellerLines(s: MarketSeller | null): string[] {
