@@ -1,0 +1,8 @@
+build/
+.gradle/
+local.properties
+*.keystore
+*.jks
+sign/*.aab
+sign/*.apk
+sign/_*.log

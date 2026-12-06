@@ -1,0 +1,77 @@
+/*
+ * Copyright 2019-2020 Google Inc. (Bubblewrap 템플릿 — Apache License 2.0)
+ * 마이복서153 안드로이드 앱(TWA)에 맞게 고침 — 2026-12-06 클로드
+ */
+
+plugins {
+    id 'com.android.application'
+}
+
+// 마이복서153 = myboxer153.com 을 주소창 없이 여는 앱(TWA). 웹을 고치면 앱도 바로 바뀐다.
+// 앱 자체를 바꿀 때만(확언 알림창 · 위젯 같은 앱 기능 · 아이콘 · 이름) 버전 코드를 올려 다시 빌드 → 서명 → 플레이 콘솔.
+def twa = [
+    applicationId: 'kr.boxing153.myboxer',
+    hostName: 'myboxer153.com',
+    launchUrl: '/',
+    name: '마이복서153',
+    launcherName: '마이복서153',
+    themeColor: '#F2F4F6',
+    navigationColor: '#F2F4F6',
+    navigationDividerColor: '#E5E8EB',
+    backgroundColor: '#F2F4F6',
+    splashScreenFadeOutDuration: 300,
+]
+
+android {
+    compileSdkVersion 36
+    namespace "kr.boxing153.myboxer"
+    defaultConfig {
+        applicationId twa.applicationId
+        minSdkVersion 24
+        targetSdkVersion 36
+        // 날짜 + 순번 — 플레이에 올라가 있는 판보다 반드시 커야 한다 (2026-12-06 확언 알림창 · 위젯 판)
+        versionCode 2026120601
+        versionName "2.0.0"
+
+        resValue "string", "appName", twa.name
+        resValue "string", "launcherName", twa.launcherName
+        resValue "string", "launchUrl", "https://" + twa.hostName + twa.launchUrl
+        resValue "string", "webManifestUrl", "https://" + twa.hostName + "/manifest.webmanifest"
+        resValue "string", "fullScopeUrl", "https://" + twa.hostName + "/"
+        resValue "string", "hostName", twa.hostName
+        resValue "color", "colorPrimary", twa.themeColor
+        resValue "color", "colorPrimaryDark", twa.themeColor
+        resValue "color", "navigationColor", twa.navigationColor
+        resValue "color", "navigationColorDark", twa.navigationColor
+        resValue "color", "navigationDividerColor", twa.navigationDividerColor
+        resValue "color", "navigationDividerColorDark", twa.navigationDividerColor
+        resValue "color", "backgroundColor", twa.backgroundColor
+        resValue "string", "providerAuthority", twa.applicationId + '.fileprovider'
+        // 웹 휴대폰 알림을 앱 이름으로 보여 주는 통로(DelegationService) — 켬
+        resValue "bool", "enableNotification", "true"
+        resValue "integer", "splashScreenFadeOutDuration", twa.splashScreenFadeOutDuration.toString()
+        resValue "string", "generatorApp", "bubblewrap-cli"
+        resValue "string", "fallbackType", "customtabs"
+        resValue "bool", "enableSiteSettingsShortcut", "false"
+        resValue "string", "orientation", "portrait"
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint {
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.4'
+    implementation 'androidx.work:work-runtime:2.10.0'
+    implementation 'androidx.core:core:1.13.1'
+}

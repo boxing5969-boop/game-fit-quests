@@ -4,7 +4,11 @@
  *   잠금화면 · 홈 위젯(ios-app/ios/App/AffirmWidget)이 DB affirm_widget 을 불러 오늘의 확언을 보여 준다.
  *   웹 · 안드로이드 · 위젯이 없는 옛 아이폰 앱은 아무것도 하지 않는다. 아이폰 앱 코드는 따로 받는 조각(affirmWidgetNative)에만.
  *   아이폰 앱은 App Store 출시 전 — TestFlight 로 먼저 쓴다(대표님 12/6 「출시 없이 사용하다가 나중에 정식 출시」).
+ *   3단계 안드로이드(구글 플레이 앱 · 대표님 12/6 「알림창 고정 + 홈 위젯」): 앱(android-app/ AffirmSetupActivity)에
+ *   intent://affirm/setup?t=열쇠&k=공개키 로 넘긴다 — 알림창에 늘 떠 있는 확언 + 홈 위젯이 한 시간마다 DB affirm_widget 을 부른다.
  */
+import { supabase } from "@/integrations/supabase/client";
+import { ANDROID_APP_PACKAGE, PLAY_STORE_URL } from "@/lib/androidApp";
 import { isIosApp } from "@/lib/iosApp";
 
 export type AffirmWidgetSync = "ok" | "unsupported" | "error";
@@ -37,3 +41,26 @@ export async function clearAffirmWidget(): Promise<void> {
   synced = null;
   await import("./affirmWidgetNative").then((m) => m.clearNative()).catch(() => undefined);
 }
+
+/** 위젯 열쇠 받기(없으면 만들기 · 로그인 필요) */
+export async function getAffirmWidgetToken(): Promise<string | null> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabase as any).rpc("affirm_widget_key");
+    return !error && typeof data === "string" && /^[0-9a-f]{32}$/.test(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 안드로이드 앱에 열쇠를 넘기는 주소 — 앱이 없거나 옛 판이면 구글 플레이(업데이트)로.
+ *   켜기 myboxer153://affirm/setup?t=…&k=… · 끄기 myboxer153://affirm/off
+ */
+export function androidAffirmIntent(o: { token: string; key: string } | "off"): string {
+  const path = o === "off" ? "off" : `setup?t=${encodeURIComponent(o.token)}&k=${encodeURIComponent(o.key)}`;
+  const fallback = encodeURIComponent(PLAY_STORE_URL);
+  return `intent://affirm/${path}#Intent;scheme=myboxer153;package=${ANDROID_APP_PACKAGE};S.browser_fallback_url=${fallback};end`;
+}
+
+export const affirmPublishableKey = (): string => (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ?? "";

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 앱과 사이트가 같은 주인이라는 표시(TWA 디지털 애셋 링크 — 사이트 쪽은 public/.well-known/assetlinks.json) -->
+    <string name="assetStatements">
+    [{
+        \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+        \"target\": {
+            \"namespace\": \"web\",
+            \"site\": \"https://myboxer153.com\"
+        }
+    }]
+    </string>
+    <string name="affirmWidgetName">153 확언</string>
+    <string name="affirmWidgetDesc">오늘의 확언을 홈 화면에서 봐요</string>
+</resources>

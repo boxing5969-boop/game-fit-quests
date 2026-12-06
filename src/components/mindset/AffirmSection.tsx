@@ -43,7 +43,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { deniedHelp, usePushNotifications } from "@/hooks/usePushNotifications";
 import { isIosApp } from "@/lib/iosApp";
-import { syncAffirmWidget, type AffirmWidgetSync } from "@/lib/affirmWidget";
+import { isInAndroidApp } from "@/lib/androidApp";
+import { affirmPublishableKey, androidAffirmIntent, getAffirmWidgetToken, syncAffirmWidget, type AffirmWidgetSync } from "@/lib/affirmWidget";
 import type { MindSession } from "@/features/myboxer-visualization/visualizationContent";
 import {
   AFFIRM_CATS,
@@ -481,6 +482,7 @@ const AffirmSection = ({ onMeditate }: { onMeditate: (s: MindSession) => void })
       <JournalCard st={st} busy={act.isPending} run={run} onPick={(id) => setCurrentId(id)} />
 
       {isIosApp() && <WidgetCard />}
+      {!isIosApp() && isInAndroidApp() && <AndroidAffirmCard />}
 
       {/* 숨긴 확언 */}
       {hiddenItems.length > 0 && (
@@ -562,6 +564,76 @@ const WidgetCard = () => {
           위젯 연결 다시 하기
         </button>
       ) : null}
+    </div>
+  );
+};
+
+/**
+ * 알림창 확언 · 홈 위젯 (구글 플레이 앱에서만 · 2026-12-06 3단계 · 대표님 「알림창 고정 + 홈 위젯」)
+ *   열쇠를 미리 받아 두고, 누르는 순간 앱(AffirmSetupActivity)으로 넘긴다(누름 없이 앱을 열면 크롬이 막는다).
+ *   앱이 옛 판이면 구글 플레이로 가서 업데이트. 켰는지는 이 기기에 기억해 단추 글만 바꾼다.
+ */
+const ANDROID_AFFIRM_KEY = "mb153.affirm.android";
+const AndroidAffirmCard = () => {
+  const [token, setToken] = useState<string | null>(null);
+  const [on, setOn] = useState(() => {
+    try {
+      return localStorage.getItem(ANDROID_AFFIRM_KEY) === "on";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    let alive = true;
+    getAffirmWidgetToken().then((t) => alive && setToken(t));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const remember = (v: boolean) => {
+    setOn(v);
+    try {
+      localStorage.setItem(ANDROID_AFFIRM_KEY, v ? "on" : "off");
+    } catch {
+      /* 저장이 막힌 기기 */
+    }
+  };
+  const key = affirmPublishableKey();
+  return (
+    <div className="rounded-3xl border border-amber-200/10 bg-black/30 p-4">
+      <div className="flex items-center gap-3">
+        <Smartphone className="h-5 w-5 shrink-0 text-amber-300" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-body font-black text-amber-50">알림창 확언 · 홈 위젯</span>
+          <span className="block text-micro text-amber-200/60">알림창에 늘 떠 있고 휴대폰을 켜면 잠금화면에 보여요 · 한 시간마다 바뀌어요</span>
+        </span>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <a
+          href={token && key ? androidAffirmIntent({ token, key }) : undefined}
+          aria-disabled={!token || !key}
+          onClick={() => token && key && remember(true)}
+          className={cn(
+            "flex h-11 flex-1 items-center justify-center rounded-xl text-label font-black text-[#1a1206] active:scale-[0.98]",
+            !token || !key ? "pointer-events-none opacity-50" : "",
+          )}
+          style={{ background: "linear-gradient(90deg, #fde68a, #f59e0b)" }}
+        >
+          {on ? "알림창 확언 다시 연결" : "알림창 확언 켜기"}
+        </a>
+        {on && (
+          <a
+            href={androidAffirmIntent("off")}
+            onClick={() => remember(false)}
+            className="flex h-11 items-center justify-center rounded-xl border border-amber-200/25 bg-black/30 px-4 text-label font-black text-amber-50 active:scale-[0.98]"
+          >
+            끄기
+          </a>
+        )}
+      </div>
+      <p className="mt-2 text-micro leading-relaxed text-amber-100/70">
+        홈 위젯은 홈 화면 빈 곳을 길게 누르기 → 위젯 → 마이복서153 「153 확언」 · 구글 플레이에서 앱을 최신 판으로 업데이트해야 보여요
+      </p>
     </div>
   );
 };
