@@ -11,6 +11,9 @@
  *   · (2026-12-02 대표님 「수능 이벤트는 전체 공개 하지말고 수험생인가요? 물어보고 수험표 업로드를 한 회원에게만 가격표를 공개」)
  *     수험표를 아직 안 낸 회원(반려 포함)에게는 가격 없이 「수험생인가요?」 판만 — 「네, 수험표 올리기」로 사진을 내면 그때 가격표가 열린다.
  *     「아니에요」는 이번에 앱을 연 동안 이 칸을 접는다. 코치진은 늘 가격표까지 본다(미리 보기).
+ *   · (2026-12-07 대표님 「수험생만 볼 수 있게」 → 「「아니에요」만 계속 숨김」) 「아니에요」를 한 번 누르면 이 기기에서 그 행사가
+ *     끝날 때까지 칸이 다시 안 뜬다(localStorage NOT_EXAM_KEY = 행사 열쇠). 생년월일로 거르지 않는다 — 지금까지 앱 수험생 결제
+ *     1건이 부모님 나이 계정이라(부모님이 아이 대신 결제) 나이로 거르면 그 길이 막힌다. 수험표를 낸 회원 · 코치진은 그대로.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +29,7 @@ import {
   examOptions,
   isPromoProduct,
   manwon,
+  NOT_EXAM_KEY,
   pickExamCampaign,
   plusLabel,
   type PromoOption,
@@ -105,23 +109,25 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, busy,
 
   const status = statusQ.data;
   const blocked = status ? status.blocked : null;
+  // 「아니에요」 — 이 기기에서 그 행사가 끝날 때까지 다시 묻지 않기(행사 열쇠를 기억)
+  const [notExamKey, setNotExamKey] = useState<string | null>(() => {
+    try {
+      return window.localStorage.getItem(NOT_EXAM_KEY);
+    } catch {
+      return null;
+    }
+  });
+  // 「아니에요」를 누른 회원 — 칸을 안 보인다. 잘못 눌렀어도 공지의 「수험생 할인 보기」(?exam=1)로 오면 다시 보인다.
+  // 수험표를 한 번이라도 낸 회원(반려 포함)은 그대로 보인다(다시 올릴 수 있게).
+  const hiddenForMe = !!campaign && !isStaff && !autoOpen && !status?.claim_status && notExamKey === campaign.key;
   const opened = useRef(false);
   useEffect(() => {
-    if (!autoOpen || opened.current || !status) return;
+    if (!autoOpen || opened.current || !status || hiddenForMe) return;
     if (status.blocked === "proof" || status.blocked === "rejected") {
       opened.current = true;
       setSheet({ productId: null });
     }
-  }, [autoOpen, status]);
-
-  // 「아니에요」 — 이번에 앱을 연 동안 접기
-  const [notExam, setNotExam] = useState(() => {
-    try {
-      return window.sessionStorage.getItem("153promo:not-exam") === "1";
-    } catch {
-      return false;
-    }
-  });
+  }, [autoOpen, status, hiddenForMe]);
 
   if (!campaign || promo.length === 0) return null;
 
@@ -183,11 +189,11 @@ const ExamPromoCard = ({ products, branch, isStaff, pass, onBuy, autoOpen, busy,
 
   // 가격표는 수험표를 낸 회원(확인 중 · 확인됨 · 할인 받음)과 코치진에게만
   const gated = !isStaff && (!status || needProof);
-  if (gated && notExam) return null;
+  if (gated && hiddenForMe) return null;
   const sayNotExam = () => {
-    setNotExam(true);
+    setNotExamKey(campaign.key);
     try {
-      window.sessionStorage.setItem("153promo:not-exam", "1");
+      window.localStorage.setItem(NOT_EXAM_KEY, campaign.key);
     } catch {
       /* 저장이 막혀도 이번 화면은 접힌다 */
     }

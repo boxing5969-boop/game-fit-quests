@@ -68,6 +68,9 @@ export function pickExamCampaign(
   return opts.isStaff ? open[0] ?? null : null;
 }
 
+/** 「아니에요」를 누른 행사 — 이 기기에 기억해 그 행사 동안 다시 묻지 않는다 */
+export const NOT_EXAM_KEY = "153promo:not-exam";
+
 /** 행사 상품인가 — 일반 가격표 · 가입 화면에서는 빼고, 수험생 칸에서만 보인다 */
 export const isPromoProduct = (p: { promo?: string | null }) => !!p.promo;
 
