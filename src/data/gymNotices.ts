@@ -15,6 +15,19 @@ import type { GymNotice } from "@/lib/gymNotices";
 import { BOXRAW_CODE, BOXRAW_LINK } from "@/data/boxraw";
 
 const SEOLLEUNG = ["153복싱짐 선릉역점"] as const;
+/** 153복싱짐 네 지점 — 전 지점 행사(대회 단체 참가 등) */
+const ALL_153 = ["153복싱짐 선릉역점", "153복싱짐 칠금점", "153복싱짐 잠실점", "153복싱짐 역삼점"] as const;
+/** NO KO NO WIN 대회 카드 1차 · 2차가 같이 쓰는 줄(차수 · 마감 줄만 다르다) */
+const NOKONOWIN_CARD = {
+  branches: ALL_153,
+  tag: "대회 신청",
+  kicker: "1월 23일 토요일 전국 생활체육 대회",
+  hook: ["153복싱짐 전 지점,", "같이 대회 나가요"],
+  proofs: ["경기는 1분 30초 2라운드예요", "153 코치가 세컨으로 함께 가요", "생활체육으로 운동하면 나갈 수 있어요"],
+  ease: "QR 찍고 1분이면 신청 끝나요",
+  visual: { kind: "event", badge: "NO KO NO WIN", date: "1월 23일 토", time: "오전 9시", sub: "서울과기대 체육관", name: "NO KO NO WIN 대회" },
+  qr: { path: "/events/nokonowin", caption: ["대회 신청", "바로 가기"] },
+} as const;
 
 export const GYM_NOTICES: readonly GymNotice[] = [
   // ⓪ 서민제 선수 방문 — 날짜 12/4 → 12/11(2026-12-02 밤 대표님 「이번주 금요일이 아니라 다음주 금요일이랴」) (2026-12-02 대표님 「이번주 금요일에 국가대표 복싱선수 서민재 선수가 방문해서 저녁에 회원님들과 함께 운동도 하고
@@ -47,6 +60,15 @@ export const GYM_NOTICES: readonly GymNotice[] = [
       photoAlt: "서민제 선수",
     },
   },
+  // ⓪-1 NO KO NO WIN 전국 생활체육 복싱 대회 · 153복싱짐 전 지점 단체 참가 신청 (2026-12-07 대표님 「이대회 153복싱짐 전지점 참가하려고하는데
+  //    참가신청 받자 … 사이니지 공지사항에 올리고 마이복서 153 앱에도 공지하자」 · 작업판 myboxer:events-nokonowin)
+  //    요강: 2027-01-23(토) 오전 9시 · 서울과학기술대학교 체육관 · 1분 30초 2라운드. 대표님 결정: 코치가 세컨으로 동행 ·
+  //    참가비 10만원(대회 참가비 1차 5만원 · 2차 6만원 + 대회 참가 비용, 남으면 돌려줌) — TV 에는 금액을 쓰지 않는다('원' 금액 금칙 · 금액은 신청 페이지에).
+  //    QR = 정적 신청 페이지 public/events/nokonowin(로그인 없이 · 지점별 명단 · DB event_entries · 문서 81).
+  //    12/7~12/9 = 1차 카드(서민제 선수 공지가 행사 자리라 일반 칸 · 그동안 5장 상한에 걸려 수강권 결제 공지가 잠시 빠진다)
+  //    → 12/10~1/3 = 2차 카드. 서민제 공지가 끝나는 12/12 부터 다른 공지 2개마다 한 번(행사 자리).
+  { ...NOKONOWIN_CARD, id: "20261207-nokonowin-r1", from: "2026-12-07", until: "2026-12-09", answer: "1차 신청은 12월 9일 수요일까지" },
+  { ...NOKONOWIN_CARD, id: "20261210-nokonowin-r2", from: "2026-12-10", until: "2027-01-03", repeatEvery: 2, answer: "2차 신청은 1월 3일 일요일까지" },
   // ① 체육관 소식 — 샤워실 보일러 (대표님 말: 최신형 · 린나이 · 대용량 · 온수 끊김 해결 — 그 밖의 사양은 쓰지 않는다)
   {
     id: "20261126-shower-boiler",

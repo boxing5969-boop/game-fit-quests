@@ -25,6 +25,10 @@
 /kwsa   /kwsa/index.html   200
 /kwsa/  /kwsa/index.html   200
 
+# NO KO NO WIN 대회 · 153복싱짐 전 지점 단체 참가 신청 (2026-12-07 · 정적 HTML, 로그인 없이 · 운영진 명단은 ?admin=1 · 문서 81)
+/events/nokonowin   /events/nokonowin/index.html   200
+/events/nokonowin/  /events/nokonowin/index.html   200
+
 # 앱 밖 공개 링크 — 회원이 연 영상 (2026-12-03 · 정적 HTML → Edge sparvid-public · 문서 64)
 # 대상은 /watch/ (끝 '/') — /watch/index.html 로 쓰면 Pages 가 그 주소를 /watch/ 로 308 보내 버려 이 줄이 안 먹고 SPA 로 떨어진다(12/3 확인)
 /watch/*   /watch/   200

@@ -201,6 +201,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [78 캐릭터 1단계 — 성장하는 캐릭터(핸드랩 → 글러브 → 리그 스트랩 → 오라 · 불꽃 · 그날 한마디) · TV 입장 캐릭터 크게 + 사진 작게(아이 회원 사진 없이) · 운동 끝 인증 카드 · 코치 칭찬 선물(칭호 6개 · 하루 5번)](docs/features/78-캐릭터-1단계.md) — `src/lib/characterGrowth.ts` · `src/lib/coachGift.ts` · `src/components/character/`
 - [79 캐릭터 2단계 — 153 시즌 패스(무료 · 시즌 1 12/7~1/31) · 주간 보스(지점 목표 attendance · 5분 크론) · 승리 포즈 · 기념 칭호(생일 · 100일 · 첫 스파링) · TV 입장음(지점마다 켜기)](docs/features/79-캐릭터-2단계.md) — `src/lib/season153.ts` · `src/components/character/SeasonPassTab.tsx` · `src/lib/entranceSound.ts`
 - [80 생활건강체육진흥회 제휴 — 진흥회 회원 전용 가입 링크(/kwsa → /signup?partner=kwsa · 결제 단계 없음 · 명단 promo_roster) · 수강권 화면 MOU 용품(풀세트 10만 · 글러브 세트 5만 · 운동복 · 락카 3개월) · 결제되면 운동복 · 락카 기간 자동](docs/features/80-생활건강체육진흥회-제휴.md) — `src/lib/kwsaPromo.ts` · `src/components/membership/KwsaAddOnCard.tsx` · `public/kwsa/index.html`
+- [81 대회 참가 신청 — NO KO NO WIN 전 지점 단체 참가 · 정적 신청 페이지 /events/nokonowin(로그인 없이 · 운영진 명단 ?admin=1) · DB event_entries · TV 카드 · 153OS 문자 · 앱 공지](docs/features/81-대회-참가-신청.md) — `public/events/nokonowin/index.html` · `supabase/migrations/20261207105434_event_entries_nokonowin.sql`
 
 ### Supabase 연결
 

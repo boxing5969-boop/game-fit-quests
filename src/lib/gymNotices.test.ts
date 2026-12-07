@@ -111,14 +111,40 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(gymNoticesFor(` ${SUNREUNG} `, TODAY)).toHaveLength(5);
   });
 
-  it("12월 2~11일 선릉역점: 서민제 선수 방문이 다른 공지 2개마다 한 번 · 나머지 5장 모두 돌고 · 12월 12일부터 원래대로", () => {
+  it("12월 2~11일 선릉역점: 서민제 선수 방문이 다른 공지 2개마다 한 번 · 12월 12일부터는 대회 신청이 그 자리", () => {
     expect(gymNoticesFor(SUNREUNG, "2026-12-01").map((n) => n.tag)[0]).toBe("샤워실");
     expect(gymNoticesFor(SUNREUNG, "2026-12-02").map((n) => n.tag)).toEqual([
       "선수 방문", "샤워실", "BOXRAW", "선수 방문", "성향 검사", "복싱 타이머", "선수 방문", "수강권 결제",
     ]);
     expect(gymNoticesFor(SUNREUNG, "2026-12-11").map((n) => n.tag)[0]).toBe("선수 방문");
-    expect(gymNoticesFor(SUNREUNG, "2026-12-12").map((n) => n.tag)).toEqual(["샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
+    expect(gymNoticesFor(SUNREUNG, "2026-12-12").map((n) => n.tag)).toEqual([
+      "대회 신청", "샤워실", "BOXRAW", "대회 신청", "성향 검사", "복싱 타이머", "대회 신청", "수강권 결제",
+    ]);
+    expect(gymNoticesFor(SUNREUNG, "2027-01-04").map((n) => n.tag)).toEqual(["샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
     expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-03")).toEqual([]);
+  });
+
+  it("NO KO NO WIN 대회 신청 — 네 지점 · 12/7~12/9 1차 · 12/10~1/3 2차 · QR 은 정적 신청 페이지 · TV 에 금액 없음", () => {
+    const at = (branch: string, day: string) => gymNoticesFor(branch, day).filter((n) => n.tag === "대회 신청");
+    for (const b of [SUNREUNG, "153복싱짐 칠금점", "153복싱짐 잠실점", "153복싱짐 역삼점"]) {
+      expect(at(b, "2026-12-06")).toEqual([]);
+      expect(at(b, "2026-12-07").map((n) => n.id)).toEqual(["20261207-nokonowin-r1"]);
+      expect(at(b, "2026-12-09")[0]?.answer).toContain("1차 신청");
+      expect(at(b, "2026-12-10")[0]?.id).toBe("20261210-nokonowin-r2");
+      expect(at(b, "2027-01-03")[0]?.answer).toContain("2차 신청");
+      expect(at(b, "2027-01-04")).toEqual([]);
+    }
+    // 12/7~12/9 선릉역점: 서민제 공지(행사 자리) 뒤 일반 칸 첫째 — 5장 상한에 수강권 결제가 잠시 빠진다
+    expect(gymNoticesFor(SUNREUNG, "2026-12-08").map((n) => n.tag)).toEqual([
+      "선수 방문", "대회 신청", "샤워실", "선수 방문", "BOXRAW", "성향 검사", "선수 방문", "복싱 타이머",
+    ]);
+    // 다른 지점은 대회 카드 한 장만
+    expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-20").map((n) => n.tag)).toEqual(["대회 신청"]);
+    const card = GYM_NOTICES.find((n) => n.id === "20261210-nokonowin-r2")!;
+    expect(card.qr?.path).toBe("/events/nokonowin");
+    expect(noticeQrUrl(card.qr!.path)).toBe(`${APP_ORIGIN}/events/nokonowin?from=tv-notice`);
+    expect(card.repeatEvery).toBe(2);
+    expect(allText(card).join(" ")).not.toMatch(/\d+\s*만?\s*원/);
   });
 
   it("공지가 5장보다 많으면 분마다 이어서 돈다 — 8장 순서를 공지 분 두 번에 걸쳐 빠짐없이", () => {
