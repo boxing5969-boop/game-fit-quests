@@ -405,7 +405,7 @@ const SignupApply = () => {
   const finishExisting = (membershipActive: boolean) => {
     // 진흥회 회원 — 얼굴 출석 사진 · MOU 용품 칸이 있는 수강권 화면으로 (2026-12-07)
     if (partnerKwsa) {
-      toast.success("진흥회 회원 가입 완료! 얼굴 출석 사진을 등록해 주세요 🥊");
+      toast.success("진흥회 회원 가입 완료! 얼굴 사진 한 장을 등록해 주세요 🥊");
       navigate("/membership?kwsa=1", { replace: true });
       return;
     }

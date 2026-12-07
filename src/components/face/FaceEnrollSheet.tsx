@@ -6,10 +6,12 @@
  *   · 사진은 휴대폰 밖으로 나가지 않는다 — face-api(키오스크와 같은 0.22.2)로 특징값(숫자 128개)만 만들어 face-enroll 로.
  *   · 얼굴이 원 안에 맞고 정면이면 저절로 찍힌다. 4초가 지나도 안 찍히면 「지금 찍기」.
  *   · 찍는 순간 0.3초 동안 화면 3개를 보고 평균 하나만 보낸다(그사이 다른 얼굴이 섞이면 다시). 만 14세 · 같은 얼굴 · 하루 5번은 서버가 막는다.
+ *   · 진흥회 명단 회원(broj)은 「출입문(브로제이)에도 등록」에 따로 동의하면 같은 순간의 정면 한 장(정사각형 JPEG)을
+ *     broj_photo_submit 으로 보낸다 — 클로드가 브로제이 프로필 사진(= 출입문 얼굴 인식)에 올린 뒤 바로 지운다 (2026-12-07 · 문서 80).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Loader2, ScanFace, ShieldCheck, X } from "lucide-react";
+import { CheckCircle2, DoorOpen, Loader2, ScanFace, ShieldCheck, X } from "lucide-react";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import {
   FACE_BURST,
@@ -28,6 +30,8 @@ import {
 } from "@/lib/faceEnroll";
 import { loadFaceApi, type FaceApiLite } from "@/lib/faceApiLoader";
 import { FACE_KEY, enrollFace } from "@/services/faceEnrollService";
+import { BROJ_CONSENT_LINES, BROJ_PHOTO_QUALITY, outputSize, squareCrop, type FaceBox } from "@/lib/brojPhoto";
+import { BROJ_KEY, submitBrojPhoto } from "@/services/brojPhotoService";
 import { cn } from "@/lib/utils";
 
 type Step = "consent" | "camera" | "saving" | "done" | "error";
@@ -35,9 +39,32 @@ type Step = "consent" | "camera" | "saving" | "done" | "error";
 interface Props {
   branchName?: string | null;
   onClose: () => void;
+  /** 진흥회 명단 회원 — 「출입문(브로제이)에도 등록」 동의 칸을 보인다 */
+  broj?: boolean;
+  /** 「출입문 사진 보내기」로 열었을 때 — 글을 출입문 쪽으로 */
+  brojFocus?: boolean;
 }
 
-const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
+/** 지금 화면에서 얼굴 둘레 정사각형 JPEG 한 장 (실패하면 null — 얼굴 등록은 그대로 간다) */
+function grabPhoto(v: HTMLVideoElement, box: FaceBox): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    try {
+      const c = squareCrop(box, v.videoWidth, v.videoHeight);
+      const out = outputSize(c.size);
+      const canvas = document.createElement("canvas");
+      canvas.width = out;
+      canvas.height = out;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(null);
+      ctx.drawImage(v, c.sx, c.sy, c.size, c.size, 0, 0, out, out);
+      canvas.toBlob((b) => resolve(b), "image/jpeg", BROJ_PHOTO_QUALITY);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false }: Props) => {
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>("consent");
   const [agree, setAgree] = useState(false);
@@ -47,6 +74,9 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
   const [flash, setFlash] = useState(false);
   const [manual, setManual] = useState(false);
   const [error, setError] = useState("");
+  const [brojAgree, setBrojAgree] = useState(false);
+  const brojAgreeRef = useRef(false);
+  const [brojResult, setBrojResult] = useState<"" | "sent" | string>("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const faRef = useRef<FaceApiLite | null>(null);
@@ -63,12 +93,23 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
   }, []);
   useEffect(() => stopCamera, [stopCamera]);
 
-  const save = useCallback(async (embs: number[][]) => {
+  const save = useCallback(async (embs: number[][], photo: Blob | null) => {
     setStep("saving");
     stopCamera();
     try {
       await enrollFace(embs);
       await qc.invalidateQueries({ queryKey: FACE_KEY });
+      // 출입문(브로제이) 사진 — 얼굴 등록이 된 뒤에만 · 실패해도 얼굴 등록은 끝난 것
+      if (brojAgreeRef.current) {
+        try {
+          if (!photo) throw new Error("사진이 제대로 찍히지 않았어요. 다시 등록해서 보내 주세요.");
+          await submitBrojPhoto(photo);
+          setBrojResult("sent");
+        } catch (e) {
+          setBrojResult((e as Error)?.message || "출입문 사진을 보내지 못했어요.");
+        }
+        await qc.invalidateQueries({ queryKey: BROJ_KEY });
+      }
       setStep("done");
     } catch (e) {
       setError((e as Error)?.message || "등록하지 못했어요. 잠시 뒤에 다시 해 주세요.");
@@ -85,6 +126,7 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
     setFlash(true);
     window.setTimeout(() => setFlash(false), 180);
     const frames: number[][] = [];
+    let photoP: Promise<Blob | null> | null = null;
     try {
       for (let i = 0; i < FACE_BURST; i++) {
         if (i > 0) await new Promise((r) => window.setTimeout(r, FACE_BURST_GAP_MS));
@@ -93,6 +135,8 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
           .withFaceLandmarks()
           .withFaceDescriptor();
         if (det?.descriptor) frames.push(Array.from(det.descriptor));
+        // 출입문 사진은 처음 잡힌 얼굴 화면 한 장
+        if (brojAgreeRef.current && !photoP && det?.detection?.box) photoP = grabPhoto(v, det.detection.box);
       }
     } catch {
       // 감지 도중 오류(그래픽 끊김 등) — 굳지 않게 다시 찍을 수 있는 상태로 (2026-12-03 검수)
@@ -108,7 +152,7 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
       setHint("혼자 화면에 나오게 하고 잠깐 멈춰 주세요");
       return;
     }
-    void save([avg]);
+    void (async () => save([avg], photoP ? await photoP : null))();
   }, [save]);
 
   // 카메라 + 모델 + 인식 고리
@@ -119,7 +163,9 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
     (async () => {
       try {
         // 카메라 약속을 따로 들고 있다가, 모델 받기가 실패해도 켜진 카메라를 끈다 (2026-12-03 검수 — 카메라가 켜진 채 남던 것)
-        const camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        // 출입문 사진까지 보내면 조금 더 선명하게(브로제이 얼굴 인식용)
+        const hi = brojAgreeRef.current;
+        const camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: hi ? 1280 : 640 }, height: { ideal: hi ? 960 : 480 } }, audio: false });
         let fa: Awaited<ReturnType<typeof loadFaceApi>>;
         try {
           fa = await loadFaceApi();
@@ -173,6 +219,8 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
   }, [step, capture, stopCamera]);
 
   const restart = () => {
+    brojAgreeRef.current = broj && brojAgree;
+    setBrojResult("");
     takenRef.current = false;
     stableRef.current = 0;
     setError("");
@@ -191,7 +239,7 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
       >
         <div className="flex items-center justify-between">
           <p id="face-enroll-title" className="flex items-center gap-2 text-title font-black text-foreground">
-            <ScanFace className="h-5 w-5 text-primary" aria-hidden /> 얼굴 출석 등록
+            <ScanFace className="h-5 w-5 text-primary" aria-hidden /> {brojFocus ? "출입문 얼굴 사진 보내기" : "얼굴 출석 등록"}
           </p>
           {step !== "saving" && (
             <button type="button" onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-muted-foreground active:scale-95">
@@ -203,7 +251,9 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
         {step === "consent" && (
           <div className="mt-3 space-y-3">
             <p className="text-body leading-relaxed text-foreground">
-              {branchName ? `${branchName} ` : ""}키오스크 앞에 서면 얼굴만으로 출석돼요. 정면 사진 한 장이면 끝나요.
+              {broj
+                ? `${branchName ? `${branchName} ` : ""}키오스크 출석과 출입문을 얼굴로 해요. 정면 사진 한 장이면 끝나요.`
+                : `${branchName ? `${branchName} ` : ""}키오스크 앞에 서면 얼굴만으로 출석돼요. 정면 사진 한 장이면 끝나요.`}
             </p>
             <div className="space-y-2 rounded-xl bg-muted/50 p-3.5">
               <p className="flex items-center gap-1.5 text-label font-bold text-foreground">
@@ -219,6 +269,24 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 h-5 w-5 accent-primary" />
               <span className="text-body font-bold text-foreground">얼굴 특징값 수집 · 이용에 동의해요</span>
             </label>
+            {broj && (
+              <>
+                <div className="space-y-2 rounded-xl bg-primary/5 p-3.5 ring-1 ring-primary/20">
+                  <p className="flex items-center gap-1.5 text-label font-bold text-foreground">
+                    <DoorOpen className="h-4 w-4 text-primary" aria-hidden /> 출입문 얼굴 인식 사진 등록 동의 (선택)
+                  </p>
+                  {BROJ_CONSENT_LINES.map((l) => (
+                    <p key={l.label} className="text-label leading-relaxed text-muted-foreground">
+                      <b className="text-foreground">{l.label}</b> · {l.text}
+                    </p>
+                  ))}
+                </div>
+                <label className="flex items-start gap-2.5 rounded-xl border border-border px-3.5 py-3">
+                  <input type="checkbox" checked={brojAgree} onChange={(e) => setBrojAgree(e.target.checked)} className="mt-0.5 h-5 w-5 accent-primary" />
+                  <span className="text-body font-bold text-foreground">출입문(브로제이)에도 같은 사진을 등록해요</span>
+                </label>
+              </>
+            )}
             <button
               type="button"
               disabled={!agree}
@@ -263,7 +331,11 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
                 지금 찍기
               </button>
             )}
-            <p className="text-center text-micro text-muted-foreground">사진은 저장하지 않아요. 얼굴 특징값(숫자)만 암호화해서 보내요.</p>
+            <p className="text-center text-micro text-muted-foreground">
+              {brojAgreeRef.current
+                ? "출입문 등록용 정면 사진 1장만 체육관에 보내요. 브로제이에 등록하면 바로 지워요."
+                : "사진은 저장하지 않아요. 얼굴 특징값(숫자)만 암호화해서 보내요."}
+            </p>
           </div>
         )}
 
@@ -279,6 +351,14 @@ const FaceEnrollSheet = ({ branchName, onClose }: Props) => {
             <CheckCircle2 className="h-12 w-12 text-primary" aria-hidden />
             <p className="text-title font-black text-foreground">등록했어요</p>
             <p className="text-body leading-relaxed text-muted-foreground">다음 출석부터 키오스크 앞에서 얼굴만 보여 주세요.</p>
+            {brojResult === "sent" && (
+              <p className="rounded-xl bg-primary/5 px-3 py-2.5 text-label leading-relaxed text-foreground">
+                출입문 사진도 보냈어요. 체육관이 출입문에 등록하면 수강권 화면에 「출입문 등록 끝」으로 보여요.
+              </p>
+            )}
+            {brojResult !== "" && brojResult !== "sent" && (
+              <p className="rounded-xl bg-muted px-3 py-2.5 text-label leading-relaxed text-foreground">{brojResult}</p>
+            )}
             <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl bg-primary py-3.5 text-body font-black text-primary-foreground active:scale-[0.99]">
               확인
             </button>

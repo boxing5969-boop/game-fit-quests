@@ -25,7 +25,7 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     title: "진흥회 회원 전용 가입 링크 · MOU 용품",
     lines: [
       "진흥회 명단에 있는 번호만 결제 없이 바로 가입돼요",
-      "가입하면 얼굴 출석 사진 · MOU 용품 칸이 바로 열려요",
+      "가입하면 얼굴 사진 한 장으로 출석 · 출입문까지 · MOU 용품 칸",
       "운동복 · 락카를 고르면 운동 시작일부터 3개월로 적혀요",
     ],
     link: { to: "/membership", label: "수강권 화면" },
