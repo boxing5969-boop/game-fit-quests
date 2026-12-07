@@ -20,6 +20,31 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261208-broj-auto",
+    date: "2026-12-08",
+    title: "앱 결제 → 데스크 프로그램 자동 입력",
+    lines: [
+      "선릉 앱 결제는 07~23시 매시간 12분에 브로제이로 들어가요",
+      "관리자 「앱 결제」 칸 줄마다 브로제이 상태 · 데스크 확인 표시",
+      "락카 번호는 첫날 데스크에서 정해 주세요",
+    ],
+    link: { to: "/admin?tab=app_pays", label: "앱 결제 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
+    id: "20261208-door-photo",
+    date: "2026-12-08",
+    title: "출입문 얼굴 사진 · 주5회 5개월 운동복",
+    lines: [
+      "얼굴 등록할 때 동의하면 같은 사진이 출입문에도 등록돼요",
+      "앱에서 결제한 수강권은 데스크에 따로 말하지 않아도 돼요",
+      "주5회 5개월 수강권에는 운동복 5개월이 함께 들어가요",
+    ],
+    link: { to: "/membership", label: "수강권 화면" },
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261207-kwsa-partner",
     date: "2026-12-07",
     title: "진흥회 회원 전용 가입 링크 · MOU 용품",

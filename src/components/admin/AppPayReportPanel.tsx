@@ -6,10 +6,12 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { ChevronRight, CreditCard, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { translateError } from "@/lib/errorMessages";
 import { cn } from "@/lib/utils";
+import { brojEntryView, type BrojEntryLite, type BrojTone } from "@/lib/brojEntry";
 import {
   APP_PAY_PERIODS,
   APP_PAY_STATUS,
@@ -51,6 +53,15 @@ const STATUS_CLS: Record<AppPayStatus, string> = {
   sent: "bg-muted text-muted-foreground",
 };
 
+// 브로제이 자동 입력 한 줄 (2026-12-08 · lib/brojEntry.ts)
+const BROJ_CLS: Record<BrojTone, string> = {
+  ok: "text-primary",
+  wait: "text-muted-foreground",
+  warn: "text-amber-600",
+  bad: "text-destructive",
+  muted: "text-muted-foreground",
+};
+
 async function loadAppPays(period: AppPayPeriod): Promise<AppPayRow[]> {
   const from = appPayFrom(period);
   const to = appPayTo(period);
@@ -71,14 +82,20 @@ async function loadAppPays(period: AppPayPeriod): Promise<AppPayRow[]> {
     });
   const ids = orders.map((o) => o.id);
   const users = [...new Set(orders.map((o) => o.user_id))];
-  const [itemsRes, profRes] = await Promise.all([
+  const [itemsRes, profRes, brojRes] = await Promise.all([
     ids.length
       ? sb.from("payment_order_items").select("order_id, kind, product_name, months, amount, start_date, end_date, reverted_at").in("order_id", ids)
       : Promise.resolve({ data: [] }),
     users.length
       ? supabase.from("profiles").select("user_id, name, nickname, phone_number").in("user_id", users)
       : Promise.resolve({ data: [] }),
+    // 브로제이 자동 입력 결과 — 관리자만 읽힌다(RLS) · 못 읽으면 그 줄은 비워 둔다
+    ids.length
+      ? sb.from("broj_entries").select("order_id, status, note, entered_at, attempts, cancel_noticed_at").in("order_id", ids)
+      : Promise.resolve({ data: [] }),
   ]);
+  const broj = new Map<string, BrojEntryLite>();
+  for (const e of (brojRes.data ?? []) as (BrojEntryLite & { order_id: string })[]) broj.set(e.order_id, e);
   const prof = new Map<string, { name: string | null; nickname: string | null; phone_number: string | null }>();
   for (const p of (profRes.data ?? []) as { user_id: string; name: string | null; nickname: string | null; phone_number: string | null }[]) prof.set(p.user_id, p);
   const items = (itemsRes.data ?? []) as {
@@ -104,6 +121,7 @@ async function loadAppPays(period: AppPayPeriod): Promise<AppPayRow[]> {
       card: o.appr_card,
       approval: o.appr_num,
       paidByOther: !!o.paid_by && o.paid_by !== o.user_id,
+      broj: broj.get(o.id) ?? null,
       items: items
         .filter((i) => i.order_id === o.id)
         .sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9))
@@ -125,8 +143,22 @@ const AppPayReportPanel = () => {
   const [period, setPeriod] = useState<AppPayPeriod>("month");
   const [branch, setBranch] = useState<string>("all");
   const [showPending, setShowPending] = useState(false);
+  const [resolving, setResolving] = useState<string | null>(null);
 
   const q = useQuery({ queryKey: ["admin-app-pays", period], queryFn: () => loadAppPays(period), staleTime: 30_000 });
+
+  // 데스크가 브로제이에 직접 넣었을 때 — 그 줄을 「입력 끝」으로 (DB broj_entry_resolve · 관리자만)
+  const resolveBroj = async (orderId: string) => {
+    setResolving(orderId);
+    const { data, error } = await sb.rpc("broj_entry_resolve", { p_order: orderId });
+    setResolving(null);
+    if (error || !data?.ok) {
+      toast.error(error ? translateError(error) : "이미 바뀐 줄이에요 · 새로고침해 주세요");
+      return;
+    }
+    toast.success("브로제이 입력 끝으로 바꿨어요");
+    void q.refetch();
+  };
 
   const branches = useMemo(() => [...new Set((q.data ?? []).map((r) => r.branch).filter(Boolean))].sort(), [q.data]);
   // 기간을 바꿔 고른 지점이 목록에서 빠지면 「전 지점」으로 (2026-12-03 검수 — 선택칸이 숨으면 빠져나올 수 없던 것)
@@ -210,7 +242,9 @@ const AppPayReportPanel = () => {
         <p className="py-8 text-center text-label text-muted-foreground">이 기간에 앱 결제가 없어요</p>
       ) : (
         <ul className="space-y-2">
-          {rows.map((r) => (
+          {rows.map((r) => {
+            const bv = brojEntryView(r.broj, { status: r.status, branch: r.branch, paidAt: r.paidAt });
+            return (
             <li key={r.id}>
               <button
                 onClick={() => navigate(`/manager/member/${r.userId}`)}
@@ -239,6 +273,12 @@ const AppPayReportPanel = () => {
                   {(r.items.length ? r.items.map(itemLine) : [r.productName]).map((line, i) => (
                     <p key={i} className="text-label text-foreground">{line}</p>
                   ))}
+                  {bv && (
+                    <p className={cn("text-micro font-bold", BROJ_CLS[bv.tone])}>
+                      {bv.label}
+                      {bv.note && <span className="block font-normal text-muted-foreground">{bv.note}</span>}
+                    </p>
+                  )}
                   <p className="flex items-center justify-between text-micro text-muted-foreground">
                     <span>
                       {r.mileageUsed > 0 ? `마일리지 ${won(r.mileageUsed)} 사용 · ` : ""}
@@ -251,8 +291,18 @@ const AppPayReportPanel = () => {
                   </p>
                 </div>
               </button>
+              {bv?.canResolve && (
+                <button
+                  onClick={() => void resolveBroj(r.id)}
+                  disabled={resolving === r.id}
+                  className="mt-1 w-full rounded-xl bg-secondary px-3 py-2 text-micro font-bold text-secondary-foreground active:scale-[0.99] disabled:opacity-60"
+                >
+                  {resolving === r.id ? "바꾸는 중..." : "데스크가 브로제이에 넣었어요"}
+                </button>
+              )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>

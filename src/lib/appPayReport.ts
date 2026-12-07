@@ -6,6 +6,8 @@
  *   · 결제 대기(sent)는 기본으로 숨긴다(결제선생 링크만 만든 것 · 대부분 결제 안 함). 예전 모의 시험 주문(TEST-…)은 뺀다.
  *   숫자 · 글은 여기 한 곳 — 화면은 components/admin/AppPayReportPanel.tsx.
  */
+import type { BrojEntryLite } from "./brojEntry";
+
 export type AppPayStatus = "paid" | "canceled" | "sent";
 export type AppPayPeriod = "today" | "week" | "month" | "last_month" | "three_months" | "all";
 
@@ -50,6 +52,8 @@ export interface AppPayRow {
   /** 보호자 등 다른 사람이 대신 결제 */
   paidByOther: boolean;
   items: AppPayItem[];
+  /** 브로제이 자동 입력 결과(선릉역점 · 문서 82) — 아직 없으면 null */
+  broj?: BrojEntryLite | null;
 }
 
 const KST = 9 * 3600_000;
