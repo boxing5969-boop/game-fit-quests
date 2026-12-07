@@ -20,6 +20,7 @@ import RenewalStoryCard from "@/components/attendance/RenewalStoryCard";
 import { ptTicketView, rentalUseRows } from "@/lib/gymTicketInfo";
 import MembershipProducts from "@/components/MembershipProducts";
 import FaceEnrollCard from "@/components/face/FaceEnrollCard";
+import KwsaAddOnCard from "@/components/membership/KwsaAddOnCard";
 
 interface MReq {
   id: string;
@@ -82,6 +83,8 @@ const MembershipPage = () => {
 
   const [requests, setRequests] = useState<MReq[]>([]);
   const [paidReturn, setPaidReturn] = useState(false);
+  // 생활건강체육진흥회 전용 링크로 가입하고 막 들어옴(?kwsa=1) — 얼굴 출석 · MOU 용품 칸을 강조 (2026-12-07)
+  const [kwsaReturn] = useState(() => searchParams.get("kwsa") === "1");
   const [modal, setModal] = useState<null | "hold" | "transfer" | "refund">(null);
   // 환불 창 1장째 = 「환불 전에 확인해 주세요」(손해액 + 홀딩 · 양도 대안, 한 번만) → 2장째 = 신청서 (2026-11-30)
   const [refundStep, setRefundStep] = useState<"check" | "form">("check");
@@ -322,7 +325,12 @@ const MembershipPage = () => {
         )}
 
           {/* 얼굴 출석 등록 — 얼굴 키오스크 지점 · 153OS 준비됨일 때만 보인다 (2026-12-01 대표님 「수강권 등록할때 … 사진찍어서 … 153os에 바로 등록되게」) */}
-          {(hasMembership || paidReturn) && <FaceEnrollCard highlight={paidReturn} />}
+          {(hasMembership || paidReturn || kwsaReturn) && (
+            <FaceEnrollCard highlight={paidReturn || kwsaReturn} highlightTitle={kwsaReturn && !paidReturn ? "가입 완료! 얼굴 출석 사진을 등록해 주세요" : undefined} />
+          )}
+
+          {/* 생활건강체육진흥회 회원 전용 MOU 용품 — 진흥회 명단에 있는 회원만 보인다 (2026-12-07 대표님) */}
+          <KwsaAddOnCard highlight={kwsaReturn} />
 
           {/* 수강권 결제 — 회원: 상품 결제하기 / 관장·마스터: 상품 관리 */}
           <MembershipProducts />

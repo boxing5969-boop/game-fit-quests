@@ -12,7 +12,8 @@ import { FACE_KEY, revokeFace, useFaceEnrollStatus } from "@/services/faceEnroll
 import FaceEnrollSheet from "@/components/face/FaceEnrollSheet";
 import { cn } from "@/lib/utils";
 
-const FaceEnrollCard = ({ highlight = false }: { highlight?: boolean }) => {
+// highlightTitle — 결제 없이 가입한 진흥회 회원(?kwsa=1)은 「결제 완료」 대신 이 글 (2026-12-07)
+const FaceEnrollCard = ({ highlight = false, highlightTitle }: { highlight?: boolean; highlightTitle?: string }) => {
   const qc = useQueryClient();
   const { data: s } = useFaceEnrollStatus();
   const [open, setOpen] = useState(false);
@@ -44,7 +45,7 @@ const FaceEnrollCard = ({ highlight = false }: { highlight?: boolean }) => {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-body font-black text-foreground">
-              {s.enrolled ? "얼굴 출석 등록됨" : highlight ? "결제 완료! 얼굴 출석도 등록할까요?" : "얼굴 출석 등록"}
+              {s.enrolled ? "얼굴 출석 등록됨" : highlight ? (highlightTitle ?? "결제 완료! 얼굴 출석도 등록할까요?") : "얼굴 출석 등록"}
             </p>
             <p className="mt-0.5 text-label leading-relaxed text-muted-foreground">
               {s.minor

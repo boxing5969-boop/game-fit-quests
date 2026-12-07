@@ -70,8 +70,10 @@ const GuardianPaySheet = ({ kid, onClose }: Props) => {
     [productsQ.data, branch],
   );
   const regular = list.filter((p) => !isPromoProduct(p));
-  const promoState = info.data?.promos[0] ?? null;
-  const openKey = info.data?.promos.find((x) => x.blocked === null)?.key ?? null;
+  // 수강권 행사(수험생)만 본다 — 용품만 파는 행사(진흥회 MOU · 2026-12-07)는 이 창과 상관없다
+  const promoKeys = new Set(list.filter((p) => isPromoProduct(p)).map((p) => p.promo));
+  const promoState = info.data?.promos.find((x) => promoKeys.has(x.key)) ?? null;
+  const openKey = info.data?.promos.find((x) => x.blocked === null && promoKeys.has(x.key))?.key ?? null;
   const promo = openKey ? list.filter((p) => p.promo === openKey) : [];
   const examOpts = [...examOptions(promo, regular, "주5회"), ...examOptions(promo, regular, "주3회")];
   const hasPromoProducts = list.some((p) => isPromoProduct(p));

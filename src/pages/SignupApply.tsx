@@ -15,6 +15,10 @@
 //   수강권 선택 맨 위에 「수험생이세요?」 — 수험생 상품을 고르면 수험표 사진이 꼭 있어야 한다. 계정이 생긴 뒤 사진을 올리고
 //   (본인 폴더만 올릴 수 있어서) 수험표 신청을 넣은 다음 결제창으로 — 결제 함수 앞 DB 트리거가 수험표 · 기간 · 지점 · 한 사람 한 번을 다시 본다.
 //   일반 수강권 목록에는 행사 상품이 안 보인다.
+// 생활건강체육진흥회 전용 링크(2026-12-07 대표님 · ?partner=kwsa · 안내 페이지 /kwsa): 진흥회 회원은 수강료를 진흥회에서 이미 내고 온다.
+//   브로제이에 3개월(12/23~3/22)을 먼저 넣어 두면 동기화로 앱 계정이 생겨 있으므로 「기존 회원」 길로 끝난다(결제 · 승인 없음).
+//   지점은 선릉역점으로 채워 두고, 체육관 등록이 아직 안 보이면(new) 수강권 결제로 넘기지 않고 「진흥회 명단 확인」 안내만.
+//   가입이 끝나면 /membership?kwsa=1 — 얼굴 출석 사진 등록 · MOU 용품 칸(lib/kwsaPromo · KwsaAddOnCard).
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -39,6 +43,7 @@ import {
 } from "@/lib/examPromo";
 import { fetchPromoCampaigns, submitExamProof } from "@/services/examPromoService";
 import { GUARDIAN_SELF_PATH } from "@/lib/guardian";
+import { KWSA_BRANCH, KWSA_NOT_FOUND_TEXT, KWSA_START_TEXT, KWSA_TITLE, isKwsaPartner } from "@/lib/kwsaPromo";
 
 const AGREEMENT_VERSION = "2026-06";
 const toFakeEmail = (id: string) => `${id.toLowerCase().trim()}@153rankup.app`;
@@ -86,6 +91,8 @@ const STEPS_EXISTING = ["계정 정보", "추가 정보", "규정 동의"];
 const SignupApply = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  // 생활건강체육진흥회 전용 링크로 왔나 (?partner=kwsa · 2026-12-07)
+  const partnerKwsa = isKwsaPartner(location.search);
   // 첫 화면 「다니고 있어요 → 기록을 찾았어요 → 아이디 · 비밀번호 만들기」(2026-11-22)에서 넣은 정보 — 다시 묻지 않게 채워 둔다.
   //   판정은 그대로 '다음'에서 서버가 다시 한다(이 값을 믿지 않는다).
   const prefill = (() => {
@@ -115,10 +122,13 @@ const SignupApply = () => {
   // 다닐 지점 — 소셜 로그인 회원은 이미 고른 지점이 목록에 있으면 그대로, 아니면 직접 고른다
   const [branch, setBranch] = useState<string>(() => {
     const mine = (profile as { branch_name?: string | null } | null)?.branch_name ?? "";
-    return SIGNUP_BRANCHES.some((b) => b.name === mine) ? mine : "";
+    if (SIGNUP_BRANCHES.some((b) => b.name === mine)) return mine;
+    // 진흥회 링크 — 선릉역점 프로그램이라 지점을 채워 둔다
+    return partnerKwsa && SIGNUP_BRANCHES.some((b) => b.name === KWSA_BRANCH) ? KWSA_BRANCH : "";
   });
   const offline = isOfflinePayBranch(branch);
-  const steps = memberMode === "existing" ? STEPS_EXISTING : offline ? STEPS_NEW_OFFLINE : STEPS_NEW;
+  // 진흥회 링크는 결제 단계가 아예 없다 — 어떤 길로도 수강권 결제 화면에 닿지 않게
+  const steps = memberMode === "existing" || partnerKwsa ? STEPS_EXISTING : offline ? STEPS_NEW_OFFLINE : STEPS_NEW;
   const lastStep = steps.length;
 
   // 계정
@@ -220,6 +230,12 @@ const SignupApply = () => {
       }
       if (r.status === "need_sms") {
         setSmsAsk({ masked: r.phoneMasked ?? null, resume: "next" });
+        return false;
+      }
+      // 진흥회 링크인데 체육관 등록이 아직 안 보임 — 수강권 결제로 넘기지 않는다(진흥회에서 이미 결제하고 온다)
+      if (partnerKwsa && r.status === "new") {
+        setMemberMode("new");
+        setErr(KWSA_NOT_FOUND_TEXT);
         return false;
       }
       if (r.status === "new" || r.status === "existing") {
@@ -387,6 +403,12 @@ const SignupApply = () => {
   // 기존 회원 가입 완료 — 결제 없이. 이용 중인 수강권이 확인되지 않는 회원(만료·기록 없음)은
   // 수강권 탭으로 안내한다(결제는 강요하지 않는다).
   const finishExisting = (membershipActive: boolean) => {
+    // 진흥회 회원 — 얼굴 출석 사진 · MOU 용품 칸이 있는 수강권 화면으로 (2026-12-07)
+    if (partnerKwsa) {
+      toast.success("진흥회 회원 가입 완료! 얼굴 출석 사진을 등록해 주세요 🥊");
+      navigate("/membership?kwsa=1", { replace: true });
+      return;
+    }
     if (membershipActive) {
       toast.success("기존 회원 확인 완료! 결제 없이 가입됐어요 🥊");
       navigate("/home", { replace: true });
@@ -496,7 +518,11 @@ const SignupApply = () => {
           setStep(1);
           setRegisteredPhone(true);
         }
-        // 그사이 기존 회원 계정이 없어졌다면 일반 가입(수강권 선택)으로 이어 간다.
+        // 그사이 기존 회원 계정이 없어졌다면 일반 가입(수강권 선택)으로 이어 간다 — 진흥회 링크는 처음으로 돌려보낸다.
+        if (r.status === "new" && partnerKwsa) {
+          setStep(1);
+          return setErr(KWSA_NOT_FOUND_TEXT);
+        }
         if (r.status === "new") setMemberMode("new");
         return setErr(r.error || "가입을 진행할 수 없어요. 지점 데스크에 문의해 주세요.");
       }
@@ -524,8 +550,8 @@ const SignupApply = () => {
           <ArrowLeft className="h-5 w-5 text-secondary-foreground" />
         </button>
         <div>
-          <h1 className="text-heading font-bold text-foreground">{existing ? "기존 회원 앱 가입" : "신규 회원 가입 신청"}</h1>
-          <p className="text-label text-muted-foreground">{branch ? branch : "다니실 지점을 골라 주세요"}</p>
+          <h1 className="text-heading font-bold text-foreground">{partnerKwsa ? "진흥회 회원 앱 가입" : existing ? "기존 회원 앱 가입" : "신규 회원 가입 신청"}</h1>
+          <p className="text-label text-muted-foreground">{partnerKwsa ? KWSA_TITLE : branch ? branch : "다니실 지점을 골라 주세요"}</p>
         </div>
       </div>
 
@@ -546,7 +572,11 @@ const SignupApply = () => {
             <Check className="h-3.5 w-3.5" />
           </span>
           <p className="text-label leading-relaxed text-foreground">
-            <b className="text-primary">기존 회원으로 확인됐어요.</b> 수강권 결제 없이 가입이 끝나요. 레벨·출석·수강권 기록도 그대로 이어져요.
+            {partnerKwsa ? (
+              <><b className="text-primary">진흥회 회원으로 확인됐어요.</b> 수강권은 이미 결제돼 있어서 결제 없이 가입이 끝나요. 운동은 {KWSA_START_TEXT}부터예요.</>
+            ) : (
+              <><b className="text-primary">기존 회원으로 확인됐어요.</b> 수강권 결제 없이 가입이 끝나요. 레벨·출석·수강권 기록도 그대로 이어져요.</>
+            )}
           </p>
         </div>
       )}
@@ -554,15 +584,26 @@ const SignupApply = () => {
       {/* STEP 1 — 계정 */}
       {step === 1 && (
         <div className="space-y-3">
+          {/* 생활건강체육진흥회 전용 링크 (2026-12-07) — 결제 없이 가입 · 이름 · 번호는 진흥회에 신청한 그대로 */}
+          {partnerKwsa && (
+            <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+              <p className="text-body font-bold text-foreground">🥊 진흥회 3개월 회원 가입</p>
+              <p className="mt-0.5 text-label leading-relaxed text-muted-foreground">
+                수강권은 진흥회에서 이미 결제하셨어요. <b className="text-foreground">진흥회에 신청한 이름 · 휴대폰 번호</b>로 가입하면 결제 없이 바로 끝나요. 운동은 {KWSA_START_TEXT}부터예요.
+              </p>
+            </div>
+          )}
           {/* 학부모 길 (2026-11-30 · 어머님이 이 화면으로 가입해 수강권이 어머님 계정에 들어간 일) */}
-          <button
-            type="button"
-            onClick={() => navigate(GUARDIAN_SELF_PATH)}
-            className="w-full rounded-xl border border-reward/40 bg-reward/10 px-4 py-3 text-left transition-all active:scale-[0.99]"
-          >
-            <span className="block text-body font-bold text-foreground">학부모(엄마 · 아빠)이세요?</span>
-            <span className="mt-0.5 block text-label text-muted-foreground">아이 수강권은 아이 계정에 들어가야 해요. 「자녀가 다니고 있어요」로 가입해 주세요 ›</span>
-          </button>
+          {!partnerKwsa && (
+            <button
+              type="button"
+              onClick={() => navigate(GUARDIAN_SELF_PATH)}
+              className="w-full rounded-xl border border-reward/40 bg-reward/10 px-4 py-3 text-left transition-all active:scale-[0.99]"
+            >
+              <span className="block text-body font-bold text-foreground">학부모(엄마 · 아빠)이세요?</span>
+              <span className="mt-0.5 block text-label text-muted-foreground">아이 수강권은 아이 계정에 들어가야 해요. 「자녀가 다니고 있어요」로 가입해 주세요 ›</span>
+            </button>
+          )}
           {/* 지점 — 선릉역점은 앱 결제, 칠금점은 계좌이체 · 현장 결제 (2026-10-21) */}
           <Field label="다니실 지점">
             <div className="flex gap-2">
@@ -741,6 +782,10 @@ const SignupApply = () => {
         ) : existing ? (
           <button onClick={submitExisting} disabled={submitting} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50">
             {submitting ? "처리 중..." : "가입 완료 (결제 없음)"}
+          </button>
+        ) : partnerKwsa ? (
+          <button onClick={() => { setStep(1); setErr(KWSA_NOT_FOUND_TEXT); }} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98]">
+            처음으로 돌아가 이름 · 번호 다시 확인
           </button>
         ) : offline ? (
           <button onClick={submit} disabled={submitting} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50">

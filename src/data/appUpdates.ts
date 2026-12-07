@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261207-kwsa-partner",
+    date: "2026-12-07",
+    title: "진흥회 회원 전용 가입 링크 · MOU 용품",
+    lines: [
+      "진흥회 명단에 있는 번호만 결제 없이 바로 가입돼요",
+      "가입하면 얼굴 출석 사진 · MOU 용품 칸이 바로 열려요",
+      "운동복 · 락카를 고르면 운동 시작일부터 3개월로 적혀요",
+    ],
+    link: { to: "/membership", label: "수강권 화면" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261206-season1",
     date: "2026-12-06",
     title: "153 시즌 1 · 윈터 링 — 무료 시즌 패스",
