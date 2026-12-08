@@ -18,6 +18,8 @@
  *   (useSetCalendarView — 누르는 순간 바뀌고 실패하면 되돌림). 글 · 검사는 lib/memberEvents.ts.
  *   (업무 체크 · 2026-11-26 · DB 20261126125548_member_check_work.sql) 새 업무 체크만 set_my_check_item 에 p_kind:'work' 를 더 보낸다
  *   (운동 · 고치기는 예전 부름 그대로) · get_my_calendar 항목의 kind 로 운동 · 업무를 가른다(없으면 운동).
+ *   (스케줄러 · 2026-12-08 · DB 20261208103554_member_check_schedule.sql) 저장 = set_my_check_item p_schedule 한 번(매월 · 하루만 · 기간 ·
+ *   주 n번 · 알림) — 옛 서버면 예전 부름 · 하루만 날짜 옮기기 move_my_check_day · 순서 set_my_check_order.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
@@ -29,6 +31,8 @@ import {
   applySticker,
   checkGoalOf,
   checkItemPayload,
+  checkItemSchedulePayload,
+  needsScheduleServer,
   normalizeCalendar,
   type CalState,
   type CheckItemDraft,
@@ -139,6 +143,11 @@ export function useSaveCheckItem() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { draft: CheckItemDraft; id?: string | null; prevIds?: readonly string[]; hadGoal?: boolean }) => {
+      // (12/08 스케줄러) 새 서버 = 언제? · 기간 · 알림 · 주 n번을 한 번에(p_schedule). 옛 서버면 아래 예전 부름으로.
+      const sched = await rpc("set_my_check_item", checkItemSchedulePayload(v.draft, v.id));
+      if (!sched.error) return;
+      if (!isMissingFn(sched.error)) throw new Error(translateError(sched.error, "잠시 뒤 다시 해 주세요"));
+      if (needsScheduleServer(v.draft)) throw new Error("매월 · 하루만 · 기간 · 알림은 잠시 뒤에 쓸 수 있어요");
       const { data, error } = await rpc("set_my_check_item", checkItemPayload(v.draft, v.id));
       if (error) {
         // (업무 체크) 업무 칸이 아직 없는 DB(옛 미리보기) — 운동 체크는 예전 부름이라 그대로 된다
@@ -250,6 +259,30 @@ export function useRemoveCheckItem() {
       if (error) throw new Error(translateError(error, "체크를 빼지 못했어요"));
     },
     onSuccess: () => invalidateBoth(qc),
+  });
+}
+
+/** (12/08 스케줄러) 하루만 체크 날짜 옮기기 — 「내일로」 · 지난 하루만을 오늘로 */
+export function useMoveCheckDay() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { id: string; day: string }) => {
+      const { error } = await rpc("move_my_check_day", { p_id: v.id, p_day: v.day });
+      if (error) throw new Error(isMissingFn(error) ? "잠시 뒤에 쓸 수 있어요" : translateError(error, "잠시 뒤 다시 해 주세요"));
+    },
+    onSettled: () => invalidateBoth(qc),
+  });
+}
+
+/** (12/08 스케줄러) 체크 순서 — 한 종류의 목록 순서 그대로 */
+export function useSetCheckOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids: readonly string[]) => {
+      const { error } = await rpc("set_my_check_order", { p_ids: ids });
+      if (error) throw new Error(isMissingFn(error) ? "잠시 뒤에 쓸 수 있어요" : translateError(error, "잠시 뒤 다시 해 주세요"));
+    },
+    onSettled: () => invalidateBoth(qc),
   });
 }
 

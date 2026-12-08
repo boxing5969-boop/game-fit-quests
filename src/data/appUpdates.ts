@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261208-scheduler-plus",
+    date: "2026-12-08",
+    title: "스케줄러 — 하루만 · 매월 · 기간 · 알림",
+    lines: [
+      "나만의 체크를 오늘 하루만 · 매월 25일 · 12월까지처럼 정해요",
+      "정한 시각에 아직 안 했으면 알림 · 하루만 체크는 내일로 옮겨요",
+      "업무 체크 10개까지 · 순서도 바꿀 수 있어요",
+    ],
+    link: { to: "/scheduler", label: "스케줄러 열기" },
+  },
+  {
     id: "20261208-kwsa-roster",
     date: "2026-12-08",
     title: "진흥회 신청자 관리",

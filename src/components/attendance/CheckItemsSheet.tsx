@@ -11,10 +11,13 @@
  *   (업무 체크 · 2026-11-26 대표님 「운동 체크리스트도 있지만 업무 체크 리스트도 만들수있게 해줘」 · 「다음가자」) 맨 위 [운동 | 업무] —
  *   업무는 5개까지 · 단위 건/통/개/번/분/시간 · 예시 4개 · 처음 요일은 평일. 목록 · 만들기는 고른 종류만(고치기는 만든 종류 그대로).
  *   initialKind = 그날 카드 「업무」 줄에서 열면 업무부터.
+ *   (스케줄러 업그레이드 · 2026-12-08 대표님 「매일 매주 화요일 오늘 하루만 할일인데 매주 체크되게 되어있어서 … 니가 추천하는 모든 기능」)
+ *   언제? = 매일 · 요일 · 주 n번 · 매월(1~31 · 말일) · 하루만(오늘 · 내일 · 날짜) + 기간(시작일 · 끝날) + 알림 시각 · 업무 10개 ·
+ *   하루만 「내일로」 · 지난 하루만(6일 안 · 안 한 것) 「오늘로」 · 순서 바꾸기(목록 위 「순서」). 검사 · 보낼 값 = lib/calendarChecks.
  */
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Check, ChevronRight, Pencil } from "lucide-react";
+import { ArrowDown, ArrowUp, Bell, Check, ChevronRight, Pencil } from "lucide-react";
 
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Switch } from "@/components/ui/switch";
@@ -22,7 +25,11 @@ import { hmLabel } from "@/lib/calendarEvents";
 import {
   CHECK_KINDS,
   CHECK_LABEL_MAX,
+  CHECK_REMIND_DEFAULT,
+  MONTH_LAST,
   checkItemError,
+  effectiveStart,
+  isOnceItem,
   checkMaxOf,
   draftFromItem,
   emptyCheckDraft,
@@ -30,6 +37,7 @@ import {
   itemLabel,
   kindItems,
   kindLabel,
+  kindOf,
   scheduleOf,
   unitsOf,
   type CheckItem,
@@ -45,6 +53,9 @@ import {
   TODO_OPEN_MAX,
   TODO_TITLE_MAX,
   WEEK_GOAL_MAX,
+  addDaysYmd,
+  monthDaysLabel,
+  onceDayLabel,
   scheduleLabel,
   streakParts,
   todoDueLabel,
@@ -59,10 +70,12 @@ import {
 import { PROMISE_WEEK, toggleDay, weekdaysLabel } from "@/lib/promise153";
 import { cn } from "@/lib/utils";
 import {
+  useMoveCheckDay,
   useMyHabits,
   useRemoveCheckItem,
   useRemoveTodo,
   useSaveCheckItem,
+  useSetCheckOrder,
   useSaveTodo,
   useSetCalendarNudge,
   useSetTodoDone,
@@ -83,6 +96,8 @@ export interface CheckItemsSheetProps {
   recap?: CalRecapPref;
   /** (3-1) 휴대폰 캘린더에서 늘 보기(구독 주소) — 서버에 기능이 있을 때만 */
   onOpenFeed?: () => void;
+  /** (12/08) 그날 채운 체크 — 하루만 「내일로」 · 지난 하루만 「오늘로」를 안 한 것에만 */
+  days?: ReadonlyMap<string, { done: readonly string[] }>;
 }
 
 const kstToday = (): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date());
@@ -91,7 +106,32 @@ const SCHEDULES: ReadonlyArray<{ key: CheckSchedule; label: string }> = [
   { key: "daily", label: "매일" },
   { key: "days", label: "요일" },
   { key: "goal", label: "주 n번" },
+  { key: "month", label: "매월" },
+  { key: "once", label: "하루만" },
 ];
+/** (12/08) 매월 고르기 칸 — 1~31 + 말일(32) */
+const MONTH_CELLS: readonly number[] = Array.from({ length: MONTH_LAST }, (_, k) => k + 1);
+const mdShort = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+const WD_KO = ["일", "월", "화", "수", "목", "금", "토"] as const;
+const dayWithWd = (d: string) => {
+  const [y, m, dd] = d.split("-").map(Number);
+  return `${mdShort(d)}(${WD_KO[new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]})`;
+};
+
+/** (12/08) 날짜 칩 — 누르면 휴대폰 날짜 고르기 */
+const DateChip = ({ label, value, min, on, onChange, aria }: { label: string; value: string | null; min: string; on: boolean; onChange: (d: string) => void; aria: string }) => (
+  <label className={cn("relative inline-flex cursor-pointer items-center", chipCls(on))}>
+    {label}
+    <input
+      type="date"
+      value={value ?? ""}
+      min={min}
+      onChange={(e) => e.target.value && onChange(e.target.value)}
+      aria-label={aria}
+      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+    />
+  </label>
+);
 
 const chipCls = (on: boolean) =>
   cn("h-9 rounded-full border px-3 text-label font-bold active:scale-95", on ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-foreground");
@@ -345,7 +385,7 @@ const KIND_COPY: Record<CheckItemKind, { desc: (max: number) => string; placehol
   work: { desc: (max) => `오늘 끝낸 업무를 달력에 체크해요 · ${max}개까지`, placeholder: "예: 보고서 쓰기", target: "5" },
 };
 
-const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", nudge, recap, onOpenFeed }: CheckItemsSheetProps) => {
+const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", nudge, recap, onOpenFeed, days }: CheckItemsSheetProps) => {
   const [kind, setKind] = useState<CheckItemKind>(initialKind);
   const [draft, setDraft] = useState<CheckItemDraft>(() => emptyCheckDraft(initialKind));
   const [editId, setEditId] = useState<string | null>(null);
@@ -353,6 +393,9 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const save = useSaveCheckItem();
   const remove = useRemoveCheckItem();
+  const move = useMoveCheckDay();
+  const order = useSetCheckOrder();
+  const [ordering, setOrdering] = useState(false);
   const nudgeM = useSetCalendarNudge();
   const recapM = useSetWeeklyRecap();
   // (3-4) 이번 주 · 이어 간 주 · 할 일 — 시트를 열 때만 받는다 (함수가 없으면 꺼짐 → 예전 시트 그대로)
@@ -360,8 +403,26 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
   const habits = habitsQ.data?.on ? habitsQ.data : null;
   const today = habits?.today ?? kstToday();
   const habitOf = useMemo(() => new Map<string, HabitItem>((habits?.items ?? []).map((h) => [h.id, h])), [habits]);
-  // (업무 체크) 고른 종류의 체크만 — 운동 3개 · 업무 5개를 따로 센다
-  const shown = useMemo(() => kindItems(items, kind), [items, kind]);
+  // (업무 체크) 고른 종류의 체크만 — 운동 3개 · 업무 10개를 따로 센다 · (12/08) 끝난 하루만 · 기간 체크는 빠진다
+  const shown = useMemo(() => kindItems(items, kind, today), [items, kind, today]);
+  const doneOn = (id: string, day: string) => !!days?.get(day)?.done.includes(id);
+  // (12/08) 지난 하루만 체크 — 6일 안 · 아직 안 한 것만 「오늘로」
+  const missed = useMemo(
+    () =>
+      items.filter(
+        (i) =>
+          i.archivedOn == null &&
+          kindOf(i) === kind &&
+          isOnceItem(i) &&
+          !!i.endOn &&
+          i.endOn < today &&
+          i.endOn >= addDaysYmd(today, -6) &&
+          !days?.get(i.endOn)?.done.includes(i.id),
+      ),
+    [items, kind, today, days],
+  );
+  const editing = editId ? items.find((i) => i.id === editId) ?? null : null;
+  const editStarted = !!editing && effectiveStart(editing) < today;
   const max = checkMaxOf(kind);
   const full = shown.length >= max;
   const showForm = editId != null || !full;
@@ -375,6 +436,7 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
     setEditId(null);
     setError(null);
     setConfirmId(null);
+    setOrdering(false);
   }, [open, initialKind]);
 
   const switchKind = (k: CheckItemKind) => {
@@ -384,6 +446,25 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
     setEditId(null);
     setError(null);
     setConfirmId(null);
+    setOrdering(false);
+  };
+
+  // (12/08) 하루만 날짜 옮기기 — 「내일로」 · 「오늘로」
+  const moveTo = (i: CheckItem, day: string) =>
+    move.mutate(
+      { id: i.id, day },
+      {
+        onSuccess: () => toast.success(`${i.label} · ${day === today ? "오늘로" : day === addDaysYmd(today, 1) ? "내일로" : dayWithWd(day) + "로"} 옮겼어요`),
+        onError: (e) => toast.error((e as Error).message),
+      },
+    );
+  // (12/08) 순서 — 한 칸 위 · 아래
+  const shiftOrder = (idx: number, delta: number) => {
+    const ids = shown.map((i) => i.id);
+    const j = idx + delta;
+    if (j < 0 || j >= ids.length) return;
+    [ids[idx], ids[j]] = [ids[j], ids[idx]];
+    order.mutate(ids, { onError: (e) => toast.error((e as Error).message) });
   };
 
   const set = (patch: Partial<CheckItemDraft>) => {
@@ -392,15 +473,21 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
   };
 
   const submit = async () => {
-    const e = checkItemError(draft);
+    const e = checkItemError(draft, { today, prev: editing });
     if (e) {
       setError(e);
       return;
     }
     try {
-      const prev = editId ? items.find((i) => i.id === editId) : null;
-      await save.mutateAsync({ draft, id: editId, prevIds: items.map((i) => i.id), hadGoal: !!prev?.weekGoal });
-      toast.success(editId ? "체크를 고쳤어요" : `${kindLabel(kind)} 체크를 만들었어요 · 오늘부터 달력에서 체크해요`);
+      await save.mutateAsync({ draft, id: editId, prevIds: items.map((i) => i.id), hadGoal: !!editing?.weekGoal });
+      const sc = scheduleOf(draft);
+      const when =
+        sc === "once" && draft.onceDay
+          ? `${onceDayLabel(draft.onceDay, today)} 체크해요`
+          : draft.start && draft.start > today
+            ? `${mdShort(draft.start)}부터 달력에서 체크해요`
+            : "오늘부터 달력에서 체크해요";
+      toast.success(editId ? "체크를 고쳤어요" : `${kindLabel(kind)} 체크를 만들었어요 · ${when}`);
       setDraft(emptyCheckDraft(kind));
       setEditId(null);
     } catch (err) {
@@ -426,7 +513,7 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
     }
   };
 
-  const busy = save.isPending || remove.isPending;
+  const busy = save.isPending || remove.isPending || move.isPending || order.isPending;
   const hasTarget = draft.target.trim() !== "";
   const goal = draft.goal ?? 3;
 
@@ -442,7 +529,7 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
           <div role="tablist" aria-label="체크 종류" className="grid grid-cols-2 gap-1 rounded-xl bg-muted/70 p-1">
             {CHECK_KINDS.map((k) => {
               const on = kind === k.key;
-              const n = kindItems(items, k.key).length;
+              const n = kindItems(items, k.key, today).length;
               return (
                 <button
                   key={k.key}
@@ -464,18 +551,40 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
             })}
           </div>
 
+          {shown.length > 1 && (
+            <div className="-mb-3 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setOrdering((v) => !v)}
+                aria-pressed={ordering}
+                className="h-8 rounded-full px-3 text-label font-bold text-primary active:opacity-70"
+              >
+                {ordering ? "순서 다 바꿨어요" : "순서 바꾸기"}
+              </button>
+            </div>
+          )}
           {shown.length > 0 && (
             <ul className="divide-y divide-border rounded-2xl border border-border bg-card" aria-label={`지금 있는 ${kindLabel(kind)} 체크`}>
-              {shown.map((i) => {
+              {shown.map((i, idx) => {
                 const h = habitOf.get(i.id);
                 const week = h ? weekLine(h.week) : null;
                 const streak = h ? streakParts(h.nowWeeks, h.bestWeeks) : [];
                 const met = !!h && h.week.goal > 0 && h.week.done >= h.week.goal;
+                // (12/08) 오늘만 체크 · 아직 안 했으면 「내일로」
+                const canPush = isOnceItem(i) && i.startOn === today && !doneOn(i.id, today);
                 return (
                   <li key={i.id} className="flex items-center gap-2 px-4 py-3">
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-body font-bold text-foreground">{itemLabel(i)}</span>
-                      <span className="block text-label text-muted-foreground">{scheduleLabel(i)}</span>
+                      <span className="flex flex-wrap items-center gap-x-1.5 text-label text-muted-foreground">
+                        <span>{scheduleLabel(i, today)}</span>
+                        {i.remindAt && (
+                          <span className="inline-flex items-center gap-0.5 tabular-nums text-foreground">
+                            <Bell className="h-3.5 w-3.5" aria-hidden />
+                            {hmLabel(i.remindAt)}
+                          </span>
+                        )}
+                      </span>
                       {(week || streak.length > 0) && (
                         <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-label font-bold tabular-nums">
                           {week && (
@@ -492,31 +601,92 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
                         </span>
                       )}
                     </span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => {
-                        setEditId(i.id);
-                        setDraft(draftFromItem(i));
-                        setError(null);
-                        setConfirmId(null);
-                      }}
-                      className="h-9 shrink-0 rounded-full bg-muted px-3 text-label font-bold text-foreground active:scale-95 disabled:opacity-50"
-                    >
-                      고치기
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onRemove(i.id)}
-                      className="h-9 shrink-0 rounded-full px-3 text-label font-bold text-muted-foreground active:bg-muted disabled:opacity-50"
-                    >
-                      {confirmId === i.id ? "한 번 더" : "빼기"}
-                    </button>
+                    {ordering ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy || idx === 0}
+                          onClick={() => shiftOrder(idx, -1)}
+                          aria-label={`${i.label} 위로`}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground active:scale-95 disabled:opacity-30"
+                        >
+                          <ArrowUp className="h-4 w-4" aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || idx === shown.length - 1}
+                          onClick={() => shiftOrder(idx, 1)}
+                          aria-label={`${i.label} 아래로`}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground active:scale-95 disabled:opacity-30"
+                        >
+                          <ArrowDown className="h-4 w-4" aria-hidden />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {canPush && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => moveTo(i, addDaysYmd(today, 1))}
+                            className="h-9 shrink-0 rounded-full border border-primary/40 px-3 text-label font-bold text-primary active:scale-95 disabled:opacity-50"
+                          >
+                            내일로
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setEditId(i.id);
+                            setDraft(draftFromItem(i));
+                            setError(null);
+                            setConfirmId(null);
+                          }}
+                          className="h-9 shrink-0 rounded-full bg-muted px-3 text-label font-bold text-foreground active:scale-95 disabled:opacity-50"
+                        >
+                          고치기
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onRemove(i.id)}
+                          className="h-9 shrink-0 rounded-full px-3 text-label font-bold text-muted-foreground active:bg-muted disabled:opacity-50"
+                        >
+                          {confirmId === i.id ? "한 번 더" : "빼기"}
+                        </button>
+                      </>
+                    )}
                   </li>
                 );
               })}
             </ul>
+          )}
+
+          {/* (12/08) 지난 하루만 체크 — 아직 안 한 것(6일 안) · 오늘로 옮기면 다시 목록에 */}
+          {missed.length > 0 && (
+            <section aria-label="지난 하루만 체크" className="rounded-xl bg-muted/60 px-4 py-3">
+              <p className="text-label font-bold text-foreground">지난 하루만 체크</p>
+              <p className="text-label text-muted-foreground">오늘로 옮기면 오늘 달력에서 체크할 수 있어요</p>
+              <ul className="mt-1.5 space-y-1">
+                {missed.map((i) => (
+                  <li key={i.id} className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-body font-bold text-foreground">
+                      {itemLabel(i)}
+                      <span className="ml-1.5 text-label font-normal text-muted-foreground">{i.endOn ? dayWithWd(i.endOn) : ""}</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busy || full}
+                      onClick={() => moveTo(i, today)}
+                      className="h-9 shrink-0 rounded-full border border-primary/40 bg-card px-3 text-label font-bold text-primary active:scale-95 disabled:opacity-40"
+                    >
+                      오늘로
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
 
           {full && editId == null && (
@@ -593,15 +763,24 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
 
               <div>
                 <p className="text-label font-bold text-muted-foreground">언제?</p>
-                {/* (3-4) 매일 · 요일 · 주 n번 — 주 n번은 서버에 기능이 있을 때만 */}
-                <div role="radiogroup" aria-label="언제 체크하나" className={cn("mt-2 grid gap-1 rounded-xl bg-muted/70 p-1", habits ? "grid-cols-3" : "grid-cols-2")}>
-                  {SCHEDULES.filter((sc) => sc.key !== "goal" || !!habits || schedule === "goal").map((sc) => (
+                {/* (3-4) 매일 · 요일 · 주 n번 · (12/08) 매월 · 하루만 — 주 n번 · 매월 · 하루만은 새 서버(습관 기능이 있을 때)만 */}
+                <div
+                  role="radiogroup"
+                  aria-label="언제 체크하나"
+                  className={cn("mt-2 grid gap-1 rounded-xl bg-muted/70 p-1", habits ? "grid-cols-5" : "grid-cols-2")}
+                >
+                  {SCHEDULES.filter((sc) => sc.key === "daily" || sc.key === "days" || !!habits || schedule === sc.key).map((sc) => (
                     <button
                       key={sc.key}
                       type="button"
                       role="radio"
                       aria-checked={schedule === sc.key}
-                      onClick={() => set({ schedule: sc.key })}
+                      onClick={() =>
+                        set({
+                          schedule: sc.key,
+                          ...(sc.key === "once" && !draft.onceDay ? { onceDay: today } : {}),
+                        })
+                      }
                       className={cn(
                         "h-10 rounded-lg text-label font-black transition-all active:scale-[0.98]",
                         schedule === sc.key ? "bg-card text-foreground shadow-elev-1" : "text-muted-foreground",
@@ -651,6 +830,58 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
                     ))}
                   </div>
                 )}
+                {/* (12/08) 매월 — 1~31 · 말일 (여러 날 고를 수 있어요) */}
+                {schedule === "month" && (
+                  <div className="mt-2 grid grid-cols-8 gap-1" role="group" aria-label="매월 며칠">
+                    {MONTH_CELLS.map((n) => {
+                      const on = (draft.monthDays ?? []).includes(n);
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => {
+                            const cur = draft.monthDays ?? [];
+                            set({ monthDays: on ? cur.filter((x) => x !== n) : [...cur, n].sort((a, b) => a - b) });
+                          }}
+                          className={cn(
+                            "flex h-9 items-center justify-center rounded-lg border text-label font-bold tabular-nums active:scale-95",
+                            n === MONTH_LAST && "text-micro",
+                            on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground",
+                          )}
+                        >
+                          {n === MONTH_LAST ? "말일" : n}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {/* (12/08) 하루만 — 오늘 · 내일 · 날짜 */}
+                {schedule === "once" && (
+                  <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="하루만 체크할 날">
+                    {[
+                      { key: "today", label: "오늘", day: today },
+                      { key: "tomorrow", label: "내일", day: addDaysYmd(today, 1) },
+                    ].map((q) => (
+                      <button key={q.key} type="button" aria-pressed={draft.onceDay === q.day} onClick={() => set({ onceDay: q.day })} className={chipCls(draft.onceDay === q.day)}>
+                        {q.label}
+                      </button>
+                    ))}
+                    {(() => {
+                      const custom = !!draft.onceDay && draft.onceDay !== today && draft.onceDay !== addDaysYmd(today, 1);
+                      return (
+                        <DateChip
+                          label={custom && draft.onceDay ? dayWithWd(draft.onceDay) : "날짜"}
+                          value={draft.onceDay ?? null}
+                          min={today}
+                          on={custom}
+                          onChange={(d) => set({ onceDay: d })}
+                          aria="하루만 체크할 날짜 고르기"
+                        />
+                      );
+                    })()}
+                  </div>
+                )}
                 <p className="mt-1.5 text-label text-muted-foreground">
                   {schedule === "goal"
                     ? weekGoalHint(goal)
@@ -658,9 +889,106 @@ const CheckItemsSheet = ({ open, onOpenChange, items, initialKind = "workout", n
                       ? `매주 ${weekdaysLabel(draft.weekdays)} 체크해요`
                       : schedule === "days"
                         ? "체크할 요일을 골라 주세요"
-                        : "매일 체크해요"}
+                        : schedule === "month"
+                          ? (draft.monthDays ?? []).length > 0
+                            ? `매월 ${monthDaysLabel(draft.monthDays ?? [])} 체크해요${(draft.monthDays ?? []).some((x) => x >= 29 && x <= 31) ? " · 그날이 없는 달은 말일에" : ""}`
+                            : "체크할 날짜를 골라 주세요 · 여러 날 고를 수 있어요"
+                          : schedule === "once"
+                            ? draft.onceDay
+                              ? `${onceDayLabel(draft.onceDay, today)} 체크해요 · 지나면 목록에서 정리돼요`
+                              : "체크할 날짜를 골라 주세요"
+                            : "매일 체크해요"}
                 </p>
               </div>
+
+              {/* (12/08) 기간 — 반복 체크의 시작일 · 끝날 (하루만은 그날이 기간) */}
+              {habits && schedule !== "once" && (
+                <div>
+                  <p className="text-label font-bold text-muted-foreground">기간</p>
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="w-7 shrink-0 text-label font-bold text-muted-foreground">시작</span>
+                      {editStarted ? (
+                        <span className="inline-flex h-9 items-center rounded-full bg-muted px-3 text-label font-bold text-muted-foreground">
+                          {editing ? `${mdShort(effectiveStart(editing))}부터` : ""}
+                        </span>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            aria-pressed={!draft.start || draft.start <= today}
+                            onClick={() => set({ start: editing ? today : null })}
+                            className={chipCls(!draft.start || draft.start <= today)}
+                          >
+                            오늘부터
+                          </button>
+                          <DateChip
+                            label={draft.start && draft.start > today ? `${dayWithWd(draft.start)}부터` : "날짜 고르기"}
+                            value={draft.start ?? null}
+                            min={today}
+                            on={!!draft.start && draft.start > today}
+                            onChange={(d) => set({ start: d })}
+                            aria="시작일 고르기"
+                          />
+                        </>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="w-7 shrink-0 text-label font-bold text-muted-foreground">끝</span>
+                      <button type="button" aria-pressed={!draft.end} onClick={() => set({ end: null })} className={chipCls(!draft.end)}>
+                        계속
+                      </button>
+                      <DateChip
+                        label={draft.end ? `${dayWithWd(draft.end)}까지` : "날짜 고르기"}
+                        value={draft.end ?? null}
+                        min={draft.start && draft.start > today ? draft.start : today}
+                        on={!!draft.end}
+                        onChange={(d) => set({ end: d })}
+                        aria="끝날 고르기"
+                      />
+                    </div>
+                  </div>
+                  <p className="mt-1.5 text-label text-muted-foreground">
+                    {draft.end ? "끝날이 지나면 목록에서 정리돼요 · 달력 기록은 그대로" : "끝날을 정하면 그날까지만 체크해요"}
+                  </p>
+                </div>
+              )}
+
+              {/* (12/08) 알림 — 그 시각에 아직 안 했으면 한 번 */}
+              {habits && (
+                <div>
+                  <p className="text-label font-bold text-muted-foreground">알림</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <button type="button" aria-pressed={!draft.remind} onClick={() => set({ remind: null })} className={chipCls(!draft.remind)}>
+                      알림 없음
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!!draft.remind}
+                      onClick={() => set({ remind: draft.remind ?? CHECK_REMIND_DEFAULT })}
+                      className={cn(chipCls(!!draft.remind), "inline-flex items-center gap-1")}
+                    >
+                      <Bell className="h-3.5 w-3.5" aria-hidden />
+                      시각 정하기
+                    </button>
+                    {draft.remind && (
+                      <input
+                        type="time"
+                        step={600}
+                        value={draft.remind}
+                        onChange={(e) => e.target.value && set({ remind: e.target.value.slice(0, 5) })}
+                        aria-label="알림 시각"
+                        className="h-9 rounded-full border border-primary bg-primary/10 px-3 text-label font-bold tabular-nums text-primary focus:outline-none focus:ring-2 focus:ring-primary/40"
+                      />
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-label text-muted-foreground">
+                    {draft.remind
+                      ? `${hmLabel(draft.remind)}에 아직 안 했으면 알려 드려요 · 밤 10시 ~ 아침 8시엔 알림함에만`
+                      : "체크할 날, 정한 시각에 아직 안 했으면 알려 드려요"}
+                  </p>
+                </div>
+              )}
 
               {error && (
                 <p role="alert" className="text-label font-bold text-destructive">

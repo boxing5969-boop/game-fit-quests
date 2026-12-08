@@ -12,7 +12,9 @@ import {
   flexChipLabel,
   fullGoalOf,
   mondayOfYmd,
+  monthDaysLabel,
   normalizeCalTodos,
+  onceDayLabel,
   normalizeHabits,
   scheduleLabel,
   streakLine,
@@ -225,5 +227,29 @@ describe("회원 화면 글 — 쓰지 않는 낱말 (못 · 빠진 · 밀린 ·
       const texts = [...code.matchAll(/["'`]([^"'`\n]*[가-힣][^"'`\n]*)["'`]|>([^<>{}\n]*[가-힣][^<>{}\n]*)</g)].map((m) => m[1] ?? m[2] ?? "");
       expect({ f, hits, mot: texts.filter((t) => t.includes("못")) }).toEqual({ f, hits: [], mot: [] });
     }
+  });
+});
+
+// (12/08 스케줄러) 하루만 · 매월 · 기간 글 · 주 목표의 시작일 · 끝날
+describe("스케줄러 글 · 주 목표 (12/08)", () => {
+  it("언제 체크하나 — 하루만 · 매월 · 기간", () => {
+    const t = "2026-12-08";
+    expect(scheduleLabel({ weekdays: null, weekGoal: null, startOn: t, endOn: t }, t)).toBe("오늘만");
+    expect(scheduleLabel({ weekdays: null, weekGoal: null, startOn: "2026-12-09", endOn: "2026-12-09" }, t)).toBe("내일만");
+    expect(scheduleLabel({ weekdays: null, weekGoal: null, startOn: "2026-12-15", endOn: "2026-12-15" }, t)).toBe("12/15(화)만");
+    expect(scheduleLabel({ weekdays: null, weekGoal: null, monthDays: [10, 25, 32] }, t)).toBe("매월 10 · 25일 · 말일");
+    expect(scheduleLabel({ weekdays: [2], weekGoal: null, startOn: t, endOn: "2026-12-31" }, t)).toBe("매주 화 · 12/31까지");
+    expect(scheduleLabel({ weekdays: null, weekGoal: null, startOn: "2026-12-15", endOn: null }, t)).toBe("매일 · 12/15부터");
+    expect(scheduleLabel({ weekdays: null, weekGoal: null, startOn: "2026-12-01", endOn: null }, t)).toBe("매일"); // 시작한 체크는 시작일을 안 말함
+    expect(monthDaysLabel([32])).toBe("말일");
+    expect(monthDaysLabel([1])).toBe("1일");
+    expect(onceDayLabel("2026-12-15")).toBe("12/15(화)만");
+  });
+
+  it("그 주 목표 — 시작일부터 · 끝날까지만 센다", () => {
+    // 2026-12-07 = 월요일 · 매일 체크가 12/09 시작 · 12/11 끝 → 3일
+    expect(weekGoalOf({ weekdays: null, weekGoal: null, createdOn: "2026-12-01", startOn: "2026-12-09", endOn: "2026-12-11" }, "2026-12-07")).toBe(3);
+    // 주 4번인데 기간이 그 주 2일뿐 → 2
+    expect(weekGoalOf({ weekdays: null, weekGoal: 4, createdOn: "2026-12-01", startOn: "2026-12-12", endOn: null }, "2026-12-07")).toBe(2);
   });
 });

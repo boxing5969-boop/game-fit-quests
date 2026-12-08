@@ -20,6 +20,9 @@
  *     kind = 운동(지금까지 · 3개) · 업무(5개 · 단위 건/통/개/번/분/시간). 업무 칸은 DayCheck.work — 금색 별 · 한 줄(checkProgress) ·
  *     서버 _cal_check_count(저녁 체크 알림 · 일요일 돌아보기)에 세지 않고, 그날 카드에 「업무」 줄로 따로(workProgress).
  *     DB 20261126125548_member_check_work.sql — 서버가 kind 를 안 주면(옛 DB) 모두 운동으로 읽는다.
+ *   · (스케줄러 업그레이드 · 2026-12-08 대표님 「매일 매주 화요일 오늘 하루만 … 니가 추천하는 모든 기능」 · DB 20261208103554_member_check_schedule.sql)
+ *     언제? = 매일 · 요일 · 주 n번 + 매월(monthDays 1~31 · 32 = 말일 · 짧은 달은 말일) + 하루만(startOn = endOn) · 기간(startOn ~ endOn) ·
+ *     알림 시각(remindAt) · 순서(sort) · 업무 10개(끝난 하루만 · 기간은 안 셈). 어느 날의 체크인지 = checkItemOn(서버 _check_item_on 과 같은 식).
  */
 import { weekdayOfYmd } from "@/lib/promise153";
 import { normalizeCalls, normalizeEvents, type CalCall, type CalEvent } from "@/lib/calendarEvents";
@@ -49,6 +52,13 @@ export const CHECK_TARGET_MAX = 9999;
 /** 고칠 수 있는 날 = 오늘부터 이만큼 전까지 (기억해서 적는 기록) */
 export const CHECK_EDIT_DAYS = 6;
 export const CHECK_UNITS = ["번", "분", "라운드", "세트", "km", "개"] as const;
+/** (12/08) 매월 — 1~31 · 32 = 말일 */
+export const MONTH_LAST = 32;
+/** (12/08) 하루만 · 시작일 — 오늘부터 이만큼 안 · 기간은 시작일부터 이만큼 안 (서버와 같다) */
+export const CHECK_START_MAX_DAYS = 366;
+export const CHECK_PERIOD_MAX_DAYS = 731;
+/** (12/08) 알림 시각 처음 값 */
+export const CHECK_REMIND_DEFAULT = "09:00";
 export type CheckUnit = (typeof CHECK_UNITS)[number];
 
 /** (업무 체크) 나만의 체크 종류 — 운동(지금까지 만든 것 · 기본) · 업무 */
@@ -57,17 +67,20 @@ export const CHECK_KINDS: readonly { key: CheckItemKind; label: string }[] = [
   { key: "workout", label: "운동" },
   { key: "work", label: "업무" },
 ];
-/** 업무 체크는 5개까지 (운동은 CHECK_ITEM_MAX 3개 — 따로 센다 · 서버 set_my_check_item 과 같다) */
-export const WORK_ITEM_MAX = 5;
+/** 업무 체크는 10개까지 (12/08 5 → 10 · 운동은 CHECK_ITEM_MAX 3개 — 따로 센다 · 끝난 하루만 · 기간은 안 셈 · 서버 set_my_check_item 과 같다) */
+export const WORK_ITEM_MAX = 10;
 export const WORK_UNITS = ["건", "통", "개", "번", "분", "시간"] as const;
 export type WorkUnit = (typeof WORK_UNITS)[number];
 export const kindOf = (i: { kind?: CheckItemKind | null }): CheckItemKind => (i.kind === "work" ? "work" : "workout");
 export const kindLabel = (k: CheckItemKind): string => (k === "work" ? "업무" : "운동");
 export const checkMaxOf = (k: CheckItemKind): number => (k === "work" ? WORK_ITEM_MAX : CHECK_ITEM_MAX);
 export const unitsOf = (k: CheckItemKind): readonly (CheckUnit | WorkUnit)[] => (k === "work" ? WORK_UNITS : CHECK_UNITS);
-/** 그 종류의 지금 체크 (뺀 것 빼고) */
-export const kindItems = <T extends { kind?: CheckItemKind | null; archivedOn: string | null }>(items: readonly T[], k: CheckItemKind): T[] =>
-  items.filter((i) => i.archivedOn == null && kindOf(i) === k);
+/** 그 종류의 지금 체크 (뺀 것 빼고 · today 를 주면 끝난 하루만 · 기간 체크도 뺀다) — 순서(sort)대로 */
+export const kindItems = <T extends { kind?: CheckItemKind | null; archivedOn: string | null; endOn?: string | null }>(
+  items: readonly T[],
+  k: CheckItemKind,
+  today?: string,
+): T[] => items.filter((i) => i.archivedOn == null && kindOf(i) === k && !(today && i.endOn != null && i.endOn < today));
 
 export type StickerKey =
   | "strong"
@@ -150,6 +163,16 @@ export interface CheckItem {
   archivedOn: string | null;
   /** (업무 체크) 종류 — 없으면 운동 (kindOf) */
   kind?: CheckItemKind;
+  /** (12/08) 시작일 — 없으면 만든 날 */
+  startOn?: string | null;
+  /** (12/08) 끝날(그날까지) — 없으면 계속 · startOn = endOn 이면 하루만 */
+  endOn?: string | null;
+  /** (12/08) 매월 n일 — 1~31 · 32 = 말일 */
+  monthDays?: number[] | null;
+  /** (12/08) 알림 시각 'HH:MM' */
+  remindAt?: string | null;
+  /** (12/08) 목록 순서 */
+  sort?: number | null;
 }
 
 export type JournalVisibility = "branch" | "partners" | "private";
@@ -260,6 +283,11 @@ function normalizeItem(raw: unknown): CheckItem | null {
   const days = Array.isArray(r.weekdays)
     ? [...new Set(r.weekdays.map(int).filter((d): d is number => d != null && d >= 0 && d <= 6))].sort((a, b) => a - b)
     : null;
+  const mdays = Array.isArray(r.month_days)
+    ? [...new Set(r.month_days.map(int).filter((d): d is number => d != null && d >= 1 && d <= MONTH_LAST))].sort((a, b) => a - b)
+    : null;
+  const remind = str(r.remind_at);
+  const sort = int(r.sort);
   return {
     id,
     label,
@@ -270,6 +298,11 @@ function normalizeItem(raw: unknown): CheckItem | null {
     createdOn,
     archivedOn: ymd(r.archived_on),
     kind: str(r.kind) === "work" ? "work" : "workout",
+    startOn: ymd(r.start_on),
+    endOn: ymd(r.end_on),
+    monthDays: mdays && mdays.length > 0 ? mdays : null,
+    remindAt: remind && /^\d{2}:\d{2}/.test(remind) ? remind.slice(0, 5) : null,
+    sort: sort ?? null,
   };
 }
 
@@ -360,12 +393,39 @@ export const itemLabel = (i: Pick<CheckItem, "label" | "target" | "unit">): stri
   i.target != null ? `${i.label} ${n(i.target)}${i.unit ?? ""}` : i.label;
 
 /** 그날의 나만의 체크 — 그날 있던 항목(만든 날부터 · 뺀 날 전까지) 중 그 요일 것 */
+/** (12/08) 시작일 — 없으면 만든 날 */
+export const effectiveStart = (i: Pick<CheckItem, "createdOn" | "startOn">): string => i.startOn ?? i.createdOn;
+/** (12/08) 하루만 체크인가 (시작일 = 끝날) */
+export const isOnceItem = (i: Pick<CheckItem, "startOn" | "endOn">): boolean => !!i.startOn && !!i.endOn && i.startOn === i.endOn;
+/** (12/08) 끝난 체크인가 (끝날이 오늘 전) — 목록에서 빠진다 · 달력 기록은 그대로 */
+export const isEndedItem = (i: Pick<CheckItem, "endOn">, today: string): boolean => !!i.endOn && i.endOn < today;
+/** 그 달의 말일 (28 ~ 31) */
+export const lastDayOfMonth = (day: string): number => {
+  const [y, m] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+};
+
+/**
+ * (12/08) 이 날의 체크인가 — 서버 _check_item_on 과 같은 식: 시작일(없으면 만든 날)부터 · 끝날까지 · 뺀 날 전까지 ·
+ * 고른 요일 · 매월 n일(그 달에 없는 날 · 말일(32)은 말일).
+ */
+export function checkItemOn(i: CheckItem, day: string): boolean {
+  if (!YMD.test(day)) return false;
+  if (day < effectiveStart(i)) return false;
+  if (i.endOn && day > i.endOn) return false;
+  if (i.archivedOn != null && i.archivedOn <= day) return false;
+  if (i.weekdays && !i.weekdays.includes(weekdayOfYmd(day))) return false;
+  if (i.monthDays && i.monthDays.length > 0) {
+    const last = lastDayOfMonth(day);
+    const d = Number(day.slice(8, 10));
+    if (!i.monthDays.some((m) => Math.min(m, last) === d)) return false;
+  }
+  return true;
+}
+
 export function itemsForDay(items: readonly CheckItem[], day: string): CheckItem[] {
   if (!YMD.test(day)) return [];
-  const wd = weekdayOfYmd(day);
-  return items.filter(
-    (i) => i.createdOn <= day && (i.archivedOn == null || i.archivedOn > day) && (i.weekdays == null || i.weekdays.includes(wd)),
-  );
+  return items.filter((i) => checkItemOn(i, day));
 }
 
 export type CheckKind = "gym" | "cheer" | "line" | "growth" | "custom";
@@ -466,7 +526,7 @@ export function applySticker(state: CalState, day: string, sticker: StickerKey |
 
 // ───────────────────────── 나만의 체크 만들기 ─────────────────────────
 /** (3-4) 언제 체크하나 — 매일 · 요일 · 주 n번(아무 날이나) */
-export type CheckSchedule = "daily" | "days" | "goal";
+export type CheckSchedule = "daily" | "days" | "goal" | "month" | "once";
 
 export interface CheckItemDraft {
   label: string;
@@ -481,6 +541,16 @@ export interface CheckItemDraft {
   goal?: number;
   /** (업무 체크) 없으면 운동 */
   kind?: CheckItemKind;
+  /** (12/08) 매월 n일 (schedule 'month') — 1~31 · 32 = 말일 */
+  monthDays?: number[];
+  /** (12/08) 하루만 그날 (schedule 'once') */
+  onceDay?: string | null;
+  /** (12/08) 반복 체크 시작일 — 비우면 오늘부터(새로) · 고칠 땐 그대로 */
+  start?: string | null;
+  /** (12/08) 반복 체크 끝날 — 비우면 계속 */
+  end?: string | null;
+  /** (12/08) 알림 시각 'HH:MM' — 비우면 알림 없음 */
+  remind?: string | null;
 }
 
 /** 새 체크 초안 — 운동은 예전 그대로(매일 · 번) · (업무 체크) 업무는 평일(월~금) · 건 */
@@ -497,9 +567,14 @@ export const draftFromItem = (i: CheckItem): CheckItemDraft => {
     target: i.target != null ? String(i.target) : "",
     unit: units.includes(i.unit ?? "") ? (i.unit as CheckUnit | WorkUnit) : kind === "work" ? "건" : "번",
     weekdays: i.weekdays ?? [],
-    schedule: i.weekGoal ? "goal" : i.weekdays ? "days" : "daily",
+    schedule: isOnceItem(i) ? "once" : i.monthDays?.length ? "month" : i.weekGoal ? "goal" : i.weekdays ? "days" : "daily",
     goal: i.weekGoal ?? 3,
     kind,
+    monthDays: i.monthDays ?? [],
+    onceDay: isOnceItem(i) ? (i.startOn ?? null) : null,
+    start: isOnceItem(i) ? null : (i.startOn ?? null),
+    end: isOnceItem(i) ? null : (i.endOn ?? null),
+    remind: i.remindAt ?? null,
   };
 };
 
@@ -508,8 +583,17 @@ export const scheduleOf = (d: CheckItemDraft): CheckSchedule => d.schedule ?? (d
 
 const tidyLabel = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** 서버(set_my_check_item)와 같은 검사 — 통과하면 null */
-export function checkItemError(d: CheckItemDraft): string | null {
+const addDaysCheck = (day: string, delta: number): string => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+};
+const REMIND_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/**
+ * 서버(set_my_check_item)와 같은 검사 — 통과하면 null.
+ * (12/08) opts.today 를 주면 매월 · 하루만 · 기간 · 알림도 본다 · opts.prev = 고치는 체크(이미 시작했는지 · 그대로 둔 날짜는 지난 날이어도 됨).
+ */
+export function checkItemError(d: CheckItemDraft, opts: { today?: string; prev?: CheckItem | null } = {}): string | null {
   const label = tidyLabel(d.label);
   if (!label) return "체크 이름을 적어 주세요";
   if ([...label].length > CHECK_LABEL_MAX) return "체크 이름은 20자 안으로 적어 주세요";
@@ -523,6 +607,41 @@ export function checkItemError(d: CheckItemDraft): string | null {
   const sc = scheduleOf(d);
   if (sc === "days" && d.schedule === "days" && d.weekdays.length === 0) return "요일을 하나 이상 골라 주세요";
   if (sc === "goal" && !(Number.isInteger(d.goal) && (d.goal as number) >= 1 && (d.goal as number) <= WEEK_GOAL_MAX)) return "주 1번부터 6번까지 골라 주세요";
+  if (sc === "month") {
+    const md = d.monthDays ?? [];
+    if (md.length === 0) return "날짜를 하나 이상 골라 주세요";
+    if (md.some((x) => !Number.isInteger(x) || x < 1 || x > MONTH_LAST)) return "날짜를 다시 골라 주세요";
+  }
+  if (d.remind && !REMIND_RE.test(d.remind)) return "알림 시각을 다시 골라 주세요";
+  const today = opts.today;
+  const prev = opts.prev ?? null;
+  if (sc === "once" && !(d.onceDay && YMD.test(d.onceDay))) return "날짜를 골라 주세요";
+  if (!today || !YMD.test(today)) return null;
+  const started = !!prev && effectiveStart(prev) < today;
+  if (sc === "once") {
+    const day = d.onceDay as string;
+    const changed = !prev || !isOnceItem(prev) || prev.startOn !== day;
+    if (changed && started && !isOnceItem(prev)) return "이미 시작한 체크는 하루만으로 바꿀 수 없어요 — 새로 만들어 주세요";
+    if (changed && started) return "지난 하루만 체크는 「내일로」로 옮겨 주세요";
+    if (changed && day < today) return "날짜는 오늘부터 고를 수 있어요";
+    if (day > addDaysCheck(today, CHECK_START_MAX_DAYS)) return "날짜는 1년 안으로 골라 주세요";
+    return null;
+  }
+  const start = d.start ?? null;
+  const startChanged = start != null && (!prev || start !== (prev.startOn ?? null));
+  if (startChanged && start) {
+    if (started) return "이미 시작한 체크는 시작일을 바꿀 수 없어요 — 새로 만들어 주세요";
+    if (start < today) return "시작일은 오늘부터 고를 수 있어요";
+    if (start > addDaysCheck(today, CHECK_START_MAX_DAYS)) return "시작일은 1년 안으로 골라 주세요";
+  }
+  const end = d.end ?? null;
+  if (end) {
+    const from = start ?? (prev ? effectiveStart(prev) : today);
+    if (end < from) return "끝날은 시작일보다 앞설 수 없어요";
+    const endChanged = !prev || end !== (prev.endOn ?? null);
+    if (endChanged && end < today) return "끝날은 오늘부터 고를 수 있어요";
+    if (end > addDaysCheck(start ?? today, CHECK_PERIOD_MAX_DAYS)) return "기간은 2년 안으로 정해 주세요";
+  }
   return null;
 }
 
@@ -540,6 +659,31 @@ export function checkItemPayload(d: CheckItemDraft, id?: string | null) {
     ...(!id && kindOf(d) === "work" ? { p_kind: "work" as const } : {}),
   };
 }
+
+/**
+ * (12/08) 새 서버 부름 — 언제?(매일 · 요일 · 주 n번 · 매월 · 하루만) · 기간 · 알림을 한 번에(p_schedule).
+ * 하루만 = 시작일 = 끝날 = 그날. 시작일을 비우면 새로 만들 땐 오늘부터 · 고칠 땐 그대로(draftFromItem 이 지금 값을 넣어 둔다).
+ */
+export function checkItemSchedulePayload(d: CheckItemDraft, id?: string | null) {
+  const base = checkItemPayload(d, id);
+  const sc = scheduleOf(d);
+  return {
+    ...base,
+    p_weekdays: sc === "days" ? base.p_weekdays : null,
+    p_schedule: true,
+    p_start: sc === "once" ? (d.onceDay ?? null) : (d.start ?? null),
+    p_end: sc === "once" ? (d.onceDay ?? null) : (d.end ?? null),
+    p_month_days: sc === "month" ? [...new Set(d.monthDays ?? [])].sort((a, b) => a - b) : null,
+    p_week_goal: sc === "goal" ? (d.goal ?? null) : null,
+    p_remind: d.remind || null,
+  };
+}
+
+/** (12/08) 새 서버에만 있는 것을 골랐나 — 매월 · 하루만 · 기간 · 알림 (옛 서버면 저장하지 않고 알린다) */
+export const needsScheduleServer = (d: CheckItemDraft): boolean => {
+  const sc = scheduleOf(d);
+  return sc === "month" || sc === "once" || !!d.start || !!d.end || !!d.remind;
+};
 
 /** (3-4) 저장 뒤 주 n번 — 'goal' 이면 그 수, 'daily' · 'days' 면 비우기(null). 예전 항목에 원래 없었으면 부르지 않아도 된다 */
 export const checkGoalOf = (d: CheckItemDraft): number | null => (scheduleOf(d) === "goal" ? (d.goal ?? null) : null);
