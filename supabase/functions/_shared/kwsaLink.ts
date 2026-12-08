@@ -126,6 +126,16 @@ export interface KwsaBrojEntry {
   attempts: number;
   cancel_noticed_at: string | null;
 }
+/** 진흥회 3개월 브로제이 등록(로봇 · 2026-12-08 대표님 「붙히자」) — promo_roster.broj_* · kwsa_broj_mark */
+export interface KwsaReg {
+  status: "done" | "skipped" | "desk" | "failed";
+  note: string | null;
+  attempts: number;
+  at: string | null;
+  customer: string | null;
+}
+export type KwsaGender = "남성" | "여성";
+export const isGender = (v: unknown): v is KwsaGender => v === "남성" || v === "여성";
 /** MOU 용품 결제 한 건(앱 결제 · 2026-12-08 대표님 「mou 패키지 … 브로제이에 자동으로 입력 해주는 기능도 같이 앱에」) */
 export interface KwsaMou {
   order_id: string;
@@ -149,6 +159,11 @@ export interface KwsaRow {
   link_sent_at: string | null;
   link_error: string | null;
   link_send_count: number;
+  /** 브로제이 신규 등록에 꼭 필요(로봇) */
+  gender: KwsaGender | null;
+  birth_date: string | null;
+  /** 로봇의 브로제이 3개월 등록 결과 — 아직이면 null */
+  reg: KwsaReg | null;
   broj: BrojStep;
   /** 앱 수강권 끝 날짜(브로제이 → 153OS → 앱) */
   membership_end: string | null;
@@ -184,9 +199,14 @@ export const mouNeedsDesk = (m: KwsaMou): boolean =>
 export const coversProgram = (membershipEnd: string | null, start: string): boolean =>
   !!membershipEnd && isIsoDay(membershipEnd.slice(0, 10)) && membershipEnd.slice(0, 10) >= addMonths(start, 2);
 
-/** 회원관리 「할 일」 숫자 */
+/** 브로제이 등록에 사람 손이 필요한가 — 로봇이 데스크로 넘김 · 3번 실패 · 성별이 없어 로봇이 못 넣음(153OS 에 아직 없을 때만) */
+export const regNeedsDesk = (r: Pick<KwsaRow, "broj" | "reg" | "gender">): boolean =>
+  r.broj === "none" &&
+  (r.reg?.status === "desk" || (r.reg?.status === "failed" && r.reg.attempts >= 3) || (!r.reg && !r.gender));
+
+/** 회원관리 「할 일」 숫자 — 로봇이 할 일(브로제이 등록 대기)은 세지 않는다 */
 export function rosterTodo(rows: KwsaRow[]): { needBroj: number; failed: number; ready: number; desk: number; total: number } {
-  const needBroj = rows.filter((r) => r.broj === "none").length;
+  const needBroj = rows.filter(regNeedsDesk).length;
   const failed = rows.filter((r) => r.link_status === "failed").length;
   const ready = rows.filter((r) => r.broj === "ok" && !r.link_status && !r.auto_send).length;
   const desk = rows.reduce((n, r) => n + r.mou.filter(mouNeedsDesk).length, 0);
@@ -194,7 +214,7 @@ export function rosterTodo(rows: KwsaRow[]): { needBroj: number; failed: number;
 }
 export function todoLine(t: { needBroj: number; failed: number; ready: number; desk?: number }): string {
   const out: string[] = [];
-  if (t.needBroj) out.push(`브로제이 등록 ${t.needBroj}명`);
+  if (t.needBroj) out.push(`브로제이 확인 ${t.needBroj}명`);
   if (t.failed) out.push(`문자 실패 ${t.failed}명`);
   if (t.ready) out.push(`링크 보낼 사람 ${t.ready}명`);
   if (t.desk) out.push(`용품 데스크 확인 ${t.desk}건`);

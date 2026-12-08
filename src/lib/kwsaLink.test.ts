@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   addMonths, buildLinkSms, canRemove, canSend, cleanName, coversProgram, defaultStart, fmtPhone, isDaytime, isMobile,
-  koDate, linkFromOs, linkSmsTitle, maskName, mouNeedsDesk, nextSendAt, normPhone, programEnd, rosterTodo, todoLine,
-  type KwsaMou, type KwsaRow,
+  isGender, koDate, linkFromOs, linkSmsTitle, maskName, mouNeedsDesk, nextSendAt, normPhone, programEnd, regNeedsDesk,
+  rosterTodo, todoLine, type KwsaMou, type KwsaReg, type KwsaRow,
 } from "../../supabase/functions/_shared/kwsaLink.ts";
 
 // 지어낸 이름 · 번호만 쓴다
 const row = (p: Partial<KwsaRow> = {}): KwsaRow => ({
   phone: "01000000000", name: "홍길동", start_date: "2026-12-23", note: null, created_at: "2026-12-08T01:00:00Z",
   auto_send: true, link_status: null, link_sched_at: null, link_sent_at: null, link_error: null, link_send_count: 0,
-  broj: "none", membership_end: null, covered: false, joined: false, face: false, door: "none", mou: [], ...p,
+  gender: null, birth_date: null, reg: null, broj: "none", membership_end: null, covered: false, joined: false, face: false, door: "none", mou: [], ...p,
 });
 const mou = (p: Partial<KwsaMou> = {}): KwsaMou => ({
   order_id: "o1", name: "MOU 풀세트", amount: 100000, paid_at: "2026-12-07T12:15:44Z", status: "paid", broj: null, ...p,
@@ -115,8 +115,21 @@ describe("창 규칙", () => {
     ];
     const t = rosterTodo(rows);
     expect(t).toEqual({ needBroj: 1, failed: 1, ready: 1, desk: 1, total: 4 });
-    expect(todoLine(t)).toBe("브로제이 등록 1명 · 문자 실패 1명 · 링크 보낼 사람 1명 · 용품 데스크 확인 1건");
+    expect(todoLine(t)).toBe("브로제이 확인 1명 · 문자 실패 1명 · 링크 보낼 사람 1명 · 용품 데스크 확인 1건");
     expect(todoLine(rosterTodo([row({ broj: "ok", link_status: "sent" })]))).toBe("");
+  });
+  it("브로제이 3개월 등록 — 로봇이 할 일은 할 일 칸에 안 세고, 사람 손이 필요할 때만", () => {
+    const reg = (status: KwsaReg["status"], attempts = 0): KwsaReg => ({ status, note: null, attempts, at: null, customer: null });
+    expect(isGender("남성")).toBe(true);
+    expect(isGender("남")).toBe(false);
+    expect(regNeedsDesk(row({ gender: "여성" }))).toBe(false); // 로봇 대기
+    expect(regNeedsDesk(row())).toBe(true); // 성별 없음 → 로봇이 못 넣음
+    expect(regNeedsDesk(row({ gender: "남성", reg: reg("desk") }))).toBe(true);
+    expect(regNeedsDesk(row({ gender: "남성", reg: reg("failed", 1) }))).toBe(false);
+    expect(regNeedsDesk(row({ gender: "남성", reg: reg("failed", 3) }))).toBe(true);
+    expect(regNeedsDesk(row({ gender: "남성", reg: reg("done") }))).toBe(false);
+    expect(regNeedsDesk(row({ broj: "ok", reg: reg("desk") }))).toBe(false); // 이미 153OS 까지 연결
+    expect(rosterTodo([row({ gender: "여성" }), row({ phone: "01000000009", gender: "남성", reg: reg("done") })]).total).toBe(0);
   });
   it("153OS 문자 상태", () => {
     expect(linkFromOs("pending")).toBe("queued");

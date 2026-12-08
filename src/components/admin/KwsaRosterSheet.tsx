@@ -10,7 +10,7 @@ import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { useKwsaAction, useKwsaRoster, type KwsaAction } from "@/services/kwsaRosterService";
 import KwsaRosterRow from "./KwsaRosterRow";
 import {
-  cleanName, defaultStart, fmtPhone, isMobile, koDate, normPhone, programEnd,
+  cleanName, defaultStart, fmtPhone, isMobile, koDate, normPhone, programEnd, type KwsaGender,
 } from "../../../supabase/functions/_shared/kwsaLink.ts";
 
 const field = "w-full rounded-xl border border-input bg-background px-3 py-2.5 text-body text-foreground outline-none focus:border-primary";
@@ -23,15 +23,22 @@ const AddForm = ({ today, starts, ends, busy, onAdd }: {
   const [phone, setPhone] = useState("");
   const [start, setStart] = useState(defaultStart(today));
   const [note, setNote] = useState("");
+  const [gender, setGender] = useState<KwsaGender | null>(null);
+  const [birth, setBirth] = useState("");
   const [auto, setAuto] = useState(true);
   const okName = !!cleanName(name);
   const okPhone = isMobile(normPhone(phone));
   const okStart = !!start && start >= starts && start <= ends;
+  const okBirth = !birth || (birth >= "1920-01-01" && birth <= today);
+  const ready = okName && okPhone && okStart && !!gender && okBirth;
 
   const submit = async () => {
-    if (!okName || !okPhone || !okStart || busy) return;
-    const done = await onAdd({ action: "add", name: cleanName(name)!, phone: normPhone(phone), start_date: start, note: note.trim() || undefined, auto_send: auto });
-    if (done) { setName(""); setPhone(""); setNote(""); }
+    if (!ready || !gender || busy) return;
+    const done = await onAdd({
+      action: "add", name: cleanName(name)!, phone: normPhone(phone), gender, birth_date: birth || undefined,
+      start_date: start, note: note.trim() || undefined, auto_send: auto,
+    });
+    if (done) { setName(""); setPhone(""); setNote(""); setGender(null); setBirth(""); }
   };
 
   return (
@@ -42,6 +49,21 @@ const AddForm = ({ today, starts, ends, busy, onAdd }: {
         </label>
         <label className="block text-label font-bold text-foreground">휴대폰
           <input value={fmtPhone(phone)} onChange={(e) => setPhone(normPhone(e.target.value))} inputMode="tel" autoComplete="off" placeholder="010-0000-0000" className={`${field} mt-1 tabular-nums`} />
+        </label>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="text-label font-bold text-foreground">성별
+          <div className="mt-1 grid grid-cols-2 gap-1" role="radiogroup" aria-label="성별">
+            {(["남성", "여성"] as const).map((g) => (
+              <button key={g} type="button" role="radio" aria-checked={gender === g} onClick={() => setGender(g)}
+                className={`rounded-xl border py-2.5 text-body font-bold ${gender === g ? "border-primary bg-primary/10 text-primary" : "border-input bg-background text-foreground"}`}>
+                {g}
+              </button>
+            ))}
+          </div>
+        </div>
+        <label className="block text-label font-bold text-foreground">생년월일(선택)
+          <input type="date" value={birth} min="1920-01-01" max={today} onChange={(e) => setBirth(e.target.value)} className={`${field} mt-1`} />
         </label>
       </div>
       <label className="block text-label font-bold text-foreground">시작일
@@ -58,7 +80,7 @@ const AddForm = ({ today, starts, ends, busy, onAdd }: {
       <button
         type="button"
         onClick={submit}
-        disabled={!okName || !okPhone || !okStart || busy}
+        disabled={!ready || busy}
         className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground active:scale-[0.98] disabled:opacity-40"
       >
         {busy && <Loader2 className="h-4 w-4 animate-spin" />} 명단에 넣기
@@ -125,8 +147,8 @@ export const KwsaRosterSheet = ({ open, onClose }: { open: boolean; onClose: () 
               {c && (
                 <>
                   <p className="text-label text-muted-foreground">
-                    번호를 넣으면 MOU 용품 할인 명단에 바로 들어가요. 브로제이에 3개월 등록하면 다음 날 아침(밤 0:05 동기화 뒤) 가입 링크 문자가 가요.
-                    용품 결제는 매시간 12분에 브로제이로 자동 입력돼요.
+                    넣으면 MOU 용품 할인 명단에 바로 들어가요. 브로제이 3개월 등록(계좌이체)은 매시간 12분에 로봇이 하고,
+                    다음 날 아침(밤 0:05 동기화 뒤) 가입 링크 문자가 자동으로 가요. 용품 결제도 매시간 12분에 브로제이로 들어가요.
                   </p>
                   {!c.active ? (
                     <p className="rounded-xl bg-secondary px-3 py-2 text-label text-muted-foreground">진흥회 행사가 끝났어요 · 명단은 볼 수만 있어요</p>

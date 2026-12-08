@@ -3,12 +3,14 @@
 //
 // 회원관리 「진흥회」 창(src/components/admin/KwsaRoster*.tsx)과 30분 크론(kwsa-roster-auto)이 부른다. POST { action, … }
 //   list   : 명단 + 사람마다 진행(브로제이 · 링크 문자 · 앱 가입 · 얼굴 출석 · 출입문 사진 · MOU 용품) + 정원
-//   add    : { name, phone, start_date, note?, auto_send? } → promo_roster. 정원(20)은 DB 트리거가 막는다(ROSTER_FULL).
+//   add    : { name, phone, gender(남성 · 여성), birth_date?, start_date, note?, auto_send? } → promo_roster. 정원(20)은 DB 트리거가 막는다(ROSTER_FULL).
+//            브로제이 3개월 등록은 「브로제이 자동 입력」 로봇이 kwsa_broj_pending 으로 받아 넣는다(대표님 12/08 10:45 「붙히자」 · 신규 등록에 성별 필수).
 //            자동 보내기가 켜져 있고 이미 앱 계정까지 있으면 바로 보낸다.
 //   auto_send : { phone, on } — 자동 보내기 켜기 · 끄기
 //   remove : { phone } — 가입 전 · 용품 결제 전만. 예약된 문자(153OS pending)는 취소
 //   send   : { phone } — 153OS scheduled_messages(회원 1명 · 문자 · 글은 _shared/kwsaLink.ts). 밤 9시 ~ 아침 8시는 아침 8시 예약
 //   broj_resolve : { phone, order_id } — MOU 용품 결제를 데스크가 브로제이에 직접 넣었을 때(데스크 확인 · 실패 → 입력 끝).
+//   reg_resolve  : { phone } — 진흥회 3개월 등록을 데스크가 브로제이에 직접 넣었을 때(로봇 데스크 확인 · 실패 → 넣음).
 //            MOU 용품 결제는 앱 결제라 「브로제이 자동 입력」 로봇(문서 82 · 07~23시 매시간 12분)이 넣는다 — 이 창은 그 결과를 보여 준다.
 //   auto   : (크론 · x-auto-key) 자동 보내기가 켜진 사람 중 브로제이 → 153OS → 앱 계정이 연결된 사람에게 보냄 · 낮(8~21시)만
 // 문자 결과(보냄 · 실패)는 list · auto 때 153OS 에서 읽어 명단 칸에 맞춘다.
@@ -17,9 +19,9 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  KWSA_BRANCH, KWSA_CAMPAIGN, buildLinkSms, canRemove, cleanName, coversProgram, fmtPhone, isDaytime, isIsoDay, isMobile,
-  kstDay, linkFromOs, linkSmsTitle, nextSendAt, normPhone,
-  type DoorStep, type KwsaBrojEntry, type KwsaList, type KwsaMou, type KwsaRow, type LinkStatus,
+  KWSA_BRANCH, KWSA_CAMPAIGN, buildLinkSms, canRemove, cleanName, coversProgram, fmtPhone, isDaytime, isGender, isIsoDay,
+  isMobile, kstDay, linkFromOs, linkSmsTitle, nextSendAt, normPhone,
+  type DoorStep, type KwsaBrojEntry, type KwsaList, type KwsaMou, type KwsaReg, type KwsaRow, type LinkStatus,
 } from "../_shared/kwsaLink.ts";
 
 const cors = {
@@ -158,6 +160,11 @@ async function loadRows({ app, os }: Ctx): Promise<Loaded[]> {
       link_status: (r.link_status ?? null) as LinkStatus | null,
       link_sched_at: r.link_sched_at ?? null, link_sent_at: r.link_sent_at ?? null, link_error: r.link_error ?? null,
       link_send_count: Number(r.link_send_count ?? 0),
+      gender: isGender(r.gender) ? r.gender : null,
+      birth_date: r.birth_date ?? null,
+      reg: r.broj_status
+        ? ({ status: r.broj_status, note: r.broj_note ?? null, attempts: Number(r.broj_attempts ?? 0), at: r.broj_entered_at ?? null, customer: r.broj_customer ?? null } as KwsaReg)
+        : null,
       broj: uid && osByUid.has(uid) ? "ok" : osMemberId ? "os" : "none",
       membership_end: msEnd,
       covered: coversProgram(msEnd, start),
@@ -269,6 +276,9 @@ Deno.serve(async (req) => {
       const name = cleanName(body?.name);
       if (!name) return fail("BAD_NAME", "이름을 확인해 주세요");
       if (!isMobile(phone)) return fail("BAD_PHONE", "휴대폰 번호를 확인해 주세요");
+      if (!isGender(body?.gender)) return fail("BAD_GENDER", "성별을 골라 주세요(브로제이 등록에 필요해요)");
+      const birth = body?.birth_date ? String(body.birth_date) : null;
+      if (birth && (!isIsoDay(birth) || birth < "1920-01-01" || birth > kstDay(ctx.now))) return fail("BAD_BIRTH", "생년월일을 확인해 주세요");
       const camp = await loadCampaign(app);
       if (!camp?.is_active) return fail("CLOSED", "진흥회 행사가 꺼져 있어요");
       const start = String(body?.start_date ?? "");
@@ -277,6 +287,7 @@ Deno.serve(async (req) => {
       const note = String(body?.note ?? "").trim().slice(0, 200) || null;
       const { error } = await app.from("promo_roster").insert({
         campaign_key: KWSA_CAMPAIGN, phone, name, start_date: start, note, added_by: uid, auto_send: body?.auto_send !== false,
+        gender: body.gender, birth_date: birth,
       });
       if (error) {
         if (error.code === "23505") return fail("DUP", "이미 명단에 있는 번호예요");
@@ -312,6 +323,18 @@ Deno.serve(async (req) => {
       await app.from("promo_roster").update({ auto_send: on, updated_at: ctx.now.toISOString() })
         .eq("campaign_key", KWSA_CAMPAIGN).eq("phone", phone);
       return json({ ok: true, message: on ? "자동 보내기를 켰어요" : "자동 보내기를 껐어요", list: await buildList(ctx) });
+    }
+    if (action === "reg_resolve") {
+      // 진흥회 3개월 등록을 데스크가 브로제이에 직접 넣었을 때 — 로봇이 데스크 확인 · 실패로 넘긴 줄만
+      if (!r.reg || (r.reg.status !== "desk" && r.reg.status !== "failed")) return fail("NOT_DESK", "데스크 확인이 필요한 등록이 아니에요");
+      const { data: me } = await app.from("profiles").select("name, nickname").eq("user_id", uid).limit(1).maybeSingle();
+      const who = String(me?.name || me?.nickname || "관리자").trim();
+      const { error } = await app.from("promo_roster").update({
+        broj_status: "done", broj_note: [r.reg.note, `데스크가 넣음(${who})`].filter(Boolean).join(" · ").slice(0, 1000),
+        broj_entered_by: `데스크:${who}`.slice(0, 60), broj_entered_at: ctx.now.toISOString(), updated_at: ctx.now.toISOString(),
+      }).eq("campaign_key", KWSA_CAMPAIGN).eq("phone", phone).in("broj_status", ["desk", "failed"]);
+      if (error) return fail("RESOLVE_FAILED", "저장하지 못했어요: " + error.message);
+      return json({ ok: true, message: "브로제이 등록 끝으로 바꿨어요", list: await buildList(ctx) });
     }
     if (action === "broj_resolve") {
       // MOU 용품 결제를 데스크가 브로제이에 직접 넣었을 때(데스크 확인 · 실패) — 관리자 「앱 결제」 칸 단추와 같은 일

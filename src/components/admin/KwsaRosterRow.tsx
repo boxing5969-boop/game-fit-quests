@@ -1,7 +1,7 @@
 /**
  * 🤝 진흥회 신청자 한 사람 — 누르면 펼쳐진다 (2026-12-08 · docs/features/80)
  *   접힘: 이름 · 번호 · 진행 6칸(브로제이 → 링크 문자 → 앱 가입 → 얼굴 출석 → 출입문 사진 → MOU 용품)
- *   펼침: 칸마다 말로 + MOU 용품 결제의 브로제이 자동 입력 상태(문서 82 로봇) + 단추(링크 보내기 · 글 복사 · 자동 · 빼기)
+ *   펼침: 칸마다 말로 + 브로제이 3개월 등록(로봇) · MOU 용품 결제의 브로제이 자동 입력 상태(문서 82 로봇) + 단추(링크 보내기 · 글 복사 · 자동 · 빼기)
  */
 import { useState } from "react";
 import { ChevronDown, Copy, Loader2, Send } from "lucide-react";
@@ -33,6 +33,22 @@ type Step = { key: string; label: string; tone: BrojTone; detail: string };
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const mouView = (m: KwsaMou) => brojEntryView(m.broj, { status: m.status, branch: KWSA_BRANCH, paidAt: m.paid_at });
 
+/** 153OS 에 아직 없을 때 — 로봇(브로제이 자동 입력 · 매시간 12분)의 3개월 등록 결과 */
+function regStep(r: KwsaRow): Step {
+  const g = r.reg;
+  const sync = "밤 0:05 동기화 뒤 앱 계정이 생기고 다음 날 아침 가입 링크 문자가 가요";
+  if (g?.status === "done") return { key: "broj", label: "브로제이 넣음 · 연결 대기", tone: "wait", detail: `브로제이 3개월 등록 끝${g.at ? ` · ${brojWhen(g.at)}` : ""} — ${sync}${g.note ? ` (${g.note})` : ""}` };
+  if (g?.status === "skipped") return { key: "broj", label: "브로제이에 이미 있음", tone: "wait", detail: `브로제이에 같은 등록이 있어서 건너뜀 — ${sync}${g.note ? ` (${g.note})` : ""}` };
+  if (g?.status === "desk") return { key: "broj", label: "브로제이 · 데스크 확인", tone: "warn", detail: `로봇이 넣지 않았어요: ${g.note ?? "이유 모름"} — 데스크에서 넣고 아래 단추를 눌러 주세요` };
+  if (g?.status === "failed") {
+    return g.attempts >= 3
+      ? { key: "broj", label: "브로제이 3번 실패", tone: "bad", detail: `로봇이 3번 실패했어요: ${g.note ?? ""} — 데스크에서 넣고 아래 단추를 눌러 주세요` }
+      : { key: "broj", label: `브로제이 다시 시도 중 (${g.attempts}/3)`, tone: "warn", detail: `다음 회차(매시간 12분)에 다시 넣어요: ${g.note ?? ""}` };
+  }
+  if (!r.gender) return { key: "broj", label: "브로제이 · 성별 필요", tone: "warn", detail: "브로제이 등록에 성별이 필요해요 — 명단에서 빼고 성별을 골라 다시 넣어 주세요" };
+  return { key: "broj", label: "브로제이 등록 대기", tone: "wait", detail: "매시간 12분(07~23시) 로봇이 브로제이에 3개월 등록을 넣어요(계좌이체 162,000원)" };
+}
+
 export function rowSteps(r: KwsaRow): Step[] {
   const s: Step[] = [];
   if (r.broj === "ok") {
@@ -42,7 +58,7 @@ export function rowSteps(r: KwsaRow): Step[] {
   } else if (r.broj === "os") {
     s.push({ key: "broj", label: "브로제이 · 연결 중", tone: "wait", detail: "브로제이 등록을 받았어요 · 앱 계정 만드는 중(30분 안)" });
   } else {
-    s.push({ key: "broj", label: "브로제이 등록 전", tone: "warn", detail: "브로제이에 3개월 등록하면 밤 0:05 동기화 뒤 앱 계정이 생겨요" });
+    s.push(regStep(r));
   }
 
   const n = r.link_send_count > 1 ? ` (${r.link_send_count}번째)` : "";
@@ -109,6 +125,9 @@ const KwsaRosterRow = ({ row, busy, onAction }: { row: KwsaRow; busy: boolean; o
         <div className="space-y-3 border-t border-border px-4 pb-4 pt-3">
           <p className="text-label text-foreground">
             운동 기간 {koDate(row.start_date)} ~ {koDate(end)}
+            {(row.gender || row.birth_date) && (
+              <span className="block text-muted-foreground">{[row.gender, row.birth_date && `생년월일 ${row.birth_date}`].filter(Boolean).join(" · ")}</span>
+            )}
             {row.note && <span className="block text-muted-foreground">메모 · {row.note}</span>}
           </p>
           <ul className="space-y-1.5">
@@ -116,6 +135,17 @@ const KwsaRosterRow = ({ row, busy, onAction }: { row: KwsaRow; busy: boolean; o
               <li key={s.key} className={cn("text-label", TEXT[s.tone])}>· {s.detail}</li>
             ))}
           </ul>
+
+          {row.broj === "none" && (row.reg?.status === "desk" || row.reg?.status === "failed") && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onAction({ action: "reg_resolve", phone: row.phone })}
+              className="rounded-lg border border-border bg-card px-3 py-1.5 text-label font-bold text-foreground active:scale-95 disabled:opacity-50"
+            >
+              데스크가 브로제이에 3개월 등록을 넣었어요
+            </button>
+          )}
 
           {row.mou.length > 0 && (
             <div className="space-y-2 rounded-xl bg-secondary/60 p-3">
