@@ -1,23 +1,22 @@
 /**
- * 🔁 관리자 대시보드 「브로제이」 칸 — 앱 결제 · 출입문 사진 · 환불 기록을 브로제이에 올리는 자동 연동을 앱에서 켜고 끄고 바로 돌린다
- *   (2026-12-08 대표님 「자동으로 매시간 올라가는걸 마이복서 153에서 통제하고 컨트롤」 · 「수동으로 브로제이에 올리기 버튼 누르면 바로실행」 · 문서 82)
- *   글 · 계산은 lib/brojControl.ts · DB broj_control_get · broj_control_set · broj_run_request · broj_entry_action.
+ * 🔁 관리자 대시보드 「브로제이」 칸 — 앱 결제 · 진흥회 등록 · 출입문 사진 · 환불 기록을 브로제이에 올리는 자동 연동을 앱에서 켜고 끄고 본다
+ *   (2026-12-08 대표님 「자동으로 매시간 올라가는걸 마이복서 153에서 통제하고 컨트롤」 → 13:21 「하루에 두번만 · 오전 7시 · 저녁 11시」 · 「하루 두 번만」 · 문서 82)
+ *   로봇은 매일 07:12 · 23:12 두 번만 깨어나 밀린 것을 모두 넣는다 — 주기 칸 · 「지금 올리기」 단추는 뺐다.
+ *   글 · 계산은 lib/brojControl.ts · DB broj_control_get · broj_control_set · broj_entry_action.
  */
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { RefreshCw, Repeat2, Upload } from "lucide-react";
+import { RefreshCw, Repeat2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { translateError } from "@/lib/errorMessages";
 import { cn } from "@/lib/utils";
 import {
-  BROJ_INTERVALS,
   BROJ_REFUND_MODES,
   brojCounts,
   brojRunLine,
   brojStatusLine,
   type BrojControl,
-  type BrojInterval,
   type BrojRefundMode,
   type BrojTone,
 } from "@/lib/brojControl";
@@ -74,7 +73,7 @@ const BrojControlPanel = () => {
     return true;
   };
 
-  const set = (patch: { p_enabled?: boolean; p_photo_enabled?: boolean; p_interval?: BrojInterval; p_refund_mode?: BrojRefundMode }, ok: string) =>
+  const set = (patch: { p_enabled?: boolean; p_photo_enabled?: boolean; p_refund_mode?: BrojRefundMode }, ok: string) =>
     call("set", "broj_control_set", patch, ok);
 
   if (q.isLoading) return <p className="py-8 text-center text-label text-muted-foreground">불러오는 중...</p>;
@@ -102,7 +101,7 @@ const BrojControlPanel = () => {
         </button>
       </div>
 
-      {/* 지금 상태 + 지금 올리기 */}
+      {/* 지금 상태 · 다음 회차 */}
       <div className="rounded-2xl bg-card p-3 shadow-elev-1">
         <div className="grid grid-cols-4 gap-1 text-center">
           {[
@@ -118,37 +117,16 @@ const BrojControlPanel = () => {
           ))}
         </div>
         <p className={cn("mt-2 text-micro font-bold", BROJ_TONE_CLS[st.tone])}>{st.text}</p>
-        <button
-          onClick={() => void call("run", "broj_run_request", {}, "요청했어요 · 15분 안에 시작해요")}
-          disabled={busy === "run" || c.running}
-          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2.5 text-label font-black text-primary-foreground active:scale-[0.99] disabled:opacity-60"
-        >
-          <Upload className="h-4 w-4" /> {c.running ? "올리는 중..." : busy === "run" ? "요청하는 중..." : "지금 브로제이에 올리기"}
-        </button>
-        <p className="mt-1 text-center text-micro text-muted-foreground">대표님 PC 크롬에서 클로드가 넣어요 · PC가 꺼져 있으면 다음에 켜졌을 때</p>
+        <p className="mt-1 text-micro text-muted-foreground">아침 7:12 · 밤 11:12 하루 두 번, 대표님 PC 크롬에서 클로드가 밀린 것을 모두 넣어요 · PC가 꺼져 있으면 다음 회차에</p>
       </div>
 
       {/* 설정 — 관리자만 바꾼다 */}
       <div className="rounded-2xl bg-card px-3 py-1 shadow-elev-1">
-        <Toggle on={s.enabled} disabled={!admin || busy === "set"} label="앱 결제 자동 입력" desc="수강권 · 락카 · 운동복 결제를 브로제이 현장판매(카드)로"
+        <Toggle on={s.enabled} disabled={!admin || busy === "set"} label="앱 결제 자동 입력" desc="수강권 · 락카 · 운동복 결제(카드) · 진흥회 3개월 등록(계좌이체)을 브로제이 현장판매로"
           onChange={(v) => void set({ p_enabled: v }, v ? "결제 자동 입력을 켰어요" : "결제 자동 입력을 껐어요")} />
         <div className="border-t border-border" />
         <Toggle on={s.photo_enabled} disabled={!admin || busy === "set"} label="출입문 사진 자동 올리기" desc="동의한 회원 얼굴 사진을 브로제이 고객 사진으로"
           onChange={(v) => void set({ p_photo_enabled: v }, v ? "사진 올리기를 켰어요" : "사진 올리기를 껐어요")} />
-        <div className="border-t border-border py-2">
-          <p className="text-label font-bold text-foreground">자동 주기</p>
-          <div className="mt-1.5 flex gap-1.5">
-            {BROJ_INTERVALS.map((it) => (
-              <button key={it.v} disabled={!admin || busy === "set"}
-                onClick={() => void set({ p_interval: it.v }, `${it.label}로 바꿨어요`)}
-                className={cn("flex-1 rounded-full px-2 py-1.5 text-micro font-bold active:scale-95 disabled:opacity-60",
-                  s.interval_min === it.v ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground")}>
-                {it.label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 text-micro text-muted-foreground">아침 7시 ~ 밤 11시 · 할 일이 없으면 바로 끝나요</p>
-        </div>
         <div className="border-t border-border py-2">
           <p className="text-label font-bold text-foreground">앱 결제 취소 → 브로제이 환불 기록</p>
           <div className="mt-1.5 flex gap-1.5">

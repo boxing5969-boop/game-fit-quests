@@ -1,6 +1,6 @@
 /**
  * 브로제이 자동 입력 — 관리자 「앱 결제」 칸 줄마다 상태 한 줄 (2026-12-08 대표님 「개월수에 따라 니가 브로제이에 직접 입력해주는 프로그램」 · 문서 82)
- *   · 클로드 예약 작업(07~23시 매시간 12분 · 대표님 PC 크롬)이 선릉역점 앱 결제를 브로제이 현장판매에 넣고
+ *   · 클로드 예약 작업(매일 07:12 · 23:12 · 대표님 PC 크롬 — 12/08 13:21 대표님 「하루에 두번만」)이 선릉역점 앱 결제를 브로제이 현장판매에 넣고
  *     DB broj_entries 에 결과를 적는다(done 넣음 · skipped 이미 있음 · desk 데스크 확인 · failed 다시 시도 3번까지).
  *   · 데스크가 직접 넣었으면 「데스크가 넣었어요」 → DB broj_entry_resolve.
  */
@@ -9,6 +9,13 @@
 export const BROJ_ENTRY_BRANCH = "153복싱짐 선릉역점";
 /** 이 시각 뒤 결제부터 자동(그 전 결제 3건은 따로 넣음) — DB broj_entry_settings.go_live_at */
 export const BROJ_ENTRY_SINCE = "2026-12-07T16:02:13Z";
+/** 예약 작업이 깨어나는 시각(한국) — 예약 작업 cron `CRON_TZ=Asia/Seoul 12 7,23 * * *` 과 같게 (12/08 13:21 대표님 「오전 7시에 한번 저녁 11시에한번」) */
+export const BROJ_RUN_SLOTS: readonly { h: number; m: number }[] = [
+  { h: 7, m: 12 },
+  { h: 23, m: 12 },
+];
+/** "07:12 · 23:12" */
+export const BROJ_RUN_TIMES = BROJ_RUN_SLOTS.map((s) => `${String(s.h).padStart(2, "0")}:${String(s.m).padStart(2, "0")}`).join(" · ");
 
 export type BrojEntryStatus = "done" | "skipped" | "desk" | "failed";
 
@@ -90,5 +97,5 @@ export function brojEntryView(
   }
   if (o.status !== "paid" || !o.paidAt) return null;
   if (Date.parse(o.paidAt) < Date.parse(BROJ_ENTRY_SINCE)) return null;
-  return { label: "브로제이 입력 대기 · 「브로제이」 칸에서 지금 올리기 가능", tone: "wait", canResolve: false };
+  return { label: `브로제이 입력 대기 · 다음 회차(${BROJ_RUN_TIMES})에 들어가요`, tone: "wait", canResolve: false };
 }

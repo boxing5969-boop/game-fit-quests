@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brojCounts, brojRowView, brojRunLine, brojStatusLine, type BrojEntryFull, type BrojOrder, type BrojSettings } from "./brojControl";
+import { brojCounts, brojNextRun, brojRowView, brojRunLine, brojStatusLine, type BrojEntryFull, type BrojOrder, type BrojSettings } from "./brojControl";
 
 const entry = (p: Partial<BrojEntryFull>): BrojEntryFull => ({
   status: "done", note: null, attempts: 0, entered_at: "2026-12-08T01:00:00Z", entered_by: "클로드·예약", customer: null,
@@ -50,16 +50,29 @@ describe("brojCounts · 상태 줄 · 실행 기록", () => {
     });
     expect(n).toEqual({ wait: 1, desk: 1, refundWait: 1, refundTodo: 1, photos: 3 });
   });
-  it("요청됨 · 진행 중 · 꺼짐 · 다음 회차", () => {
-    expect(brojStatusLine(settings({ run_requested_at: "2026-12-08T02:30:00Z" }), false).text).toContain("15분 안");
+  it("진행 중 · 꺼짐 · 마지막 · 다음 회차(하루 두 번)", () => {
     expect(brojStatusLine(settings({}), true).text).toContain("올리는 중");
     expect(brojStatusLine(settings({ enabled: false, photo_enabled: false, refund_mode: "off" }), false).text).toContain("꺼져");
-    expect(brojStatusLine(settings({}), false, Date.parse("2026-12-08T02:10:00Z")).text).toContain("다음");
-    expect(brojStatusLine(settings({}), false, Date.parse("2026-12-08T15:00:00Z")).text).toContain("밤에는");
+    // 한국 12/8 오전 11:10 → 다음은 그날 밤 11:12
+    expect(brojStatusLine(settings({}), false, Date.parse("2026-12-08T02:10:00Z")).text)
+      .toBe("매일 07:12 · 23:12 · 마지막 12/8 오전 11:00 · 다음 12/8 오후 11:12");
+    // 한국 12/9 0:00 → 다음은 아침 7:12
+    expect(brojStatusLine(settings({}), false, Date.parse("2026-12-08T15:00:00Z")).text).toContain("다음 12/9 오전 7:12");
+    expect(brojStatusLine(settings({ last_run_at: null }), false, Date.parse("2026-12-08T02:10:00Z")).text).toContain("첫 회차");
+    // 「지금 올리기」 요청이 DB 에 남아 있어도 보여 주지 않는다
+    expect(brojStatusLine(settings({ run_requested_at: "2026-12-08T02:30:00Z" }), false, Date.parse("2026-12-08T02:40:00Z")).text).not.toContain("요청");
+  });
+  it("다음 회차 — 07:12 · 23:12(한국)", () => {
+    expect(brojNextRun(Date.parse("2026-12-07T22:11:00Z"))).toBe("2026-12-07T22:12:00.000Z"); // 12/8 07:11 → 07:12
+    expect(brojNextRun(Date.parse("2026-12-07T22:12:00Z"))).toBe("2026-12-08T14:12:00.000Z"); // 07:12 이 되면 → 23:12
+    expect(brojNextRun(Date.parse("2026-12-08T14:12:00Z"))).toBe("2026-12-08T22:12:00.000Z"); // 23:12 → 다음 날 07:12
+    expect(brojNextRun(Date.parse("2026-12-31T15:00:00Z"))).toBe("2026-12-31T22:12:00.000Z"); // 1/1 0:00 → 1/1 07:12
   });
   it("실행 기록 한 줄", () => {
     expect(brojRunLine({ kind: "manual", requested_by: "대표", started_at: "2026-12-08T02:00:00Z", finished_at: "2026-12-08T02:05:00Z", result: { done: 1, photos: 2 }, note: null }))
       .toBe("12/8 오전 11:00 지금 올리기(대표) · 넣음 1 · 사진 2");
     expect(brojRunLine({ kind: "auto", requested_by: null, started_at: "2026-12-08T02:00:00Z", finished_at: "2026-12-08T02:01:00Z", result: {}, note: null })).toContain("할 일 없음");
+    expect(brojRunLine({ kind: "auto", requested_by: null, started_at: "2026-12-08T14:12:00Z", finished_at: "2026-12-08T14:30:00Z", result: { done: 1, kwsa: 2 }, note: null }))
+      .toBe("12/8 오후 11:12 자동 · 넣음 1 · 진흥회 2");
   });
 });

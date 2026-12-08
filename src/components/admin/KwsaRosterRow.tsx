@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ChevronDown, Copy, Loader2, Send } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { brojEntryView, brojWhen, type BrojTone } from "@/lib/brojEntry";
+import { BROJ_RUN_TIMES, brojEntryView, brojWhen, type BrojTone } from "@/lib/brojEntry";
 import type { KwsaAction } from "@/services/kwsaRosterService";
 import {
   KWSA_BRANCH, buildLinkSms, canRemove, canSend, fmtPhone, koDate, mouNeedsDesk, programEnd, shortDate,
@@ -33,7 +33,7 @@ type Step = { key: string; label: string; tone: BrojTone; detail: string };
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const mouView = (m: KwsaMou) => brojEntryView(m.broj, { status: m.status, branch: KWSA_BRANCH, paidAt: m.paid_at });
 
-/** 153OS 에 아직 없을 때 — 로봇(브로제이 자동 입력 · 매시간 12분)의 3개월 등록 결과 */
+/** 153OS 에 아직 없을 때 — 로봇(브로제이 자동 입력 · 매일 07:12 · 23:12)의 3개월 등록 결과 */
 function regStep(r: KwsaRow): Step {
   const g = r.reg;
   const sync = "밤 0:05 동기화 뒤 앱 계정이 생기고 다음 날 아침 가입 링크 문자가 가요";
@@ -43,10 +43,10 @@ function regStep(r: KwsaRow): Step {
   if (g?.status === "failed") {
     return g.attempts >= 3
       ? { key: "broj", label: "브로제이 3번 실패", tone: "bad", detail: `로봇이 3번 실패했어요: ${g.note ?? ""} — 데스크에서 넣고 아래 단추를 눌러 주세요` }
-      : { key: "broj", label: `브로제이 다시 시도 중 (${g.attempts}/3)`, tone: "warn", detail: `다음 회차(매시간 12분)에 다시 넣어요: ${g.note ?? ""}` };
+      : { key: "broj", label: `브로제이 다시 시도 중 (${g.attempts}/3)`, tone: "warn", detail: `다음 회차(${BROJ_RUN_TIMES})에 다시 넣어요: ${g.note ?? ""}` };
   }
   if (!r.gender) return { key: "broj", label: "브로제이 · 성별 필요", tone: "warn", detail: "브로제이 등록에 성별이 필요해요 — 명단에서 빼고 성별을 골라 다시 넣어 주세요" };
-  return { key: "broj", label: "브로제이 등록 대기", tone: "wait", detail: "매시간 12분(07~23시) 로봇이 브로제이에 3개월 등록을 넣어요(계좌이체 162,000원)" };
+  return { key: "broj", label: "브로제이 등록 대기", tone: "wait", detail: `매일 ${BROJ_RUN_TIMES} 로봇이 브로제이에 3개월 등록을 넣어요(계좌이체 162,000원)` };
 }
 
 export function rowSteps(r: KwsaRow): Step[] {
@@ -77,7 +77,7 @@ export function rowSteps(r: KwsaRow): Step[] {
     : { key: "face", label: "얼굴 전", tone: "muted", detail: "얼굴 출석 사진을 아직 올리지 않았어요" });
   const door: Record<KwsaRow["door"], Step> = {
     done: { key: "door", label: "출입문 ✓", tone: "ok", detail: "출입문(브로제이) 얼굴 사진 등록 끝" },
-    received: { key: "door", label: "출입문 사진 받음", tone: "wait", detail: "사진을 받았어요 · 브로제이에 올리는 중(매시간 12분)" },
+    received: { key: "door", label: "출입문 사진 받음", tone: "wait", detail: `사진을 받았어요 · 다음 회차(${BROJ_RUN_TIMES})에 브로제이에 올려요` },
     withdraw: { key: "door", label: "출입문 삭제 요청", tone: "warn", detail: "회원이 출입문 사진 삭제를 요청했어요" },
     none: { key: "door", label: "출입문 전", tone: "muted", detail: "출입문 얼굴 사진을 아직 보내지 않았어요" },
   };

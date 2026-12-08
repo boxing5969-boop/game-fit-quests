@@ -6,6 +6,8 @@
 --   줄마다 다시 시도 · 건너뛰기 · 지난 결제 골라 넣기 · 앱 결제 취소 → 브로제이 환불 기록(관리자 확인 뒤 / 자동 · 끔).
 -- 예약 작업(대표님 PC 크롬)은 15분마다 깨어나 broj_run_begin(열쇠)로 「지금 할 차례인지」 묻고, 아니면 바로 끝난다.
 -- 결제 표(payment_orders)는 읽기만 한다. 새 표 1 · 칸 추가 · 함수 추가/교체(broj_entry_pending · broj_entry_mark 는 같은 모양에 칸만 더함).
+-- 13:21 대표님 「이작업은 하루에 두번만진행하자 오전 7시에 한번 저녁 11시에한번」 → 13:4x 「올려」 · 「하루 두 번만」:
+--   예약 작업은 매일 07:12 · 23:12 에만 깨어난다(cron 12 7,23). 주기 · 「지금 올리기」 칸은 화면에서 뺐다 — interval_min 은 15 로 둔다(손으로 바로 돌려도 막히지 않게).
 
 -- 1) 설정 칸 ───────────────────────────────────────────────────────────
 alter table public.broj_entry_settings
@@ -500,3 +502,6 @@ grant execute on function public.broj_entry_mark(text, uuid, text, text, text, j
 
 -- 지금 상태 맞추기: 주기는 지금처럼 1시간 · 마지막 회차 = 지금(바로 다시 돌지 않게)
 update public.broj_entry_settings set last_run_at = coalesce(last_run_at, now()) where id = 1;
+
+-- 11) 하루 두 번(07:12 · 23:12) — 주기는 화면에서 안 씀 · 가장 짧게 두어 손으로 바로 돌려도 직전 회차 12분 뒤면 go ─────────
+update public.broj_entry_settings set interval_min = 15 where id = 1;

@@ -1,20 +1,17 @@
 /**
  * 브로제이 연동 컨트롤 — 관리자 「브로제이」 칸 (2026-12-08 대표님 「자동으로 매시간 올라가는걸 마이복서 153에서 통제하고 컨트롤」 ·
- *   「수동으로 브로제이에 올리기 버튼 누르면 바로실행 · 15분 30분 1시간 선택」 · 「추천대로 하고 둘다 만들어줘」 · 문서 82)
- *   · DB broj_control_get(읽기) · broj_control_set(켜기 · 주기 · 환불 방식 — 관리자) · broj_run_request(지금 올리기)
+ *   「추천대로 하고 둘다 만들어줘」 → 13:21 「이작업은 하루에 두번만진행하자 오전 7시에 한번 저녁 11시에한번」 · 「하루 두 번만」 · 문서 82)
+ *   · DB broj_control_get(읽기) · broj_control_set(켜기 · 환불 방식 — 관리자)
  *     · broj_entry_action(다시 시도 · 건너뛰기 · 지난 결제 넣기/빼기 · 환불 진행 · 데스크가 환불함)
- *   · 브로제이 입력은 클로드 예약 작업(대표님 PC 크롬)이 15분마다 깨어나 broj_run_begin 으로 「지금 할 차례」인지 묻고 한다.
- *     「지금 올리기」 = 다음 깨어남(15분 안)에 바로.
+ *   · 브로제이 입력은 클로드 예약 작업(대표님 PC 크롬)이 매일 07:12 · 23:12 두 번 깨어나 broj_run_begin 으로 묻고 밀린 것을 모두 넣는다.
+ *     주기(15/30/60분) · 「지금 올리기」는 화면에서 뺐다(DB 칸 interval_min · run_requested_at · broj_run_request 는 남아 있지만 안 씀).
  */
+import { BROJ_RUN_SLOTS, BROJ_RUN_TIMES } from "./brojEntry";
 
-export type BrojInterval = 15 | 30 | 60;
 export type BrojRefundMode = "off" | "confirm" | "auto";
 
-export const BROJ_INTERVALS: readonly { v: BrojInterval; label: string }[] = [
-  { v: 15, label: "15분마다" },
-  { v: 30, label: "30분마다" },
-  { v: 60, label: "1시간마다" },
-];
+/** "매일 07:12 · 23:12" */
+export const BROJ_RUN_LABEL = `매일 ${BROJ_RUN_TIMES}`;
 
 export const BROJ_REFUND_MODES: readonly { v: BrojRefundMode; label: string; desc: string }[] = [
   { v: "confirm", label: "관리자 확인 뒤", desc: "취소된 결제마다 「브로제이 환불 진행」을 누른 것만 기록" },
@@ -22,13 +19,11 @@ export const BROJ_REFUND_MODES: readonly { v: BrojRefundMode; label: string; des
   { v: "off", label: "끔", desc: "알림만 · 브로제이 환불은 데스크가" },
 ];
 
-/** 예약 작업이 깨어나는 간격(분) — 「지금 올리기」 최대 기다림 */
-export const BROJ_WAKE_MIN = 15;
-
 export interface BrojSettings {
   enabled: boolean;
   photo_enabled: boolean;
-  interval_min: BrojInterval;
+  /** 화면에서 안 씀(하루 두 번) — DB 에 남은 칸 */
+  interval_min: number;
   refund_mode: BrojRefundMode;
   branch: string;
   go_live_at: string;
@@ -182,22 +177,25 @@ export function brojCounts(c: Pick<BrojControl, "orders" | "photos">) {
   return { wait, desk, refundWait, refundTodo, photos: c.photos.wait + c.photos.withdraw };
 }
 
-/** 위 상태 한 줄 — 진행 중 · 요청됨 · 다음 회차 */
+/** now 다음에 오는 회차 시각(ISO) — 매일 07:12 · 23:12(한국) */
+export function brojNextRun(now = Date.now()): string {
+  const k = new Date(now + KST);
+  for (let add = 0; add <= 1; add++) {
+    for (const s of BROJ_RUN_SLOTS) {
+      const t = Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate() + add, s.h, s.m) - KST;
+      if (t > now) return new Date(t).toISOString();
+    }
+  }
+  return new Date(now).toISOString();
+}
+
+/** 위 상태 한 줄 — 진행 중 · 꺼짐 · 마지막 · 다음 회차 */
 export function brojStatusLine(s: BrojSettings, running: boolean, now = Date.now()): { text: string; tone: BrojTone } {
   if (!s.enabled && !s.photo_enabled && s.refund_mode === "off") return { text: "자동 연동이 꺼져 있어요", tone: "muted" };
   if (running) return { text: "지금 브로제이에 올리는 중이에요", tone: "ok" };
-  const req = s.run_requested_at && (!s.last_run_at || s.run_requested_at >= s.last_run_at);
-  if (req) {
-    return { text: `「지금 올리기」 요청됨 · ${BROJ_WAKE_MIN}분 안에 시작해요${s.run_requested_by ? ` (${s.run_requested_by})` : ""}`, tone: "wait" };
-  }
-  if (!s.last_run_at) return { text: `${s.interval_min}분마다 · 첫 회차를 기다리는 중`, tone: "wait" };
-  const next = Date.parse(s.last_run_at) + s.interval_min * 60_000;
-  const kstHour = new Date(now + KST).getUTCHours();
-  const night = kstHour >= 23 || kstHour < 7;
-  return {
-    text: `${s.interval_min}분마다 · 마지막 ${brojAt(s.last_run_at)}${night ? " · 밤에는 쉬고 아침 7시부터" : next > now ? ` · 다음 ${brojAt(new Date(next).toISOString())}쯤` : " · 곧 다음 회차"}`,
-    tone: "muted",
-  };
+  const next = `다음 ${brojAt(brojNextRun(now))}`;
+  if (!s.last_run_at) return { text: `${BROJ_RUN_LABEL} · 첫 회차를 기다리는 중 · ${next}`, tone: "wait" };
+  return { text: `${BROJ_RUN_LABEL} · 마지막 ${brojAt(s.last_run_at)} · ${next}`, tone: "muted" };
 }
 
 /** 실행 기록 한 줄 */
@@ -206,6 +204,7 @@ export function brojRunLine(r: BrojRun): string {
   const n = (k: string) => (typeof res[k] === "number" ? (res[k] as number) : 0);
   const parts: string[] = [];
   if (n("done")) parts.push(`넣음 ${n("done")}`);
+  if (n("kwsa")) parts.push(`진흥회 ${n("kwsa")}`);
   if (n("skipped")) parts.push(`건너뜀 ${n("skipped")}`);
   if (n("desk")) parts.push(`데스크 ${n("desk")}`);
   if (n("failed")) parts.push(`실패 ${n("failed")}`);

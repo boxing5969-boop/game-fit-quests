@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { useKwsaAction, useKwsaRoster, type KwsaAction } from "@/services/kwsaRosterService";
 import KwsaRosterRow from "./KwsaRosterRow";
+import { BROJ_RUN_TIMES } from "@/lib/brojEntry";
 import {
   cleanName, defaultStart, fmtPhone, isMobile, koDate, normPhone, programEnd, type KwsaGender,
 } from "../../../supabase/functions/_shared/kwsaLink.ts";
@@ -147,8 +148,8 @@ export const KwsaRosterSheet = ({ open, onClose }: { open: boolean; onClose: () 
               {c && (
                 <>
                   <p className="text-label text-muted-foreground">
-                    넣으면 MOU 용품 할인 명단에 바로 들어가요. 브로제이 3개월 등록(계좌이체)은 매시간 12분에 로봇이 하고,
-                    다음 날 아침(밤 0:05 동기화 뒤) 가입 링크 문자가 자동으로 가요. 용품 결제도 매시간 12분에 브로제이로 들어가요.
+                    넣으면 MOU 용품 할인 명단에 바로 들어가요. 브로제이 3개월 등록(계좌이체)은 매일 {BROJ_RUN_TIMES}에 로봇이 하고,
+                    다음 날 아침(밤 0:05 동기화 뒤) 가입 링크 문자가 자동으로 가요. 용품 결제도 매일 {BROJ_RUN_TIMES}에 브로제이로 들어가요.
                   </p>
                   {!c.active ? (
                     <p className="rounded-xl bg-secondary px-3 py-2 text-label text-muted-foreground">진흥회 행사가 끝났어요 · 명단은 볼 수만 있어요</p>
