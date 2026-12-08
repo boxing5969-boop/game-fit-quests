@@ -9,12 +9,14 @@
  *   · 앱 업데이트 = src/data/appUpdates.ts(앱과 함께 배포 — 153OS 와 안 이어진 회원도 보인다) · components/notices/AppUpdatesList
  *   · /notices?tab=updates 로 바로 · 아직 안 본 업데이트가 있으면 처음부터 그 칸(빨간 점 — 휴대폰 알림은 안 보낸다)
  */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ChevronRight, Megaphone, Pin } from "lucide-react";
 import { AppPage, PageHeader } from "@/components/ui/rankingup";
 import { OsBackButton, OsChip, OsEmpty, OsErrorState, OsLoading } from "@/components/os/OsParts";
 import AppUpdatesList from "@/components/notices/AppUpdatesList";
+import NoticeBody, { NoticeCover, NoticeCta } from "@/components/notices/NoticeBody";
+import { parseNoticeBody } from "@/lib/noticeBody";
 import { useAppUpdates } from "@/hooks/useAppUpdates";
 import { useOsNotice, useOsNotices } from "@/services/osContentService";
 import { dmDayLabel, dmListTime } from "@/lib/dmTime";
@@ -77,7 +79,6 @@ function NoticeList() {
 }
 
 function NoticeDetail({ id }: { id: string }) {
-  const navigate = useNavigate();
   const q = useOsNotice(id);
   if (q.isLoading) return <OsLoading rows={1} label="공지 불러오는 중" />;
   if (q.isError) {
@@ -95,14 +96,27 @@ function NoticeDetail({ id }: { id: string }) {
   }
   const n = q.data;
   if (!n) return null;
+  return <NoticeArticle n={n} />;
+}
+
+/** (12/08) 본문을 줄 모양대로 — 표지 · 정보 표 · 큰 단추 · 링크 바로 (lib/noticeBody · components/notices/NoticeBody) */
+function NoticeArticle({ n }: { n: OsNotice }) {
+  const navigate = useNavigate();
+  const parsed = useMemo(() => parseNoticeBody(n.body), [n.body]);
   return (
     <>
       <article className="rounded-2xl bg-card p-5 shadow-elev-1">
+        {parsed.cover && <NoticeCover cover={parsed.cover} />}
         <NoticeChips n={n} />
         <h2 className="mt-2 break-words text-title font-bold leading-snug text-foreground">{n.title}</h2>
         <p className="mt-1.5 text-label text-muted-foreground">{dmDayLabel(n.publish_at)}</p>
+        {parsed.primary && (
+          <div className="mt-3">
+            <NoticeCta link={parsed.primary} size="sm" />
+          </div>
+        )}
         <div className="my-4 h-px bg-border/70" />
-        <p className="whitespace-pre-line break-words text-body leading-relaxed text-foreground">{n.body}</p>
+        <NoticeBody parsed={parsed} />
       </article>
       <button
         type="button"

@@ -147,7 +147,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [23 앱 결제 장바구니 · 락카/운동복 남은 기간](docs/features/23-앱-결제-장바구니-락카-운동복-남은-기간.md) — `src/lib/cartPricing.ts`
 - [24 칠금점 회원 = 다짐매니저에서 매일](docs/features/24-칠금점-회원-다짐매니저에서-매일.md)
 - [25 전체관리자 '등록' 칸 — 전 지점 수강권 등록](docs/features/25-전체관리자-등록-칸.md) — `src/components/RegistrationReportPanel.tsx`
-- [26 153OS 앱 통로 — 공지사항 · 우리 지점(소개 · 코치…](docs/features/26-153OS-앱-통로.md) — `src/lib/osPushPull.test.ts`
+- [26 153OS 앱 통로 — 공지사항 · 우리 지점(소개 · 코치… · 공지 글 꾸미기(링크 큰 단추 · 표지 · 정보 표 · 12/8)](docs/features/26-153OS-앱-통로.md) — `src/lib/osPushPull.test.ts` · `src/lib/noticeBody.ts`
 - [27 앱 업데이트 내역 — 공지사항 「앱 업데이트」 칸](docs/features/27-앱-업데이트-내역.md) — `src/data/appUpdates.ts`
 - [28 아이폰 앱](docs/features/28-아이폰-앱.md) — `src/lib/iosApp.ts`
 - [29 153 체력 프로필 — 1단계 '내 체력 보기'](docs/features/29-153-체력-프로필.md) — `src/lib/test153Profile.ts`

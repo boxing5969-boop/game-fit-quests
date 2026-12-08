@@ -20,6 +20,16 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261208-notice-rich",
+    date: "2026-12-08",
+    title: "공지사항 — 링크 단추 · 표지 그림",
+    lines: [
+      "공지 속 링크가 큰 단추가 돼서 누르면 바로 열려요",
+      "일시 · 장소 같은 정보는 표로, 대회 공지는 표지 그림도 보여요",
+    ],
+    link: { to: "/notices", label: "공지사항 열기" },
+  },
+  {
     id: "20261208-scheduler-plus",
     date: "2026-12-08",
     title: "스케줄러 — 하루만 · 매월 · 기간 · 알림",
