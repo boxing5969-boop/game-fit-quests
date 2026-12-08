@@ -10,6 +10,7 @@ import TextScaleToggle from "@/components/profile/TextScaleToggle";
 import TimeCrewCard from "@/components/engagement/TimeCrewCard";
 import AttendanceRecordCard from "@/components/profile/AttendanceRecordCard";
 import RenewalStoryCard from "@/components/attendance/RenewalStoryCard";
+import PayCertCard from "@/components/cert/PayCertCard";
 import MileageCard from "@/components/home/MileageCard";
 import MyPayHistorySheet from "@/components/membership/MyPayHistorySheet";
 import NicknameEditSheet from "@/components/license/NicknameEditSheet";
@@ -304,6 +305,9 @@ const MyPage = () => {
             <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
           </button>
           <MyPayHistorySheet open={showPayHistory} onOpenChange={setShowPayHistory} initialTab="pay" />
+
+          {/* 결제 확인서 — 회사에 낼 서류(복지포인트 · 자기개발비). 지도진은 대상이 아니라 안 그린다 (2026-12-08 대표님) */}
+          {!isStaff && <PayCertCard />}
 
           {/* 나의 153 기록 — 수강권이 끝나 갈 때만 (만료 21일 전 ~ 끝나고 14일 · 2026-10-21) */}
           <RenewalStoryCard />

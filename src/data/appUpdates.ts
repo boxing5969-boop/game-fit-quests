@@ -20,6 +20,16 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261208-pay-cert",
+    date: "2026-12-08",
+    title: "결제 확인서 — 회사에 낼 서류",
+    lines: [
+      "내정보에서 기간을 고르면 결제한 내역이 적힌 서류가 나와요",
+      "복지포인트 · 자기계발비 신청에 쓰시고, PDF 저장이나 메일로 보내요",
+    ],
+    link: { to: "/mypage", label: "내정보 열기" },
+  },
+  {
     id: "20261208-notice-rich",
     date: "2026-12-08",
     title: "공지사항 — 링크 단추 · 표지 그림",
