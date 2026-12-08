@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>NO KO NO WIN 대회 · 153복싱짐 단체 참가 신청</title>
-<meta name="description" content="2027년 1월 23일(토) 서울과학기술대학교 체육관. 153복싱짐이 전 지점 단체로 나가요. 경기마다 153 코치가 세컨으로 함께하고, 신청은 1분이면 끝나요.">
+<meta name="description" content="2027년 1월 23일(토) 서울과학기술대학교 체육관. 153복싱짐이 지점 이름 없이 한 팀으로 나가요. 경기마다 153 코치가 세컨으로 함께하고, 신청은 1분이면 끝나요.">
 <link rel="canonical" href="https://myboxer153.com/events/nokonowin">
 <meta name="theme-color" content="#F6F6F4">
 
@@ -78,6 +78,23 @@ h1{margin:0;font-size:28px;line-height:1.3;font-weight:800;letter-spacing:-.02em
 .chip.warn{background:var(--warnSoft);color:var(--warn)}
 .chip.off{background:var(--sunk);color:var(--ink3)}
 .deadline .note{font-size:14px;color:var(--ink3)}
+/* 12/8 「한 팀」 · 마음 편히 결정하게 — 숫자는 모두 실제 값(신청 수 · 마감 시각)만 쓴다 */
+.team-now{position:relative;margin:12px 0 0;padding-left:16px;font-size:15px;font-weight:700}
+.team-now:before{content:"";position:absolute;left:1px;top:9px;width:8px;height:8px;border-radius:50%;background:var(--mintFill)}
+.team-now b{font-variant-numeric:tabular-nums}
+.countdown{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--mintSoft);color:var(--mint);font-size:15px;font-weight:800}
+.countdown b{font-variant-numeric:tabular-nums}
+.countdown small{display:block;margin-top:2px;font-size:14px;font-weight:600;color:var(--ink2)}
+.faq{margin:16px 20px 0;padding:2px 16px;border:1px solid var(--line);border-radius:16px}
+.faq details{padding:13px 0;border-bottom:1px solid var(--line)}
+.faq details:last-child{border-bottom:0}
+.faq summary{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:16px;font-weight:800;cursor:pointer;list-style:none}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary:after{content:"+";flex:0 0 auto;font-size:20px;font-weight:700;color:var(--ink3)}
+.faq details[open] summary:after{content:"−"}
+.faq p{margin:8px 0 0;font-size:15px;color:var(--ink2)}
+.submit-note{margin:14px 20px 0;font-size:14px;color:var(--ink2);text-align:center}
+.submit-note b{color:var(--ink)}
 .meta{margin:18px 0 0;padding:4px 16px;border:1px solid var(--line);border-radius:16px}
 .meta div{display:flex;gap:14px;padding:11px 0;border-bottom:1px solid var(--line)}
 .meta div:last-child{border-bottom:0}
@@ -163,6 +180,17 @@ details.more p{margin:6px 0 0}
 .pay dd{margin:0;font-size:16px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;word-break:break-all}
 .pay .btn{height:48px;margin-top:10px}
 .pay .note{margin:8px 0 0;font-size:13px;color:var(--ink2)}
+/* 신청 뒤 — 잘 정했다는 이유 · 앞으로 할 일 · 달력 · 같이 나갈 사람에게 */
+.done .team-line{margin:10px 0 0;font-size:16px;font-weight:800}
+.done .team-line b{color:var(--mint);font-variant-numeric:tabular-nums}
+.done-box{margin-top:14px;padding:14px 16px;border-radius:16px;background:var(--panel)}
+.done-box > b{display:block;font-size:16px;font-weight:900}
+.done-box ol{margin:8px 0 0;padding:0 0 0 20px}
+.done-box li{padding:4px 0;font-size:15px}
+.done-box li b{font-weight:800}
+.done-box li small{display:block;font-size:14px;color:var(--ink2)}
+.done-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.done-acts .btn{height:50px;margin-top:0;font-size:15px}
 
 /* 운영진 */
 .admin-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 20px 0}
@@ -196,6 +224,7 @@ details.more p{margin:6px 0 0}
 
 footer{padding:26px 20px 0;text-align:center;font-size:14px;color:var(--ink3)}
 footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
+footer a{white-space:nowrap;text-decoration:none}
 </style>
 </head>
 <body>
@@ -241,7 +270,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
 
   <div id="public">
   <header class="hero">
-    <span class="pill">153복싱짐 전 지점 단체 참가</span>
+    <span class="pill">153복싱짐 한 팀으로 나가요</span>
     <p class="logo">NO KO<br>NO WIN</p>
     <p class="logo-sub">전국 생활체육 복싱 대회 · LIFE GROUND</p>
     <div class="when"><span>2027년 1월 23일 토</span><span>서울과기대 체육관</span></div>
@@ -249,8 +278,10 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
 
   <div class="wrap intro">
     <h1>1월 23일, 같이 링에 올라요</h1>
-    <p class="lead">153복싱짐이 전국 생활체육 복싱 대회에 전 지점 단체로 나가요. 경기마다 153 코치가 세컨으로 함께해요.</p>
+    <p class="lead">153복싱짐 모든 지점 회원이 지점 이름 없이 153복싱짐 한 팀으로 나가요. 경기마다 153 코치가 세컨으로 함께해요.</p>
     <div class="deadline"><span class="chip" id="round-chip">1차 신청 12월 9일(수) 밤 10시까지</span><span class="note" id="round-note">2차 신청은 1월 3일(일)까지</span></div>
+    <p class="countdown" id="countdown" hidden></p>
+    <p class="team-now" id="team-now" hidden></p>
     <dl class="meta">
       <div><dt>일시</dt><dd>2027년 1월 23일(토) 오전 9시</dd></div>
       <div><dt>장소</dt><dd>서울과학기술대학교 체육관<small>서울 노원구 공릉로 232 · 하계역 · 공릉역 걸어서 5분<br>주차는 4시간 2,000원(미리 구매)</small></dd></div>
@@ -260,6 +291,29 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     </dl>
     <a class="btn" href="#apply">참가 신청하기</a>
   </div>
+
+  <section class="block">
+    <h2 class="sec-title">처음이라 망설여진다면</h2>
+    <p class="sec-lead">처음 나가는 회원이 궁금해할 만한 네 가지예요.</p>
+    <div class="faq">
+      <details>
+        <summary>대회가 처음인데 나가도 될까요?</summary>
+        <p>생활체육 대회라 프로 전적이 있거나 아마추어 지역 · 전국 대회에 나간 사람은 나올 수 없어요. 신청서에 적는 복싱 한 기간도 대진을 짤 때 쓰여요.</p>
+      </details>
+      <details>
+        <summary>많이 다치지 않을까요?</summary>
+        <p>경기는 1분 30초씩 2라운드로 짧고, 헤드기어 · 마우스피스 · 낭심보호대를 하고 뛰어요. 그래도 부딪히는 운동이라 다칠 수 있어서 상해보험은 각자 들어 주세요.</p>
+      </details>
+      <details>
+        <summary>혼자 가야 하나요?</summary>
+        <p>아니요. 153복싱짐 회원들이 한 팀으로 같이 가고, 경기마다 153 코치가 세컨으로 옆에 있어요.</p>
+      </details>
+      <details>
+        <summary>체급을 아직 모르겠어요</summary>
+        <p>몰라도 신청할 수 있어요. 체급은 코치와 같이 정하고 1월 16일(토)까지 바꿀 수 있어요.</p>
+      </details>
+    </div>
+  </section>
 
   <section class="block">
     <h2 class="sec-title">참가비 <span data-fee>10만원</span>, 이렇게 써요</h2>
@@ -341,13 +395,14 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
 
   <section class="block" id="apply">
     <h2 class="sec-title">참가 신청</h2>
-    <p class="sec-lead" id="apply-lead">1분이면 끝나요. 입금이 확인되기 전까지는 같은 이름 · 번호로 다시 내면 고쳐서 저장돼요.</p>
+    <p class="sec-lead" id="apply-lead">1분이면 끝나요. 다니는 지점은 명단 정리에만 쓰고, 대회에는 153복싱짐 한 팀으로 나가요.</p>
 
-    <div id="closed" class="box" hidden><b>신청이 마감됐어요</b><p>더 궁금한 점은 소속 지점에 물어봐 주세요.</p></div>
+    <div id="closed" class="box" hidden><b>신청이 마감됐어요</b><p>더 궁금한 점은 다니는 지점 코치님께 물어봐 주세요.</p></div>
 
     <div id="done" class="done" hidden>
       <h3 id="done-title">신청했어요</h3>
       <span class="no" id="done-no">NK-0000</span>
+      <p class="team-line" id="done-team" hidden></p>
       <dl class="meta" id="done-meta"></dl>
       <p class="next">다음은 참가비 입금이에요<small id="pay-lead">참가비 <span data-fee>10만원</span>을 보낼 계좌를 불러오는 중이에요.</small></p>
       <div class="pay" id="pay" hidden>
@@ -358,7 +413,29 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
           <div><dt>보낼 돈</dt><dd><span data-fee>10만원</span></dd></div>
         </dl>
         <button type="button" class="btn ghost" id="pay-copy">계좌번호 복사</button>
-        <p class="note">보내는 분 이름은 신청한 이름으로 해 주세요. 다른 이름으로 보냈다면 소속 지점에 알려 주세요.</p>
+        <p class="note">보내는 분 이름은 신청한 이름으로 해 주세요. 다른 이름으로 보냈다면 다니는 지점 코치님께 알려 주세요.</p>
+      </div>
+      <div class="done-box">
+        <b>잘 정하셨어요</b>
+        <ol>
+          <li><b>목표가 생겨요</b><small>1월 23일이 정해지면 수업 하나하나에 이유가 생겨요.</small></li>
+          <li><b>혼자가 아니에요</b><small>153복싱짐 회원들이 한 팀으로 가고, 경기마다 153 코치가 옆에 있어요.</small></li>
+          <li><b>비슷한 사람과 겨뤄요</b><small>프로 전적이나 아마추어 대회 경험이 있는 사람은 나올 수 없고, 복싱 한 기간도 대진에 쓰여요.</small></li>
+        </ol>
+      </div>
+      <div class="done-box">
+        <b>앞으로 할 일</b>
+        <ol>
+          <li>참가비 보내기<small>위 계좌로 보내면 접수가 끝나요</small></li>
+          <li>체급 정하기<small>코치와 같이 · 1월 16일(토)까지 바꿀 수 있어요</small></li>
+          <li>상해보험 들기<small>대회 중 다친 것은 주최 측이 책임지지 않아요</small></li>
+          <li>준비물 챙기기<small>마우스피스 · 헤드기어 · 낭심보호대 · 핸드랩 · 복싱화 · 신분증 · 여성은 가슴보호대</small></li>
+          <li>1월 23일(토) 계체<small>오전 7시~9시 · 신분증을 꼭 가져와요</small></li>
+        </ol>
+      </div>
+      <div class="done-acts">
+        <a class="btn ghost" id="cal-add" href="/events/nokonowin/nokonowin.ics" target="_blank" rel="noopener">달력에 넣기</a>
+        <button type="button" class="btn" id="share">같이 나갈 사람에게</button>
       </div>
       <button type="button" class="btn ghost" id="done-edit">신청 내용 고치기</button>
     </div>
@@ -373,8 +450,14 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
         <input class="input" id="f-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="010-0000-0000" maxlength="13" required>
       </div>
       <div class="field">
-        <label for="f-branch">소속 지점</label>
+        <label for="f-branch">다니는 지점</label>
+        <p class="help">명단을 정리할 때만 써요. 대회에는 지점 이름 없이 153복싱짐으로 나가요.</p>
         <select class="input" id="f-branch" name="branch" required><option value="">고르기</option></select>
+      </div>
+      <div class="field" id="region-field">
+        <label for="f-region">사는 곳 (시 · 구)</label>
+        <p class="help">대회 측 신청서에 적는 칸이에요. 시 · 구까지만 적어 주세요.</p>
+        <input class="input" id="f-region" name="region" maxlength="30" placeholder="예: 서울 강남구 · 충북 충주시" autocomplete="off" required>
       </div>
       <div class="field">
         <span class="label">성별</span>
@@ -406,6 +489,11 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
         <p class="help">대진을 짤 때 써요. 정확히 적어 주세요. 예: 1년 2개월이면 14</p>
         <input class="input" id="f-months" name="months" type="number" inputmode="numeric" step="1" min="0" max="600" required>
       </div>
+      <div class="field" id="career-field">
+        <label for="f-career">대회 나간 경험 (있으면)</label>
+        <p class="help">신인대회 · 생활체육 대회에 나간 적이 있으면 적어 주세요. 대회 측 신청서에 같이 적어요. 없으면 비워 두세요.</p>
+        <input class="input" id="f-career" name="career" maxlength="100" placeholder="예: 신인대회 1번" autocomplete="off">
+      </div>
 
       <div class="field">
         <span class="label">참가 자격 확인</span>
@@ -426,29 +514,34 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
 
       <div class="field">
         <span class="label">동의</span>
-        <label class="check all"><input type="checkbox" id="agree-all"><span>아래 세 가지에 모두 동의해요</span></label>
+        <label class="check all"><input type="checkbox" id="agree-all"><span id="agree-all-text">아래 네 가지에 모두 동의해요</span></label>
         <label class="check"><input type="checkbox" name="safety"><span>[필수] 대회 안전 안내를 확인했어요</span></label>
         <details class="more"><summary>자세히</summary>
           <p>상해보험은 각자 들어요. 대회 중 다친 것은 주최 측이 책임지지 않아요. 대회 영상은 중계되고 SNS에 올라가며 지울 수 없어요. 대회 규정상 1월 6일 뒤 취소하면 참가비를 돌려받을 수 없어요.</p>
         </details>
         <label class="check"><input type="checkbox" name="privacy"><span>[필수] 개인정보 수집 · 이용에 동의해요</span></label>
         <details class="more"><summary>자세히</summary>
-          <p>받는 곳: 153복싱짐 · 항목: 이름, 휴대폰 번호, 소속 지점, 성별, 생년월일, 부문, 몸무게, 희망 체급, 복싱 한 기간, (만 19세 미만) 보호자 이름 · 휴대폰 번호 · 목적: 대회 참가 신청 확인, 단체 접수, 대진 · 계체 안내 연락 · 보관: 대회가 끝나고 3개월(2027년 4월 30일)까지, 그 뒤 지워요. 동의하지 않을 수 있지만 그러면 신청할 수 없어요.</p>
+          <p>받는 곳: 153복싱짐 · 항목: 이름, 휴대폰 번호, 다니는 지점, 사는 곳(시 · 구), 성별, 생년월일, 부문, 몸무게, 희망 체급, 복싱 한 기간, 대회 나간 경험(적은 경우), (만 19세 미만) 보호자 이름 · 휴대폰 번호 · 목적: 대회 참가 신청 확인, 단체 접수, 대진 · 계체 안내 연락 · 보관: 대회가 끝나고 3개월(2027년 4월 30일)까지, 그 뒤 지워요. 동의하지 않을 수 있지만 그러면 신청할 수 없어요.</p>
         </details>
         <label class="check"><input type="checkbox" name="third_party"><span>[필수] 대회 주최 측 제공에 동의해요</span></label>
         <details class="more"><summary>자세히</summary>
-          <p>받는 곳: NO KO NO WIN 대회 주최 측(참가비 접수 (주)키네틱컬쳐) · 목적: 대회 참가 접수, 대진표, 계체 · 항목: 이름, 성별, 생년월일, 부문 · 체급, 몸무게, 복싱 한 기간, 휴대폰 번호, 소속 체육관 · 보관: 대회 주최 측 기준에 따라요. 동의하지 않을 수 있지만 그러면 단체 접수를 할 수 없어요.</p>
+          <p>받는 곳: NO KO NO WIN 대회 주최 측(참가비 접수 (주)키네틱컬쳐) · 목적: 대회 참가 접수, 대진표, 계체 · 항목: 이름, 성별, 생년월일, 사는 곳(시 · 구), 부문 · 체급, 몸무게, 복싱 한 기간, 대회 나간 경험(적은 경우), 휴대폰 번호, 소속 체육관(153복싱짐) · 보관: 대회 주최 측 기준에 따라요. 동의하지 않을 수 있지만 그러면 단체 접수를 할 수 없어요.</p>
+        </details>
+        <label class="check" id="org-check"><input type="checkbox" name="organizer"><span>[필수] 대회 측 신청서의 동의 항목을 확인했어요<small>153복싱짐이 대회 측 신청서를 한 번에 낼 때 아래 내용에 동의한 것으로 같이 내요</small></span></label>
+        <details class="more" id="org-more"><summary>자세히</summary>
+          <p>체급: 1월 16일(토)까지 바꿀 수 있고, 1월 19일(화) 최종 대진표가 나온 뒤에는 체급 변경과 참가 취소가 안 돼요. 건강 · 안전: 건강에 이상이 없고 임신 중이 아니에요. 대회 중 다친 것은 주최 측이 책임지지 않고, 상해보험은 각자 들어요. 개인정보 · 영상: 신청 내용은 접수 · 대진표 · 계체에 쓰이고, 대회 영상은 중계되며 SNS에 올라가 지울 수 없어요. 자발적 참가: 내 뜻으로 대회에 나가요.</p>
         </details>
       </div>
 
       <p class="err" id="err" hidden></p>
+      <p class="submit-note" id="submit-note">입금이 확인되기 전까지는 같은 이름 · 번호로 다시 내면 <b>언제든 고쳐져요</b>.</p>
       <div class="form-actions"><button type="submit" class="btn" id="submit">참가 신청하기</button></div>
     </form>
   </section>
   </div>
 
   <footer>
-    문의는 소속 지점으로 해 주세요 · 선릉역점 0507-1468-5969
+    문의는 다니는 지점 코치님께 해 주세요 · 대회 접수 문의 <a href="tel:050714685969">0507-1468-5969</a>
     <b>153 건강과 행복. 153복싱짐</b>
   </footer>
 </div>
@@ -512,10 +605,46 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
 
   var EV = null;          // 대회 정보 (event_entry_info)
   var DIVS = [];
+  // 사는 곳 · 대회 나간 경험 · 대회 측 동의 칸 — DB 가 새 판(20261208163149)일 때만 보이고 보낸다.
+  // event_entry_info 에 entry_count 가 오면 새 판. 옛 판이면 예전 신청서 그대로(받은 척하고 버리는 칸을 만들지 않는다).
+  var TEAM_DB = true;
+  function agreeList() { return TEAM_DB ? ["safety", "privacy", "third_party", "organizer"] : ["safety", "privacy", "third_party"]; }
+  function applyTeamDb() {
+    $("region-field").hidden = !TEAM_DB;
+    $("career-field").hidden = !TEAM_DB;
+    $("org-check").hidden = !TEAM_DB;
+    $("org-more").hidden = !TEAM_DB;
+    $("f-region").required = TEAM_DB;
+    $("agree-all-text").textContent = "아래 " + (TEAM_DB ? "네" : "세") + " 가지에 모두 동의해요";
+  }
 
   function divLabel(key) {
     for (var i = 0; i < DIVS.length; i += 1) if (DIVS[i].key === key) return DIVS[i].label;
     return key || "";
+  }
+
+  // ── 마음 편히 결정하게 (12/8 대표님 「심리학 기반 · 본인의 선택이 틀리지 않았다고」) ──
+  // 숫자는 실제 값만: 신청 수 = 서버 entry_count(취소 빼고 · 3명부터 보임) · 남은 시간 = DB 1차 마감(round1_until)
+  function leftText(ms) {
+    var m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+    if (d > 0) return d + "일 " + h + "시간";
+    if (h > 0) return h + "시간 " + mm + "분";
+    return Math.max(1, mm) + "분";
+  }
+  var cdTimer = null;
+  function paintCountdown() {
+    var el = $("countdown");
+    var until = EV && EV.round1_until ? Date.parse(EV.round1_until) : NaN;
+    if (!EV || !EV.open || EV.round !== 1 || !(until > Date.now())) { el.hidden = true; return; }
+    el.innerHTML = "1차 마감까지 <b>" + esc(leftText(until - Date.now())) + "</b> 남았어요" +
+      "<small>2차는 대회 측 선착순이라 일찍 닫힐 수 있어요</small>";
+    el.hidden = false;
+    $("submit-note").innerHTML = "1차 마감까지 " + esc(leftText(until - Date.now())) + " · 입금 전까지는 같은 이름 · 번호로 다시 내면 <b>언제든 고쳐져요</b>";
+  }
+  function paintTeam() {
+    var n = EV && typeof EV.entry_count === "number" ? EV.entry_count : 0;
+    $("team-now").hidden = n < 3;
+    if (n >= 3) $("team-now").innerHTML = "지금까지 <b>" + n + "명</b>이 153 팀으로 신청했어요";
   }
 
   // ── 공개 화면 ───────────────────────────────────────
@@ -552,6 +681,8 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
       $("closed").hidden = false; $("form").hidden = true;
       $("apply-lead").hidden = true;
     }
+    paintTeam(); paintCountdown();
+    if (!cdTimer) cdTimer = setInterval(paintCountdown, 30000);
   }
 
   function gender() { var g = document.querySelector('input[name="gender"]:checked'); return g ? g.value : ""; }
@@ -588,11 +719,13 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
   function checked(name) { var el = form.querySelector('input[name="' + name + '"]'); return !!(el && el.checked); }
 
   var MSG = {
-    CLOSED: "신청이 마감됐어요. 소속 지점에 물어봐 주세요.",
+    CLOSED: "신청이 마감됐어요. 다니는 지점 코치님께 물어봐 주세요.",
     NOT_FOUND: "대회 정보를 찾지 못했어요. 잠시 뒤 다시 열어 주세요.",
     BAD_NAME: "이름을 확인해 주세요.",
     BAD_PHONE: "휴대폰 번호를 확인해 주세요.",
-    BAD_BRANCH: "소속 지점을 골라 주세요.",
+    BAD_BRANCH: "다니는 지점을 골라 주세요.",
+    BAD_REGION: "사는 곳을 시 · 구까지 적어 주세요. 예: 서울 강남구",
+    BAD_NOTE: "대회 나간 경험은 100자 안으로 적어 주세요.",
     BAD_GENDER: "성별을 골라 주세요.",
     BAD_BIRTH: "생년월일을 확인해 주세요.",
     BAD_DIVISION: "부문을 골라 주세요.",
@@ -601,23 +734,29 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     BAD_CLASS: "희망 체급을 다시 골라 주세요.",
     BAD_MONTHS: "복싱 한 기간을 개월로 적어 주세요.",
     NOT_ELIGIBLE: "참가 자격 네 가지를 모두 확인해야 신청할 수 있어요.",
-    NEED_AGREE: "필수 동의 세 가지에 체크해 주세요.",
+    NEED_AGREE: "필수 동의 네 가지에 체크해 주세요.",
     NEED_GUARDIAN: "보호자 이름 · 휴대폰 번호와 보호자 동의가 필요해요.",
-    TOO_MANY: "같은 번호로 신청을 너무 많이 했어요. 소속 지점에 물어봐 주세요.",
-    ALREADY_PAID: "이미 입금까지 확인된 신청이에요. 바꿀 내용은 소속 지점에 말씀해 주세요.",
+    TOO_MANY: "같은 번호로 신청을 너무 많이 했어요. 다니는 지점 코치님께 물어봐 주세요.",
+    ALREADY_PAID: "이미 입금까지 확인된 신청이에요. 바꿀 내용은 다니는 지점 코치님께 말씀해 주세요.",
     RETRY: "잠시 뒤 다시 눌러 주세요."
   };
   function showErr(code) {
     var el = $("err");
-    el.textContent = MSG[code] || MSG.RETRY;
+    el.textContent = code === "NEED_AGREE" ? "필수 동의 " + (TEAM_DB ? "네" : "세") + " 가지에 체크해 주세요." : (MSG[code] || MSG.RETRY);
     el.hidden = false;
     el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
+  function regionValue() { return form.region.value.trim().replace(/\s+/g, " "); }
   function localCheck() {
     if (!form.name.value.trim()) return "BAD_NAME";
     if (!/^01[016789][0-9]{7,8}$/.test(digits(form.phone.value))) return "BAD_PHONE";
     if (!form.branch.value) return "BAD_BRANCH";
+    if (TEAM_DB) {
+      var rg = regionValue();
+      if (rg.length < 2 || rg.length > 30) return "BAD_REGION";
+      if (form.career.value.trim().length > 100) return "BAD_NOTE";
+    }
     if (!gender()) return "BAD_GENDER";
     if (!form.birth.value) return "BAD_BIRTH";
     if (!form.division.value) return "BAD_DIVISION";
@@ -629,7 +768,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     if (isMinor()) {
       if (!form.gname.value.trim() || !/^01[016789][0-9]{7,8}$/.test(digits(form.gphone.value)) || !checked("guardian_ok")) return "NEED_GUARDIAN";
     }
-    if (!(checked("safety") && checked("privacy") && checked("third_party"))) return "NEED_AGREE";
+    if (!agreeList().every(function (n) { return checked(n); })) return "NEED_AGREE";
     return "";
   }
 
@@ -637,12 +776,16 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     var e = res.entry || {};
     $("done-title").textContent = res.updated ? "신청 내용을 고쳤어요" : "신청했어요";
     $("done-no").textContent = "신청 번호 " + (e.entry_no || "");
+    var n = typeof res.team_count === "number" ? res.team_count : 0;
+    $("done-team").hidden = n < 1;
+    if (n >= 1) $("done-team").innerHTML = res.updated ? "지금 153 팀은 <b>" + n + "명</b>이에요" : "153 팀 <b>" + n + "번째</b> 신청이에요";
     var rows = [
-      ["이름", e.name], ["지점", shortBranch(e.branch)], ["부문", divLabel(e.division)],
+      ["이름", e.name], ["출전", "153복싱짐 한 팀"], ["지점", shortBranch(e.branch)],
+      ["사는 곳", TEAM_DB ? regionValue() : ""], ["부문", divLabel(e.division)],
       ["몸무게", e.weight_kg + "kg"], ["희망 체급", e.wish_class ? e.wish_class + "kg" : "코치와 같이 정해요"],
       ["신청", (e.round === 1 ? "1차" : "2차") + " · " + (e.status === "paid" ? "입금 확인" : "입금 전")]
     ];
-    $("done-meta").innerHTML = rows.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("");
+    $("done-meta").innerHTML = rows.filter(function (r) { return r[1] !== ""; }).map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("");
     all("[data-fee]").forEach(function (el) { el.textContent = feeText(res.member_fee || EV.member_fee); });
     try { localStorage.setItem(APPLIED_KEY, "1"); } catch (err) { /* 저장이 막혀도 신청은 끝났다 */ }
     $("done").hidden = false;
@@ -664,7 +807,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
       $("pay-holder").textContent = pay.holder;
     }
     $("pay-lead").innerHTML = pay ? "참가비 <span data-fee></span>을 아래 계좌로 보내 주세요. 입금이 확인되면 접수가 끝나요." :
-      "참가비 <span data-fee></span>을 보낼 계좌는 소속 지점에서 알려 드려요. 입금이 확인되면 접수가 끝나요.";
+      "참가비 <span data-fee></span>을 보낼 계좌는 다니는 지점 코치님이 알려 드려요. 입금이 확인되면 접수가 끝나요.";
     var t = feeText((res && res.member_fee) || fee || (EV && EV.member_fee) || 100000);
     all("[data-fee]").forEach(function (el) { el.textContent = t; });
   }
@@ -691,7 +834,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     btn.disabled = true; btn.textContent = "보내는 중이에요";
     var minor = isMinor();
     LAST_PHONE = digits(form.phone.value);
-    rpc("event_entry_apply", {
+    var args = {
       p_slug: SLUG,
       p_name: form.name.value.trim(),
       p_phone: digits(form.phone.value),
@@ -705,13 +848,46 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
       p_eligibility: { no_pro: true, no_amateur: true, no_mma: true, healthy: true },
       p_guardian_name: minor ? form.gname.value.trim() : null,
       p_guardian_phone: minor ? digits(form.gphone.value) : null,
-      p_agreements: { safety: true, privacy: true, third_party: true, guardian: minor ? true : null },
+      p_agreements: { safety: true, privacy: true, third_party: true, organizer: TEAM_DB ? true : null, guardian: minor ? true : null },
       p_source: FROM_APP ? "app" : "link"
-    }, false).then(function (res) {
+    };
+    if (TEAM_DB) { args.p_region = regionValue(); args.p_career_note = form.career.value.trim() || null; }
+    rpc("event_entry_apply", args, false).catch(function (err) {
+      // DB 가 아직 옛 함수(사는 곳 · 경력 칸 없음)면 404 — 그때만 옛 방식으로 한 번 더(신청은 막지 않는다 · 나중에 「추가 확인 필요」로 보인다)
+      if (!err || err.status !== 404) throw err;
+      var old = {};
+      Object.keys(args).forEach(function (k) { if (k !== "p_region" && k !== "p_career_note") old[k] = args[k]; });
+      return rpc("event_entry_apply", old, false);
+    }).then(function (res) {
       if (res && res.ok) showDone(res);
       else showErr(res && res.code);
     }).catch(function () { showErr("RETRY"); })
       .then(function () { btn.disabled = false; btn.textContent = "참가 신청하기"; });
+  });
+
+  // 달력: 아이폰은 .ics(달력 추가 창) · 그 밖은 구글 캘린더 일정 만들기
+  (function () {
+    var a = $("cal-add");
+    if (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) return;
+    a.href = "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+      "&text=" + encodeURIComponent("NO KO NO WIN 대회 (153복싱짐)") +
+      "&dates=20270122T220000Z/20270123T090000Z" +
+      "&location=" + encodeURIComponent("서울과학기술대학교 체육관, 서울 노원구 공릉로 232") +
+      "&details=" + encodeURIComponent("계체 오전 7시~9시 · 신분증 꼭\n마우스피스 · 헤드기어 · 낭심보호대 · 핸드랩 · 복싱화\nhttps://myboxer153.com/events/nokonowin");
+  })();
+  // 같이 나갈 사람에게 — 휴대폰 공유 창(카카오톡 · 문자), 안 되면 주소 복사
+  $("share").addEventListener("click", function () {
+    var url = "https://myboxer153.com/events/nokonowin";
+    var text = "1월 23일 NO KO NO WIN 대회, 153복싱짐 한 팀으로 같이 나가요. 신청은 1분이면 끝나요.";
+    var btn = $("share");
+    var copied = function () { btn.textContent = "주소를 복사했어요"; setTimeout(function () { btn.textContent = "같이 나갈 사람에게"; }, 2500); };
+    if (navigator.share) {
+      navigator.share({ title: "NO KO NO WIN 대회 · 153복싱짐", text: text, url: url }).catch(function () { /* 닫으면 그대로 */ });
+      return;
+    }
+    var t = text + "\n" + url;
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(copied, function () { fallbackCopy(t); copied(); });
+    else { fallbackCopy(t); copied(); }
   });
 
   $("done-edit").addEventListener("click", function () {
@@ -725,13 +901,12 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
   ["f-phone", "f-gphone"].forEach(function (id) {
     $(id).addEventListener("input", function (e) { e.target.value = fmtPhone(e.target.value); });
   });
-  var agreeNames = ["safety", "privacy", "third_party"];
   $("agree-all").addEventListener("change", function (e) {
-    agreeNames.forEach(function (n) { form.querySelector('input[name="' + n + '"]').checked = e.target.checked; });
+    agreeList().forEach(function (n) { form.querySelector('input[name="' + n + '"]').checked = e.target.checked; });
   });
-  agreeNames.forEach(function (n) {
+  ["safety", "privacy", "third_party", "organizer"].forEach(function (n) {
     form.querySelector('input[name="' + n + '"]').addEventListener("change", function () {
-      $("agree-all").checked = agreeNames.every(function (x) { return checked(x); });
+      $("agree-all").checked = agreeList().every(function (x) { return checked(x); });
     });
   });
 
@@ -741,30 +916,40 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
   function statusTag(s) {
     return s === "paid" ? '<span class="tag paid">입금 확인</span>' : s === "canceled" ? '<span class="tag">취소</span>' : '<span class="tag applied">입금 전</span>';
   }
+  // 사는 곳이 없거나 대회 측 동의 전(12/8 전에 낸 신청) — 단체 접수 전에 본인에게 한 번 더 받기
+  function needsMore(r) { return typeof r.needs_more === "boolean" ? r.needs_more : !r.region; }
+  function moreWhat(r) {
+    var w = [];
+    if (!r.region) w.push("사는 곳");
+    if (r.organizer_ok === false) w.push("대회 측 동의");
+    return w.join(" · ");
+  }
   function paintAdmin() {
     var rows = ADMIN.rows;
-    var cnt = { applied: 0, paid: 0, canceled: 0 }, by = {};
+    var cnt = { applied: 0, paid: 0, canceled: 0 }, by = {}, more = 0;
     rows.forEach(function (r) {
       cnt[r.status] = (cnt[r.status] || 0) + 1;
       var k = shortBranch(r.branch);
       by[k] = by[k] || { live: 0, paid: 0 };
       if (r.status !== "canceled") by[k].live += 1;
       if (r.status === "paid") by[k].paid += 1;
+      if (r.status !== "canceled" && needsMore(r)) more += 1;
     });
     $("sum-applied").textContent = cnt.applied; $("sum-paid").textContent = cnt.paid; $("sum-canceled").textContent = cnt.canceled;
-    $("by-branch").textContent = Object.keys(by).length ? Object.keys(by).map(function (k) {
+    $("by-branch").textContent = (Object.keys(by).length ? Object.keys(by).map(function (k) {
       return k + " " + by[k].live + "명(입금 " + by[k].paid + ")";
-    }).join(" · ") : "아직 신청이 없어요.";
+    }).join(" · ") : "아직 신청이 없어요.") + (more ? " · 추가 확인 필요 " + more + "명(같은 이름 · 번호로 신청서를 한 번 더 내면 풀려요)" : "");
     $("admin-list").innerHTML = rows.slice().reverse().map(function (r) {
       var age = r.birth_date ? ageAt(r.birth_date, EVENT_DAY) : "";
       var acts = r.status === "applied" ? '<button class="primary" data-act="paid">입금 확인</button><button data-act="canceled">신청 취소</button>' :
         r.status === "paid" ? '<button data-act="applied">입금 확인 취소</button><button data-act="canceled">신청 취소</button>' :
         '<button data-act="applied">되살리기</button>';
       return '<div class="entry' + (r.status === "canceled" ? " canceled" : "") + '" data-id="' + esc(r.id) + '">' +
-        '<div class="row1"><b>' + esc(r.name) + "</b>" + statusTag(r.status) + '<span class="tag">' + esc(r.entry_no) + '</span><span class="tag">' + (r.round === 1 ? "1차" : "2차") + "</span></div>" +
-        '<div class="row2">' + esc(shortBranch(r.branch)) + " · " + (r.gender === "f" ? "여" : "남") + (age !== "" ? " · 대회 날 " + age + "세" : "") +
+        '<div class="row1"><b>' + esc(r.name) + "</b>" + statusTag(r.status) + '<span class="tag">' + esc(r.entry_no) + '</span><span class="tag">' + (r.round === 1 ? "1차" : "2차") + "</span>" +
+        (r.status !== "canceled" && needsMore(r) ? '<span class="tag applied">추가 확인 필요' + (moreWhat(r) ? " · " + esc(moreWhat(r)) : "") + "</span>" : "") + "</div>" +
+        '<div class="row2">' + esc(shortBranch(r.branch)) + (r.region ? " · " + esc(r.region) : "") + " · " + (r.gender === "f" ? "여" : "남") + (age !== "" ? " · 대회 날 " + age + "세" : "") +
         " · " + esc(divLabel(r.division)) + " · " + esc(r.weight_kg) + "kg" + (r.wish_class ? " · 희망 " + esc(r.wish_class) + "kg" : "") +
-        " · 경력 " + esc(r.boxing_months) + "개월<br>" +
+        " · 경력 " + esc(r.boxing_months) + "개월" + (r.career_note ? " · 대회 경험 " + esc(r.career_note) : "") + "<br>" +
         '<a href="tel:' + esc(r.phone) + '">' + esc(fmtPhone(r.phone)) + "</a>" +
         (r.guardian_name ? " · 보호자 " + esc(r.guardian_name) + ' <a href="tel:' + esc(r.guardian_phone) + '">' + esc(fmtPhone(r.guardian_phone)) + "</a>" : "") + "</div>" +
         '<div class="acts">' + acts + "</div>" +
@@ -815,8 +1000,8 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     if (!res || !res.ok) { $("admin-pay").hidden = true; return; }
     var p = res.pay;
     $("admin-pay").hidden = false;
-    $("admin-pay-now").textContent = p ? p.bank + " " + p.account + " · " + p.holder + " — 신청을 마친 사람에게만 보여요." :
-      "아직 없어요. 넣기 전에는 신청한 사람에게 「계좌는 소속 지점에서 알려 드려요」라고 보여요.";
+    $("admin-pay-now").textContent = p ? p.bank + " " + p.account + " · " + p.holder + " · 신청을 마친 사람에게만 보여요." :
+      "아직 없어요. 넣기 전에는 신청한 사람에게 「계좌는 다니는 지점 코치님이 알려 드려요」라고 보여요.";
     $("admin-pay-form").hidden = !res.can_edit;
     $("ap-clear").hidden = !p;
     if (res.can_edit && p) { $("ap-bank").value = p.bank; $("ap-account").value = p.account; $("ap-holder").value = p.holder; }
@@ -843,12 +1028,15 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
   $("ap-clear").addEventListener("click", function () { saveAdminPay(true); });
 
   function copyRoster() {
-    var head = ["신청번호", "차수", "상태", "지점", "이름", "성별", "생년월일", "대회날나이", "부문", "몸무게kg", "희망체급", "경력개월", "휴대폰", "보호자", "보호자휴대폰", "메모"];
+    var head = ["신청번호", "차수", "상태", "지점", "이름", "성별", "생년월일", "대회날나이", "부문", "몸무게kg", "희망체급", "경력개월", "휴대폰", "보호자", "보호자휴대폰",
+      "사는곳", "대회경험", "대회측동의", "추가확인", "메모"];
+    var clean = function (s) { return String(s || "").replace(/[\t\n]/g, " "); };
     var lines = [head.join("\t")].concat(ADMIN.rows.filter(function (r) { return r.status !== "canceled"; }).map(function (r) {
       return [r.entry_no, r.round === 1 ? "1차" : "2차", r.status === "paid" ? "입금 확인" : "입금 전", shortBranch(r.branch), r.name,
         r.gender === "f" ? "여" : "남", r.birth_date || "", r.birth_date ? ageAt(r.birth_date, EVENT_DAY) : "", divLabel(r.division),
         r.weight_kg, r.wish_class || "", r.boxing_months, fmtPhone(r.phone), r.guardian_name || "", r.guardian_phone ? fmtPhone(r.guardian_phone) : "",
-        String(r.staff_memo || "").replace(/[\t\n]/g, " ")].join("\t");
+        clean(r.region), clean(r.career_note), r.organizer_ok ? "동의" : "전", needsMore(r) ? moreWhat(r) || "필요" : "",
+        clean(r.staff_memo)].join("\t");
     }));
     var text = lines.join("\n");
     var ok = function () { $("admin-msg").textContent = "명단을 복사했어요. 엑셀 · 구글 시트에 붙여 넣으면 돼요."; };
@@ -882,6 +1070,8 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
   rpc("event_entry_info", { p_slug: SLUG }, false).then(function (res) {
     if (!res || !res.ok) throw new Error("NOT_FOUND");
     EV = res; DIVS = res.divisions || [];
+    TEAM_DB = typeof res.entry_count === "number";
+    applyTeamDb();
     paintEvent(); fillDivisions();
     if (isAdmin) loadAdmin();
   }).catch(function () {

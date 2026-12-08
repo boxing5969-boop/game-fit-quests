@@ -15,10 +15,10 @@ const NOKONOWIN_ENTRY = {
   kind: "entry",
   slug: "nokonowin",
   branches: ["153복싱짐 선릉역점", "153복싱짐 칠금점", "153복싱짐 잠실점", "153복싱짐 역삼점"],
-  chip: "153 전 지점 대회",
+  chip: "153복싱짐 단체 대회",
   heroName: "NO KO NO WIN",
   heroLine: "1월 23일(토) 전국 생활체육 복싱 대회",
-  title: "1월 23일 대회, 153복싱짐 전 지점이 같이 나가요",
+  title: "1월 23일 대회, 153복싱짐 한 팀으로 같이 나가요",
   lead: "경기마다 153 코치가 세컨으로 함께해요. 순수 생활체육으로 복싱을 하는 회원이면 나갈 수 있어요.",
   profileTitle: "이런 경우는 나갈 수 없어요",
   profile: [

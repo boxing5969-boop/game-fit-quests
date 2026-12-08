@@ -46,7 +46,7 @@ describe("홈 팝업 — 대회 참가 신청 (2026-12-08 대표님 「코치님
     show();
     const first = await screen.findByRole("dialog");
     expect(first).toHaveTextContent("NO KO NO WIN");
-    expect(first).toHaveTextContent("1월 23일 대회, 153복싱짐 전 지점이 같이 나가요");
+    expect(first).toHaveTextContent("1월 23일 대회, 153복싱짐 한 팀으로 같이 나가요");
     expect(first).toHaveTextContent("대회 참가비와 대회 당일 경비");
     expect(first).toHaveTextContent("1차 12월 9일(수) 밤 10시까지");
     expect(first.textContent).not.toMatch(/선수$|—/);
