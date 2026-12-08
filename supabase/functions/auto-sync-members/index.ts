@@ -17,6 +17,10 @@
 //   한 번 실행당 시간 예산(budgetMs) 안에서 여러 페이지를 돌린 뒤 커서를 넘긴다.
 //   끝까지 가면 커서를 0으로 되돌려 다음 사이클을 시작한다.
 //   또 dup_skipped(같은 사람의 다지점 등록)는 정상 상황이므로 실패로 세지 않는다.
+//
+// 2026-12-08 수정 — 「같은 번호를 다른 회원이 이미 사용」(가족이 번호 하나를 같이 쓰는 경우 등)은 사람이 고칠 일이라
+//   실패가 아니라 「확인 필요」로 따로 센다. 8월부터 같은 3명 때문에 모든 실행이 실패(502)로 쌓여 진짜 고장을 가렸다.
+//   이력 error 칸에는 이름 · 번호 없이 member_id 만 남긴다(대표님 12/08 「DB 점검」 → 「올려」).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -124,17 +128,20 @@ Deno.serve(async (req) => {
     // 스캔은 됐는데 생성·링크가 0이면 그 회원들은 이번에도 처리되지 않았다는 뜻 —
     // 다음 실행에서 똑같이 반복되므로 반드시 실패로 남긴다.
     // 단, dup_skipped(같은 사람의 다지점 등록)는 영원히 링크되지 않는 게 정상이므로 제외한다.
-    const stuck = ran && !force && scanned > 0 && createdN === 0 && linkedN === 0 && dupN === 0;
-    const ok = ran && failedList.length === 0 && !stuck;
+    const isPhoneConflict = (f: { reason?: string }) => /전화번호 데이터 오류: 같은 번호/.test(String(f?.reason ?? ""));
+    const conflicts = failedList.filter(isPhoneConflict);
+    const realFails = failedList.filter((f) => !isPhoneConflict(f));
+    const stuck = ran && !force && scanned > conflicts.length && createdN === 0 && linkedN === 0 && dupN === 0;
+    const ok = ran && realFails.length === 0 && !stuck;
 
     let error: string | null = null;
     if (!ran) {
       error = httpErr;
-    } else if (failedList.length > 0) {
-      const reasons = failedList
+    } else if (realFails.length > 0) {
+      const reasons = realFails
         .map((f) => `${f.member_id ?? "?"}: ${f.reason ?? "사유없음"}`)
         .join(" | ");
-      error = `실패 ${failedList.length}건 — ${reasons}`.slice(0, 500);
+      error = `실패 ${realFails.length}건 — ${reasons}`.slice(0, 500);
     } else if (stuck) {
       error = `헛도는 실행: ${scanned}건 스캔했으나 생성·링크 0건 (같은 회원이 매 실행 반복 처리 중)`.slice(0, 500);
     }
@@ -143,14 +150,18 @@ Deno.serve(async (req) => {
     const note = force
       ? `커서 ${startCursor}→${cursor}${wrapped ? " (한 바퀴 완주)" : ""} / ${pages}페이지 / 다지점중복 ${dupN}건 / ${elapsed}초`
       : `${pages}페이지 / 다지점중복 ${dupN}건 / ${elapsed}초`;
+    // 번호 겹침은 확인 필요로만 — 이름 · 번호 없이 member_id
+    const conflictNote = conflicts.length
+      ? ` / 확인 필요: 같은 번호를 다른 회원이 쓰는 ${conflicts.length}명(${conflicts.map((f) => String(f.member_id ?? "?").slice(0, 8)).join(", ")})`
+      : "";
 
     // 6) 이력 기록
     await db.from("member_sync_runs").insert({
       mode, ok, scanned, created: createdN, updated: updatedN, linked: linkedN,
-      failed: failedList.length, error, note,
+      failed: realFails.length, error, note: (note + conflictNote).slice(0, 500),
     });
 
-    return json({ ok, mode, stuck, pages, cursor, wrapped, scanned, created: createdN, updated: updatedN, linked: linkedN, dup_skipped: dupN, failed: failedList }, ok ? 200 : 502);
+    return json({ ok, mode, stuck, pages, cursor, wrapped, scanned, created: createdN, updated: updatedN, linked: linkedN, dup_skipped: dupN, failed: realFails, phone_conflicts: conflicts.length }, ok ? 200 : 502);
   } catch (e) {
     await db.from("member_sync_runs").insert({
       mode: "error", ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 500),
