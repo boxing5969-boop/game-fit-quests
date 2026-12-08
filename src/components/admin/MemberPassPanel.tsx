@@ -7,15 +7,18 @@
  *   · 앱 결제 — payment_orders + 항목(payment_order_items: 수강권 · 운동복 · 락카, 반영한 기간)
  *   · 브로제이 · 다짐 매출 — Edge Function member-pass-history → 153OS member_sales_history
  *     (브로제이는 전화번호가 없어 같은 지점 · 같은 이름으로 찾는다 — 동명이인이면 섞일 수 있다고 적는다)
+ *   · 매출 가리기 — 동명이인이면 「이 매출은 이 회원 것」(SalesClaimPanel → member-sales-claim → 153OS sales_entry_claim).
+ *     한 번 가려 주면 그 회원의 결제 확인서(내정보)가 바로 발급된다 (2026-12-08 대표님)
  *   · 출석 — 이번 달 · 지난달 · 마지막 출석 (회원 상세의 출석 기록과 같은 캐시)
  */
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Lock, Pencil, Shirt, Ticket, CalendarCheck, Receipt, Store } from "lucide-react";
+import { Lock, Pencil, Shirt, Ticket, CalendarCheck, Receipt, Store, Tags } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAttendanceHistory } from "@/hooks/useAttendanceHistory";
 import { daysUntil, leftText, lockerNumberText, lockerView, termStateOf, ymdText, type TermState } from "@/lib/gymTicketInfo";
+import SalesClaimPanel from "./SalesClaimPanel";
 import { kstToday } from "@/lib/levelPractice";
 import { translateError } from "@/lib/errorMessages";
 import { cn } from "@/lib/utils";
@@ -182,6 +185,7 @@ const MemberPassPanel = ({ profile }: { profile: MemberProfile }) => {
 
   // ── 고치기 ──
   const [edit, setEdit] = useState<{ label: string; lockerEnd: string; swEnd: string } | null>(null);
+  const [claimOpen, setClaimOpen] = useState(false);
   const save = useMutation({
     mutationFn: async (v: { label: string; lockerEnd: string; swEnd: string }) => {
       const rpc = (supabase as unknown as { rpc: Rpc }).rpc.bind(supabase);
@@ -365,11 +369,28 @@ const MemberPassPanel = ({ profile }: { profile: MemberProfile }) => {
         ) : (
           <>
             {m?.by && m.by !== "none" && (
-              <p className="border-b border-border px-4 py-2 text-[11.5px] leading-relaxed text-muted-foreground">
-                {m.src === "dagym"
-                  ? "다짐 회원 번호(전화번호)로 찾았어요"
-                  : `같은 지점 · 같은 이름(${m.name ?? "-"})으로 찾았어요${(m.same_name ?? 0) > 1 ? ` — 같은 이름 회원이 ${m.same_name}명이라 다른 분 기록이 섞일 수 있어요` : ""}`}
-              </p>
+              <div className="border-b border-border px-4 py-2">
+                <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                  {m.src === "dagym"
+                    ? "다짐 회원 번호(전화번호)로 찾았어요"
+                    : `같은 지점 · 같은 이름(${m.name ?? "-"})으로 찾았어요${(m.same_name ?? 0) > 1 ? ` — 같은 이름 회원이 ${m.same_name}명이라 다른 분 기록이 섞일 수 있어요` : ""}`}
+                </p>
+                {m.src !== "dagym" && (m.same_name ?? 0) > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setClaimOpen((v) => !v)}
+                    className="mt-1.5 flex h-8 items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/5 px-2.5 text-[12px] font-bold text-primary active:scale-[0.98]"
+                  >
+                    <Tags className="h-3.5 w-3.5" aria-hidden />
+                    {claimOpen ? "매출 가리기 닫기" : "매출 가리기 — 이 회원 것 찍기"}
+                  </button>
+                )}
+              </div>
+            )}
+            {claimOpen && m?.src !== "dagym" && (m?.same_name ?? 0) > 1 && (
+              <div className="border-b border-border">
+                <SalesClaimPanel userId={userId} />
+              </div>
             )}
             {salesRows.length === 0 ? (
               <p className="px-4 py-3 text-[13px] text-muted-foreground">기록이 없어요</p>
