@@ -36,7 +36,7 @@ export default function MemberStyleCoachSection({ userId }: { userId: string }) 
       <button type="button" onClick={() => setOpen((v) => !v)} className="flex w-full items-center gap-3 p-4">
         <Compass className="h-5 w-5 shrink-0 text-primary" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-body font-bold text-foreground">지도 카드 · {s.type16}</span>
+          <span className="block text-body font-bold text-foreground">지도 카드 · {s.type64 ?? s.type16}</span>
           {c?.one_line && <span className="block truncate text-label text-muted-foreground">{c.one_line}</span>}
         </span>
         <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />

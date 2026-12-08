@@ -1,8 +1,11 @@
 /**
  * 🧭 나의 153 성향 — 내 운동 기록 카드 + 검사 창 (2026-11-25 대표님 「회원님들도 mbti 검사를 통해 …
  *    코치님들이 회원님들의 성격 성향을 빠르게 파악하여 거기에 맞게 지도할수있도록」)
- *   처음 = 초대(5분 · 챔피언 머니 3,000) → 36문항 한 장에 하나(고르면 다음) → 결과(16유형 · 다섯 가지 성격 막대 · 코치님께 전해지는 지도법).
+ *   처음 = 초대(챔피언 머니 3,000) → 문항 한 장에 하나(고르면 다음) → 결과(유형 · 다섯 가지 성격 막대 · 코치님께 전해지는 지도법).
  *   답 원문은 나만 · 지도 카드는 우리 지점 코치님 · 대표님이 봐요. 문항 · 채점은 supabase/functions/_shared/memberStyle.ts 한 곳.
+ *   판 2 (2026-12-08 대표님 「Mbti 최근나온 64가지 문항 최대한 정확하게」): 84문항(64유형 64 · 다섯 가지 성격 10 · 지도 선호 10) · 7칸
+ *   · 고를 때마다 이 기기에 중간 저장(이어서 하기) · 끝나면 답 믿음 확인(어긋남 · 한 칸만 · 반반만 · 빠름 → 다시 하기 권함) · 결과 64유형 + 축마다 %.
+ *   옛 판(36문항) 결과는 그대로 보여 주고 「64문항 새 검사」를 권한다.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -11,30 +14,37 @@ import { toast } from "sonner";
 import { DmSheet } from "@/components/dm/DmParts";
 import { cn } from "@/lib/utils";
 import {
-  BIG5_ITEMS,
+  BIG5_ITEMS_V2,
   BIG5_NAMES,
   PREF_ITEMS,
-  SCALE_LABELS,
+  STYLE_ITEM_COUNT_V2,
   STYLE_REWARD_GEMS,
-  TYPE_ITEMS,
   cleanStyleAnswers,
+  isStyleV2,
   missingItems,
   scoreStyle,
   type Big5,
   type CoachCard,
   type StyleAnswers,
 } from "../../../supabase/functions/_shared/memberStyle.ts";
+import { T64_FLAG_TEXT, T64_ITEMS, scoreT64 } from "../../../supabase/functions/_shared/type64.ts";
 import { makeStyleCard, useClearMemberStyle, useMemberStyleMe, useSaveMemberStyle } from "@/services/memberStyleService";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import Scale7 from "@/components/type64/Scale7";
+import Type64Bars from "@/components/type64/Type64Bars";
+import { addActive, clearT64Draft, loadT64Draft, saveT64Draft, t64DraftKey } from "@/lib/type64Draft";
 
 type Step = { kind: "scale"; id: string; text: string; group: string } | { kind: "pref"; id: string; text: string; options: Array<{ v: string; label: string }> };
 
+/** 판 2 — 64유형 64(축이 돌아가며 섞인 순서) · 다섯 가지 성격 10(7칸) · 복싱 지도 선호 10 */
 const STEPS: Step[] = [
-  ...TYPE_ITEMS.map((i) => ({ kind: "scale" as const, id: i.id, text: i.text, group: "나의 운동 성향" })),
-  ...BIG5_ITEMS.map((i) => ({ kind: "scale" as const, id: i.id, text: i.text, group: "나는 이런 사람" })),
+  ...T64_ITEMS.map((i) => ({ kind: "scale" as const, id: i.id, text: i.text, group: "나는 이런 사람" })),
+  ...BIG5_ITEMS_V2.map((i) => ({ kind: "scale" as const, id: i.id, text: i.text, group: "나는 이런 사람" })),
   ...PREF_ITEMS.map((i) => ({ kind: "pref" as const, id: i.id, text: i.title, options: i.options })),
 ];
+/** 84문항 전체에 이보다 짧게 쓰면 「아주 빨리 끝났어요」 */
+const MIN_SECONDS = 150;
 
 const Bar = ({ value }: { value: number }) => (
   <div className="h-2.5 flex-1 rounded-full bg-muted" aria-hidden>
@@ -44,13 +54,25 @@ const Bar = ({ value }: { value: number }) => (
 
 export function StyleResult({ answers, card, compact }: { answers: StyleAnswers; card: CoachCard | null; compact?: boolean }) {
   const s = useMemo(() => scoreStyle(cleanStyleAnswers(answers)), [answers]);
+  const v2 = s.version === 2 && !!s.pct;
   return (
     <div>
-      <div className="flex items-baseline gap-3">
-        <span className="text-display font-black tracking-wider text-foreground">{s.type16}</span>
-        <span className="text-label text-muted-foreground">153 성향 16유형(MBTI 방식)</span>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-display font-black tracking-wider text-foreground">{v2 ? s.type64 : s.type16}</span>
+        <span className="text-label text-muted-foreground">{v2 ? "153 성향 64유형(MBTI 방식 · 153 자체 문항)" : "153 성향 16유형(MBTI 방식)"}</span>
       </div>
       {card?.one_line && <p className="mt-1 text-heading font-bold leading-snug text-foreground">{card.one_line}</p>}
+      {v2 && s.pct && (
+        <div className="mt-4">
+          <Type64Bars pct={s.pct} borderline={s.borderline ?? []} flags={s.flags} compact={compact} />
+        </div>
+      )}
+      {!v2 && (
+        <p className="mt-2 rounded-xl bg-muted/60 px-3 py-2 text-label text-foreground">
+          64문항 새 검사가 나왔어요 — 아래 「다시 검사」로 더 정확하게 알아볼 수 있어요
+        </p>
+      )}
+      {v2 && <p className="mt-5 text-label font-bold text-muted-foreground">다섯 가지 성격</p>}
       <ul className="mt-4 space-y-2">
         {(Object.keys(BIG5_NAMES) as Big5[]).map((f) => (
           <li key={f} className="flex items-center gap-3">
@@ -75,31 +97,59 @@ export function StyleResult({ answers, card, compact }: { answers: StyleAnswers;
 }
 
 function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => void; initial: StyleAnswers | null }) {
-  const [phase, setPhase] = useState<"intro" | "q" | "done">("intro");
+  const { user } = useAuth();
+  const draftKey = t64DraftKey("member", user?.id);
+  const [draft, setDraft] = useState(() => loadT64Draft(draftKey));
+  const [phase, setPhase] = useState<"intro" | "q" | "check" | "done">("intro");
   const [i, setI] = useState(0);
-  const [answers, setAnswers] = useState<StyleAnswers>(initial ?? {});
+  // 옛 판 답은 이어 쓰지 않는다(문항이 다름) — 판 2 답만 미리 채운다
+  const [answers, setAnswers] = useState<StyleAnswers>(() => (initial && isStyleV2(initial) ? initial : {}));
   const [agree, setAgree] = useState(false);
   const [card, setCard] = useState<CoachCard | null>(null);
   const [making, setMaking] = useState(false);
+  const [checkFlags, setCheckFlags] = useState<string[]>([]);
   const save = useSaveMemberStyle();
   const qc = useQueryClient();
-  const { user } = useAuth();
+  const meta = useRef({ startedAt: Date.now(), activeMs: 0, lastAt: Date.now() });
+  const timer = useRef<number | null>(null);
+  useEffect(() => () => { if (timer.current) window.clearTimeout(timer.current); }, []);
 
-  const step = STEPS[i];
-  const pick = async (v: number | string) => {
-    const next = { ...answers, [step.id]: v };
-    setAnswers(next);
-    if (i < STEPS.length - 1) {
-      setI(i + 1);
+  const start = (resume: boolean) => {
+    if (resume && draft) {
+      setAnswers(draft.answers);
+      setI(Math.min(draft.i, STEPS.length - 1));
+      meta.current = { startedAt: draft.startedAt, activeMs: draft.activeMs, lastAt: Date.now() };
+    } else {
+      clearT64Draft(draftKey);
+      setDraft(null);
+      setAnswers({});
+      setI(0);
+      meta.current = { startedAt: Date.now(), activeMs: 0, lastAt: Date.now() };
+    }
+    setPhase("q");
+  };
+
+  /** 끝 — 답 믿음을 보고(표시가 있으면 한 번 묻는다) 저장 */
+  const finish = async (all: StyleAnswers, force = false) => {
+    const seconds = Math.round(meta.current.activeMs / 1000);
+    const t = scoreT64(all, { seconds, minSeconds: MIN_SECONDS });
+    if (!force && t.flags.length) {
+      setCheckFlags(t.flags);
+      setPhase("check");
       return;
     }
-    const clean = cleanStyleAnswers(next);
-    if (missingItems(clean).length) {
+    const clean = cleanStyleAnswers({ ...all, zs: String(seconds), ...(t.flags.length ? { zq: t.flags.join(",") } : {}) });
+    const miss = missingItems(clean);
+    if (miss.length) {
       toast.error("빠진 문항이 있어요");
+      setI(Math.max(0, STEPS.findIndex((st) => st.id === miss[0])));
+      setPhase("q");
       return;
     }
+    setAnswers(clean);
     try {
       const r = await save.mutateAsync(clean);
+      clearT64Draft(draftKey);
       setPhase("done");
       if (r.reward > 0) toast.success(`검사 완료! 챔피언 머니 ${r.reward.toLocaleString()} 받았어요`);
       setMaking(true);
@@ -114,13 +164,31 @@ function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => 
     }
   };
 
+  const step = STEPS[i];
+  const pick = (v: number | string) => {
+    const next = { ...answers, [step.id]: v };
+    const now = Date.now();
+    meta.current.activeMs = addActive(meta.current.activeMs, meta.current.lastAt, now);
+    meta.current.lastAt = now;
+    setAnswers(next);
+    const ni = Math.min(i + 1, STEPS.length - 1);
+    saveT64Draft(draftKey, { answers: next, i: ni, startedAt: meta.current.startedAt, savedAt: now, activeMs: meta.current.activeMs });
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      if (i < STEPS.length - 1) setI(i + 1);
+      else void finish(next);
+    }, step.kind === "scale" ? 170 : 0);
+  };
+  const draftCount = draft ? Object.keys(draft.answers).filter((k) => STEPS.some((st) => st.id === k)).length : 0;
+
   return (
     <DmSheet open={open} onClose={onClose} title="나의 153 성향 검사" tall backClose>
       <div className="px-5 pb-6 pt-2">
         {phase === "intro" && (
           <div>
             <p className="text-title font-black leading-snug text-foreground">나에게 맞는 지도법을 코치님께 알려 드려요</p>
-            <p className="mt-2 text-body leading-relaxed text-foreground">36문항 · 5분이면 끝나요. 정답은 없어요 — 지금의 나에게 가까운 쪽으로 골라 주세요.</p>
+            <p className="mt-2 text-body leading-relaxed text-foreground">{STYLE_ITEM_COUNT_V2}문항 · 10분 정도 걸려요. 정답은 없어요 — 지금의 나에게 가까운 쪽으로 골라 주세요.</p>
+            <p className="mt-1 text-label text-muted-foreground">문항이 많을수록 결과가 정확해요 · 중간에 닫아도 이 휴대폰에서 이어서 할 수 있어요</p>
             <ul className="mt-4 space-y-1.5 text-label leading-relaxed text-foreground">
               <li className="flex gap-2"><Lock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /><span>고른 답은 나만 봐요 · 코치님 · 대표님은 「지도 카드」만 봐요</span></li>
               <li className="flex gap-2"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /><span>진단 · 평가가 아니에요 — 나에게 맞게 가르치는 데만 써요</span></li>
@@ -133,14 +201,27 @@ function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => 
                 <span className="mt-1 block text-label text-muted-foreground">보관: 내가 지울 때까지 · 회원 탈퇴 때 파기</span>
               </span>
             </label>
-            <button
-              type="button"
-              disabled={!agree}
-              onClick={() => { setPhase("q"); setI(0); }}
-              className="mt-4 h-14 w-full rounded-2xl bg-primary text-body font-bold text-primary-foreground disabled:opacity-50"
-            >
-              {agree ? `시작하기 · 처음이면 챔피언 머니 ${STYLE_REWARD_GEMS.toLocaleString()}` : "동의하면 시작할 수 있어요"}
-            </button>
+            {draftCount > 0 ? (
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                <button type="button" disabled={!agree} onClick={() => start(true)}
+                  className="h-14 rounded-2xl bg-primary text-body font-bold text-primary-foreground disabled:opacity-50">
+                  이어서 하기 · {draftCount}/{STEPS.length}
+                </button>
+                <button type="button" disabled={!agree} onClick={() => start(false)}
+                  className="h-14 rounded-2xl border border-border text-body font-bold text-foreground disabled:opacity-50">
+                  처음부터
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={!agree}
+                onClick={() => start(false)}
+                className="mt-4 h-14 w-full rounded-2xl bg-primary text-body font-bold text-primary-foreground disabled:opacity-50"
+              >
+                {agree ? `시작하기 · 처음이면 챔피언 머니 ${STYLE_REWARD_GEMS.toLocaleString()}` : "동의하면 시작할 수 있어요"}
+              </button>
+            )}
           </div>
         )}
 
@@ -157,13 +238,7 @@ function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => 
             <p className="mt-1 text-title font-black leading-snug text-foreground">{step.text}</p>
             <div className="mt-6 space-y-2">
               {step.kind === "scale"
-                ? SCALE_LABELS.map((label, k) => (
-                    <button key={label} type="button" disabled={save.isPending} onClick={() => pick(k + 1)}
-                      className={cn("h-14 w-full rounded-2xl border px-4 text-left text-body font-bold transition-transform active:scale-[0.99]",
-                        answers[step.id] === k + 1 ? "border-primary bg-primary/10 text-foreground" : "border-border text-foreground")}>
-                      {label}
-                    </button>
-                  ))
+                ? <Scale7 value={typeof answers[step.id] === "number" ? (answers[step.id] as number) : undefined} onPick={pick} disabled={save.isPending} />
                 : step.options.map((o) => (
                     <button key={o.v} type="button" disabled={save.isPending} onClick={() => pick(o.v)}
                       className={cn("min-h-14 w-full rounded-2xl border px-4 py-3 text-left text-body font-bold transition-transform active:scale-[0.99]",
@@ -173,6 +248,22 @@ function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => 
                   ))}
             </div>
             {save.isPending && <p className="mt-4 text-center text-label text-muted-foreground">저장하는 중…</p>}
+          </div>
+        )}
+
+        {phase === "check" && (
+          <div>
+            <p className="text-title font-black leading-snug text-foreground">거의 다 됐어요 — 한 가지만 확인할게요</p>
+            <ul className="mt-3 space-y-1.5 rounded-2xl bg-amber-50 p-4 text-body leading-relaxed text-amber-900">
+              {checkFlags.map((f) => <li key={f}>· {T64_FLAG_TEXT[f as keyof typeof T64_FLAG_TEXT]}</li>)}
+            </ul>
+            <p className="mt-3 text-body leading-relaxed text-foreground">이대로면 결과가 덜 정확할 수 있어요. 천천히 다시 하면 나에게 더 맞는 지도법이 코치님께 가요.</p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => start(false)} className="h-14 rounded-2xl border border-border text-body font-bold text-foreground">처음부터 다시</button>
+              <button type="button" disabled={save.isPending} onClick={() => void finish(answers, true)} className="h-14 rounded-2xl bg-primary text-body font-bold text-primary-foreground disabled:opacity-50">
+                {save.isPending ? "저장하는 중…" : "이대로 저장"}
+              </button>
+            </div>
           </div>
         )}
 

@@ -204,6 +204,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [81 대회 참가 신청 — NO KO NO WIN 전 지점 단체 참가 · 정적 신청 페이지 /events/nokonowin(로그인 없이 · 운영진 명단 ?admin=1) · DB event_entries · TV 카드 · 153OS 문자 · 앱 공지 · 참가비 = 선릉역점 계좌 이체(계좌는 DB 에만 · 신청 끝 화면만 · 12/8) · 153복싱짐 한 팀(지점 이름 없이) · 사는 곳 · 대회 측 동의 · 남은 시간 · 신청 수 · 잘 정하셨어요(12/8)](docs/features/81-대회-참가-신청.md) — `public/events/nokonowin/index.html` · `supabase/migrations/20261207105434_event_entries_nokonowin.sql`
 - [82 브로제이 자동 입력 — 선릉 앱 결제(수강권 개월 · 락카 · 운동복) → 클로드 예약 작업(매일 07:12 · 23:12 · 대표님 PC 크롬)이 브로제이 현장판매에 카드로 · 상품 짝 표 · 관리자 「앱 결제」 칸 상태 · 주5회 5개월 = 운동복 5개월 서비스 · 출입문 얼굴 사진 선릉 전체 · 관리자 「브로제이」 칸(결제 · 사진 켜기 · 지난 결제 넣기 · 환불 기록 확인/자동)](docs/features/82-브로제이-자동-입력.md) — `supabase/migrations/20261208005339_broj_auto_entry.sql` · `src/lib/brojEntry.ts` · `src/lib/brojControl.ts` · `src/components/admin/BrojControlPanel.tsx`
 - [83 홈 공지 광고판 — 카카오톡 광고판처럼 홈 맨 위 한 줄 · 153OS 앱 공지 고정 먼저 · 최근 14일 · 5개까지 · 4초마다 · 밀어서 넘기기 · 누르면 그 공지 · 닫기 없음 · 공지 없으면 안 그림](docs/features/83-홈-공지-광고판.md) — `src/components/home/HomeNoticeBoard.tsx` · `src/lib/noticeBoard.ts`
+- [84 성향 검사 64문항 · 64유형 — 회원 성향 검사 판 2(84문항 · 7칸 · 축마다 % · 반반 · 답 믿음 · 중간 저장 · 옛 판 그대로 채점) · 코치 성향 카드 MBTI 를 64문항 검사로(뒤 두 글자 mbti_ext) · 12/8](docs/features/84-성향-64유형.md) — `supabase/functions/_shared/type64.ts` · `src/components/type64/`
 
 ### Supabase 연결
 

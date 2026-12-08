@@ -39,6 +39,8 @@ export type MbtiSource = "test" | "guess";
 export interface MindProfile {
   mbti: string | null;
   mbti_source: MbtiSource | null;
+  /** 64문항 검사로 정한 뒤 두 글자(A/T · C/S) — 검사 결과일 때만 · 옛 DB 면 없음 (2026-12-08) */
+  mbti_ext?: string | null;
   answers: MindAnswers;
   note_power: string | null;
   note_know: string | null;

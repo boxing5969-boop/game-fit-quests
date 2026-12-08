@@ -20,6 +20,26 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261209-style-64",
+    date: "2026-12-09",
+    title: "성향 검사가 64문항으로 더 정확해졌어요",
+    lines: [
+      "성향마다 문항이 세 배로 늘고 7칸으로 골라요 · 결과는 64가지 유형",
+      "성향마다 몇 %인지와 반반인 쪽까지 보여요 · 중간에 닫아도 이어서 해요",
+    ],
+    link: { to: "/mypage/attendance", label: "내 운동 기록에서 검사하기" },
+  },
+  {
+    id: "20261209-coach-mbti-64",
+    date: "2026-12-09",
+    title: "코치 성향 카드 — MBTI 를 64문항 검사로",
+    lines: [
+      "짐작 대신 64문항 검사로 MBTI 와 64유형이 바로 채워져요",
+      "153 기준 칸의 내 성향 카드에서 검사해요",
+    ],
+    audience: "staff",
+  },
+  {
     id: "20261208-pay-cert",
     date: "2026-12-08",
     title: "결제 확인서 — 회사에 낼 서류",

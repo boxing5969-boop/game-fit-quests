@@ -36,6 +36,8 @@ export interface MindSaveInput {
   answers: MindAnswers;
   mbti: string | null;
   mbtiSource: "test" | "guess" | null;
+  /** 64문항 검사로 정한 뒤 두 글자(A/T · C/S, 예: "AC") — 검사 결과일 때만 (2026-12-08) */
+  mbtiExt?: string | null;
   notePower: string;
   noteKnow: string;
   consent: boolean;
@@ -44,8 +46,8 @@ export interface MindSaveInput {
 export const useSaveMind = () => {
   const done = useInvalidate();
   return useMutation({
-    mutationFn: (v: MindSaveInput) =>
-      call<unknown>(
+    mutationFn: async (v: MindSaveInput) => {
+      const saved = await call<unknown>(
         "coach_mind_save",
         {
           p_answers: v.answers,
@@ -56,7 +58,14 @@ export const useSaveMind = () => {
           p_consent: v.consent,
         },
         "성향 카드를 저장하지 못했어요",
-      ),
+      );
+      // 64유형 뒤 두 글자 — 저장은 카드와 따로(함수가 아직 없는 DB 면 조용히 넘어간다 · 카드는 이미 저장됨)
+      if (v.mbti && v.mbtiSource === "test" && v.mbtiExt) {
+        const { error } = await rpc("coach_mind_set_ext", { p_ext: v.mbtiExt });
+        if (error && error.code !== "PGRST202") throw new Error(translateError(error, "64유형 글자를 저장하지 못했어요"));
+      }
+      return saved;
+    },
     onSuccess: done,
   });
 };

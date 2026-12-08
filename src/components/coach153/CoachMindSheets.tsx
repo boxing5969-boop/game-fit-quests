@@ -9,6 +9,11 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import MindPlusView from "@/components/mind/MindPlusView";
 import { DmSheet } from "@/components/dm/DmParts";
+import Type64Quiz from "@/components/type64/Type64Quiz";
+import Type64Bars from "@/components/type64/Type64Bars";
+import { t64DraftKey } from "@/lib/type64Draft";
+import { useAuth } from "@/contexts/AuthContext";
+import { T64_EXT_RE, type T64Result } from "../../../supabase/functions/_shared/type64.ts";
 import {
   agoKo,
   answeredCount,
@@ -82,6 +87,11 @@ export function MindFormSheet({
   const [answers, setAnswers] = useState<MindAnswers>({});
   const [mbti, setMbti] = useState<string | null>(null);
   const [src, setSrc] = useState<MbtiSource>("guess");
+  // 64문항 검사 (2026-12-08 「회원 + 코치님 카드」) — 검사 결과면 MBTI 네 글자 + 뒤 두 글자(A/T · C/S)
+  const [ext, setExt] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [t64, setT64] = useState<T64Result | null>(null);
+  const { user } = useAuth();
   const [power, setPower] = useState("");
   const [know, setKnow] = useState("");
   const [consent, setConsent] = useState(false);
@@ -91,6 +101,9 @@ export function MindFormSheet({
     setAnswers(cleanMindAnswers(mind?.answers ?? {}));
     setMbti(mind?.mbti ?? null);
     setSrc(mind?.mbti_source ?? "guess");
+    setExt(mind?.mbti_source === "test" && mind?.mbti_ext && T64_EXT_RE.test(mind.mbti_ext) ? mind.mbti_ext : null);
+    setTesting(false);
+    setT64(null);
     setPower(mind?.note_power ?? "");
     setKnow(mind?.note_know ?? "");
     setConsent(!!mind?.consent_at);
@@ -104,7 +117,7 @@ export function MindFormSheet({
 
   const submit = () =>
     save.mutate(
-      { answers, mbti, mbtiSource: mbti ? src : null, notePower: power, noteKnow: know, consent },
+      { answers, mbti, mbtiSource: mbti ? src : null, mbtiExt: mbti && src === "test" ? ext : null, notePower: power, noteKnow: know, consent },
       {
         onSuccess: () => {
           toast.success("저장했어요 — 오삼코치가 정리해요");
@@ -133,11 +146,11 @@ export function MindFormSheet({
       tall
       title="코치 성향 카드"
       subtitle={`${answered}/${total} 답함 · 5분`}
-      footer={
+      footer={testing ? undefined : (
         <PrimaryButton onClick={submit} disabled={!must || !consent || save.isPending}>
           {save.isPending ? "저장하는 중…" : !must ? "피드백 순서 · 말투를 골라 주세요" : !consent ? "맨 아래 안내에 동의해 주세요" : "저장"}
         </PrimaryButton>
-      }
+      )}
     >
       <div className="rounded-2xl bg-secondary/70 p-4">
         <p className="text-body font-bold text-foreground">대표님 · 지점장님이 코치님이 가장 잘 알아듣는 방식으로 피드백을 전하도록 돕는 카드예요.</p>
@@ -150,22 +163,55 @@ export function MindFormSheet({
       </div>
 
       <FieldLabel hint="선택 · 몰라도 괜찮아요">MBTI</FieldLabel>
-      <div className="grid grid-cols-4 gap-1.5">
-        {MBTI_TYPES.map((t) => (
-          <Chip key={t} on={mbti === t} onClick={() => setMbti(mbti === t ? null : t)} className="px-0 tabular-nums">
-            {t}
-          </Chip>
-        ))}
-      </div>
-      {mbti && (
-        <div className="mt-2 grid grid-cols-2 gap-1.5">
-          <Chip on={src === "test"} onClick={() => setSrc("test")}>
-            검사해서 나왔어요
-          </Chip>
-          <Chip on={src === "guess"} onClick={() => setSrc("guess")}>
-            대충 이럴 것 같아요
-          </Chip>
-        </div>
+      {testing ? (
+        <Type64Quiz
+          draftKey={t64DraftKey("coach", user?.id)}
+          onCancel={() => setTesting(false)}
+          onDone={(r) => {
+            setT64(r);
+            setMbti(r.type16);
+            setSrc("test");
+            setExt(r.ext);
+            setTesting(false);
+          }}
+        />
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => setTesting(true)}
+            className="mb-2 flex w-full items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-primary/5 px-4 py-3 text-left"
+          >
+            <span>
+              <span className="block text-body font-bold text-foreground">64문항으로 정확하게 검사하기</span>
+              <span className="block text-label text-muted-foreground">7칸 · 8분 정도 · 결과로 MBTI 와 64유형이 바로 채워져요</span>
+            </span>
+            <Sparkles className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+          </button>
+          {t64 && (
+            <div className="mb-3 rounded-2xl bg-secondary/70 p-4">
+              <p className="text-body font-bold text-foreground">검사 결과 · {t64.type64}</p>
+              <div className="mt-2"><Type64Bars pct={t64.pct} borderline={t64.borderline} flags={t64.flags} compact /></div>
+            </div>
+          )}
+          <div className="grid grid-cols-4 gap-1.5">
+            {MBTI_TYPES.map((t) => (
+              <Chip key={t} on={mbti === t} onClick={() => { setMbti(mbti === t ? null : t); if (mbti !== t) { setSrc("guess"); setExt(null); setT64(null); } }} className="px-0 tabular-nums">
+                {t}
+              </Chip>
+            ))}
+          </div>
+          {mbti && (
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <Chip on={src === "test"} onClick={() => setSrc("test")}>
+                검사해서 나왔어요{src === "test" && ext ? ` · ${mbti}-${ext[0]}-${ext[1]}` : ""}
+              </Chip>
+              <Chip on={src === "guess"} onClick={() => { setSrc("guess"); setExt(null); }}>
+                대충 이럴 것 같아요
+              </Chip>
+            </div>
+          )}
+        </>
       )}
 
       {MIND_GROUPS.map((g) => (
@@ -287,7 +333,12 @@ export function MindViewSheet({
           )}
           <h4 className="mt-6 text-heading font-black text-foreground">코치님이 고른 답</h4>
           <div className="mt-1 divide-y divide-border">
-            {m.mbti && <AnswerRow label="MBTI" value={`${m.mbti} · ${m.mbti_source === "test" ? "검사 결과" : "짐작"}`} />}
+            {m.mbti && (
+              <AnswerRow
+                label="MBTI"
+                value={`${m.mbti}${m.mbti_source === "test" && m.mbti_ext && T64_EXT_RE.test(m.mbti_ext) ? `-${m.mbti_ext[0]}-${m.mbti_ext[1]}` : ""} · ${m.mbti_source === "test" ? "검사 결과" : "짐작"}`}
+              />
+            )}
             {MIND_QUESTIONS.map((q) => {
               const ls = answerLabels(m.answers ?? {}, q);
               return ls.length ? <AnswerRow key={q.id} label={q.name} value={ls.join(" · ")} /> : null;

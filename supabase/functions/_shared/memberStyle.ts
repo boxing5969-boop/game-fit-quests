@@ -4,6 +4,10 @@
 //   · 문항은 여기 한 곳 — 화면(src/lib/memberStyle.ts)이 그대로 쓰고, DB member_style_save 는 키 모양 · 값 범위만 본다.
 //   · 세 묶음: 16유형 4축(16문항 · 5점) · 다섯 가지 성격(10문항 · 5점, 요인마다 바른 문항 + 거꾸로 문항) · 복싱 지도 선호(10문항 · 고르기)
 //     16유형은 공식 MBTI® 검사가 아닌 153 자체 문항 — 화면에는 「153 성향 16유형(MBTI 방식)」 · 다섯 가지 성격은 빅파이브 이론의 짧은 판.
+//   · 판 2 (2026-12-08 대표님 「Mbti 최근나온 64가지 문항 최대한 정확하게」 → 「64문항 → 64유형」 · 「7칸」):
+//     16유형 16문항 → 64유형 64문항(type64.ts · 7칸 · 축마다 % · 반반 · 답 믿음 정도) · 다섯 가지 성격도 7칸(id g1~g10, 글은 같음)
+//     · 복싱 지도 선호 그대로 = 84문항. 옛 판(t1~t16 · b1~b10 · 5점) 답은 그대로 읽고 채점한다 — 판은 답 키로 가른다(ei1 … 이 있으면 판 2).
+//     답 믿음 정도는 답에 글자로 같이 저장: zq = "mismatch,fast" 같은 표시 · zs = 64유형 문항에 쓴 초.
 //   · 원칙: 유형 이름으로 사람을 규정하지 않는다. 16유형 · 다섯 가지 성격이 부딪히면 다섯 가지 성격과 실제 출석 기록이 먼저.
 //     카드에는 진단 · 병명 · 마음 상태 추측을 쓰지 않는다. 확정(답 · 기록) / 추정(해석) / 불명확(자료 부족)을 나눠 적는다.
 //   · 쓰는 곳: Edge Function member-style(카드 만들기) · 화면(검사 · 결과 · 코치 카드).
@@ -11,6 +15,7 @@
 
 import { KO_STYLE } from "./koStyle.ts";
 import { PLUS_PROMPT_RULES } from "./mindPlus.ts";
+import { T64_FLAG_TEXT, T64_ITEMS, T64_LETTERS, T64_SCALE, scoreT64, type T64Axis, type T64Flag } from "./type64.ts";
 
 /* ───────────────────────── 문항 ───────────────────────── */
 
@@ -116,7 +121,20 @@ export const PREF_ITEMS: ChoiceItem[] = [
 ];
 
 export const ALL_SCALE_ITEMS: ScaleItem[] = [...TYPE_ITEMS, ...BIG5_ITEMS];
-export const STYLE_VERSION = 1;
+
+/* ── 판 2 (12/08) — 64유형 64문항 + 다섯 가지 성격 7칸 ── */
+/** 다섯 가지 성격 7칸 — 글은 판 1 과 같고 id 만 g1~g10 */
+export const BIG5_ITEMS_V2: ScaleItem[] = BIG5_ITEMS.map((i) => ({ ...i, id: i.id.replace(/^b/, "g") }));
+export const STYLE_SCALE_V2 = T64_SCALE;
+/** 판 2 의 한 칸 문항 전부 — 64유형 64 + 다섯 가지 성격 10 */
+export const ALL_SCALE_ITEMS_V2: Array<{ id: string; text: string }> = [...T64_ITEMS, ...BIG5_ITEMS_V2];
+export const STYLE_ITEM_COUNT_V2 = T64_ITEMS.length + BIG5_ITEMS_V2.length + PREF_ITEMS.length;
+const V2_IDS = new Set(ALL_SCALE_ITEMS_V2.map((i) => i.id));
+/** 답 키로 판을 가른다 — 64유형 · 판 2 다섯 가지 성격 키가 하나라도 있으면 판 2 */
+export const isStyleV2 = (raw: unknown): boolean =>
+  !!raw && typeof raw === "object" && Object.keys(raw as object).some((k) => V2_IDS.has(k));
+
+export const STYLE_VERSION = 2;
 export const STYLE_REWARD_GEMS = 3000;
 
 export type StyleAnswers = Record<string, number | string>;
@@ -130,15 +148,41 @@ export interface StyleScores {
   /** 0 ~ 100 */
   big5: Record<Big5, number>;
   prefs: Record<string, string>;
+  /** 판 — 1 = 16문항(5점) · 2 = 64문항(7칸) */
+  version: 1 | 2;
+  /** 판 2 만 — 64유형(예: ENTP-A-C) · 여섯 축 -100~100 · 앞 글자 % · 반반 축 · 답 믿음 표시 */
+  type64?: string;
+  axes6?: Record<T64Axis, number>;
+  pct?: Record<T64Axis, number>;
+  borderline?: T64Axis[];
+  flags?: T64Flag[];
 }
 
 const AXIS_LETTERS: Record<StyleAxis, [string, string]> = { EI: ["E", "I"], SN: ["S", "N"], TF: ["T", "F"], JP: ["J", "P"] };
 
-/** 답을 다듬는다 — 모르는 키 · 범위 밖 값은 버린다 */
+const FLAG_KEYS = new Set(Object.keys(T64_FLAG_TEXT));
+
+/** 답을 다듬는다 — 모르는 키 · 범위 밖 값은 버린다 (판 1 · 판 2 모두) */
 export function cleanStyleAnswers(raw: unknown): StyleAnswers {
   const out: StyleAnswers = {};
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
   const r = raw as Record<string, unknown>;
+  if (isStyleV2(r)) {
+    for (const it of ALL_SCALE_ITEMS_V2) {
+      const v = Number(r[it.id]);
+      if (Number.isInteger(v) && v >= 1 && v <= 7) out[it.id] = v;
+    }
+    for (const it of PREF_ITEMS) {
+      const v = r[it.id];
+      if (typeof v === "string" && it.options.some((o) => o.v === v)) out[it.id] = v;
+    }
+    if (typeof r.zq === "string") {
+      const q = r.zq.split(",").filter((f) => FLAG_KEYS.has(f)).join(",");
+      if (q) out.zq = q.slice(0, 20);
+    }
+    if (typeof r.zs === "string" && /^\d{1,5}$/.test(r.zs)) out.zs = r.zs;
+    return out;
+  }
   for (const it of ALL_SCALE_ITEMS) {
     const v = Number(r[it.id]);
     if (Number.isInteger(v) && v >= 1 && v <= 5) out[it.id] = v;
@@ -151,10 +195,30 @@ export function cleanStyleAnswers(raw: unknown): StyleAnswers {
 }
 
 export function missingItems(a: StyleAnswers): string[] {
-  return [...ALL_SCALE_ITEMS.map((i) => i.id), ...PREF_ITEMS.map((i) => i.id)].filter((id) => a[id] === undefined);
+  const scale = isStyleV2(a) ? ALL_SCALE_ITEMS_V2 : ALL_SCALE_ITEMS;
+  return [...scale.map((i) => i.id), ...PREF_ITEMS.map((i) => i.id)].filter((id) => a[id] === undefined);
+}
+
+/** 판 2 채점 — 64유형은 type64.ts, 다섯 가지 성격은 7칸 */
+function scoreStyleV2(a: StyleAnswers): StyleScores {
+  const t = scoreT64(a, { seconds: typeof a.zs === "string" ? Number(a.zs) : null });
+  const saved = typeof a.zq === "string" ? (a.zq.split(",").filter((f) => FLAG_KEYS.has(f)) as T64Flag[]) : [];
+  const flags = Array.from(new Set([...t.flags, ...saved]));
+  const big5 = { O: 50, C: 50, E: 50, A: 50, N: 50 } as Record<Big5, number>;
+  for (const f of Object.keys(big5) as Big5[]) {
+    const items = BIG5_ITEMS_V2.filter((i) => i.big5 === f && typeof a[i.id] === "number");
+    if (!items.length) continue;
+    const mean = items.reduce((s, i) => s + (i.dir === 1 ? (a[i.id] as number) : 8 - (a[i.id] as number)), 0) / items.length;
+    big5[f] = Math.round(((mean - 1) / 6) * 100);
+  }
+  const prefs: Record<string, string> = {};
+  for (const it of PREF_ITEMS) if (typeof a[it.id] === "string") prefs[it.id] = a[it.id] as string;
+  const axes = { EI: t.axes.EI, SN: t.axes.SN, TF: t.axes.TF, JP: t.axes.JP };
+  return { axes, type16: t.type16, big5, prefs, version: 2, type64: t.type64, axes6: t.axes, pct: t.pct, borderline: t.borderline, flags };
 }
 
 export function scoreStyle(a: StyleAnswers): StyleScores {
+  if (isStyleV2(a)) return scoreStyleV2(a);
   const axes = { EI: 0, SN: 0, TF: 0, JP: 0 } as Record<StyleAxis, number>;
   for (const ax of Object.keys(axes) as StyleAxis[]) {
     const items = TYPE_ITEMS.filter((i) => i.axis === ax && typeof a[i.id] === "number");
@@ -172,7 +236,7 @@ export function scoreStyle(a: StyleAnswers): StyleScores {
   }
   const prefs: Record<string, string> = {};
   for (const it of PREF_ITEMS) if (typeof a[it.id] === "string") prefs[it.id] = a[it.id] as string;
-  return { axes, type16, big5, prefs };
+  return { axes, type16, big5, prefs, version: 1 };
 }
 
 export const BIG5_NAMES: Record<Big5, string> = { O: "새로움 좋아함", C: "꾸준함", E: "에너지 · 사교", A: "배려", N: "긴장 · 걱정" };
@@ -248,8 +312,8 @@ export const CARD_SYSTEM = `너는 한국 복싱짐에서 15년 동안 수천 �
 
 [규칙]
 1. 근거를 나눈다 — 확정(회원이 고른 답 · 출석 기록에 그대로 있음) / 추정(네 해석) / 불명확(자료 부족). evidence 에 3~5개.
-2. 유형 이름으로 사람을 규정하지 않는다. "ISTJ라서" 같은 말 금지 — "원리 설명을 원한다고 골랐고 꾸준함이 높아서"처럼 근거로 말한다. 글에 16유형 네 글자를 쓰지 않는다.
-3. 16유형과 다섯 가지 성격이 부딪히면 다섯 가지 성격과 출석 기록을 따른다. 16유형은 약한 힌트다.
+2. 유형 이름으로 사람을 규정하지 않는다. "ISTJ라서" 같은 말 금지 — "원리 설명을 원한다고 골랐고 꾸준함이 높아서"처럼 근거로 말한다. 글에 16유형 네 글자 · 64유형 뒤 글자(-A-C 같은 것)를 쓰지 않는다.
+3. 16 · 64유형과 다섯 가지 성격이 부딪히면 다섯 가지 성격과 출석 기록을 따른다. 유형은 약한 힌트다. 「반반」 축은 어느 쪽으로도 말하지 않는다. [답 믿음 정도]에 표시가 있으면 유형 힌트는 불명확으로 보고 지도 근거로 쓰지 않는다.
 4. 진단 · 병명 · 마음 상태 추측(우울 · 불안장애 · ADHD 등)을 쓰지 않는다. '긴장 · 걱정' 점수는 "처음엔 천천히" 같은 지도 요령으로만 쓴다.
 5. 코치님이 그대로 소리 내 말할 수 있는 한국어 해요체 문장. 반말 · 비하 · 과한 칭찬 금지. 존중하면서 에너지 있게.
 6. '국가대표' · 'MBTI' 단어를 쓰지 않는다. 숫자는 입력에 있는 것만 쓴다(지어내지 않는다).
@@ -273,8 +337,18 @@ export function buildCardUser(input: { nickname: string; scores: StyleScores; be
     return `${a}/${z} ${v >= 0 ? a : z} 쪽 ${Math.abs(v)}점`;
   };
   const prefs = PREF_ITEMS.map((it) => `- ${it.name}: ${prefLabel(it.id, s.prefs[it.id]) || "답 없음"}`).join("\n");
+  const half = (ax: T64Axis) => (s.borderline?.includes(ax) ? " (반반)" : "");
+  const extLine = (ax: "AT" | "CS") => {
+    const v = s.axes6?.[ax] ?? 0;
+    const [a, z] = T64_LETTERS[ax];
+    return `${a}/${z} ${v >= 0 ? a : z} 쪽 ${Math.abs(v)}점${half(ax)}`;
+  };
+  const v2 = s.version === 2 && s.axes6
+    ? `\n[64유형 두 축 · 약한 힌트 — A 흔들림 적음 / T 스스로 점검 · C 함께 맞춤 / S 내 방식대로] ${extLine("AT")} · ${extLine("CS")}
+[답 믿음 정도] ${s.flags?.length ? s.flags.map((f) => T64_FLAG_TEXT[f]).join(" · ") + " → 유형 힌트는 불명확" : "어긋남 · 빠름 표시 없음 (64문항 · 7칸)"}`
+    : "";
   return `[회원] ${input.nickname || "회원"}
-[16유형 축 · 약한 힌트] ${(["EI", "SN", "TF", "JP"] as StyleAxis[]).map(axisLine).join(" · ")}
+[16유형 축 · 약한 힌트] ${(["EI", "SN", "TF", "JP"] as StyleAxis[]).map((ax) => axisLine(ax) + half(ax)).join(" · ")}${v2}
 [다섯 가지 성격 0~100] ${(Object.keys(BIG5_NAMES) as Big5[]).map((f) => `${BIG5_NAMES[f]} ${s.big5[f]}`).join(" · ")}
 [복싱 지도 선호 — 회원이 고른 답]
 ${prefs}
