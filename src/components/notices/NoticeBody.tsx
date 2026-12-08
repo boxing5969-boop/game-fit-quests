@@ -77,7 +77,8 @@ export function NoticeCover({ cover }: { cover: NonNullable<ParsedNotice["cover"
       alt=""
       loading="lazy"
       onError={() => setBroken(true)}
-      className="aspect-[1200/630] w-full rounded-xl bg-secondary object-cover"
+      // 그림 모양 그대로(정사각 증명사진도 얼굴이 잘리지 않게) · 너무 길면 높이만 줄여 가운데
+      className="max-h-64 w-full rounded-xl bg-secondary object-contain"
     />
   );
   return cover.link ? (
