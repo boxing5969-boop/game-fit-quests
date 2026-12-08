@@ -46,7 +46,7 @@ export const GYM_NOTICES: readonly GymNotice[] = [
     kicker: "12월 11일 금요일 저녁 7시~11시",
     hook: ["국가대표 서민제 선수,", "선릉역점에 와요"],
     answer: "같이 운동하고 기술도 알려 줘요",
-    proofs: ["2027년 복싱 국가대표 · 60kg급", "국내 최초 10체급 석권 · 지금 12체급", "전국체전 금메달 2022 · 2024"],
+    proofs: ["현 복싱 국가대표 · 60kg급", "국내 최초 10체급 석권 · 지금 12체급", "전국체전 금메달 2022 · 2024"],
     ease: "그 시간에 운동하러 오시면 돼요",
     // 사진 = 2026-12-02 대표님이 채팅으로 준 사진(김해시 보도 사진 · 대통령배 10체급 석권 때) · 10체급 = CNB뉴스 2021 「한국 복싱 사상 최초」
     visual: {
@@ -56,7 +56,7 @@ export const GYM_NOTICES: readonly GymNotice[] = [
       time: "저녁 7시~11시",
       sub: "153복싱짐 선릉역점",
       name: "서민제",
-      photo: "/notices/seominje.webp",
+      photo: "/notices/seominje-2.webp", // 2026-12-08 대표님 증명사진으로 교체 · 「현 국가대표」 = 대한복싱협회 2026 국가대표 명단
       photoAlt: "서민제 선수",
     },
   },
