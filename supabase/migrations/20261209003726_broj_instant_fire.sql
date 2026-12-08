@@ -1,8 +1,10 @@
 -- 브로제이 자동 입력 — 앱 결제 직후 바로 (2026-12-09 00:3x 대표님 「마이복서153에서 앱결제가 진행되어도 자동으로 브로제이에 입력해줘」
 --   → 고름 「결제 직후 바로 (추천)」 · 문서 82)
---   · 선릉 앱 결제가 브로제이에 넣을 차례가 되면(paid + 모든 줄 반영 = broj_entry_pending 조건) 클로드 예약 작업
---     「브로제이 자동 입력 (선릉)」(trig_01145fdCuprrHCxR1XpMj7DN)을 API 로 바로 깨운다 — pg_net → POST …/routines/<id>/fire.
---   · 토큰은 Vault 비밀 'broj_routine_fire_token'(대표님이 claude.ai 예약 작업 화면에서 만든 것 · 저장소 · 표에 없음). 없으면 아무것도 안 함.
+--   · 선릉 앱 결제가 브로제이에 넣을 차례가 되면(paid + 모든 줄 반영 = broj_entry_pending 조건) 중계 예약 작업
+--     「브로제이 바로 깨우기 (중계)」(trig_01QWsudkocm9f5cEoB9Gn5Yc · PC 필요 없음 · 일정 없음)를 API 로 깨운다 — pg_net → POST …/routines/<id>/fire.
+--     중계 작업은 fire_trigger 로 「브로제이 자동 입력 (선릉)」(trig_01145fdCuprrHCxR1XpMj7DN)을 바로 실행시킨다.
+--     (브로제이 작업은 대표님 PC 가 필요한 작업이라 API 토큰을 붙일 수 없다 — 12/09 편집 화면에 트리거 + 칸 없음 → 대표님 「중계 작업 추가」)
+--   · 토큰은 Vault 비밀 'broj_routine_fire_token'(대표님이 중계 작업 화면에서 만든 것 · 저장소 · 표에 없음). 없으면 아무것도 안 함.
 --   · 밤 0~7시 결제는 깨우지 않는다(PC 가 꺼져 있을 때가 많음 → 아침 07:12 회차가 넣음).
 --   · 회차가 도는 중이면 run_requested_at 만 남기고, 그 회차가 끝날 때(broj_run_finish) 다시 깨운다.
 --   · 07:12 · 23:12 정기 회차는 그대로(진흥회 · 출입문 사진 · 환불 · 놓친 것 모두).
@@ -12,7 +14,7 @@
 alter table public.broj_entry_settings
   add column if not exists instant_enabled boolean not null default true,
   add column if not exists instant_fire_url text not null
-    default 'https://api.anthropic.com/v1/claude_code/routines/trig_01145fdCuprrHCxR1XpMj7DN/fire';
+    default 'https://api.anthropic.com/v1/claude_code/routines/trig_01QWsudkocm9f5cEoB9Gn5Yc/fire';
 
 -- 깨운 기록 — fired 보냄 · running 회차 도는 중(끝나고 깨움) · waiting 방금 깨운 회차가 시작 전 · night 밤 0~7시
 --             · no_token 토큰 없음 · cap 한 시간 10번 넘음 · off 꺼짐 · error 오류
