@@ -8,6 +8,8 @@ import {
   WORK_ITEM_MAX,
   checkItemError,
   checkItemPayload,
+  checkItemSchedulePayload,
+  checkItemOn,
   checkGoalOf,
   checkMaxOf,
   checkProgress,
@@ -19,6 +21,10 @@ import {
   itemsForDay,
   kindItems,
   kindOf,
+  isEndedItem,
+  isOnceItem,
+  lastDayOfMonth,
+  needsScheduleServer,
   normalizeCalendar,
   stickerOf,
   workProgress,
@@ -183,7 +189,20 @@ describe("운동 달력 체크 — 글 · 만들기", () => {
       p_unit: null,
       p_weekdays: null,
     });
-    expect(draftFromItem(ROPE)).toEqual({ label: "줄넘기", target: "10", unit: "분", weekdays: [1, 3, 5], schedule: "days", goal: 3, kind: "workout" });
+    expect(draftFromItem(ROPE)).toEqual({
+      label: "줄넘기",
+      target: "10",
+      unit: "분",
+      weekdays: [1, 3, 5],
+      schedule: "days",
+      goal: 3,
+      kind: "workout",
+      monthDays: [],
+      onceDay: null,
+      start: null,
+      end: null,
+      remind: null,
+    });
   });
 });
 
@@ -205,7 +224,7 @@ describe("운동 달력 체크 — 업무 체크", () => {
     expect(s.items.map((i) => i.kind)).toEqual(["workout", "work", "workout"]);
     expect(kindOf({})).toBe("workout");
     expect(kindItems([JAB, MAIL, CALL, { ...MAIL, id: "gone", archivedOn: "2026-11-05" }], "work").map((i) => i.id)).toEqual(["mail", "call"]);
-    expect([checkMaxOf("workout"), checkMaxOf("work"), WORK_ITEM_MAX]).toEqual([3, 5, 5]);
+    expect([checkMaxOf("workout"), checkMaxOf("work"), WORK_ITEM_MAX]).toEqual([3, 10, 10]); // (12/08) 업무 5 → 10
   });
 
   it("그날 체크 — 업무 칸은 work · 금색 별 · 한 줄에는 안 셈 · 업무 줄은 따로", () => {
@@ -247,7 +266,7 @@ describe("운동 달력 체크 — 업무 체크", () => {
     });
     expect(checkItemPayload({ ...w, label: "연락", target: "5", unit: "건" }, "call")).not.toHaveProperty("p_kind"); // 고치기 = 만든 종류 그대로
     expect(checkItemPayload({ ...emptyCheckDraft(), label: "잽", target: "100", unit: "번" })).not.toHaveProperty("p_kind");
-    expect(draftFromItem(CALL)).toEqual({ label: "연락", target: "5", unit: "건", weekdays: [1, 2, 3, 4, 5], schedule: "days", goal: 3, kind: "work" });
+    expect(draftFromItem(CALL)).toMatchObject({ label: "연락", target: "5", unit: "건", weekdays: [1, 2, 3, 4, 5], schedule: "days", goal: 3, kind: "work" });
     expect(draftFromItem({ ...MAIL, target: 3, unit: "라운드" }).unit).toBe("건"); // 업무 단위가 아니면 '건'
   });
 });
@@ -349,5 +368,116 @@ describe("운동 달력 체크 — 1분 성장 칸 (오늘의 1분 성장 2단�
     const s1 = { ...s0, growth };
     expect(applyDone(s1, "2026-11-12", "jab", true).growth).toBe(growth);
     expect(applySticker(s1, "2026-11-12", "fire").growth).toBe(growth);
+  });
+});
+
+// (12/08 스케줄러) 하루만 · 매월 · 기간 · 알림 · 순서 — 서버 _check_item_on · set_my_check_item 과 같은 식
+describe("운동 달력 체크 — 스케줄러 (12/08)", () => {
+  const base: CheckItem = { id: "x", label: "보고", target: null, unit: null, weekdays: null, weekGoal: null, createdOn: "2026-12-01", archivedOn: null, kind: "work" };
+
+  it("읽기 — 시작일 · 끝날 · 매월(1~32) · 알림 · 순서", () => {
+    const s = normalizeCalendar({
+      on: true,
+      today: "2026-12-08",
+      items: [
+        { id: "a", label: "정산", created_on: "2026-12-08", start_on: "2026-12-08", end_on: null, month_days: [25, 10, 32, 40, 0, 10], remind_at: "09:30:00", sort: 2, kind: "work" },
+        { id: "b", label: "보고", created_on: "2026-12-08", start_on: "2026-12-09", end_on: "2026-12-09", month_days: null, remind_at: null },
+      ],
+      days: [],
+    });
+    expect(s.items[0]).toMatchObject({ startOn: "2026-12-08", endOn: null, monthDays: [10, 25, 32], remindAt: "09:30", sort: 2 });
+    expect(s.items[1]).toMatchObject({ startOn: "2026-12-09", endOn: "2026-12-09", monthDays: null, remindAt: null, sort: null });
+    expect(isOnceItem(s.items[1])).toBe(true);
+    expect(isOnceItem(s.items[0])).toBe(false);
+  });
+
+  it("하루만 — 그날만 · 지나면 끝난 체크(목록에서 빠짐 · 달력 기록은 그대로)", () => {
+    const once: CheckItem = { ...base, startOn: "2026-12-09", endOn: "2026-12-09" };
+    expect(checkItemOn(once, "2026-12-09")).toBe(true);
+    expect(checkItemOn(once, "2026-12-08")).toBe(false);
+    expect(checkItemOn(once, "2026-12-10")).toBe(false);
+    expect(isEndedItem(once, "2026-12-10")).toBe(true);
+    expect(isEndedItem(once, "2026-12-09")).toBe(false);
+    expect(kindItems([once, base], "work", "2026-12-10").map((i) => i.id)).toEqual(["x"]);
+    expect(kindItems([once, base], "work", "2026-12-09")).toHaveLength(2);
+    expect(itemsForDay([once], "2026-12-09").map((i) => i.id)).toEqual(["x"]);
+  });
+
+  it("매주 화요일 · 기간 — 시작일부터 끝날까지", () => {
+    const tue: CheckItem = { ...base, weekdays: [2], startOn: "2026-12-08", endOn: "2026-12-31" };
+    expect(checkItemOn(tue, "2026-12-08")).toBe(true); // 화
+    expect(checkItemOn(tue, "2026-12-09")).toBe(false); // 수
+    expect(checkItemOn(tue, "2026-12-29")).toBe(true);
+    expect(checkItemOn(tue, "2027-01-05")).toBe(false); // 끝날 뒤
+    const later: CheckItem = { ...base, startOn: "2026-12-15" };
+    expect(checkItemOn(later, "2026-12-14")).toBe(false); // 시작 전
+    expect(checkItemOn(later, "2026-12-15")).toBe(true);
+    expect(checkItemOn({ ...base, archivedOn: "2026-12-05" }, "2026-12-05")).toBe(false); // 뺀 날부터 없음
+  });
+
+  it("매월 — 그 달에 없는 날 · 말일(32)은 말일", () => {
+    expect([lastDayOfMonth("2027-02-10"), lastDayOfMonth("2028-02-01"), lastDayOfMonth("2026-12-08"), lastDayOfMonth("2027-04-03")]).toEqual([28, 29, 31, 30]);
+    const m: CheckItem = { ...base, monthDays: [10, 25, 32] };
+    expect(checkItemOn(m, "2027-02-10")).toBe(true);
+    expect(checkItemOn(m, "2027-02-28")).toBe(true); // 말일
+    expect(checkItemOn(m, "2027-02-27")).toBe(false);
+    const m31: CheckItem = { ...base, monthDays: [31] };
+    expect(checkItemOn(m31, "2027-04-30")).toBe(true); // 31일 없는 달 = 말일
+    expect(checkItemOn(m31, "2027-01-31")).toBe(true);
+    expect(checkItemOn(m31, "2027-01-30")).toBe(false);
+  });
+
+  it("초안 · 검사 · 보낼 값 — 하루만 · 매월 · 기간 · 알림", () => {
+    const today = "2026-12-08";
+    const w = emptyCheckDraft("work");
+    const once = { ...w, label: "보고서", schedule: "once" as const, onceDay: "2026-12-09" };
+    expect(checkItemError(once, { today })).toBeNull();
+    expect(checkItemError({ ...once, onceDay: "2026-12-07" }, { today })).toBe("날짜는 오늘부터 고를 수 있어요");
+    expect(checkItemError({ ...once, onceDay: null }, { today })).toBe("날짜를 골라 주세요");
+    expect(checkItemSchedulePayload(once)).toEqual({
+      p_id: null,
+      p_label: "보고서",
+      p_target: null,
+      p_unit: null,
+      p_weekdays: null,
+      p_kind: "work",
+      p_schedule: true,
+      p_start: "2026-12-09",
+      p_end: "2026-12-09",
+      p_month_days: null,
+      p_week_goal: null,
+      p_remind: null,
+    });
+    const month = { ...w, label: "정산", schedule: "month" as const, monthDays: [25, 10] };
+    expect(checkItemError({ ...month, monthDays: [] }, { today })).toBe("날짜를 하나 이상 골라 주세요");
+    expect(checkItemSchedulePayload(month)).toMatchObject({ p_weekdays: null, p_month_days: [10, 25], p_start: null, p_end: null });
+    const tue = { ...w, label: "회의", weekdays: [2], start: null, end: "2026-12-31", remind: "09:00" };
+    expect(checkItemError(tue, { today })).toBeNull();
+    expect(checkItemSchedulePayload(tue)).toMatchObject({ p_weekdays: [2], p_end: "2026-12-31", p_remind: "09:00", p_week_goal: null });
+    expect(checkItemError({ ...tue, end: "2026-12-07" }, { today })).toBe("끝날은 시작일보다 앞설 수 없어요");
+    expect(checkItemError({ ...tue, start: "2026-12-20", end: "2026-12-15" }, { today })).toBe("끝날은 시작일보다 앞설 수 없어요");
+    expect(checkItemError({ ...tue, start: "2026-12-01" }, { today })).toBe("시작일은 오늘부터 고를 수 있어요");
+    expect(checkItemError({ ...tue, remind: "25:00" }, { today })).toBe("알림 시각을 다시 골라 주세요");
+    expect(checkItemSchedulePayload({ ...w, label: "주3", schedule: "goal", goal: 3 })).toMatchObject({ p_week_goal: 3, p_weekdays: null });
+    expect(needsScheduleServer(once)).toBe(true);
+    expect(needsScheduleServer({ ...w, label: "옛", schedule: "days" })).toBe(false);
+  });
+
+  it("고치기 — 이미 시작한 체크의 시작일 · 하루만으로 바꾸기는 안 됨 · 끝날은 됨", () => {
+    const today = "2026-12-08";
+    const started: CheckItem = { ...base, weekdays: [2], startOn: "2026-12-01" };
+    const d = draftFromItem(started);
+    expect(d).toMatchObject({ schedule: "days", start: "2026-12-01", end: null });
+    expect(checkItemError({ ...d, end: "2026-12-31" }, { today, prev: started })).toBeNull(); // 시작일 그대로 · 끝날만
+    expect(checkItemError({ ...d, start: "2026-12-10" }, { today, prev: started })).toBe("이미 시작한 체크는 시작일을 바꿀 수 없어요 — 새로 만들어 주세요");
+    expect(checkItemError({ ...d, schedule: "once", onceDay: "2026-12-09" }, { today, prev: started })).toBe(
+      "이미 시작한 체크는 하루만으로 바꿀 수 없어요 — 새로 만들어 주세요",
+    );
+    const onceToday: CheckItem = { ...base, startOn: today, endOn: today, remindAt: "09:00" };
+    const od = draftFromItem(onceToday);
+    expect(od).toMatchObject({ schedule: "once", onceDay: today, start: null, end: null, remind: "09:00" });
+    expect(checkItemError({ ...od, onceDay: "2026-12-09" }, { today, prev: onceToday })).toBeNull(); // 오늘 하루만 → 내일로 고치기
+    const monthly: CheckItem = { ...base, monthDays: [32] };
+    expect(draftFromItem(monthly)).toMatchObject({ schedule: "month", monthDays: [32] });
   });
 });

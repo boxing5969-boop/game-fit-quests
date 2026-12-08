@@ -176,7 +176,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [52 운동 시간 고치기 — 운동 종료를 깜빡한 날](docs/features/52-운동-시간-고치기.md) — `src/lib/workoutFix.ts`
 - [53 홈 당겨서 새로고침](docs/features/53-홈-당겨서-새로고침.md) — `src/components/home/HomePullToRefresh.tsx`
 - [54 운동 달력 1단계 — 홈 첫 화면 · 내 운동 기록](docs/features/54-운동-달력-1단계.md) — `src/lib/attendanceCalendar.ts`
-- [55 캘린더 3단계 — 네이버 · 구글 캘린더 기능을 운영본부 일…](docs/features/55-캘린더-3단계.md) — `src/lib/calendarFeed.ts`
+- [55 캘린더 3단계 — 네이버 · 구글 캘린더 기능을 운영본부 일… · 스케줄러 나만의 체크(하루만 · 매월 · 기간 · 알림 · 순서 · 12/08)](docs/features/55-캘린더-3단계.md) — `src/lib/calendarFeed.ts` · `src/lib/calendarChecks.ts`
 - [56 153 운동 약속 1단계 · 코치 「오늘 만날 회원」](docs/features/56-153-운동-약속-1단계-코치-오늘-만날-회원.md) — `src/lib/promise153.ts`
 - [57 동기부여 1단계 — 첫 4주 8번 · 이른 출석 축하 · 코…](docs/features/57-동기부여-1단계.md) — `src/lib/motivation153.ts`
 - [58 153플레이 「음악」 탭 — 체육관 자동재생](docs/features/58-153플레이-음악-탭.md) — `src/data/gymMusic.ts`

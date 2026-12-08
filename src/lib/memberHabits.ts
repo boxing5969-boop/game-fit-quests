@@ -129,12 +129,17 @@ const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 export const fullGoalOf = (i: { weekdays: readonly number[] | null; weekGoal: number | null }): number =>
   i.weekGoal ?? (i.weekdays ? i.weekdays.length : 7);
 
-/** 그 주 목표 — least(한 주 목표, 그 주에 체크할 수 있는 날: 만든 날부터 · 고른 요일만 · 아직 안 온 날 포함) */
-export function weekGoalOf(i: { weekdays: readonly number[] | null; weekGoal: number | null; createdOn: string }, monday: string): number {
+/** 그 주 목표 — least(한 주 목표, 그 주에 체크할 수 있는 날: 시작일(없으면 만든 날)부터 · 끝날까지 · 고른 요일만 · 아직 안 온 날 포함) */
+export function weekGoalOf(
+  i: { weekdays: readonly number[] | null; weekGoal: number | null; createdOn: string; startOn?: string | null; endOn?: string | null },
+  monday: string,
+): number {
   let avail = 0;
+  const start = i.startOn ?? i.createdOn;
   for (let k = 0; k < 7; k++) {
     const d = addDaysYmd(monday, k);
-    if (d < i.createdOn) continue;
+    if (d < start) continue;
+    if (i.endOn && d > i.endOn) continue;
     if (i.weekdays && !i.weekdays.includes(weekdayOfYmd(d))) continue;
     avail += 1;
   }
@@ -176,9 +181,48 @@ export function weekDoneOf(itemId: string, days: ReadonlyMap<string, { done: rea
 }
 
 // ───────────────────────── 글 ─────────────────────────
-/** 언제 체크하나 — '주 3번' · '매주 월 · 수 · 금' · '매일' */
-export const scheduleLabel = (i: { weekdays: readonly number[] | null; weekGoal: number | null }): string =>
-  i.weekGoal ? `주 ${i.weekGoal}번 · 아무 날이나` : i.weekdays ? `매주 ${weekdaysLabel(i.weekdays)}` : "매일";
+/** (12/08) 매월 날짜 — '10 · 25일' · '10일 · 말일' · '말일' (32 = 말일) */
+export function monthDaysLabel(days: readonly number[]): string {
+  const nums = [...new Set(days)].filter((d) => d >= 1 && d <= 31).sort((a, b) => a - b);
+  const parts: string[] = [];
+  if (nums.length) parts.push(`${nums.join(" · ")}일`);
+  if (days.includes(32)) parts.push("말일");
+  return parts.join(" · ");
+}
+
+/** (12/08) 하루만 그날 — '오늘만' · '내일만' · '12/9(화)만' */
+export function onceDayLabel(day: string, today?: string | null): string {
+  if (today && day === today) return "오늘만";
+  if (today && day === addDaysYmd(today, 1)) return "내일만";
+  return `${md(day)}(${WD[weekdayOfYmd(day)]})만`;
+}
+
+/**
+ * 언제 체크하나 — '주 3번' · '매주 월 · 수 · 금' · '매일' · (12/08) '매월 10 · 25일' · '오늘만' · 기간 '12/15부터 · 12/31까지'
+ */
+export const scheduleLabel = (
+  i: {
+    weekdays: readonly number[] | null;
+    weekGoal: number | null;
+    monthDays?: readonly number[] | null;
+    startOn?: string | null;
+    endOn?: string | null;
+  },
+  today?: string | null,
+): string => {
+  if (i.startOn && i.endOn && i.startOn === i.endOn) return onceDayLabel(i.startOn, today);
+  const base = i.monthDays?.length
+    ? `매월 ${monthDaysLabel(i.monthDays)}`
+    : i.weekGoal
+      ? `주 ${i.weekGoal}번 · 아무 날이나`
+      : i.weekdays
+        ? `매주 ${weekdaysLabel(i.weekdays)}`
+        : "매일";
+  const parts = [base];
+  if (i.startOn && today && i.startOn > today) parts.push(`${md(i.startOn)}부터`);
+  if (i.endOn) parts.push(`${md(i.endOn)}까지`);
+  return parts.join(" · ");
+};
 
 /** 이번 주 한 줄 — '이번 주 2/3번' · 채우면 '이번 주 채웠어요' (목표가 0 인 주는 말 없음) */
 export function weekLine(week: { done: number; goal: number }): string | null {

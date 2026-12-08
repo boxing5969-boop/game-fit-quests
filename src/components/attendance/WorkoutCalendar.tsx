@@ -1108,6 +1108,7 @@ const WorkoutCalendarCard = ({
             open={sheet === "items"}
             onOpenChange={(v) => (v ? setSheet("items") : closeSheet())}
             items={cal.items.filter((i) => i.archivedOn == null)}
+            days={cal.days}
             initialKind={itemsKind}
             nudge={cal.nudge}
             recap={cal.recap}
