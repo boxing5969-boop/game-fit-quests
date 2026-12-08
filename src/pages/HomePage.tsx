@@ -977,6 +977,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
       <TitleMatchInvitePopup />
 
       {/* 🥊 하루 행사 안내 팝업 — 그 지점 회원 · 행사 끝나는 시각까지 · 「오늘 하루 보지 않기」 (2026-12-02 대표님 서민제 선수 방문)
+          · 2026-12-08 대회 참가 신청(NO KO NO WIN · 4개 지점 코치 · 회원 모두 · 신청 단추)도 같은 팝업 — 여럿이면 차례로
           · 🧥 플리스 집업 팝업(GoodsPopup)은 2026-12-02 대표님 「폴리스 집업 팝업은 이제 내리자」로 내림 — 홈 안내 카드는 그대로 */}
       <GuestEventPopup />
 

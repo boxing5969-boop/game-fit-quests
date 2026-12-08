@@ -423,6 +423,9 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
   var SB_URL = "https://whnczhxyjmyywhlfbgsd.supabase.co";
   var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndobmN6aHh5am15eXdobGZiZ3NkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5MTAwMzUsImV4cCI6MjA5NjQ4NjAzNX0.42jrDXxjpKdb4oKIDYb_QlIJLlN7rk0hoDXibfOaQ-M";
   var AUTH_KEY = "sb-whnczhxyjmyywhlfbgsd-auth-token";
+  // 앱 홈 팝업 「신청하러 가기」로 온 분(?from=app) — 신청 기록에 'app' 으로 남긴다 · 신청을 마치면 이 기기의 앱 팝업을 끈다(같은 주소 localStorage)
+  var FROM_APP = /[?&]from=app(?:&|$)/.test(location.search);
+  var APPLIED_KEY = "153event:applied:" + "nokonowin";
   var SLUG = "nokonowin";
   var EVENT_DAY = "2027-01-23";
 
@@ -605,6 +608,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     ];
     $("done-meta").innerHTML = rows.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("");
     all("[data-fee]").forEach(function (el) { el.textContent = feeText(res.member_fee || EV.member_fee); });
+    try { localStorage.setItem(APPLIED_KEY, "1"); } catch (err) { /* 저장이 막혀도 신청은 끝났다 */ }
     $("done").hidden = false;
     form.hidden = true;
     $("err").hidden = true;
@@ -634,7 +638,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
       p_guardian_name: minor ? form.gname.value.trim() : null,
       p_guardian_phone: minor ? digits(form.gphone.value) : null,
       p_agreements: { safety: true, privacy: true, third_party: true, guardian: minor ? true : null },
-      p_source: "link"
+      p_source: FROM_APP ? "app" : "link"
     }, false).then(function (res) {
       if (res && res.ok) showDone(res);
       else showErr(res && res.code);
