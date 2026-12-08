@@ -154,6 +154,15 @@ details.more p{margin:6px 0 0}
 .done .meta{background:var(--panel)}
 .done .next{margin:14px 0 0;font-size:15px;font-weight:700}
 .done .next small{display:block;margin-top:4px;font-size:14px;font-weight:500;color:var(--ink2)}
+/* 참가비 계좌 (12/8 — 선릉역점 계좌 이체 · 계좌는 DB · 신청 번호 + 휴대폰이 맞을 때만) */
+.pay{margin-top:10px;padding:14px;border-radius:16px;background:var(--panel)}
+.pay dl{margin:0}
+.pay dl div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}
+.pay dl div:last-child{border-bottom:0}
+.pay dt{font-size:14px;color:var(--ink3)}
+.pay dd{margin:0;font-size:16px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums;word-break:break-all}
+.pay .btn{height:48px;margin-top:10px}
+.pay .note{margin:8px 0 0;font-size:13px;color:var(--ink2)}
 
 /* 운영진 */
 .admin-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 20px 0}
@@ -178,6 +187,12 @@ details.more p{margin:6px 0 0}
 .entry .memo{display:flex;gap:6px;margin-top:8px}
 .entry .memo input{flex:1;height:38px;padding:0 10px;border:1px solid var(--line2);border-radius:10px;font-size:15px}
 .entry .memo button{height:38px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);font-size:14px;font-weight:800;cursor:pointer}
+.paybox{margin:14px 20px 0;padding:14px;border:1px solid var(--line);border-radius:16px}
+.paybox b{display:block;font-size:15px;font-weight:800}
+.paybox p{margin:4px 0 0;font-size:14px;color:var(--ink2)}
+.paybox input{display:block;width:100%;height:44px;margin-top:8px;padding:0 10px;border:1px solid var(--line2);border-radius:10px;font-size:16px}
+.paybox button{height:42px;margin-top:8px;padding:0 14px;border:0;border-radius:10px;background:#111417;color:#fff;font-size:14px;font-weight:800;cursor:pointer}
+.paybox button.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line2)}
 
 footer{padding:26px 20px 0;text-align:center;font-size:14px;color:var(--ink3)}
 footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
@@ -198,14 +213,25 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     <h2 class="sec-title">신청 명단 · 운영진</h2>
     <p class="sec-lead" id="admin-msg">불러오는 중이에요.</p>
     <div id="admin-body" hidden>
+      <div class="paybox" id="admin-pay" hidden>
+        <b>참가비 받는 계좌</b>
+        <p id="admin-pay-now">불러오는 중이에요.</p>
+        <div id="admin-pay-form" hidden>
+          <input id="ap-bank" maxlength="20" placeholder="은행 이름" aria-label="은행 이름">
+          <input id="ap-account" maxlength="30" inputmode="numeric" placeholder="계좌번호" aria-label="계좌번호">
+          <input id="ap-holder" maxlength="30" placeholder="받는 분 이름" aria-label="받는 분 이름">
+          <button type="button" id="ap-save">저장</button>
+          <button type="button" class="ghost" id="ap-clear">지우기</button>
+        </div>
+      </div>
       <div class="admin-top">
         <select id="admin-branch" aria-label="지점"></select>
         <button type="button" id="admin-reload">새로고침</button>
         <button type="button" id="admin-copy">명단 복사</button>
       </div>
       <div class="sum">
-        <div><b id="sum-applied">0</b><span>결제 전</span></div>
-        <div><b id="sum-paid">0</b><span>결제 끝</span></div>
+        <div><b id="sum-applied">0</b><span>입금 전</span></div>
+        <div><b id="sum-paid">0</b><span>입금 확인</span></div>
         <div><b id="sum-canceled">0</b><span>취소</span></div>
       </div>
       <p class="by-branch" id="by-branch"></p>
@@ -245,8 +271,8 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
       </ul>
     </div>
     <div class="box">
-      <b>결제는 소속 지점 데스크에서</b>
-      <p>신청한 뒤 데스크에서 카드나 계좌이체로 결제해 주세요. 결제까지 마치면 접수가 끝나요.</p>
+      <b>참가비는 계좌로 보내 주세요</b>
+      <p>신청을 마치면 보낼 계좌를 바로 알려 드려요. 입금이 확인되면 접수가 끝나요.</p>
     </div>
   </section>
 
@@ -315,7 +341,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
 
   <section class="block" id="apply">
     <h2 class="sec-title">참가 신청</h2>
-    <p class="sec-lead" id="apply-lead">1분이면 끝나요. 결제 전까지는 같은 이름 · 번호로 다시 내면 고쳐서 저장돼요.</p>
+    <p class="sec-lead" id="apply-lead">1분이면 끝나요. 입금이 확인되기 전까지는 같은 이름 · 번호로 다시 내면 고쳐서 저장돼요.</p>
 
     <div id="closed" class="box" hidden><b>신청이 마감됐어요</b><p>더 궁금한 점은 소속 지점에 물어봐 주세요.</p></div>
 
@@ -323,7 +349,17 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
       <h3 id="done-title">신청했어요</h3>
       <span class="no" id="done-no">NK-0000</span>
       <dl class="meta" id="done-meta"></dl>
-      <p class="next">다음은 결제예요<small>소속 지점 데스크에서 참가비 <span data-fee>10만원</span>을 카드나 계좌이체로 결제해 주세요. 결제까지 마치면 접수가 끝나요.</small></p>
+      <p class="next">다음은 참가비 입금이에요<small id="pay-lead">참가비 <span data-fee>10만원</span>을 보낼 계좌를 불러오는 중이에요.</small></p>
+      <div class="pay" id="pay" hidden>
+        <dl>
+          <div><dt>은행</dt><dd id="pay-bank"></dd></div>
+          <div><dt>계좌번호</dt><dd id="pay-account"></dd></div>
+          <div><dt>받는 분</dt><dd id="pay-holder"></dd></div>
+          <div><dt>보낼 돈</dt><dd><span data-fee>10만원</span></dd></div>
+        </dl>
+        <button type="button" class="btn ghost" id="pay-copy">계좌번호 복사</button>
+        <p class="note">보내는 분 이름은 신청한 이름으로 해 주세요. 다른 이름으로 보냈다면 소속 지점에 알려 주세요.</p>
+      </div>
       <button type="button" class="btn ghost" id="done-edit">신청 내용 고치기</button>
     </div>
 
@@ -568,7 +604,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     NEED_AGREE: "필수 동의 세 가지에 체크해 주세요.",
     NEED_GUARDIAN: "보호자 이름 · 휴대폰 번호와 보호자 동의가 필요해요.",
     TOO_MANY: "같은 번호로 신청을 너무 많이 했어요. 소속 지점에 물어봐 주세요.",
-    ALREADY_PAID: "이미 결제까지 끝난 신청이에요. 바꿀 내용은 소속 지점에 말씀해 주세요.",
+    ALREADY_PAID: "이미 입금까지 확인된 신청이에요. 바꿀 내용은 소속 지점에 말씀해 주세요.",
     RETRY: "잠시 뒤 다시 눌러 주세요."
   };
   function showErr(code) {
@@ -604,7 +640,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     var rows = [
       ["이름", e.name], ["지점", shortBranch(e.branch)], ["부문", divLabel(e.division)],
       ["몸무게", e.weight_kg + "kg"], ["희망 체급", e.wish_class ? e.wish_class + "kg" : "코치와 같이 정해요"],
-      ["신청", (e.round === 1 ? "1차" : "2차") + " · " + (e.status === "paid" ? "결제 끝" : "결제 전")]
+      ["신청", (e.round === 1 ? "1차" : "2차") + " · " + (e.status === "paid" ? "입금 확인" : "입금 전")]
     ];
     $("done-meta").innerHTML = rows.map(function (r) { return "<div><dt>" + esc(r[0]) + "</dt><dd>" + esc(r[1]) + "</dd></div>"; }).join("");
     all("[data-fee]").forEach(function (el) { el.textContent = feeText(res.member_fee || EV.member_fee); });
@@ -613,7 +649,38 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     form.hidden = true;
     $("err").hidden = true;
     $("done").scrollIntoView({ block: "start", behavior: "smooth" });
+    loadPay(e.entry_no, LAST_PHONE, res.member_fee);
   }
+
+  // ── 참가비 계좌 (12/8 — 선릉역점 계좌 이체 · 계좌는 DB 에만 · 신청 번호 + 휴대폰이 맞을 때만 서버가 돌려준다) ──
+  var PAY = null, LAST_PHONE = "";
+  function paintPay(res, fee) {
+    var pay = res && res.ok ? res.pay : null;
+    PAY = pay || null;
+    $("pay").hidden = !pay;
+    if (pay) {
+      $("pay-bank").textContent = pay.bank;
+      $("pay-account").textContent = pay.account;
+      $("pay-holder").textContent = pay.holder;
+    }
+    $("pay-lead").innerHTML = pay ? "참가비 <span data-fee></span>을 아래 계좌로 보내 주세요. 입금이 확인되면 접수가 끝나요." :
+      "참가비 <span data-fee></span>을 보낼 계좌는 소속 지점에서 알려 드려요. 입금이 확인되면 접수가 끝나요.";
+    var t = feeText((res && res.member_fee) || fee || (EV && EV.member_fee) || 100000);
+    all("[data-fee]").forEach(function (el) { el.textContent = t; });
+  }
+  function loadPay(entryNo, phone, fee) {
+    $("pay").hidden = true;
+    if (!entryNo || !phone) { paintPay(null, fee); return; }
+    rpc("event_entry_pay_info", { p_slug: SLUG, p_entry_no: entryNo, p_phone: phone }, false)
+      .then(function (res) { paintPay(res, fee); }, function () { paintPay(null, fee); });
+  }
+  $("pay-copy").addEventListener("click", function () {
+    if (!PAY) return;
+    var btn = $("pay-copy"), t = PAY.account;
+    var ok = function () { btn.textContent = "복사했어요"; setTimeout(function () { btn.textContent = "계좌번호 복사"; }, 2000); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { fallbackCopy(t); ok(); });
+    else { fallbackCopy(t); ok(); }
+  });
 
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -623,6 +690,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     var btn = $("submit");
     btn.disabled = true; btn.textContent = "보내는 중이에요";
     var minor = isMinor();
+    LAST_PHONE = digits(form.phone.value);
     rpc("event_entry_apply", {
       p_slug: SLUG,
       p_name: form.name.value.trim(),
@@ -671,7 +739,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
   var ADMIN = { rows: [], scope: null, branch: "" };
 
   function statusTag(s) {
-    return s === "paid" ? '<span class="tag paid">결제 끝</span>' : s === "canceled" ? '<span class="tag">취소</span>' : '<span class="tag applied">결제 전</span>';
+    return s === "paid" ? '<span class="tag paid">입금 확인</span>' : s === "canceled" ? '<span class="tag">취소</span>' : '<span class="tag applied">입금 전</span>';
   }
   function paintAdmin() {
     var rows = ADMIN.rows;
@@ -685,12 +753,12 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
     });
     $("sum-applied").textContent = cnt.applied; $("sum-paid").textContent = cnt.paid; $("sum-canceled").textContent = cnt.canceled;
     $("by-branch").textContent = Object.keys(by).length ? Object.keys(by).map(function (k) {
-      return k + " " + by[k].live + "명(결제 " + by[k].paid + ")";
+      return k + " " + by[k].live + "명(입금 " + by[k].paid + ")";
     }).join(" · ") : "아직 신청이 없어요.";
     $("admin-list").innerHTML = rows.slice().reverse().map(function (r) {
       var age = r.birth_date ? ageAt(r.birth_date, EVENT_DAY) : "";
-      var acts = r.status === "applied" ? '<button class="primary" data-act="paid">결제 확인</button><button data-act="canceled">신청 취소</button>' :
-        r.status === "paid" ? '<button data-act="applied">결제 취소</button><button data-act="canceled">신청 취소</button>' :
+      var acts = r.status === "applied" ? '<button class="primary" data-act="paid">입금 확인</button><button data-act="canceled">신청 취소</button>' :
+        r.status === "paid" ? '<button data-act="applied">입금 확인 취소</button><button data-act="canceled">신청 취소</button>' :
         '<button data-act="applied">되살리기</button>';
       return '<div class="entry' + (r.status === "canceled" ? " canceled" : "") + '" data-id="' + esc(r.id) + '">' +
         '<div class="row1"><b>' + esc(r.name) + "</b>" + statusTag(r.status) + '<span class="tag">' + esc(r.entry_no) + '</span><span class="tag">' + (r.round === 1 ? "1차" : "2차") + "</span></div>" +
@@ -700,7 +768,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
         '<a href="tel:' + esc(r.phone) + '">' + esc(fmtPhone(r.phone)) + "</a>" +
         (r.guardian_name ? " · 보호자 " + esc(r.guardian_name) + ' <a href="tel:' + esc(r.guardian_phone) + '">' + esc(fmtPhone(r.guardian_phone)) + "</a>" : "") + "</div>" +
         '<div class="acts">' + acts + "</div>" +
-        '<div class="memo"><input maxlength="300" placeholder="메모 (결제 방법 · 체급 상담 등)" value="' + esc(r.staff_memo || "") + '"><button data-act="memo">저장</button></div>' +
+        '<div class="memo"><input maxlength="300" placeholder="메모 (입금한 이름 · 체급 상담 등)" value="' + esc(r.staff_memo || "") + '"><button data-act="memo">저장</button></div>' +
         "</div>";
     }).join("");
   }
@@ -721,6 +789,7 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
       $("admin-msg").textContent = res.scope && res.scope.all ? "대표님 · 관리자는 모든 지점을 봐요." : shortBranch(res.scope.branch) + " 신청만 보여요.";
       $("admin-body").hidden = false;
       paintAdmin();
+      loadAdminPay();
     }).catch(function (e) {
       $("admin-body").hidden = true;
       $("admin-msg").textContent = !session() ? "마이복서153에 운영진 계정으로 로그인한 휴대폰에서 이 주소를 열어 주세요." :
@@ -741,10 +810,42 @@ footer b{display:block;margin-top:6px;font-size:15px;color:var(--ink)}
   }
   function alertBox(t) { $("admin-msg").textContent = t; $("admin-msg").scrollIntoView({ block: "center" }); }
 
+  // 참가비 받는 계좌 — 운영진은 보기, 대표님 · 관리자는 넣기 · 바꾸기 · 지우기 (값은 DB 에만)
+  function paintAdminPay(res) {
+    if (!res || !res.ok) { $("admin-pay").hidden = true; return; }
+    var p = res.pay;
+    $("admin-pay").hidden = false;
+    $("admin-pay-now").textContent = p ? p.bank + " " + p.account + " · " + p.holder + " — 신청을 마친 사람에게만 보여요." :
+      "아직 없어요. 넣기 전에는 신청한 사람에게 「계좌는 소속 지점에서 알려 드려요」라고 보여요.";
+    $("admin-pay-form").hidden = !res.can_edit;
+    $("ap-clear").hidden = !p;
+    if (res.can_edit && p) { $("ap-bank").value = p.bank; $("ap-account").value = p.account; $("ap-holder").value = p.holder; }
+  }
+  function loadAdminPay() {
+    return rpc("event_entry_pay_get", { p_slug: SLUG }, true).then(paintAdminPay, function () { $("admin-pay").hidden = true; });
+  }
+  function saveAdminPay(clear) {
+    if (clear && !window.confirm("계좌를 지울까요? 신청한 사람에게 계좌가 안 보여요.")) return;
+    var args = clear ? { p_slug: SLUG, p_bank: "", p_account: "", p_holder: "" } :
+      { p_slug: SLUG, p_bank: $("ap-bank").value, p_account: $("ap-account").value, p_holder: $("ap-holder").value };
+    rpc("event_entry_pay_set", args, true).then(function (res) {
+      if (!res || !res.ok) {
+        alertBox(res && res.code === "NEED_ALL" ? "은행 · 계좌번호 · 받는 분을 모두 넣어 주세요." :
+          res && res.code === "BAD_PAY" ? "계좌번호는 숫자와 - 만 넣어 주세요." : "저장하지 못했어요. 새로고침 뒤 다시 해 주세요.");
+        return;
+      }
+      if (clear) { $("ap-bank").value = ""; $("ap-account").value = ""; $("ap-holder").value = ""; }
+      paintAdminPay(res);
+      $("admin-pay-now").textContent = (clear ? "지웠어요. " : "저장했어요. ") + $("admin-pay-now").textContent;
+    }).catch(function () { alertBox("저장하지 못했어요. 새로고침 뒤 다시 해 주세요."); });
+  }
+  $("ap-save").addEventListener("click", function () { saveAdminPay(false); });
+  $("ap-clear").addEventListener("click", function () { saveAdminPay(true); });
+
   function copyRoster() {
     var head = ["신청번호", "차수", "상태", "지점", "이름", "성별", "생년월일", "대회날나이", "부문", "몸무게kg", "희망체급", "경력개월", "휴대폰", "보호자", "보호자휴대폰", "메모"];
     var lines = [head.join("\t")].concat(ADMIN.rows.filter(function (r) { return r.status !== "canceled"; }).map(function (r) {
-      return [r.entry_no, r.round === 1 ? "1차" : "2차", r.status === "paid" ? "결제 끝" : "결제 전", shortBranch(r.branch), r.name,
+      return [r.entry_no, r.round === 1 ? "1차" : "2차", r.status === "paid" ? "입금 확인" : "입금 전", shortBranch(r.branch), r.name,
         r.gender === "f" ? "여" : "남", r.birth_date || "", r.birth_date ? ageAt(r.birth_date, EVENT_DAY) : "", divLabel(r.division),
         r.weight_kg, r.wish_class || "", r.boxing_months, fmtPhone(r.phone), r.guardian_name || "", r.guardian_phone ? fmtPhone(r.guardian_phone) : "",
         String(r.staff_memo || "").replace(/[\t\n]/g, " ")].join("\t");
