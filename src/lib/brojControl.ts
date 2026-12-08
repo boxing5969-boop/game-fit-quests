@@ -1,0 +1,218 @@
+/**
+ * 브로제이 연동 컨트롤 — 관리자 「브로제이」 칸 (2026-12-08 대표님 「자동으로 매시간 올라가는걸 마이복서 153에서 통제하고 컨트롤」 ·
+ *   「수동으로 브로제이에 올리기 버튼 누르면 바로실행 · 15분 30분 1시간 선택」 · 「추천대로 하고 둘다 만들어줘」 · 문서 82)
+ *   · DB broj_control_get(읽기) · broj_control_set(켜기 · 주기 · 환불 방식 — 관리자) · broj_run_request(지금 올리기)
+ *     · broj_entry_action(다시 시도 · 건너뛰기 · 지난 결제 넣기/빼기 · 환불 진행 · 데스크가 환불함)
+ *   · 브로제이 입력은 클로드 예약 작업(대표님 PC 크롬)이 15분마다 깨어나 broj_run_begin 으로 「지금 할 차례」인지 묻고 한다.
+ *     「지금 올리기」 = 다음 깨어남(15분 안)에 바로.
+ */
+
+export type BrojInterval = 15 | 30 | 60;
+export type BrojRefundMode = "off" | "confirm" | "auto";
+
+export const BROJ_INTERVALS: readonly { v: BrojInterval; label: string }[] = [
+  { v: 15, label: "15분마다" },
+  { v: 30, label: "30분마다" },
+  { v: 60, label: "1시간마다" },
+];
+
+export const BROJ_REFUND_MODES: readonly { v: BrojRefundMode; label: string; desc: string }[] = [
+  { v: "confirm", label: "관리자 확인 뒤", desc: "취소된 결제마다 「브로제이 환불 진행」을 누른 것만 기록" },
+  { v: "auto", label: "자동", desc: "앱에서 취소되면 다음 회차에 브로제이 환불 기록" },
+  { v: "off", label: "끔", desc: "알림만 · 브로제이 환불은 데스크가" },
+];
+
+/** 예약 작업이 깨어나는 간격(분) — 「지금 올리기」 최대 기다림 */
+export const BROJ_WAKE_MIN = 15;
+
+export interface BrojSettings {
+  enabled: boolean;
+  photo_enabled: boolean;
+  interval_min: BrojInterval;
+  refund_mode: BrojRefundMode;
+  branch: string;
+  go_live_at: string;
+  run_requested_at: string | null;
+  run_requested_by: string | null;
+  last_run_at: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export interface BrojEntryFull {
+  status: "done" | "skipped" | "desk" | "failed";
+  note: string | null;
+  attempts: number;
+  entered_at: string | null;
+  entered_by: string | null;
+  customer: string | null;
+  cancel_noticed_at: string | null;
+  refund_status: "wait" | "approved" | "done" | "desk" | "failed" | null;
+  refund_note: string | null;
+  refund_attempts: number;
+  refund_approved_by: string | null;
+  refund_done_at: string | null;
+}
+
+export interface BrojOrder {
+  order_id: string;
+  paid_at: string | null;
+  order_status: string;
+  product: string | null;
+  amount: number | null;
+  name: string;
+  tail: string;
+  backfill: boolean;
+  applied: boolean;
+  entry: BrojEntryFull | null;
+}
+
+export interface BrojPast {
+  order_id: string;
+  paid_at: string | null;
+  product: string | null;
+  amount: number | null;
+  name: string;
+  tail: string;
+}
+
+export interface BrojRun {
+  kind: "auto" | "manual";
+  requested_by: string | null;
+  started_at: string;
+  finished_at: string | null;
+  result: Record<string, unknown>;
+  note: string | null;
+}
+
+export interface BrojControl {
+  admin: boolean;
+  settings: BrojSettings;
+  running: boolean;
+  photos: { wait: number; withdraw: number; uploaded: number };
+  orders: BrojOrder[];
+  past: BrojPast[];
+  runs: BrojRun[];
+}
+
+export type BrojTone = "ok" | "wait" | "warn" | "bad" | "muted";
+export type BrojAction = "retry" | "skip" | "refund_ok" | "refund_desk";
+
+export interface BrojRowView {
+  label: string;
+  tone: BrojTone;
+  note?: string;
+  actions: BrojAction[];
+}
+
+const KST = 9 * 3600_000;
+
+/** 12/8 오후 2:05 */
+export function brojAt(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(new Date(iso).getTime() + KST);
+  const h = d.getUTCHours();
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}:${mm}`;
+}
+
+const clean = (s: string | null | undefined) => {
+  const t = (s ?? "").trim();
+  return t ? t : undefined;
+};
+
+/** 한 결제 줄의 브로제이 상태 · 누를 수 있는 단추 */
+export function brojRowView(o: BrojOrder, refundMode: BrojRefundMode): BrojRowView {
+  const e = o.entry;
+  const canceled = o.order_status === "canceled" || o.order_status === "refunded";
+  if (!e) {
+    if (canceled) return { label: "앱 결제 취소 · 브로제이에 넣기 전이라 할 일 없음", tone: "muted", actions: [] };
+    if (!o.applied) return { label: "결제 반영 기다리는 중", tone: "wait", actions: [] };
+    return { label: o.backfill ? "지난 결제 · 브로제이 입력 대기" : "브로제이 입력 대기", tone: "wait", actions: ["skip"] };
+  }
+  if (e.status === "done" && canceled) {
+    const r = e.refund_status;
+    const note = clean(e.refund_note);
+    if (r === "done") return { label: `브로제이 환불 기록 끝${e.refund_done_at ? ` · ${brojAt(e.refund_done_at)}` : ""}`, tone: "ok", note, actions: [] };
+    if (r === "approved") return { label: `브로제이 환불 기록 대기${e.refund_approved_by ? ` · ${e.refund_approved_by}` : ""}`, tone: "wait", note, actions: ["refund_desk"] };
+    if (r === "desk") return { label: "브로제이 환불 · 데스크 확인 필요", tone: "bad", note, actions: ["refund_ok", "refund_desk"] };
+    if (r === "failed") {
+      return { label: `브로제이 환불 다시 시도 중 (${Math.max(0, e.refund_attempts | 0)}/3)`, tone: "warn", note, actions: ["refund_desk"] };
+    }
+    if (r === "wait") return { label: "앱 결제 취소 · 브로제이 환불 확인 필요", tone: "bad", note, actions: ["refund_ok", "refund_desk"] };
+    // 아직 예약 작업이 취소를 못 봄
+    return {
+      label: refundMode === "off" ? "앱 결제 취소 · 브로제이 환불은 데스크가" : "앱 결제 취소 · 다음 회차에 확인",
+      tone: "bad",
+      actions: ["refund_desk"],
+    };
+  }
+  if (e.status === "done") {
+    return { label: `브로제이 입력 끝${e.entered_at ? ` · ${brojAt(e.entered_at)}` : ""}`, tone: "ok", note: clean(e.note), actions: [] };
+  }
+  if (e.status === "skipped") return { label: "건너뜀", tone: "muted", note: clean(e.note), actions: [] };
+  if (e.status === "desk") return { label: "데스크 확인 필요", tone: "warn", note: clean(e.note), actions: ["retry", "skip"] };
+  const tries = Math.max(0, e.attempts | 0);
+  return tries >= 3
+    ? { label: "3번 실패 · 데스크 확인 필요", tone: "bad", note: clean(e.note), actions: ["retry", "skip"] }
+    : { label: `다시 시도 중 (${tries}/3)`, tone: "warn", note: clean(e.note), actions: ["skip"] };
+}
+
+export const BROJ_ACTION_LABEL: Record<BrojAction, string> = {
+  retry: "다시 시도",
+  skip: "건너뛰기",
+  refund_ok: "브로제이 환불 진행",
+  refund_desk: "데스크가 환불했어요",
+};
+
+/** 지금 할 일 숫자 */
+export function brojCounts(c: Pick<BrojControl, "orders" | "photos">) {
+  let wait = 0, desk = 0, refundWait = 0, refundTodo = 0;
+  for (const o of c.orders) {
+    const e = o.entry;
+    const canceled = o.order_status === "canceled" || o.order_status === "refunded";
+    if (!e && !canceled && o.applied) wait++;
+    else if (e && (e.status === "failed" && e.attempts < 3)) wait++;
+    else if (e && (e.status === "desk" || (e.status === "failed" && e.attempts >= 3))) desk++;
+    if (e?.status === "done" && canceled) {
+      if (e.refund_status === "wait" || e.refund_status === "desk" || e.refund_status == null) refundWait++;
+      else if (e.refund_status === "approved" || e.refund_status === "failed") refundTodo++;
+    }
+  }
+  return { wait, desk, refundWait, refundTodo, photos: c.photos.wait + c.photos.withdraw };
+}
+
+/** 위 상태 한 줄 — 진행 중 · 요청됨 · 다음 회차 */
+export function brojStatusLine(s: BrojSettings, running: boolean, now = Date.now()): { text: string; tone: BrojTone } {
+  if (!s.enabled && !s.photo_enabled && s.refund_mode === "off") return { text: "자동 연동이 꺼져 있어요", tone: "muted" };
+  if (running) return { text: "지금 브로제이에 올리는 중이에요", tone: "ok" };
+  const req = s.run_requested_at && (!s.last_run_at || s.run_requested_at >= s.last_run_at);
+  if (req) {
+    return { text: `「지금 올리기」 요청됨 · ${BROJ_WAKE_MIN}분 안에 시작해요${s.run_requested_by ? ` (${s.run_requested_by})` : ""}`, tone: "wait" };
+  }
+  if (!s.last_run_at) return { text: `${s.interval_min}분마다 · 첫 회차를 기다리는 중`, tone: "wait" };
+  const next = Date.parse(s.last_run_at) + s.interval_min * 60_000;
+  const kstHour = new Date(now + KST).getUTCHours();
+  const night = kstHour >= 23 || kstHour < 7;
+  return {
+    text: `${s.interval_min}분마다 · 마지막 ${brojAt(s.last_run_at)}${night ? " · 밤에는 쉬고 아침 7시부터" : next > now ? ` · 다음 ${brojAt(new Date(next).toISOString())}쯤` : " · 곧 다음 회차"}`,
+    tone: "muted",
+  };
+}
+
+/** 실행 기록 한 줄 */
+export function brojRunLine(r: BrojRun): string {
+  const res = r.result ?? {};
+  const n = (k: string) => (typeof res[k] === "number" ? (res[k] as number) : 0);
+  const parts: string[] = [];
+  if (n("done")) parts.push(`넣음 ${n("done")}`);
+  if (n("skipped")) parts.push(`건너뜀 ${n("skipped")}`);
+  if (n("desk")) parts.push(`데스크 ${n("desk")}`);
+  if (n("failed")) parts.push(`실패 ${n("failed")}`);
+  if (n("photos")) parts.push(`사진 ${n("photos")}`);
+  if (n("refunds")) parts.push(`환불 기록 ${n("refunds")}`);
+  const what = parts.length ? parts.join(" · ") : r.finished_at ? "할 일 없음" : "진행 중";
+  return `${brojAt(r.started_at)} ${r.kind === "manual" ? `지금 올리기${r.requested_by ? `(${r.requested_by})` : ""}` : "자동"} · ${what}${r.note ? ` · ${r.note}` : ""}`;
+}
+
+export const won = (n: number | null | undefined) => `${Number(n ?? 0).toLocaleString("ko-KR")}원`;

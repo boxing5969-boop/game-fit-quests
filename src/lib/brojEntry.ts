@@ -18,6 +18,7 @@ export interface BrojEntryLite {
   entered_at: string | null;
   attempts: number;
   cancel_noticed_at: string | null;
+  refund_status?: "wait" | "approved" | "done" | "desk" | "failed" | null;
 }
 
 export type BrojTone = "ok" | "wait" | "warn" | "bad" | "muted";
@@ -55,6 +56,14 @@ export function brojEntryView(
   if (e) {
     if (e.status === "done") {
       if (o.status === "canceled") {
+        // 2026-12-08 「브로제이」 칸 — 환불 기록(관리자 확인 뒤 · 자동)
+        if (e.refund_status === "done") return { label: "앱 결제 취소 · 브로제이 환불 기록 끝", tone: "muted", canResolve: false };
+        if (e.refund_status === "approved" || e.refund_status === "failed") {
+          return { label: "앱 결제 취소 · 브로제이 환불 기록 대기", tone: "warn", canResolve: false };
+        }
+        if (e.refund_status === "wait" || e.refund_status === "desk") {
+          return { label: "앱 결제 취소 · 「브로제이」 칸에서 환불 진행을 눌러 주세요", tone: "bad", canResolve: false };
+        }
         return {
           label: e.cancel_noticed_at ? "앱 결제 취소 · 브로제이 환불은 데스크가 해 주세요" : "앱 결제 취소 · 브로제이 환불 필요",
           tone: "bad",
@@ -81,5 +90,5 @@ export function brojEntryView(
   }
   if (o.status !== "paid" || !o.paidAt) return null;
   if (Date.parse(o.paidAt) < Date.parse(BROJ_ENTRY_SINCE)) return null;
-  return { label: "브로제이 입력 대기 · 매시간 12분(07~23시)", tone: "wait", canResolve: false };
+  return { label: "브로제이 입력 대기 · 「브로제이」 칸에서 지금 올리기 가능", tone: "wait", canResolve: false };
 }
