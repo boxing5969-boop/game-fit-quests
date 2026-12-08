@@ -1,0 +1,161 @@
+/**
+ * 🤝 진흥회 신청자 창 — 정원 · 신청자 넣기 · 한 사람씩 진행 (2026-12-08 대표님 「운영리포트에 … 링크 보내는 메뉴 … 총 20명 까지」
+ *    · 「mou 패키지 … 브로제이에 자동으로 입력 … 같이 앱에」 · docs/features/80)
+ */
+import { useEffect, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Loader2, Plus, X } from "lucide-react";
+import { toast } from "sonner";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
+import { useKwsaAction, useKwsaRoster, type KwsaAction } from "@/services/kwsaRosterService";
+import KwsaRosterRow from "./KwsaRosterRow";
+import {
+  cleanName, defaultStart, fmtPhone, isMobile, koDate, normPhone, programEnd,
+} from "../../../supabase/functions/_shared/kwsaLink.ts";
+
+const field = "w-full rounded-xl border border-input bg-background px-3 py-2.5 text-body text-foreground outline-none focus:border-primary";
+
+const AddForm = ({ today, starts, ends, busy, onAdd }: {
+  today: string; starts: string; ends: string; busy: boolean;
+  onAdd: (a: Extract<KwsaAction, { action: "add" }>) => Promise<boolean>;
+}) => {
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [start, setStart] = useState(defaultStart(today));
+  const [note, setNote] = useState("");
+  const [auto, setAuto] = useState(true);
+  const okName = !!cleanName(name);
+  const okPhone = isMobile(normPhone(phone));
+  const okStart = !!start && start >= starts && start <= ends;
+
+  const submit = async () => {
+    if (!okName || !okPhone || !okStart || busy) return;
+    const done = await onAdd({ action: "add", name: cleanName(name)!, phone: normPhone(phone), start_date: start, note: note.trim() || undefined, auto_send: auto });
+    if (done) { setName(""); setPhone(""); setNote(""); }
+  };
+
+  return (
+    <div className="space-y-3 rounded-2xl border border-border bg-secondary/40 p-4">
+      <div className="grid grid-cols-2 gap-2">
+        <label className="block text-label font-bold text-foreground">이름
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={20} autoComplete="off" placeholder="홍길동" className={`${field} mt-1`} />
+        </label>
+        <label className="block text-label font-bold text-foreground">휴대폰
+          <input value={fmtPhone(phone)} onChange={(e) => setPhone(normPhone(e.target.value))} inputMode="tel" autoComplete="off" placeholder="010-0000-0000" className={`${field} mt-1 tabular-nums`} />
+        </label>
+      </div>
+      <label className="block text-label font-bold text-foreground">시작일
+        <input type="date" value={start} min={starts} max={ends} onChange={(e) => setStart(e.target.value)} className={`${field} mt-1`} />
+        {okStart && <span className="mt-1 block font-normal text-muted-foreground">운동 기간 {koDate(start)} ~ {koDate(programEnd(start))}</span>}
+      </label>
+      <label className="block text-label font-bold text-foreground">메모(선택)
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="예: 진흥회 12/8 명단" className={`${field} mt-1`} />
+      </label>
+      <label className="flex items-start gap-2 text-label text-foreground">
+        <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[hsl(var(--primary))]" />
+        <span>브로제이 등록이 앱에 연결되면 가입 링크 문자 자동으로 보내기</span>
+      </label>
+      <button
+        type="button"
+        onClick={submit}
+        disabled={!okName || !okPhone || !okStart || busy}
+        className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground active:scale-[0.98] disabled:opacity-40"
+      >
+        {busy && <Loader2 className="h-4 w-4 animate-spin" />} 명단에 넣기
+      </button>
+    </div>
+  );
+};
+
+export const KwsaRosterSheet = ({ open, onClose }: { open: boolean; onClose: () => void }) => {
+  useModalDismiss(open, onClose, { back: true });
+  const { data, isLoading, error, refetch } = useKwsaRoster(open);
+  const act = useKwsaAction();
+  const [adding, setAdding] = useState(false);
+  useEffect(() => { if (open) void refetch(); }, [open, refetch]);
+
+  const run = async (a: KwsaAction): Promise<boolean> => {
+    try {
+      const res = await act.mutateAsync(a);
+      if (res?.ok) toast.success(res.message ?? "저장했어요");
+      else toast.error(res?.message ?? "다시 시도해 주세요");
+      return !!res?.ok;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "다시 시도해 주세요");
+      return false;
+    }
+  };
+
+  const c = data?.campaign;
+  const rows = data?.rows ?? [];
+  const full = !!c && c.count >= c.max;
+  const joined = rows.filter((r) => r.joined).length;
+  const mou = rows.filter((r) => r.mou.some((m) => m.status === "paid")).length;
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
+          className="fixed inset-0 z-[120] flex items-end justify-center bg-black/40 backdrop-blur-sm dark:bg-black/70 sm:items-center sm:p-4"
+        >
+          <motion.div
+            initial={{ y: "100%", opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: "100%", opacity: 0 }}
+            transition={{ type: "spring", damping: 28, stiffness: 280 }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog" aria-modal="true" aria-label="진흥회 신청자"
+            className="flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-3xl bg-card shadow-elev-3 sm:rounded-3xl"
+          >
+            <div className="flex items-start justify-between px-5 pt-5">
+              <div className="min-w-0">
+                <h2 className="text-body font-bold text-foreground">생활건강체육진흥회 신청자</h2>
+                <p className="mt-0.5 text-label text-muted-foreground">
+                  {c ? `선릉역점 · ${c.count} / ${c.max}명 · 가입 ${joined} · 용품 ${mou}` : "불러오는 중"}
+                </p>
+              </div>
+              <button type="button" onClick={onClose} aria-label="닫기"
+                className="ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-secondary text-muted-foreground active:scale-95">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 pb-6 pt-4">
+              {isLoading && <p className="flex items-center gap-2 text-label text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> 명단 읽는 중</p>}
+              {error && <p className="text-label text-destructive">{error instanceof Error ? error.message : "명단을 읽지 못했어요"}</p>}
+              {c && (
+                <>
+                  <p className="text-label text-muted-foreground">
+                    번호를 넣으면 MOU 용품 할인 명단에 바로 들어가요. 브로제이에 3개월 등록하면 다음 날 아침(밤 0:05 동기화 뒤) 가입 링크 문자가 가요.
+                    용품 결제는 매시간 12분에 브로제이로 자동 입력돼요.
+                  </p>
+                  {!c.active ? (
+                    <p className="rounded-xl bg-secondary px-3 py-2 text-label text-muted-foreground">진흥회 행사가 끝났어요 · 명단은 볼 수만 있어요</p>
+                  ) : full ? (
+                    <p className="rounded-xl bg-secondary px-3 py-2 text-label font-bold text-foreground">{c.max}명이 다 찼어요</p>
+                  ) : adding ? (
+                    <AddForm today={c.today} starts={c.starts} ends={c.ends} busy={act.isPending} onAdd={async (a) => {
+                      const ok = await run(a);
+                      if (ok) setAdding(false);
+                      return ok;
+                    }} />
+                  ) : (
+                    <button type="button" onClick={() => setAdding(true)}
+                      className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-primary/50 py-3 text-body font-bold text-primary active:scale-[0.99]">
+                      <Plus className="h-5 w-5" /> 신청자 넣기 <span className="text-label font-normal text-muted-foreground">({c.max - c.count}자리 남음)</span>
+                    </button>
+                  )}
+                  <ul className="space-y-2">
+                    {rows.map((r) => <KwsaRosterRow key={r.phone} row={r} busy={act.isPending} onAction={(a) => void run(a)} />)}
+                  </ul>
+                  {rows.length === 0 && <p className="text-label text-muted-foreground">아직 신청자가 없어요</p>}
+                </>
+              )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+};
+
+export default KwsaRosterSheet;

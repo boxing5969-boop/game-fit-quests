@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261208-kwsa-roster",
+    date: "2026-12-08",
+    title: "진흥회 신청자 관리",
+    lines: [
+      "회원관리 「바로가기 → 진흥회」에서 신청자를 넣고 진행을 봐요(20명까지)",
+      "브로제이 등록이 연결되면 가입 링크 문자가 자동으로 가요",
+      "용품 결제가 브로제이에 들어갔는지 사람마다 보여요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261208-broj-auto",
     date: "2026-12-08",
     title: "앱 결제 → 데스크 프로그램 자동 입력",

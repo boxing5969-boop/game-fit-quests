@@ -7,6 +7,7 @@ import GoodsAdminEntryCard from "@/components/admin/GoodsAdminEntryCard";
 import MarketOrdersPanel from "@/components/admin/MarketOrdersPanel";
 import MarketAdminEntryCard from "@/components/admin/MarketAdminEntryCard";
 import ReviewMissionAdminCard from "@/components/reviewMission/ReviewMissionAdmin";
+import KwsaRosterCard from "@/components/admin/KwsaRosterCard";
 import DailyReportCard from "@/components/DailyReportCard";
 import TodayListPanel from "@/components/manager/TodayListPanel";
 import Test153MeasurePanel from "@/components/test153/Test153MeasurePanel";
@@ -598,6 +599,7 @@ const BranchManagerHome = () => {
       <MarketAdminEntryCard variant="tile" onOpen={() => openTab("market")} />
       <GoodsAdminEntryCard variant="tile" onOpen={() => openTab("goods")} />
       <ReviewMissionAdminCard layout={layout} variant="tile" />
+      <KwsaRosterCard variant="tile" />
       {isSuperAdmin && <QuickTile icon="chart" label="대시보드" onClick={() => navigate("/admin")} />}
       <QuickTile icon="inbox" label="엑셀 등록" onClick={() => setShowImport(true)} />
       <QuickTile icon="arrow_down" label="CSV 받기" onClick={handleExportCsv} />
@@ -739,11 +741,12 @@ const BranchManagerHome = () => {
           onOpenSubmissionsToday={() => openTab("today_submissions")}
         />
 
-        {/* 할 일 — 있을 때만 보인다: 수강권 신청 · 오삼코치 검수 · 마켓 주문 · 리뷰 인증 */}
+        {/* 할 일 — 있을 때만 보인다: 수강권 신청 · 오삼코치 검수 · 마켓 주문 · 리뷰 인증 · 진흥회 신청자 */}
         <MembershipRequestsInbox />
         <CoachDraftsInbox />
         <MarketAdminEntryCard variant="todo" onOpen={() => openTab("market")} />
         <ReviewMissionAdminCard layout="mobile" variant="todo" />
+        <KwsaRosterCard variant="todo" />
 
         {/* Main Tab Switch */}
         <div data-manager-tabs className="mb-4 scroll-mt-4 flex gap-1.5 rounded-2xl border border-border bg-muted/30 p-1">
@@ -861,6 +864,7 @@ const BranchManagerHome = () => {
           <CoachDraftsInbox />
           <MarketAdminEntryCard variant="todo" onOpen={() => openTab("market")} />
           <ReviewMissionAdminCard layout="desktop" variant="todo" />
+          <KwsaRosterCard variant="todo" />
 
           {/* Tabs */}
           <div data-manager-tabs className="mb-4 scroll-mt-4 flex gap-1.5 rounded-2xl border border-border bg-muted/30 p-1">
