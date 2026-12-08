@@ -28,7 +28,7 @@ const NOKONOWIN_ENTRY = {
     "건강에 이상이 있거나 임신 중인 사람",
   ],
   cta: { label: "신청하러 가기", href: "/events/nokonowin/?from=app" },
-  foot: "신청은 1분이면 끝나요. 결제는 신청한 뒤 소속 지점 데스크에서 해 주세요.",
+  foot: "신청은 1분이면 끝나요. 참가비는 신청을 마치면 바로 알려 드리는 계좌로 보내 주세요.",
 } as const;
 const nokonowinFacts = (apply: string) => [
   { label: "일시", value: "2027년 1월 23일(토) 오전 9시" },
