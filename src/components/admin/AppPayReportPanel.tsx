@@ -91,7 +91,7 @@ async function loadAppPays(period: AppPayPeriod): Promise<AppPayRow[]> {
       : Promise.resolve({ data: [] }),
     // 브로제이 자동 입력 결과 — 관리자만 읽힌다(RLS) · 못 읽으면 그 줄은 비워 둔다
     ids.length
-      ? sb.from("broj_entries").select("order_id, status, note, entered_at, attempts, cancel_noticed_at").in("order_id", ids)
+      ? sb.from("broj_entries").select("order_id, status, note, entered_at, attempts, cancel_noticed_at, refund_status").in("order_id", ids)
       : Promise.resolve({ data: [] }),
   ]);
   const broj = new Map<string, BrojEntryLite>();
