@@ -73,6 +73,7 @@ import GoodsNudgeCard from "@/components/goods/GoodsNudgeCard";
 import GuardianHomeCard from "@/components/guardian/GuardianHomeCard";
 import WorkoutFinishPrompt from "@/components/guardian/WorkoutFinishPrompt";
 import GuestEventPopup from "@/components/notices/GuestEventPopup";
+import HomeNoticeBoard from "@/components/home/HomeNoticeBoard";
 import BirthdayCongratsCard from "@/components/home/BirthdayCongratsCard";
 import GrowthLessonCard from "@/components/home/GrowthLessonCard";
 import HomeAffirmLine from "@/components/home/HomeAffirmLine";
@@ -662,6 +663,9 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
         //     나머지 기능은 아래 '전체 메뉴'를 펼쳐야 보인다 — 지운 게 아니라 접은 것.
         //     (2026-09-29 "첫 화면 = 전체 메뉴만" 결정은 이 결정으로 대체)
         <div className="space-y-5">
+          {/* 📣 공지 광고판 — 카카오톡 채팅 목록 위 광고판처럼 홈 맨 위 한 줄 (2026-12-08 대표님 「카카오톡처럼 광고판을 만들어
+              공지사항을 전달하자」 · 고정 · 최근 공지 4초마다 · 닫기 없음 · 문서 83). 띄울 공지가 없으면 아무것도 그리지 않는다 */}
+          <HomeNoticeBoard />
           {/* 🧭 지도자 홈 — 코치 · 관장 · 관리자 홈 맨 위 (2026-11-26 대표님 「코치님용 관장님용 관리자용 홈화면 · 신규 회원 재등록률 70%」
               · 1순위 기간 임박 · 2순위 재미 위험 신규). 켠 지점 지도진 · 본사에게만 — 회원에게는 아무것도 그리지 않는다 */}
           <LeaderHome />

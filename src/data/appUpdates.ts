@@ -20,6 +20,16 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261208-notice-board",
+    date: "2026-12-08",
+    title: "홈 맨 위 공지 띠",
+    lines: [
+      "홈 맨 위 한 줄 띠에 고정 공지와 최근 공지가 4초마다 넘어가요",
+      "누르면 그 공지가 열리고, 옆으로 밀면 다음 공지가 보여요",
+    ],
+    link: { to: "/notices", label: "공지사항 열기" },
+  },
+  {
     id: "20261208-kwsa-roster",
     date: "2026-12-08",
     title: "진흥회 신청자 관리",
