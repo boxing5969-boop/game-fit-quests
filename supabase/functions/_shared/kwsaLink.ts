@@ -88,16 +88,21 @@ export function nextSendAt(now: Date): Date {
   const d = kstHour(now) >= KWSA_QUIET_FROM ? addDays(kstDay(now), 1) : kstDay(now);
   return new Date(`${d}T${String(KWSA_QUIET_UNTIL).padStart(2, "0")}:00:00+09:00`);
 }
-/** 153OS 문자 디스패처는 매시 정각(KST 정각 = UTC 정각)에 돈다 — 예약한 문자가 실제로 나가는 시각(12/9 확인: 08:10 예약 → 09:01 발송) */
-export function osDispatchAt(at: Date): Date {
-  const d = new Date(at.getTime());
-  if (d.getUTCMinutes() || d.getUTCSeconds() || d.getUTCMilliseconds()) d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0);
-  return d;
-}
 /** 오전 11시 · 오후 1시 */
 export function hourKo(d: Date): string {
   const h = kstHour(d);
   return `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}시`;
+}
+/**
+ * 가입 링크 문자가 나가는 때 — 「1분 안에」 · 「내일 오전 8시에」 (뒤에 「가요」를 붙여 쓴다).
+ * 153OS 문자 디스패처가 12/9 13:09부터 매분 돈다(그 전엔 매시 정각 — 08:10 예약 → 09:01 발송) → 예약 시각이 되면 1분 안에 나간다.
+ */
+export function sendWhenKo(at: Date, now: Date): string {
+  if (at.getTime() <= now.getTime() + 60_000) return "1분 안에";
+  const d = kstDay(at);
+  const prefix = d === kstDay(now) ? "" : d === addDays(kstDay(now), 1) ? "내일 " : `${shortDate(d)} `;
+  const m = new Date(at.getTime() + KST_MS).getUTCMinutes();
+  return `${prefix}${hourKo(at)}${m ? ` ${m}분` : ""}에`;
 }
 /** 신청자 넣기 시작일 기본값 */
 export const defaultStart = (today: string): string => (today > KWSA_FIRST_START ? today : KWSA_FIRST_START);

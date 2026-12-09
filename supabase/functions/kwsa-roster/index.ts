@@ -12,7 +12,7 @@
 //   auto_send : { phone, on } — 자동 보내기 켜기 · 끄기
 //   remove : { phone } — 가입 전 · 용품 결제 전만. 예약된 문자(153OS pending)는 취소
 //   send   : { phone } — 153OS scheduled_messages(회원 1명 · 문자 · 글은 _shared/kwsaLink.ts). 밤 9시 ~ 아침 8시는 아침 8시 예약.
-//            153OS 디스패처가 매시 정각에 보낸다(12/9 확인) — 안내 글도 「○시 정각에 가요」.
+//            153OS 디스패처가 12/9 13:09부터 매분 보낸다(그 전엔 매시 정각) — 안내 글은 「1분 안에 가요」 · 밤이면 「내일 오전 8시에 가요」(sendWhenKo).
 //   broj_resolve : { phone, order_id } — MOU 용품 결제를 데스크가 브로제이에 직접 넣었을 때(데스크 확인 · 실패 → 입력 끝).
 //   reg_resolve  : { phone } — 진흥회 3개월 등록을 데스크가 브로제이에 직접 넣었을 때(로봇 데스크 확인 · 실패 → 넣음).
 //            MOU 용품 결제는 앱 결제라 「브로제이 자동 입력」 로봇(문서 82 · 하루 두 번 07:12 · 23:12)이 넣는다 — 이 창은 그 결과를 보여 준다.
@@ -23,8 +23,8 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  KWSA_BRANCH, KWSA_CAMPAIGN, buildLinkSms, canRemove, cleanName, coversProgram, fmtPhone, hourKo, isDaytime, isGender, isIsoDay,
-  isMobile, kstDay, linkFromOs, linkSmsTitle, nextSendAt, normPhone, osDispatchAt,
+  KWSA_BRANCH, KWSA_CAMPAIGN, buildLinkSms, canRemove, cleanName, coversProgram, fmtPhone, isDaytime, isGender, isIsoDay,
+  isMobile, kstDay, linkFromOs, linkSmsTitle, nextSendAt, normPhone, sendWhenKo,
   type DoorStep, type KwsaAddResult, type KwsaBrojEntry, type KwsaCheck, type KwsaList, type KwsaMou, type KwsaReg, type KwsaRow,
   type LinkStatus,
 } from "../_shared/kwsaLink.ts";
@@ -361,7 +361,7 @@ Deno.serve(async (req) => {
       const parts = [added ? `${added}명을 명단에 넣었어요` : "넣은 사람이 없어요"];
       if (dup) parts.push(`이미 명단 ${dup}명`);
       if (other) parts.push(`못 넣음 ${other}명`);
-      if (sentNow) parts.push(`가입 링크 문자 ${sentNow}명은 ${hourKo(osDispatchAt(nextSendAt(ctx.now)))} 정각에 가요`);
+      if (sentNow) parts.push(`가입 링크 문자 ${sentNow}명은 ${sendWhenKo(nextSendAt(ctx.now), ctx.now)} 가요`);
       return json({ ok: added > 0, message: parts.join(" · "), results, list: await buildList(ctx, rows) });
     }
 
@@ -380,7 +380,7 @@ Deno.serve(async (req) => {
       if (me && me.auto_send && me.broj === "ok") {
         const sent = await sendLink(ctx, me);
         if (sent.ok) {
-          message += ` · 가입 링크 문자는 ${hourKo(osDispatchAt(new Date(sent.at ?? ctx.now)))} 정각에 가요`;
+          message += ` · 가입 링크 문자는 ${sendWhenKo(sent.at ? new Date(sent.at) : ctx.now, ctx.now)} 가요`;
           rows = await loadRows(ctx);
         }
       }
@@ -394,7 +394,7 @@ Deno.serve(async (req) => {
     if (action === "send") {
       const res = await sendLink(ctx, r);
       if (!res.ok) return json({ ...res, list: await buildList(ctx, rows) });
-      const message = `가입 링크 문자를 예약했어요 · ${hourKo(osDispatchAt(new Date(res.at ?? ctx.now)))} 정각에 가요`;
+      const message = `가입 링크 문자를 예약했어요 · ${sendWhenKo(res.at ? new Date(res.at) : ctx.now, ctx.now)} 가요`;
       return json({ ok: true, message, list: await buildList(ctx) });
     }
     if (action === "auto_send") {

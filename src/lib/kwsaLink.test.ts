@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   addMonths, buildLinkSms, canRemove, canSend, cleanName, coversProgram, defaultStart, fmtPhone, isDaytime, isMobile,
-  hourKo, isGender, koDate, linkFromOs, osDispatchAt, linkSmsTitle, maskName, memberStatusKo, mouNeedsDesk, nextSendAt, normPhone, parseBirth,
-  parseRosterPaste, pasteNote, pasteSelectable, pasteState, programEnd, regNeedsDesk, rosterTodo, todoLine,
+  hourKo, isGender, koDate, linkFromOs, linkSmsTitle, maskName, memberStatusKo, mouNeedsDesk, nextSendAt, normPhone, parseBirth,
+  parseRosterPaste, pasteNote, pasteSelectable, pasteState, programEnd, regNeedsDesk, rosterTodo, sendWhenKo, todoLine,
   type KwsaMou, type KwsaReg, type KwsaRow,
 } from "../../supabase/functions/_shared/kwsaLink.ts";
 
@@ -213,11 +213,17 @@ describe("명단 한 번에 넣기 — 카톡 명단 붙여넣기", () => {
   });
 });
 
-describe("153OS 문자는 매시 정각", () => {
-  it("예약 시각 → 실제로 나가는 정각", () => {
-    expect(osDispatchAt(new Date("2026-12-09T01:40:02Z")).toISOString()).toBe("2026-12-09T02:00:00.000Z"); // 10:40 → 11:00
-    expect(osDispatchAt(new Date("2026-12-08T23:00:00Z")).toISOString()).toBe("2026-12-08T23:00:00.000Z"); // 아침 8시 예약은 그대로
-    expect(osDispatchAt(new Date("2026-12-09T14:59:59Z")).toISOString()).toBe("2026-12-09T15:00:00.000Z"); // 23:59:59 → 다음 날 0시
+describe("가입 링크 문자 나가는 때 — 153OS 매분 발송(12/9 13:09부터)", () => {
+  it("예약 시각이 됐으면 1분 안에 · 밤에 누르면 내일 오전 8시에", () => {
+    const now = new Date("2026-12-09T06:24:00Z"); // 15:24
+    expect(sendWhenKo(now, now)).toBe("1분 안에");
+    expect(sendWhenKo(new Date("2026-12-09T06:00:00Z"), now)).toBe("1분 안에"); // 지난 예약도 다음 1분 안에
+    expect(sendWhenKo(new Date("2026-12-09T06:24:50Z"), now)).toBe("1분 안에");
+    const night = new Date("2026-12-09T13:30:00Z"); // 22:30
+    expect(sendWhenKo(nextSendAt(night), night)).toBe("내일 오전 8시에");
+    const dawn = new Date("2026-12-09T18:30:00Z"); // 12/10 03:30
+    expect(sendWhenKo(nextSendAt(dawn), dawn)).toBe("오전 8시에");
+    expect(sendWhenKo(new Date("2026-12-12T05:30:00Z"), now)).toBe("12/12 오후 2시 30분에");
     expect(hourKo(new Date("2026-12-09T02:00:00Z"))).toBe("오전 11시");
     expect(hourKo(new Date("2026-12-09T04:00:00Z"))).toBe("오후 1시");
     expect(hourKo(new Date("2026-12-09T03:00:00Z"))).toBe("오후 12시");

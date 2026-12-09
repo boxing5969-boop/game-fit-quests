@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261209-kwsa-link-fast",
+    date: "2026-12-09",
+    title: "진흥회 가입 링크 문자가 1분 안에 나가요",
+    lines: [
+      "매시 정각에 모아서 나가던 문자를, 예약한 때가 되면 1분 안에 보내도록 고쳤어요",
+      "아침 브로제이 자동 입력에서 넣은 분은 그날 아침 8시 무렵 링크 문자를 받아요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261209-kwsa-bulk",
     date: "2026-12-09",
     title: "진흥회 명단 — 카톡 그대로 한 번에 넣기",
