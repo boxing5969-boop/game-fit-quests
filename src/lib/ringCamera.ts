@@ -1,14 +1,15 @@
 /**
  * 📷 링 카메라 카드 — 순수 함수 (2026-12-01 · docs/features/64-스파링-영상.md 「링 카메라 확인」 · 「10초 영상」)
- * 서버 ringcam_view 가 주는 상태(노트북 도우미가 4초마다 적음)를 화면 글로 바꾼다.
+ * 서버 ringcam_view 가 주는 상태(노트북 도우미가 평소 30초 · 카드를 보는 동안 4초마다 적음 — 12/09 문서 85)를 화면 글로 바꾼다.
  */
 import type { RingCamera, RingClip, RingRequest } from "@/services/sparringVideoService";
 
-/** 마지막 연락이 이 초 안이면 도우미가 켜진 것으로 본다(도우미는 4초마다 · 서버가 안 되면 최대 2분 간격) */
-export const RING_ONLINE_SEC = 30;
-/** 사진은 30초 · 10초 영상은 찍고(11초) 만들고 올리는 데 15~25초라 75초까지 기다린다 */
-export const RING_PHOTO_WAIT_MS = 30_000;
-export const RING_CLIP_WAIT_MS = 75_000;
+/** 마지막 연락이 이 초 안이면 도우미가 켜진 것으로 본다(도우미는 평소 30초 · 카드를 보는 동안 4초마다 · 서버가 안 되면 최대 2분 간격) */
+export const RING_ONLINE_SEC = 75;
+/** 카드를 막 연 때는 도우미가 아직 30초 간격일 수 있어 요청을 가져가기까지 최대 30초 →
+ *  사진은 50초 · 10초 영상은 찍고(11초) 만들고 올리는 데 15~25초를 더해 105초까지 기다린다 (12/09 문서 85) */
+export const RING_PHOTO_WAIT_MS = 50_000;
+export const RING_CLIP_WAIT_MS = 105_000;
 
 /** 마지막 요청들(새것부터) — 옛 서버는 request 하나만 준다 */
 const requestsOf = (cam: RingCamera | undefined): RingRequest[] =>

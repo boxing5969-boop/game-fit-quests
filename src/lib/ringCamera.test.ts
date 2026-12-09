@@ -35,9 +35,9 @@ describe("링 카메라 카드", () => {
     expect(shortBranch("칠금점")).toBe("칠금점");
   });
 
-  it("도우미 켜짐 = 30초 안 연락", () => {
-    expect(agentOnline("2026-12-01T06:59:40Z", now)).toBe(true);
-    expect(agentOnline("2026-12-01T06:59:20Z", now)).toBe(false);
+  it("도우미 켜짐 = 75초 안 연락(평소 30초마다 · 12/09)", () => {
+    expect(agentOnline("2026-12-01T06:59:00Z", now)).toBe(true);
+    expect(agentOnline("2026-12-01T06:58:40Z", now)).toBe(false);
     expect(agentOnline(null, now)).toBe(false);
     expect(secondsSince("2026-12-01T06:58:00Z", now)).toBe(120);
   });
@@ -74,7 +74,8 @@ describe("링 카메라 카드", () => {
     const f = ringWaitResult(cam({ request: { id: 7, status: "fail", requested_at: w.requestedAt, done_at: null, note: "카메라를 다른 프로그램이 쓰는 중이에요" } }), w, now);
     expect(f).toEqual({ kind: "fail", note: "카메라를 다른 프로그램이 쓰는 중이에요" });
     expect(ringWaitResult(cam({ request: { id: 6, status: "expired", requested_at: w.requestedAt, done_at: null, note: null } }), w, now).kind).toBe("waiting");
-    expect(ringWaitResult(cam(), { ...w, startedMs: now - 31_000 }, now).kind).toBe("timeout");
+    expect(ringWaitResult(cam(), { ...w, startedMs: now - 45_000 }, now).kind).toBe("waiting");
+    expect(ringWaitResult(cam(), { ...w, startedMs: now - 51_000 }, now).kind).toBe("timeout");
   });
 
   it("10초 영상 기다리기 — 요청 목록에서 내 번호 · 새 영상 · 실패 기본 글 · 75초", () => {
@@ -89,7 +90,8 @@ describe("링 카메라 카드", () => {
     ).toBe("done");
     expect(ringWaitResult(cam({ requests: [{ ...mine, status: "fail" }] }), w, now)).toEqual({ kind: "fail", note: "노트북에서 영상을 만들지 못했어요" });
     expect(ringWaitResult(cam(), { ...w, startedMs: now - 40_000 }, now).kind).toBe("waiting");
-    expect(ringWaitResult(cam(), { ...w, startedMs: now - 76_000 }, now).kind).toBe("timeout");
+    expect(ringWaitResult(cam(), { ...w, startedMs: now - 100_000 }, now).kind).toBe("waiting");
+    expect(ringWaitResult(cam(), { ...w, startedMs: now - 106_000 }, now).kind).toBe("timeout");
   });
 
   it("영상을 찍는 중이면 켜진 것으로 · 영상 한 줄 · 더 새것", () => {

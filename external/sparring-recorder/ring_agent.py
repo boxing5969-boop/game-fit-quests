@@ -15,7 +15,8 @@
     sync       앱 연결을 바로 한 번
     record     {"on": true, "until": "23:30"} 녹화 켜기(창 없이 · 출력은 record.log) · {"on": false} 끄기(조각을 마무리하고)
   결과: requests/done/<요청 이름>.result.json (+ 사진 .jpg). 처리한 요청 파일도 requests/done/ 으로 옮긴다.
-2단계: 앱 「링 카메라」 카드(대표님 승인 12-01 「다음가자」) — 4초마다 서버(ringcam_agent_sync)에 상태를 적고
+2단계: 앱 「링 카메라」 카드(대표님 승인 12-01 「다음가자」) — 서버(ringcam_agent_sync)에 상태를 적고
+  (1.8 · 12-09: 평소 30초마다 · 앱에서 링 카메라를 보는 동안만 4초마다 — 서버가 next_in 으로 알려 줌)
   「지금 화면」 요청을 가져가 선명한 1280px 사진을 올린다(ringcam_agent_snapshot). 노트북에는 그 사진을 남기지 않는다.
   열쇠 = config.json 의 recorder_token(녹화 노트북 열쇠). 없으면 앱 연결은 쉰다.
   카메라를 윈도우 카메라 앱이 잡고 있으면 닫고 다시 찍는다(대표님 승인).
@@ -67,7 +68,7 @@ sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 import match_upload as mu  # noqa: E402  1.3 경기 영상 자동 올리기
 
-VERSION = "1.7.0 · 2026-12-03"
+VERSION = "1.8.0 · 2026-12-09"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -81,7 +82,9 @@ PROBE_OK = {"cam_zoomfix.py", "cam_shutter.py", "cam_zoom.py", "cam_refresh.py",
             "presence_check.py"}   # 12-02 사람 있을 때만 남기기 — 2분 조각마다 움직임 수 · 남음/지움(숫자만)
 WIN = sys.platform == "win32"
 NO_WINDOW = 0x08000000 if WIN else 0  # CREATE_NO_WINDOW — 손자 프로세스(powershell · ffmpeg)도 숨은 콘솔을 물려받아 창이 번쩍이지 않음
-SYNC_EVERY = 4        # 앱 「지금 화면」 요청을 가져가는 간격(초)
+SYNC_EVERY = 4        # 앱 연결이 실패했을 때 다시 해 보는 간격의 시작(4초 → 최대 2분)
+SYNC_IDLE = 30        # 1.8 평소 앱 연결 간격(초) — 서버가 next_in 을 주면 그 값(2026-12-09 DB 느려짐 대책 · 문서 85)
+SYNC_FAST = 4         # 1.8 앱에서 링 카메라를 보는 중 · 요청을 막 처리했을 때
 DETAIL_EVERY = 30     # 디스크 · 카메라 앱 확인
 DUMP_EVERY = 600      # 카메라 값(줌 · 초점 · 노출) 읽기 — 녹화 중엔 건너뜀
 CLOUD_WIDTH = 1280    # 앱으로 보내는 사진 폭(선명)
@@ -872,7 +875,14 @@ def cloud_tick(cfg: dict, force: bool = False) -> None:
         r = rpc(cfg, "ringcam_agent_sync", {"_token": cfg["recorder_token"], "_status": status_payload(cfg)}) or {}
         if CLOUD["fails"] or CLOUD["err"]:
             log(f"앱 연결 다시 됨 · {r.get('branch')}")
-        CLOUD.update(fails=0, err=None, branch=r.get("branch"), last_ok=now(), next=time.time() + SYNC_EVERY)
+        # 1.8: 다음 연락은 서버가 정한다(next_in · 앱에서 보는 중이면 4초 · 평소 30초). 옛 서버면 30초.
+        try:
+            wait = max(2, min(60, int(r["next_in"]))) if r.get("next_in") is not None else SYNC_IDLE
+        except (TypeError, ValueError):
+            wait = SYNC_IDLE
+        if r.get("requests"):
+            wait = min(wait, SYNC_FAST)   # 요청을 처리한 뒤엔 곧 다시 — 이어서 누른 요청을 바로 가져가게
+        CLOUD.update(fails=0, err=None, branch=r.get("branch"), last_ok=now(), next=time.time() + wait)
         for q in r.get("requests") or []:
             if q.get("kind") == "snapshot":
                 handle_cloud_request(cfg, q)

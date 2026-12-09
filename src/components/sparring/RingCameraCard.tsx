@@ -36,6 +36,7 @@ import {
   requestRingSnapshot,
   useRingCameras,
   useRingClipUrl,
+  watchRingCameras,
   useRingSnapshot,
   type RingCamera,
 } from "@/services/sparringVideoService";
@@ -184,12 +185,26 @@ const RingCameraCard = () => {
   const q = useRingCameras(true, !!wait);
   const cams = q.data?.cameras ?? [];
 
+  // 노트북 도우미에게 「지금 보는 중」을 알린다 — 보는 동안(3분)만 4초마다 연락하고 평소엔 30초마다 (2026-12-09 문서 85)
+  useEffect(() => {
+    const ping = () => {
+      if (document.visibilityState === "visible") void watchRingCameras();
+    };
+    ping();
+    const t = window.setInterval(ping, 60_000);
+    document.addEventListener("visibilitychange", ping);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", ping);
+    };
+  }, []);
+
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), wait ? 1_000 : 5_000);
     return () => window.clearInterval(t);
   }, [wait]);
 
-  // 기다리는 중이면: 새 사진(영상) · 실패 · 시간 넘김(사진 30초 · 영상 75초) 중 먼저 오는 것으로 끝낸다
+  // 기다리는 중이면: 새 사진(영상) · 실패 · 시간 넘김(사진 50초 · 영상 105초 — 12/09 문서 85) 중 먼저 오는 것으로 끝낸다
   useEffect(() => {
     if (!wait) return;
     const r = ringWaitResult(
@@ -203,8 +218,8 @@ const RingCameraCard = () => {
     if (r.kind === "timeout") {
       toast.error(
         wait.what === "clip"
-          ? "1분이 지나도 영상이 오지 않았어요 · 노트북이 켜져 있는지 봐 주세요"
-          : "30초 안에 사진이 오지 않았어요 · 노트북이 켜져 있는지 봐 주세요",
+          ? "1분 40초가 지나도 영상이 오지 않았어요 · 노트북이 켜져 있는지 봐 주세요"
+          : "50초가 지나도 사진이 오지 않았어요 · 노트북이 켜져 있는지 봐 주세요",
       );
     }
   }, [cams, wait, now]);

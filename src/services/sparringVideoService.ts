@@ -485,6 +485,17 @@ export const useRingSnapshot = (branch: string | null, snapshotAt: string | null
     },
   });
 
+/** 「지금 보는 중」 알리기 — 노트북 도우미가 보는 동안(3분)만 4초마다 연락한다(평소 30초 · 2026-12-09 문서 85).
+ *  옛 서버(함수 없음)거나 실패해도 조용히 — 카드는 그대로 동작한다. */
+export const watchRingCameras = async (): Promise<void> => {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (supabase.rpc as any)("ringcam_watch");
+  } catch {
+    /* 조용히 */
+  }
+};
+
 export const requestRingSnapshot = (branch: string) =>
   call<{ id: number; status: RingRequestStatus; requested_at: string; reused: boolean }>(
     "ringcam_request",

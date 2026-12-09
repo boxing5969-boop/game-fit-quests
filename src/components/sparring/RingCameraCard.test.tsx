@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   askedClip: [] as string[],
   yt: null as unknown,
   ytTested: 0,
+  watched: 0,
 }));
 
 vi.mock("@/services/sparringVideoService", () => ({
@@ -22,6 +23,10 @@ vi.mock("@/services/sparringVideoService", () => ({
   useRingCameras: () => ({ data: { cameras: state.cameras, now: new Date().toISOString() }, isError: state.isError }),
   useRingSnapshot: () => ({ data: state.snapshot, isLoading: false }),
   useRingClipUrl: () => ({ data: state.clipUrl, isError: false, refetch: vi.fn() }),
+  // 「지금 보는 중」 알리기(2026-12-09 문서 85) — 카드가 열리면 바로 한 번
+  watchRingCameras: async () => {
+    state.watched += 1;
+  },
   requestRingSnapshot: async (branch: string) => {
     state.asked.push(branch);
     return { id: 9, status: "pending", requested_at: new Date().toISOString(), reused: false };
@@ -173,11 +178,18 @@ describe("링 카메라 카드", () => {
     expect(screen.getByText("영상을 불러오는 중…")).toBeInTheDocument();
   });
 
+  it("카드를 열면 도우미에게 「보는 중」을 알린다(보는 동안만 4초마다 연락 · 12/09)", () => {
+    state.watched = 0;
+    show();
+    expect(state.watched).toBe(1);
+  });
+
   it("영상을 찍는 동안(가져간 요청)은 연락이 늦어도 켜진 것으로 본다", () => {
     const picked = new Date(Date.now() - 40_000).toISOString();
     state.cameras = [
       cam({
-        seen_at: new Date(Date.now() - 40_000).toISOString(),
+        // 켜짐 기준(75초)을 넘긴 마지막 연락 — 가져간 요청(90초 안) 때문에 켜진 것으로 본다
+        seen_at: new Date(Date.now() - 100_000).toISOString(),
         request: { id: 10, kind: "clip", status: "working", requested_at: picked, picked_at: picked, done_at: null, note: null },
       }),
     ];
