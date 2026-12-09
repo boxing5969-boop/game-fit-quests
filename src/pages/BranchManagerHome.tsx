@@ -170,6 +170,9 @@ const BranchManagerHome = () => {
   const { data: members, isLoading, isError: membersError } = useQuery({
     queryKey: ["branch-members", branchName, isSuperAdmin],
     enabled: (!!branchName || isSuperAdmin) && isManagerRole(role),
+    // 회원 전체(3,600명) × 5종을 다시 받는 무거운 목록 — 5분 안에 다시 열면 받아 둔 것을 쓴다 (2026-12-09 문서 85).
+    // 승인 · 회원 수정 뒤에는 각 화면이 invalidate 로 바로 새로 받는다.
+    staleTime: 5 * 60_000,
     queryFn: async () => {
       // 1,000행씩 끝까지 읽는다 — 한 번에 받으면 1,000명에서 잘려 나머지 회원은 목록에 안 나왔다.
       // 정렬은 created_at 동률(일괄등록 2,000명)이 많아 user_id 를 2차 키로 고정한다.
