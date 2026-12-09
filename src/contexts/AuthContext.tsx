@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useRef, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { User, Session } from "@supabase/supabase-js";
@@ -6,8 +6,12 @@ import type { Tables, Enums } from "@/integrations/supabase/types";
 import { translateAuthError } from "@/lib/errorMessages";
 import { isIosApp } from "@/lib/iosApp";
 import { canViewAsMember as canViewAsMemberFor, effectiveRole, readViewAsMember, writeViewAsMember } from "@/lib/viewAsMember";
+import { createUserDataGate, keepIfSame, type UserDataGate } from "@/lib/userDataGate";
 
 type AppRole = Enums<"app_role">;
+
+/** 같은 사람 정보(회원 · 역할 · 레벨)를 다시 받지 않는 시간 — 앱으로 돌아올 때 1분 안이면 건너뛴다 (문서 85) */
+const USER_DATA_FRESH_MS = 60_000;
 
 interface AuthContextType {
   user: User | null;
@@ -52,23 +56,34 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // 공용 기기(짐 로비 등)에서 계정 간 데이터가 새는 것을 막는다.
   const queryClient = useQueryClient();
 
-  const fetchUserData = useCallback(async (userId: string) => {
+  const fetchUserData = useCallback(async (userId: string, isCurrent: () => boolean = () => true) => {
     const [profileRes, roleRes, progressRes] = await Promise.all([
       supabase.from("profiles").select("*").eq("user_id", userId).single(),
       supabase.from("user_roles").select("role").eq("user_id", userId).single(),
       supabase.from("member_progress").select("*").eq("user_id", userId).single(),
     ]);
+    // 그사이 로그아웃 · 계정 바뀜 · 더 새 요청이 있으면 이 답은 버린다 (문서 85)
+    if (!isCurrent()) return false;
 
     if (profileRes.data) {
       // 65-E: 153 다이어트 기능을 전체 회원에게 ON.
       //   DB 컬럼(diet_program_enabled)을 건드리지 않고 클라이언트에서 강제 true —
       //   Supabase 권한 이슈 회피. 모든 소비처(BottomNav / DietHubPage / MyPage 등)가
       //   profile.diet_program_enabled 를 읽으므로 여기 한 곳만 덮으면 전체 적용.
-      setProfile({ ...profileRes.data, diet_program_enabled: true });
+      const nextProfile = { ...profileRes.data, diet_program_enabled: true };
+      setProfile((prev) => keepIfSame(prev, nextProfile));
     }
     if (roleRes.data) setRole(roleRes.data.role);
-    if (progressRes.data) setProgress(progressRes.data);
+    if (progressRes.data) {
+      const nextProgress = progressRes.data;
+      setProgress((prev) => keepIfSame(prev, nextProgress));
+    }
+    return !!profileRes.data;
   }, []);
+
+  // 같은 사람 정보를 여러 번 받지 않게 — 앱 시작 때 두 번 · 앱으로 돌아올 때마다 · 토큰 새로 받을 때마다 받던 것 (2026-12-09 문서 85 2단계 ②)
+  const gateRef = useRef<UserDataGate | null>(null);
+  if (!gateRef.current) gateRef.current = createUserDataGate(fetchUserData, USER_DATA_FRESH_MS);
 
   const refreshProgress = useCallback(async () => {
     if (!user) return;
@@ -77,22 +92,30 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       .select("*")
       .eq("user_id", user.id)
       .single();
-    if (data) setProgress(data);
+    if (data) setProgress((prev) => keepIfSame(prev, data));
   }, [user]);
 
   const refreshProfile = useCallback(async () => {
     if (!user) return;
-    await fetchUserData(user.id);
-  }, [user, fetchUserData]);
+    await gateRef.current?.load(user.id, { force: true });
+  }, [user]);
 
   useEffect(() => {
+    const gate = gateRef.current!;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, session) => {
+      async (event, session) => {
         setSession(session);
-        setUser(session?.user ?? null);
-        if (session?.user) {
-          setTimeout(() => fetchUserData(session.user.id), 0);
+        const nextUser = session?.user ?? null;
+        setUser((prev) => keepIfSame(prev, nextUser));
+        if (nextUser) {
+          // 토큰만 새로 받은 때(TOKEN_REFRESHED)는 회원 정보가 그대로 — 이미 받은 사람이면 다시 받지 않는다.
+          // 앱으로 돌아올 때 오는 SIGNED_IN(같은 사람)은 1분 안에 받았으면 건너뛴다. 내 계정 정보가 바뀐 때(USER_UPDATED)는 새로.
+          if (!(event === "TOKEN_REFRESHED" && gate.knows(nextUser.id))) {
+            const force = event === "USER_UPDATED";
+            setTimeout(() => void gate.load(nextUser.id, { force }), 0);
+          }
         } else {
+          gate.reset();
           setProfile(null);
           setRole(null);
           setProgress(null);
@@ -103,15 +126,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchUserData(session.user.id);
+      const nextUser = session?.user ?? null;
+      setUser((prev) => keepIfSame(prev, nextUser));
+      if (nextUser) {
+        void gate.load(nextUser.id);
       }
       setLoading(false);
     });
 
     return () => subscription.unsubscribe();
-  }, [fetchUserData]);
+  }, []);
 
   // 계정이 바뀌면 그 계정의 '회원으로 보기' 상태를 읽는다 (로그아웃이면 꺼짐)
   const uid = user?.id ?? null;
@@ -166,6 +190,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // Always sign out after signup — all new members need manager approval before login
     if (data.user) {
       await supabase.auth.signOut();
+      gateRef.current?.reset();
       setUser(null);
       setSession(null);
       setProfile(null);
@@ -219,6 +244,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       await import("@/lib/affirmWidget").then((m) => m.clearAffirmWidget()).catch(() => undefined);
     }
     await supabase.auth.signOut();
+    gateRef.current?.reset();
     setUser(null);
     setSession(null);
     setProfile(null);

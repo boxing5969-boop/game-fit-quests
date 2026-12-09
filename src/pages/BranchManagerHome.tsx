@@ -23,6 +23,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Users, User, ChevronRight, Inbox, UserCheck, UserX, AlertTriangle } from "lucide-react";
 import { formatRankShort, RANK_ICONS, isManagerRole } from "@/lib/rankLabels";
 import { fetchAllRows, inChunks } from "@/lib/supabasePaging";
+import { parseAdminMemberList } from "@/lib/adminMemberList";
 import { isStaffProfile, staffChampionLine } from "@/lib/staffDisplay";
 import { Input } from "@/components/ui/input";
 import ApprovalInbox from "@/components/ApprovalInbox";
@@ -174,7 +175,28 @@ const BranchManagerHome = () => {
     // 승인 · 회원 수정 뒤에는 각 화면이 invalidate 로 바로 새로 받는다.
     staleTime: 5 * 60_000,
     queryFn: async () => {
-      // 1,000행씩 끝까지 읽는다 — 한 번에 받으면 1,000명에서 잘려 나머지 회원은 목록에 안 나왔다.
+      // 1순위: 서버 함수 하나(admin_member_list_v2) — 요청 1개로 회원 · 레벨 · 대기 · 역할 · 가입 경로를 함께 (2026-12-09 문서 85 2단계).
+      //   권한은 예전 조회와 같다(행 보안 그대로). 함수가 없거나 실패 · 모양이 다르면 아래 예전 길로 받는다.
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data, error } = await (supabase as any).rpc("admin_member_list_v2", { _branch_name: isSuperAdmin ? null : branchName });
+        const fast = error ? null : parseAdminMemberList(data);
+        if (fast) {
+          return fast.map(({ profile, prog, pendingCount, memberRole, signupProvider }) => ({
+            ...profile,
+            prog,
+            pendingCount,
+            globalLevel: prog ? RANK_ORDER_MAP[prog.current_rank] * 10 + prog.current_level : 0,
+            memberRole,
+            signupProvider,
+          }));
+        }
+        if (error) console.warn("[회원 목록] 서버 함수 실패 → 예전 길", error.message);
+      } catch (e) {
+        console.warn("[회원 목록] 서버 함수 실패 → 예전 길", e);
+      }
+
+      // 예전 길 — 1,000행씩 끝까지 읽는다 — 한 번에 받으면 1,000명에서 잘려 나머지 회원은 목록에 안 나왔다.
       // 정렬은 created_at 동률(일괄등록 2,000명)이 많아 user_id 를 2차 키로 고정한다.
       const profiles = await fetchAllRows((from, to) => {
         // 지도진은 회원 목록에서 분리 — "지도진" 필터(StaffRosterPanel)에서 따로 본다.
