@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   addMonths, buildLinkSms, canRemove, canSend, cleanName, coversProgram, defaultStart, fmtPhone, isDaytime, isMobile,
-  isGender, koDate, linkFromOs, linkSmsTitle, maskName, mouNeedsDesk, nextSendAt, normPhone, programEnd, regNeedsDesk,
-  rosterTodo, todoLine, type KwsaMou, type KwsaReg, type KwsaRow,
+  hourKo, isGender, koDate, linkFromOs, osDispatchAt, linkSmsTitle, maskName, memberStatusKo, mouNeedsDesk, nextSendAt, normPhone, parseBirth,
+  parseRosterPaste, pasteNote, pasteSelectable, pasteState, programEnd, regNeedsDesk, rosterTodo, todoLine,
+  type KwsaMou, type KwsaReg, type KwsaRow,
 } from "../../supabase/functions/_shared/kwsaLink.ts";
 
 // 지어낸 이름 · 번호만 쓴다
@@ -138,5 +139,87 @@ describe("창 규칙", () => {
     expect(linkFromOs("failed")).toBe("failed");
     expect(linkFromOs("cancelled")).toBe("cancelled");
     expect(linkFromOs(undefined)).toBeNull();
+  });
+});
+
+describe("명단 한 번에 넣기 — 카톡 명단 붙여넣기", () => {
+  const T = "2026-12-09";
+  it("진흥회 카톡 모양 그대로 — 인사말 · 안내 줄은 건너뛴다", () => {
+    const text = [
+      "안녕하세요 대표님 :) 금일 신청자 명단 공유드립니다!",
+      "",
+      "홍길동 010-1234-5678 서초구 남성 19세 이상",
+      "성춘향 010-2345-6789 송파구 여성 19세 이상",
+      "이몽룡 010-3456-7890 강남구 남성 19세 이상",
+      "[12월 23일 운동 시작]",
+      "* 연락이 늦어질수록 신청자분들의 환불률이 높아집니다!",
+      "남성 2명, 여성 1명",
+    ].join("\n");
+    const l = parseRosterPaste(text, T);
+    expect(l.map((x) => [x.name, x.phone, x.gender, x.problem])).toEqual([
+      ["홍길동", "01012345678", "남성", null],
+      ["성춘향", "01023456789", "여성", null],
+      ["이몽룡", "01034567890", "남성", null],
+    ]);
+    expect(l[0].extra).toBe("서초구 19세 이상");
+    expect(l[0].line).toBe(3);
+    expect(pasteNote(l[0].extra, T)).toBe("진흥회 12/9 명단 · 서초구 19세 이상");
+  });
+  it("여러 모양 — 번호 매김 · 빗금 · 괄호 · 칸 이름 · 번호 먼저 · 탭", () => {
+    const one = (s: string) => parseRosterPaste(s, T)[0];
+    expect(one("1. 홍길동 / 010 1234 5678 / 여")).toMatchObject({ name: "홍길동", phone: "01012345678", gender: "여성", problem: null });
+    expect(one("홍길동(남) 01012345678 서초구")).toMatchObject({ name: "홍길동", gender: "남성", extra: "서초구" });
+    expect(one("이름: 홍길동 연락처: 010-1111-2222 성별: 남")).toMatchObject({ name: "홍길동", phone: "01011112222", gender: "남성", extra: "" });
+    expect(one("010-1234-5678 김철수 남자")).toMatchObject({ name: "김철수", gender: "남성", problem: null });
+    expect(one("홍길동\t010-1234-5678\t서초구\t여성")).toMatchObject({ name: "홍길동", gender: "여성", extra: "서초구" });
+    expect(one("서초구 홍길동 010-1234-5678")).toMatchObject({ name: "홍길동", extra: "서초구" });
+    expect(one("김민구 010-1234-5678 남")).toMatchObject({ name: "김민구" }); // 「구」로 끝나는 이름
+    expect(one("홍길동님 010-1234-5678")).toMatchObject({ name: "홍길동" });
+    expect(one("+82 10-1234-5678 홍길동 여성")).toMatchObject({ name: "홍길동", phone: "01012345678" });
+    expect(one("홍길동 010-8216-1234 남")).toMatchObject({ phone: "01082161234" }); // 가운데가 82로 시작해도 그대로
+    expect(one("010-1234-5678 서초구 19세 이상 홍길동")).toMatchObject({ name: "홍길동", extra: "서초구 19세 이상" });
+    expect(one("홍길동 011-123-4567 남").phone).toBe("0111234567");
+  });
+  it("생년월일 · 성별 없음", () => {
+    expect(parseRosterPaste("홍길동 010-1234-5678 1990.01.02", T)[0]).toMatchObject({ birth_date: "1990-01-02", gender: null });
+    expect(parseRosterPaste("홍길동 010-1234-5678 19900102 여", T)[0].birth_date).toBe("1990-01-02");
+    expect(parseBirth("1990-2-30", T)).toBeNull();
+    expect(parseBirth("2027-01-01", T)).toBeNull();
+    expect(parseBirth("1919-12-31", T)).toBeNull();
+    expect(parseBirth("19세", T)).toBeNull();
+  });
+  it("줄 문제 — 번호 틀림 · 번호 없음 · 같은 번호 · 이름 없음 · 한 줄에 두 명", () => {
+    const l = parseRosterPaste([
+      "홍길동 02-123-4567 여성",
+      "성춘향 여성",
+      "이몽룡 010-3456-7890 남",
+      "변학도 010-3456-7890 남",
+      "010-4567-8901 남성",
+      "향단 010-5678-9012 여 방자 010-6789-0123 남",
+    ].join("\n"), T);
+    expect(l.map((x) => x.problem)).toEqual(["phone", "phone", null, "dup", "name", "multi"]);
+  });
+  it("미리보기 상태 · 고를 수 있는 줄", () => {
+    const c = (p: object = {}) => ({ phone: "01012345678", in_roster: false, member: null, app: false, ...p });
+    expect(pasteState({ problem: null }, undefined)).toBe("checking");
+    expect(pasteState({ problem: null }, c())).toBe("new");
+    expect(pasteState({ problem: null }, c({ member: { branch: "선릉역점", status: "expired" } }))).toBe("member");
+    expect(pasteState({ problem: null }, c({ in_roster: true, member: { branch: "선릉역점", status: "active" } }))).toBe("roster");
+    expect(pasteState({ problem: "dup" }, c())).toBe("dup");
+    expect(pasteSelectable("new") && pasteSelectable("member")).toBe(true);
+    expect(["roster", "checking", "dup", "phone", "name", "multi"].some((s) => pasteSelectable(s as never))).toBe(false);
+    expect(memberStatusKo("expired")).toBe("만료");
+    expect(memberStatusKo("new_status")).toBe("new_status");
+  });
+});
+
+describe("153OS 문자는 매시 정각", () => {
+  it("예약 시각 → 실제로 나가는 정각", () => {
+    expect(osDispatchAt(new Date("2026-12-09T01:40:02Z")).toISOString()).toBe("2026-12-09T02:00:00.000Z"); // 10:40 → 11:00
+    expect(osDispatchAt(new Date("2026-12-08T23:00:00Z")).toISOString()).toBe("2026-12-08T23:00:00.000Z"); // 아침 8시 예약은 그대로
+    expect(osDispatchAt(new Date("2026-12-09T14:59:59Z")).toISOString()).toBe("2026-12-09T15:00:00.000Z"); // 23:59:59 → 다음 날 0시
+    expect(hourKo(new Date("2026-12-09T02:00:00Z"))).toBe("오전 11시");
+    expect(hourKo(new Date("2026-12-09T04:00:00Z"))).toBe("오후 1시");
+    expect(hourKo(new Date("2026-12-09T03:00:00Z"))).toBe("오후 12시");
   });
 });

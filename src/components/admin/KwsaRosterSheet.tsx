@@ -1,17 +1,18 @@
 /**
- * 🤝 진흥회 신청자 창 — 정원 · 신청자 넣기 · 한 사람씩 진행 (2026-12-08 대표님 「운영리포트에 … 링크 보내는 메뉴 … 총 20명 까지」
- *    · 「mou 패키지 … 브로제이에 자동으로 입력 … 같이 앱에」 · docs/features/80)
+ * 🤝 진흥회 신청자 창 — 정원 · 신청자 넣기(카톡 명단 한 번에 · 한 명씩) · 한 사람씩 진행 (2026-12-08 대표님 「운영리포트에 … 링크 보내는 메뉴
+ *    … 총 20명 까지」 · 「mou 패키지 … 브로제이에 자동으로 입력 … 같이 앱에」 · 12/09 「이렇게 한번에 넣을수있는 기능 만들어줘」 · docs/features/80)
  */
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Loader2, Plus, X } from "lucide-react";
+import { ClipboardPaste, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { useKwsaAction, useKwsaRoster, type KwsaAction } from "@/services/kwsaRosterService";
 import KwsaRosterRow from "./KwsaRosterRow";
+import KwsaRosterBulk from "./KwsaRosterBulk";
 import { BROJ_RUN_TIMES } from "@/lib/brojEntry";
 import {
-  cleanName, defaultStart, fmtPhone, isMobile, koDate, normPhone, programEnd, type KwsaGender,
+  cleanName, defaultStart, fmtPhone, isMobile, koDate, normPhone, programEnd, type KwsaGender, type KwsaResult,
 } from "../../../supabase/functions/_shared/kwsaLink.ts";
 
 const field = "w-full rounded-xl border border-input bg-background px-3 py-2.5 text-body text-foreground outline-none focus:border-primary";
@@ -94,9 +95,20 @@ export const KwsaRosterSheet = ({ open, onClose }: { open: boolean; onClose: () 
   useModalDismiss(open, onClose, { back: true });
   const { data, isLoading, error, refetch } = useKwsaRoster(open);
   const act = useKwsaAction();
-  const [adding, setAdding] = useState(false);
+  const [mode, setMode] = useState<"many" | "one" | null>(null);
   useEffect(() => { if (open) void refetch(); }, [open, refetch]);
 
+  const runMany = async (a: Extract<KwsaAction, { action: "add_many" }>): Promise<KwsaResult | null> => {
+    try {
+      const res = await act.mutateAsync(a);
+      if (res?.ok) toast.success(res.message ?? "넣었어요");
+      else toast.error(res?.message ?? "다시 시도해 주세요");
+      return res ?? null;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "다시 시도해 주세요");
+      return null;
+    }
+  };
   const run = async (a: KwsaAction): Promise<boolean> => {
     try {
       const res = await act.mutateAsync(a);
@@ -155,17 +167,31 @@ export const KwsaRosterSheet = ({ open, onClose }: { open: boolean; onClose: () 
                     <p className="rounded-xl bg-secondary px-3 py-2 text-label text-muted-foreground">진흥회 행사가 끝났어요 · 명단은 볼 수만 있어요</p>
                   ) : full ? (
                     <p className="rounded-xl bg-secondary px-3 py-2 text-label font-bold text-foreground">{c.max}명이 다 찼어요</p>
-                  ) : adding ? (
-                    <AddForm today={c.today} starts={c.starts} ends={c.ends} busy={act.isPending} onAdd={async (a) => {
-                      const ok = await run(a);
-                      if (ok) setAdding(false);
-                      return ok;
-                    }} />
+                  ) : mode ? (
+                    <div className="space-y-2">
+                      {mode === "many" ? (
+                        <KwsaRosterBulk today={c.today} starts={c.starts} ends={c.ends} left={c.max - c.count} busy={act.isPending}
+                          onAddMany={runMany} onDone={() => setMode(null)} />
+                      ) : (
+                        <AddForm today={c.today} starts={c.starts} ends={c.ends} busy={act.isPending} onAdd={async (a) => {
+                          const ok = await run(a);
+                          if (ok) setMode(null);
+                          return ok;
+                        }} />
+                      )}
+                      <button type="button" onClick={() => setMode(null)} className="w-full py-1.5 text-label font-bold text-muted-foreground">취소</button>
+                    </div>
                   ) : (
-                    <button type="button" onClick={() => setAdding(true)}
-                      className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-primary/50 py-3 text-body font-bold text-primary active:scale-[0.99]">
-                      <Plus className="h-5 w-5" /> 신청자 넣기 <span className="text-label font-normal text-muted-foreground">({c.max - c.count}자리 남음)</span>
-                    </button>
+                    <div className="space-y-2">
+                      <button type="button" onClick={() => setMode("many")}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-2xl bg-primary py-3 text-body font-bold text-primary-foreground active:scale-[0.99]">
+                        <ClipboardPaste className="h-5 w-5" /> 카톡 명단 한 번에 넣기 <span className="text-label font-normal opacity-80">({c.max - c.count}자리 남음)</span>
+                      </button>
+                      <button type="button" onClick={() => setMode("one")}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-primary/50 py-2.5 text-label font-bold text-primary active:scale-[0.99]">
+                        <Plus className="h-4 w-4" /> 한 명씩 넣기
+                      </button>
+                    </div>
                   )}
                   <ul className="space-y-2">
                     {rows.map((r) => <KwsaRosterRow key={r.phone} row={r} busy={act.isPending} onAction={(a) => void run(a)} />)}

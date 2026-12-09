@@ -6,12 +6,16 @@
 //   add    : { name, phone, gender(남성 · 여성), birth_date?, start_date, note?, auto_send? } → promo_roster. 정원(20)은 DB 트리거가 막는다(ROSTER_FULL).
 //            브로제이 3개월 등록은 「브로제이 자동 입력」 로봇이 kwsa_broj_pending 으로 받아 넣는다(대표님 12/08 10:45 「붙히자」 · 신규 등록에 성별 필수).
 //            자동 보내기가 켜져 있고 이미 앱 계정까지 있으면 바로 보낸다.
+//   check  : { phones[] } — 넣기 전 확인: 이미 명단 · 기존 회원(153OS 아무 지점 · 상태) · 앱 계정 (진흥회 부탁 「기존 회원 여부 확인」)
+//   add_many : { items[{ name, phone, gender, birth_date?, note? }], start_date, auto_send? } — 카톡 명단 한 번에 넣기(20명까지 · 사람마다 결과)
+//            (2026-12-09 대표님 「이렇게 한번에 넣을수있는 기능 만들어줘 하나씩 하니까 시간도 오래 걸리고 불편해」)
 //   auto_send : { phone, on } — 자동 보내기 켜기 · 끄기
 //   remove : { phone } — 가입 전 · 용품 결제 전만. 예약된 문자(153OS pending)는 취소
-//   send   : { phone } — 153OS scheduled_messages(회원 1명 · 문자 · 글은 _shared/kwsaLink.ts). 밤 9시 ~ 아침 8시는 아침 8시 예약
+//   send   : { phone } — 153OS scheduled_messages(회원 1명 · 문자 · 글은 _shared/kwsaLink.ts). 밤 9시 ~ 아침 8시는 아침 8시 예약.
+//            153OS 디스패처가 매시 정각에 보낸다(12/9 확인) — 안내 글도 「○시 정각에 가요」.
 //   broj_resolve : { phone, order_id } — MOU 용품 결제를 데스크가 브로제이에 직접 넣었을 때(데스크 확인 · 실패 → 입력 끝).
 //   reg_resolve  : { phone } — 진흥회 3개월 등록을 데스크가 브로제이에 직접 넣었을 때(로봇 데스크 확인 · 실패 → 넣음).
-//            MOU 용품 결제는 앱 결제라 「브로제이 자동 입력」 로봇(문서 82 · 07~23시 매시간 12분)이 넣는다 — 이 창은 그 결과를 보여 준다.
+//            MOU 용품 결제는 앱 결제라 「브로제이 자동 입력」 로봇(문서 82 · 하루 두 번 07:12 · 23:12)이 넣는다 — 이 창은 그 결과를 보여 준다.
 //   auto   : (크론 · x-auto-key) 자동 보내기가 켜진 사람 중 브로제이 → 153OS → 앱 계정이 연결된 사람에게 보냄 · 낮(8~21시)만
 // 문자 결과(보냄 · 실패)는 list · auto 때 153OS 에서 읽어 명단 칸에 맞춘다.
 // 문자 · 결제 없는 가입은 둘 다 브로제이 회원 기록(→ 153OS → 앱 빈 계정)으로 움직인다 → 앱 계정까지 생긴 사람에게만 보낸다.
@@ -19,9 +23,10 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  KWSA_BRANCH, KWSA_CAMPAIGN, buildLinkSms, canRemove, cleanName, coversProgram, fmtPhone, isDaytime, isGender, isIsoDay,
-  isMobile, kstDay, linkFromOs, linkSmsTitle, nextSendAt, normPhone,
-  type DoorStep, type KwsaBrojEntry, type KwsaList, type KwsaMou, type KwsaReg, type KwsaRow, type LinkStatus,
+  KWSA_BRANCH, KWSA_CAMPAIGN, buildLinkSms, canRemove, cleanName, coversProgram, fmtPhone, hourKo, isDaytime, isGender, isIsoDay,
+  isMobile, kstDay, linkFromOs, linkSmsTitle, nextSendAt, normPhone, osDispatchAt,
+  type DoorStep, type KwsaAddResult, type KwsaBrojEntry, type KwsaCheck, type KwsaList, type KwsaMou, type KwsaReg, type KwsaRow,
+  type LinkStatus,
 } from "../_shared/kwsaLink.ts";
 
 const cors = {
@@ -106,7 +111,7 @@ async function loadRows({ app, os }: Ctx): Promise<Loaded[]> {
     for (const b of photos ?? []) {
       door.set(String(b.user_id), b.withdraw_requested_at ? "withdraw" : b.uploaded_at ? "done" : b.sent_at ? "received" : "none");
     }
-    // MOU 용품 결제 + 브로제이 자동 입력 결과(문서 82 · 매시간 12분 로봇이 넣는다)
+    // MOU 용품 결제 + 브로제이 자동 입력 결과(문서 82 · 하루 두 번 로봇이 넣는다)
     const { data: prods } = await app.from("membership_products").select("id").eq("promo", KWSA_CAMPAIGN);
     const ids = (prods ?? []).map((p: any) => p.id);
     if (ids.length) {
@@ -232,6 +237,62 @@ async function sendLink({ app, os, now }: Ctx, r: Loaded): Promise<{ ok: boolean
   return { ok: true, at: at.toISOString() };
 }
 
+/** 행사 · 시작일 확인 — 문제면 실패 응답, 괜찮으면 null */
+function badCampStart(camp: any, startRaw: unknown): Response | null {
+  if (!camp?.is_active) return fail("CLOSED", "진흥회 행사가 꺼져 있어요");
+  const start = String(startRaw ?? "");
+  const from = kstDay(new Date(camp.starts_at)), until = kstDay(new Date(camp.ends_at));
+  if (!isIsoDay(start) || start < from || start > until) return fail("BAD_START", `시작일은 ${from} ~ ${until} 사이로 넣어 주세요`);
+  return null;
+}
+
+/** 명단에 한 사람 넣기 — 넣기 · 한 번에 넣기가 같이 쓴다. 정원(20)은 DB 트리거가 막는다(ROSTER_FULL). */
+async function insertOne({ app, now }: Ctx, uid: string, camp: any, it: any, start: string, auto: boolean): Promise<KwsaAddResult> {
+  const phone = normPhone(it?.phone);
+  const name = cleanName(it?.name);
+  const base = { phone, name: name ?? String(it?.name ?? "").slice(0, 20) };
+  if (!name) return { ...base, ok: false, code: "BAD_NAME", message: "이름을 확인해 주세요" };
+  if (!isMobile(phone)) return { ...base, ok: false, code: "BAD_PHONE", message: "휴대폰 번호를 확인해 주세요" };
+  if (!isGender(it?.gender)) return { ...base, ok: false, code: "BAD_GENDER", message: "성별을 골라 주세요(브로제이 등록에 필요해요)" };
+  const birth = it?.birth_date ? String(it.birth_date) : null;
+  if (birth && (!isIsoDay(birth) || birth < "1920-01-01" || birth > kstDay(now))) return { ...base, ok: false, code: "BAD_BIRTH", message: "생년월일을 확인해 주세요" };
+  const note = String(it?.note ?? "").trim().slice(0, 200) || null;
+  const { error } = await app.from("promo_roster").insert({
+    campaign_key: KWSA_CAMPAIGN, phone, name, start_date: start, note, added_by: uid, auto_send: auto, gender: it.gender, birth_date: birth,
+  });
+  if (error) {
+    if (error.code === "23505") return { ...base, ok: false, code: "DUP", message: "이미 명단에 있는 번호예요" };
+    if (String(error.message).includes("ROSTER_FULL")) return { ...base, ok: false, code: "FULL", message: `${camp?.max_roster ?? 20}명이 다 찼어요` };
+    return { ...base, ok: false, code: "ADD_FAILED", message: "명단에 넣지 못했어요: " + error.message };
+  }
+  return { ...base, ok: true, message: `${name}님을 넣었어요` };
+}
+
+/** 넣기 전 확인 — 이미 명단 · 기존 회원(153OS 아무 지점, 선릉 · 유효 먼저) · 앱 계정 */
+async function checkPhones({ app, os }: Ctx, phones: string[]): Promise<KwsaCheck[]> {
+  if (!phones.length) return [];
+  const { data: inRoster } = await app.from("promo_roster").select("phone").eq("campaign_key", KWSA_CAMPAIGN).in("phone", phones);
+  const roster = new Set((inRoster ?? []).map((r: any) => String(r.phone)));
+  const { data: profs } = await app.from("profiles").select("phone_number").in("phone_number", phones);
+  const apps = new Set((profs ?? []).map((p: any) => String(p.phone_number)));
+  const { data: mems, error } = await os.from("members").select("phone, status, branch_id")
+    .is("deleted_at", null).in("phone", phones.flatMap((ph) => [ph, fmtPhone(ph)]));
+  if (error) throw new Error("기존 회원을 확인하지 못했어요: " + error.message);
+  const { data: brs } = await os.from("branches").select("id, name");
+  const bname = new Map<string, string>((brs ?? []).map((b: any) => [String(b.id), String(b.name)] as [string, string]));
+  const best = new Map<string, { branch: string; status: string; rank: number }>();
+  for (const m of mems ?? []) {
+    const ph = normPhone(m.phone);
+    const rank = (m.branch_id === OS_BRANCH_ID ? 0 : 2) + (m.status === "active" ? 0 : 1);
+    const cur = best.get(ph);
+    if (!cur || rank < cur.rank) best.set(ph, { branch: bname.get(String(m.branch_id)) ?? "다른 지점", status: String(m.status ?? ""), rank });
+  }
+  return phones.map((phone) => {
+    const b = best.get(phone);
+    return { phone, in_roster: roster.has(phone), member: b ? { branch: b.branch, status: b.status } : null, app: apps.has(phone) };
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -271,37 +332,55 @@ Deno.serve(async (req) => {
 
     if (action === "list") return json(await buildList(ctx));
 
+    if (action === "check") {
+      const phones = [...new Set((Array.isArray(body?.phones) ? body.phones : []).map(normPhone).filter(isMobile))].slice(0, 40) as string[];
+      return json({ ok: true, checks: await checkPhones(ctx, phones) });
+    }
+
+    if (action === "add_many") {
+      const camp = await loadCampaign(app);
+      const bad = badCampStart(camp, body?.start_date);
+      if (bad) return bad;
+      const start = String(body.start_date);
+      const items = (Array.isArray(body?.items) ? body.items : []).slice(0, 20);
+      if (!items.length) return fail("EMPTY", "넣을 사람이 없어요");
+      const auto = body?.auto_send !== false;
+      const results: KwsaAddResult[] = [];
+      for (const it of items) results.push(await insertOne(ctx, uid, camp, it, start, auto));
+      // 이미 앱 계정까지 있는 사람(예전 회원 등)이면 자동 보내기가 바로 보낸다
+      let rows = await loadRows(ctx);
+      let sentNow = 0;
+      for (const res of results) {
+        const me = res.ok ? rows.find((r) => r.phone === res.phone) : undefined;
+        if (me && me.auto_send && me.broj === "ok" && !me.link_status && (await sendLink(ctx, me)).ok) sentNow++;
+      }
+      if (sentNow) rows = await loadRows(ctx);
+      const added = results.filter((r) => r.ok).length;
+      const dup = results.filter((r) => r.code === "DUP").length;
+      const other = results.length - added - dup;
+      const parts = [added ? `${added}명을 명단에 넣었어요` : "넣은 사람이 없어요"];
+      if (dup) parts.push(`이미 명단 ${dup}명`);
+      if (other) parts.push(`못 넣음 ${other}명`);
+      if (sentNow) parts.push(`가입 링크 문자 ${sentNow}명은 ${hourKo(osDispatchAt(nextSendAt(ctx.now)))} 정각에 가요`);
+      return json({ ok: added > 0, message: parts.join(" · "), results, list: await buildList(ctx, rows) });
+    }
+
     const phone = normPhone(body?.phone);
     if (action === "add") {
-      const name = cleanName(body?.name);
-      if (!name) return fail("BAD_NAME", "이름을 확인해 주세요");
-      if (!isMobile(phone)) return fail("BAD_PHONE", "휴대폰 번호를 확인해 주세요");
-      if (!isGender(body?.gender)) return fail("BAD_GENDER", "성별을 골라 주세요(브로제이 등록에 필요해요)");
-      const birth = body?.birth_date ? String(body.birth_date) : null;
-      if (birth && (!isIsoDay(birth) || birth < "1920-01-01" || birth > kstDay(ctx.now))) return fail("BAD_BIRTH", "생년월일을 확인해 주세요");
       const camp = await loadCampaign(app);
-      if (!camp?.is_active) return fail("CLOSED", "진흥회 행사가 꺼져 있어요");
-      const start = String(body?.start_date ?? "");
-      const from = kstDay(new Date(camp.starts_at)), until = kstDay(new Date(camp.ends_at));
-      if (!isIsoDay(start) || start < from || start > until) return fail("BAD_START", `시작일은 ${from} ~ ${until} 사이로 넣어 주세요`);
-      const note = String(body?.note ?? "").trim().slice(0, 200) || null;
-      const { error } = await app.from("promo_roster").insert({
-        campaign_key: KWSA_CAMPAIGN, phone, name, start_date: start, note, added_by: uid, auto_send: body?.auto_send !== false,
-        gender: body.gender, birth_date: birth,
-      });
-      if (error) {
-        if (error.code === "23505") return fail("DUP", "이미 명단에 있는 번호예요");
-        if (String(error.message).includes("ROSTER_FULL")) return fail("FULL", `${camp.max_roster ?? 20}명이 다 찼어요`);
-        return fail("ADD_FAILED", "명단에 넣지 못했어요: " + error.message);
-      }
+      const bad = badCampStart(camp, body?.start_date);
+      if (bad) return bad;
+      const res = await insertOne(ctx, uid, camp, body, String(body.start_date), body?.auto_send !== false);
+      if (!res.ok) return fail(res.code ?? "ADD_FAILED", res.message);
+      const name = res.name;
       // 이미 앱 계정까지 있는 사람(예전 회원 등)이면 자동 보내기가 바로 보낸다
       let rows = await loadRows(ctx);
       const me = rows.find((r) => r.phone === phone);
       let message = `${name}님을 명단에 넣었어요`;
       if (me && me.auto_send && me.broj === "ok") {
-        const res = await sendLink(ctx, me);
-        if (res.ok) {
-          message += isDaytime(ctx.now) ? " · 가입 링크 문자를 보냈어요" : " · 가입 링크 문자는 아침 8시에 가요";
+        const sent = await sendLink(ctx, me);
+        if (sent.ok) {
+          message += ` · 가입 링크 문자는 ${hourKo(osDispatchAt(new Date(sent.at ?? ctx.now)))} 정각에 가요`;
           rows = await loadRows(ctx);
         }
       }
@@ -315,7 +394,7 @@ Deno.serve(async (req) => {
     if (action === "send") {
       const res = await sendLink(ctx, r);
       if (!res.ok) return json({ ...res, list: await buildList(ctx, rows) });
-      const message = isDaytime(ctx.now) ? "가입 링크 문자를 보냈어요(1분 안에 가요)" : "가입 링크 문자는 아침 8시에 가요";
+      const message = `가입 링크 문자를 예약했어요 · ${hourKo(osDispatchAt(new Date(res.at ?? ctx.now)))} 정각에 가요`;
       return json({ ok: true, message, list: await buildList(ctx) });
     }
     if (action === "auto_send") {

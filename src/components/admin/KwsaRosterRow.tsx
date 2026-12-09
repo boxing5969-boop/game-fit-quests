@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import { BROJ_RUN_TIMES, brojEntryView, brojWhen, type BrojTone } from "@/lib/brojEntry";
 import type { KwsaAction } from "@/services/kwsaRosterService";
 import {
-  KWSA_BRANCH, buildLinkSms, canRemove, canSend, fmtPhone, koDate, mouNeedsDesk, programEnd, shortDate,
+  KWSA_BRANCH, buildLinkSms, canRemove, canSend, fmtPhone, koDate, mouNeedsDesk, osDispatchAt, programEnd, shortDate,
   type KwsaMou, type KwsaRow,
 } from "../../../supabase/functions/_shared/kwsaLink.ts";
 
@@ -63,7 +63,7 @@ export function rowSteps(r: KwsaRow): Step[] {
 
   const n = r.link_send_count > 1 ? ` (${r.link_send_count}번째)` : "";
   if (r.link_status === "sent") s.push({ key: "link", label: "링크 ✓", tone: "ok", detail: `가입 링크 문자 보냄 · ${r.link_sent_at ? brojWhen(r.link_sent_at) : ""}${n}` });
-  else if (r.link_status === "queued") s.push({ key: "link", label: "링크 보내는 중", tone: "wait", detail: `가입 링크 문자 예약 · ${r.link_sched_at ? brojWhen(r.link_sched_at) : ""}${n}` });
+  else if (r.link_status === "queued") s.push({ key: "link", label: "링크 보내는 중", tone: "wait", detail: `가입 링크 문자 예약${r.link_sched_at ? ` · ${brojWhen(osDispatchAt(new Date(r.link_sched_at)).toISOString())}에 가요(문자는 매시 정각에 나가요)` : ""}${n}` });
   else if (r.link_status === "failed") s.push({ key: "link", label: "링크 실패", tone: "bad", detail: `문자 실패 · ${r.link_error ?? "이유 모름"} — 번호를 확인하고 다시 보내 주세요` });
   else if (r.link_status === "cancelled") s.push({ key: "link", label: "링크 취소", tone: "muted", detail: "예약했던 문자가 취소됐어요" });
   else if (r.auto_send) s.push({ key: "link", label: "링크 자동 대기", tone: "wait", detail: "브로제이 등록이 앱에 연결되면 가입 링크 문자가 자동으로 가요(8~21시)" });

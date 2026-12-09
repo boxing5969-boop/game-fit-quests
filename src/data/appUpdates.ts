@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261209-kwsa-bulk",
+    date: "2026-12-09",
+    title: "진흥회 명단 — 카톡 그대로 한 번에 넣기",
+    lines: [
+      "받은 카톡 명단을 붙여 넣으면 이름 · 번호 · 성별을 찾아 한꺼번에 넣어요",
+      "넣기 전에 기존 회원인지 · 이미 명단에 있는지 사람마다 보여 줘요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261209-style-64",
     date: "2026-12-09",
     title: "성향 검사가 64문항으로 더 정확해졌어요",

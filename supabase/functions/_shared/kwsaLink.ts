@@ -88,6 +88,17 @@ export function nextSendAt(now: Date): Date {
   const d = kstHour(now) >= KWSA_QUIET_FROM ? addDays(kstDay(now), 1) : kstDay(now);
   return new Date(`${d}T${String(KWSA_QUIET_UNTIL).padStart(2, "0")}:00:00+09:00`);
 }
+/** 153OS 문자 디스패처는 매시 정각(KST 정각 = UTC 정각)에 돈다 — 예약한 문자가 실제로 나가는 시각(12/9 확인: 08:10 예약 → 09:01 발송) */
+export function osDispatchAt(at: Date): Date {
+  const d = new Date(at.getTime());
+  if (d.getUTCMinutes() || d.getUTCSeconds() || d.getUTCMilliseconds()) d.setUTCHours(d.getUTCHours() + 1, 0, 0, 0);
+  return d;
+}
+/** 오전 11시 · 오후 1시 */
+export function hourKo(d: Date): string {
+  const h = kstHour(d);
+  return `${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}시`;
+}
 /** 신청자 넣기 시작일 기본값 */
 export const defaultStart = (today: string): string => (today > KWSA_FIRST_START ? today : KWSA_FIRST_START);
 
@@ -180,11 +191,28 @@ export interface KwsaList {
   campaign: { active: boolean; max: number; count: number; branch: string; starts: string; ends: string; today: string };
   rows: KwsaRow[];
 }
+/** 한 번에 넣기 — 사람마다 결과 */
+export interface KwsaAddResult {
+  phone: string;
+  name: string;
+  ok: boolean;
+  code?: string;
+  message: string;
+}
+/** 넣기 전 확인 — 이미 명단 · 기존 회원(153OS 아무 지점) · 앱 계정 */
+export interface KwsaCheck {
+  phone: string;
+  in_roster: boolean;
+  member: { branch: string; status: string } | null;
+  app: boolean;
+}
 export interface KwsaResult {
   ok: boolean;
   code?: string;
   message?: string;
   list?: KwsaList;
+  results?: KwsaAddResult[];
+  checks?: KwsaCheck[];
 }
 
 /** 문자를 보낼 수 있나 — 153OS 회원 + 앱 계정이 있어야 문자도, 결제 없는 가입도 된다 */
@@ -229,3 +257,154 @@ export function linkFromOs(status: string | null | undefined): LinkStatus | null
   if (status === "pending" || status === "processing") return "queued";
   return null;
 }
+
+// ── 명단 한 번에 넣기 (2026-12-09 대표님 「이렇게 한번에 넣을수있는 기능 만들어줘 하나씩 하니까 시간도 오래 걸리고 불편해」) ──
+// 진흥회가 카톡으로 보내는 명단(「노영균 010-4179-1686 서초구 남성 19세 이상」)을 그대로 붙여 넣으면 줄마다 사람을 찾는다.
+// 인사말 · 안내 줄처럼 번호도 성별도 없는 줄은 건너뛴다.
+
+/** 붙여 넣은 글 한 줄 = 한 사람 */
+export interface KwsaPasteLine {
+  /** 붙여 넣은 글의 몇째 줄(1부터) */
+  line: number;
+  raw: string;
+  name: string | null;
+  /** 숫자만 — 못 찾으면 "" */
+  phone: string;
+  gender: KwsaGender | null;
+  birth_date: string | null;
+  /** 이름 · 번호 · 성별 · 생년월일을 뺀 나머지(사는 곳 · 나이 등) — 메모에 들어간다 */
+  extra: string;
+  /** phone: 휴대폰 번호가 없거나 틀림 · name: 이름을 못 찾음 · dup: 위 줄과 같은 번호 · multi: 한 줄에 번호 둘 이상 */
+  problem: "phone" | "name" | "dup" | "multi" | null;
+}
+
+const MOBILE_G = /(^|\D)(01[016789])[\s.-]?(\d{3,4})[\s.-]?(\d{4})(?!\d)/g;
+const GENDER_WORD = new Map<string, KwsaGender>([
+  ["남", "남성"], ["남성", "남성"], ["남자", "남성"], ["m", "남성"], ["male", "남성"],
+  ["여", "여성"], ["여성", "여성"], ["여자", "여성"], ["f", "여성"], ["female", "여성"],
+]);
+const genderOf = (w: string): KwsaGender | null => GENDER_WORD.get(w.toLowerCase()) ?? null;
+/** 칸 이름처럼 쓰는 말 — 이름으로도, 메모로도 쓰지 않는다 */
+const LABEL_WORD = new Set([
+  "이름", "성함", "성명", "연락처", "번호", "전화", "전화번호", "휴대폰", "핸드폰", "휴대전화", "성별", "지역", "주소", "거주지",
+  "나이", "연령", "생년월일", "생일", "신청자", "명단", "비고", "메모",
+]);
+/** 이름은 아니지만 메모에는 남기는 말(「19세 이상」의 「이상」 등) */
+const NOT_NAME = new Set(["이상", "이하", "미만", "초과", "성인", "학생", "직장인", "회원", "신규", "기존", "남녀", "서울", "경기", "인천"]);
+const HANGUL_NAME = /^[가-힣]{2,6}$/;
+const LATIN_NAME = /^[A-Za-z][A-Za-z.'-]{1,19}$/;
+/** 사는 곳 이름 — 「홍길동」 · 「김민구」처럼 동 · 구로 끝나는 이름과 가르려고 서울 구 · 경기 시군 · 인천 구 · 강남 3구 동은 목록으로 본다 */
+const KNOWN_AREA = new Set([
+  "강남구", "강동구", "강북구", "강서구", "관악구", "광진구", "구로구", "금천구", "노원구", "도봉구", "동대문구", "동작구", "마포구",
+  "서대문구", "서초구", "성동구", "성북구", "송파구", "양천구", "영등포구", "용산구", "은평구", "종로구", "중구", "중랑구",
+  "수원시", "성남시", "고양시", "용인시", "부천시", "안산시", "안양시", "남양주시", "화성시", "평택시", "의정부시", "시흥시", "파주시",
+  "김포시", "광명시", "광주시", "군포시", "하남시", "오산시", "이천시", "안성시", "의왕시", "양주시", "구리시", "포천시", "동두천시",
+  "과천시", "여주시", "양평군", "가평군", "연천군", "미추홀구", "연수구", "남동구", "부평구", "계양구", "서구", "동구", "남구", "북구",
+  "역삼동", "삼성동", "대치동", "논현동", "개포동", "도곡동", "일원동", "수서동", "세곡동", "자곡동", "청담동", "압구정동", "신사동",
+  "잠원동", "반포동", "서초동", "방배동", "양재동", "우면동", "내곡동", "잠실동", "가락동", "문정동", "방이동", "오금동", "석촌동",
+  "송파동", "풍납동", "거여동", "마천동", "장지동", "신천동",
+]);
+/** 사는 곳으로 보이는 말 — 목록에 있거나, 네 글자 넘게 구 · 시 · 군 · 동 · 읍 · 면으로 끝남 */
+const isArea = (w: string): boolean => KNOWN_AREA.has(w) || (Array.from(w).length >= 4 && /(구|시|군|동|읍|면)$/.test(w));
+
+/** 1990-01-02 · 1990.1.2 · 1990/01/02 · 19900102 → ISO(1920-01-01 ~ 오늘만) */
+export function parseBirth(token: string, today: string): string | null {
+  const t = token.replace(/\.$/, "");
+  const m = /^((?:19|20)\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})$/.exec(t) ?? /^((?:19|20)\d{2})(\d{2})(\d{2})$/.exec(t);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1) return null;
+  if (d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null;
+  const iso = day(y, mo, d);
+  return iso >= "1920-01-01" && iso <= today ? iso : null;
+}
+
+function tokens(s: string, stripNumbering: boolean): string[] {
+  let t = s;
+  if (stripNumbering) t = t.replace(/^\s*(?:\d{1,3}\s*[.)\]:]\s*|[-*•·▶▷■□●○◆◇✔✓]+\s*)/u, "");
+  return t
+    .replace(/[()[\]{}<>「」『』【】]/g, " ")
+    .split(/[\s/,|;:·•]+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter(Boolean);
+}
+/** 「노영균님」 → 「노영균」 */
+const dropHonorific = (w: string): string => (/^[가-힣]{2,6}님$/.test(w) ? w.slice(0, -1) : w);
+
+/** 붙여 넣은 글 → 사람 줄. today 는 KST 날짜(생년월일 범위 확인) */
+export function parseRosterPaste(text: string, today: string): KwsaPasteLine[] {
+  const out: KwsaPasteLine[] = [];
+  const seen = new Set<string>();
+  String(text ?? "").split(/\r?\n/).forEach((rawLine, i) => {
+    // +82 10-1234-5678 → 010-1234-5678 (「+」가 붙은 것만 — 010-8216-… 같은 번호를 건드리지 않게)
+    const raw = rawLine.replace(/\+82[\s.-]?(1[016789])/g, "0$1").trim();
+    if (!raw) return;
+    const found = [...raw.matchAll(MOBILE_G)];
+    let before = raw, after = "", phone = "";
+    if (found.length) {
+      const m = found[0];
+      before = raw.slice(0, (m.index ?? 0) + m[1].length);
+      after = raw.slice((m.index ?? 0) + m[0].length);
+      phone = m[2] + m[3] + m[4];
+    }
+    const toksBefore = tokens(before, true).map(dropHonorific);
+    const toksAfter = tokens(after, false).map(dropHonorific);
+    const all = [...toksBefore, ...toksAfter];
+
+    const used = new Set<string>();
+    const genderTok = all.find((w) => genderOf(w)) ?? null;
+    if (genderTok) used.add(genderTok);
+    let birth: string | null = null;
+    for (const w of all) {
+      const b = parseBirth(w, today);
+      if (b) { birth = b; used.add(w); break; }
+    }
+    const pick = (list: string[]) => {
+      const cands = list.filter((w) =>
+        !used.has(w) && !LABEL_WORD.has(w) && !NOT_NAME.has(w) && !genderOf(w) && (HANGUL_NAME.test(w) || LATIN_NAME.test(w)));
+      return cands.find((w) => !isArea(w)) ?? cands[0] ?? null;
+    };
+    const nameTok = pick(toksBefore) ?? pick(toksAfter);
+
+    // 휴대폰 번호가 없는 줄은 「다른 번호가 있는 줄」이나 「이름 + 성별 줄」만 사람으로 본다(인사말 · 안내 · 합계 줄은 건너뜀)
+    if (!found.length) {
+      const phoneLike = (raw.match(/\d/g)?.length ?? 0) >= 9 && /\d[\d\s.-]{7,}\d/.test(raw);
+      if (!phoneLike && !(genderTok && nameTok)) return;
+    }
+    if (nameTok) used.add(nameTok);
+    const extra = all.filter((w) => !used.has(w) && !LABEL_WORD.has(w) && !/^\d[\d.-]*$/.test(w)).join(" ").slice(0, 120);
+
+    let problem: KwsaPasteLine["problem"] = null;
+    if (found.length > 1) problem = "multi";
+    else if (!phone || !isMobile(phone)) problem = "phone";
+    else if (!nameTok || !cleanName(nameTok)) problem = "name";
+    else if (seen.has(phone)) problem = "dup";
+    if (phone && !problem) seen.add(phone);
+
+    out.push({
+      line: i + 1, raw, name: nameTok ? cleanName(nameTok) : null, phone,
+      gender: genderTok ? genderOf(genderTok) : null, birth_date: birth, extra, problem,
+    });
+  });
+  return out;
+}
+
+/** 한 번에 넣기 메모 — 「진흥회 12/9 명단 · 서초구 19세 이상」 */
+export const pasteNote = (extra: string, today: string): string =>
+  `진흥회 ${shortDate(today)} 명단${extra.trim() ? ` · ${extra.trim()}` : ""}`.slice(0, 200);
+
+/** 153OS 회원 상태 → 우리말 */
+export const memberStatusKo = (s: string): string =>
+  (({ active: "유효", trial: "체험", expired: "만료", suspended: "정지", unpaid: "미납", withdrawn: "탈퇴" }) as Record<string, string>)[s] ?? s;
+
+/** 미리보기 한 줄의 상태 — new(신규) · member(기존 회원 · 기본으로 안 넣음) · roster(이미 명단) · checking(확인 중) · 그 밖은 줄 문제 */
+export type PasteState = "new" | "member" | "roster" | "checking" | "dup" | "phone" | "name" | "multi";
+export function pasteState(l: Pick<KwsaPasteLine, "problem">, c: KwsaCheck | undefined): PasteState {
+  if (l.problem) return l.problem;
+  if (!c) return "checking";
+  if (c.in_roster) return "roster";
+  if (c.member) return "member";
+  return "new";
+}
+/** 고를 수 있는 줄 — 신규 · 기존 회원(대표님이 고르면 넣는다) */
+export const pasteSelectable = (s: PasteState): boolean => s === "new" || s === "member";
