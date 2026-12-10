@@ -20,6 +20,13 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261210-community-notice-board",
+    date: "2026-12-10",
+    title: "커뮤니티 맨 위에도 공지 광고판",
+    lines: ["홈처럼 커뮤니티 맨 위에서도 공지가 4초마다 넘어가요 · 누르면 그 공지"],
+    link: { to: "/myboxer/community", label: "커뮤니티 열기" },
+  },
+  {
     id: "20261210-team153",
     date: "2026-12-10",
     title: "153 대표선수단이 열렸어요",

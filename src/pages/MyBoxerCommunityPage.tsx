@@ -16,6 +16,7 @@
  *   · 들어올 때마다 '마지막으로 본 때'를 남긴다 — 홈 '오늘 우리 체육관' 띠의 새 소식 기준
  * 2026-10-28 리디자인(글 줄이기 · 글씨 6단계): 머리는 이름 + 받은 153 만 · 바로가기 글씨 14 · 글쓰기 단추 부제는 보상 한 줄
  * 2026-10-28 운동 모집 1단계: 오늘 모집이 있으면 피드 맨 위에 '오늘 같이 해요' 카드(바로 저요) · 저요 알림 링크 ?together=1
+ * 2026-12-10 머리글 아래 공지 광고판(홈과 같은 HomeNoticeBoard · 문서 83)
  */
 
 import { useEffect, useState } from "react";
@@ -25,6 +26,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Handshake, Megaphone, PenLine, Shirt, Target, Users } from "lucide-react";
 
 import CommunityFeed from "@/components/engagement/CommunityFeed";
+import HomeNoticeBoard from "@/components/home/HomeNoticeBoard";
 import ChampionJournalSheet from "@/components/engagement/ChampionJournalSheet";
 import SecondCheerSheet, { type CheerInitialTarget } from "@/components/engagement/SecondCheerSheet";
 import Received153Sheet, { RECEIVED_153_KEY } from "@/components/engagement/Received153Sheet";
@@ -117,6 +119,10 @@ const MyBoxerCommunityPage = () => {
             {receivedTotal > 0 && <span className="number-font">{receivedTotal}</span>}
           </button>
         </header>
+
+        {/* 📣 공지 광고판 — 홈 맨 위와 같은 띠(2026-12-10 대표님 「커뮤니티 상단에도 공지사항 광고판 돌아가게해줘」 · 문서 83).
+            같은 공지 목록 · 같은 캐시라 새 서버 호출 없음 · 띄울 공지가 없으면 아무것도 그리지 않는다 */}
+        <HomeNoticeBoard />
 
         {/* 바로가기 */}
         <nav aria-label="바로가기" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
