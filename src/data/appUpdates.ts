@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261210-team153-growth",
+    date: "2026-12-10",
+    title: "대표선수단에 「기술」 탭과 성장 여정이 생겼어요",
+    lines: [
+      "1분 30초 2라운드에 맞춘 153 시합 기술 7가지를 봐요",
+      "나의 목표 셋 · 출발선 마음 체크로 대회 전의 나를 남겨요",
+      "코치님이 알려 주는 생체 기술도 하나씩 올라와요",
+    ],
+    link: { to: "/team?tab=skills", label: "기술 탭 열기" },
+  },
+  {
     id: "20261210-coach-face-photo",
     date: "2026-12-10",
     title: "코치님이 내 얼굴을 기억해요 (선택)",

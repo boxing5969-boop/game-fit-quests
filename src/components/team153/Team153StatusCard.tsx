@@ -10,6 +10,8 @@ import {
   nextTask,
   shortDate,
   team153Stage,
+  type NextTask,
+  type NextTaskJourney,
   type Team153Me,
   type Team153Tab,
 } from "@/lib/team153";
@@ -20,14 +22,16 @@ interface Props {
   me: Team153Me;
   newTitle: boolean;
   onOpenDeco: () => void;
-  onTab: (t: Team153Tab) => void;
+  onTab: (t: Team153Tab, anchor?: NextTask["anchor"]) => void;
+  /** 성장 여정(2차 1단계) — 목표 셋을 안 적었으면 다음 할 일로 */
+  journey?: NextTaskJourney | null;
 }
 
-const Team153StatusCard = ({ me, newTitle, onOpenDeco, onTab }: Props) => {
+const Team153StatusCard = ({ me, newTitle, onOpenDeco, onTab, journey = null }: Props) => {
   const stage = team153Stage(me);
   const date = me.event?.date ?? null;
   const dday = ddayLabel(date);
-  const task = nextTask(me);
+  const task = nextTask(me, new Date(), journey);
 
   if (stage === "rep" && me.entry) {
     return (
@@ -63,7 +67,7 @@ const Team153StatusCard = ({ me, newTitle, onOpenDeco, onTab }: Props) => {
           {task && (
             <button
               type="button"
-              onClick={() => onTab(task.tab)}
+              onClick={() => onTab(task.tab, task.anchor)}
               className="flex w-full items-center gap-2 rounded-2xl bg-muted/60 px-3 py-2.5 text-left transition-transform active:scale-[0.99]"
             >
               <span className="min-w-0 flex-1">
