@@ -28,6 +28,21 @@ import {
   type Team153Me,
   type Team153Roster,
 } from "@/lib/team153";
+import {
+  TEAM153_JOURNEY_OFF,
+  goalsToSave,
+  growthErrorText,
+  normalizeTeam153Journey,
+  normalizeTeam153Tech,
+  normalizeTeam153Techs,
+  team153DemoJourney,
+  team153DemoTechs,
+  type TechStatus,
+  type Team153Baseline,
+  type Team153Journey,
+  type Team153Tech,
+  type Team153Techs,
+} from "@/lib/team153Growth";
 
 export const TEAM153_KEY = "153team";
 
@@ -251,6 +266,191 @@ export function useTeam153AutoLink(demo = false) {
     },
     onSuccess: () => {
       if (!demo) qc.invalidateQueries({ queryKey: [TEAM153_KEY] });
+    },
+  });
+}
+
+// ── 성장 여정 · 코치님 기술 (2차 1단계 · 2026-12-10 16:36 대표님 「1단계진행하자」) ──────────
+
+/** 나의 목표 셋 · 출발선 마음 체크 — 서버에 함수가 없으면(DB 적용 전) 꺼진 것으로 */
+export function useTeam153Journey(enabled = true, demo: Team153DemoKind | null = null, live = false) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const key = [TEAM153_KEY, "journey", demo ? `demo:${demo}` : (user?.id ?? "anon")];
+  return useQuery<Team153Journey>({
+    queryKey: key,
+    enabled: demo ? true : enabled && !!user,
+    staleTime: live ? LIVE_STALE_MS : HOME_STALE_MS,
+    refetchOnWindowFocus: live,
+    retry: 0,
+    queryFn: async () => {
+      if (demo) return team153DemoJourney(demo);
+      const { data, error } = await sb.rpc("team153_journey_me", { p_event: null });
+      if (error) {
+        if (qc.getQueryData(key)) throw new Error(translateError(error));
+        return TEAM153_JOURNEY_OFF;
+      }
+      return normalizeTeam153Journey(data);
+    },
+  });
+}
+
+/** 성공이면 value, 아니면 message(이 저장소는 strictNullChecks 가 꺼져 있어 ok 로 좁히지 않고 두 칸을 늘 둔다) */
+interface GrowthResult<T> {
+  ok: boolean;
+  value: T | null;
+  message: string;
+}
+const okR = <T,>(value: T): GrowthResult<T> => ({ ok: true, value, message: "" });
+const failR = <T,>(code: string): GrowthResult<T> => ({ ok: false, value: null, message: growthErrorText(code) });
+
+const growthReply = (data: unknown): Record<string, unknown> =>
+  (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+
+export function useTeam153GoalsSet(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<GrowthResult<string[]>, Error, readonly string[]>({
+    mutationFn: async (list) => {
+      const goals = goalsToSave(list);
+      if (demo) return okR(goals);
+      const { data, error } = await sb.rpc("team153_goals_set", { p_event: null, p_goals: goals });
+      if (error) throw new Error(translateError(error));
+      const o = growthReply(data);
+      if (o.ok !== true) return failR(String(o.error ?? ""));
+      return okR(normalizeTeam153Journey({ ok: true, on: true, goals: o.goals }).goals);
+    },
+    onSuccess: (r) => {
+      if (!r.ok) return;
+      qc.setQueriesData<Team153Journey>({ queryKey: [TEAM153_KEY, "journey"] }, (old) => (old ? { ...old, goals: r.value } : old));
+    },
+  });
+}
+
+export function useTeam153BaselineSet(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<GrowthResult<Team153Baseline>, Error, { conf: number; worry: number }>({
+    mutationFn: async ({ conf, worry }) => {
+      if (demo) {
+        const at = new Date().toISOString();
+        return okR<Team153Baseline>({ conf, worry, at, updated: at });
+      }
+      const { data, error } = await sb.rpc("team153_baseline_set", { p_event: null, p_conf: conf, p_worry: worry });
+      if (error) throw new Error(translateError(error));
+      const o = growthReply(data);
+      if (o.ok !== true) return failR(String(o.error ?? ""));
+      const b = normalizeTeam153Journey({ ok: true, on: true, baseline: o.baseline }).baseline;
+      return b ? okR(b) : failR<Team153Baseline>("");
+    },
+    onSuccess: (r) => {
+      if (!r.ok) return;
+      qc.setQueriesData<Team153Journey>({ queryKey: [TEAM153_KEY, "journey"] }, (old) => (old ? { ...old, baseline: r.value } : old));
+    },
+  });
+}
+
+/** 코치님 기술 — 회원은 켜진 것 · 코치님은 내 것도 · 대표님 · 관리자는 전부 */
+export function useTeam153Techs(enabled = true, demo: Team153DemoKind | null = null) {
+  const { user } = useAuth();
+  return useQuery<Team153Techs>({
+    queryKey: [TEAM153_KEY, "techs", demo ? `demo:${demo}` : (user?.id ?? "anon")],
+    enabled: demo ? true : enabled && !!user,
+    staleTime: LIVE_STALE_MS,
+    refetchOnWindowFocus: true,
+    retry: 0,
+    queryFn: async () => {
+      if (demo) return team153DemoTechs(demo === "staff");
+      const { data, error } = await sb.rpc("team153_techs", { p_event: null });
+      if (error) throw new Error(translateError(error));
+      return normalizeTeam153Techs(data);
+    },
+  });
+}
+
+export interface TechDraft {
+  id: string | null;
+  title: string;
+  why: string;
+  drill: string;
+  check: string;
+}
+
+const patchTechs = (qc: ReturnType<typeof useQueryClient>, fn: (list: Team153Tech[]) => Team153Tech[]) =>
+  qc.setQueriesData<Team153Techs>({ queryKey: [TEAM153_KEY, "techs"] }, (old) => (old ? { ...old, techs: fn(old.techs) } : old));
+
+export function useTeam153TechSave(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<GrowthResult<Team153Tech>, Error, TechDraft>({
+    mutationFn: async (d) => {
+      if (demo) {
+        return okR<Team153Tech>({
+            id: d.id ?? `demo-${Date.now()}`,
+            title: d.title.trim(),
+            why: d.why.trim(),
+            drill: d.drill.trim(),
+            check: d.check.trim() || null,
+            status: "draft",
+            mine: true,
+            authorName: "나",
+            authorAvatar: null,
+            updatedAt: new Date().toISOString(),
+        });
+      }
+      const { data, error } = await sb.rpc("team153_tech_save", {
+        p_event: null,
+        p_id: d.id,
+        p_title: d.title,
+        p_why: d.why,
+        p_drill: d.drill,
+        p_check: d.check || null,
+      });
+      if (error) throw new Error(translateError(error));
+      const o = growthReply(data);
+      if (o.ok !== true) return failR(String(o.error ?? ""));
+      const t = normalizeTeam153Tech(o.tech);
+      return t ? okR(t) : failR<Team153Tech>("");
+    },
+    onSuccess: (r) => {
+      if (!r.ok) return;
+      patchTechs(qc, (list) => (list.some((x) => x.id === r.value.id) ? list.map((x) => (x.id === r.value.id ? r.value : x)) : [...list, r.value]));
+      if (!demo) qc.invalidateQueries({ queryKey: [TEAM153_KEY, "techs"] });
+    },
+  });
+}
+
+export function useTeam153TechSet(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<GrowthResult<TechStatus>, Error, { id: string; status: TechStatus }>({
+    mutationFn: async ({ id, status }) => {
+      if (demo) return okR(status);
+      const { data, error } = await sb.rpc("team153_tech_set", { p_id: id, p_status: status });
+      if (error) throw new Error(translateError(error));
+      const o = growthReply(data);
+      if (o.ok !== true) return failR(String(o.error ?? ""));
+      return okR(status);
+    },
+    onSuccess: (r, { id }) => {
+      if (!r.ok) return;
+      patchTechs(qc, (list) => list.map((x) => (x.id === id ? { ...x, status: r.value } : x)));
+      if (!demo) qc.invalidateQueries({ queryKey: [TEAM153_KEY, "techs"] });
+    },
+  });
+}
+
+export function useTeam153TechDelete(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<GrowthResult<string>, Error, string>({
+    mutationFn: async (id) => {
+      if (demo) return okR(id);
+      const { data, error } = await sb.rpc("team153_tech_delete", { p_id: id });
+      if (error) throw new Error(translateError(error));
+      const o = growthReply(data);
+      if (o.ok !== true) return failR(String(o.error ?? ""));
+      return okR(id);
+    },
+    onSuccess: (r) => {
+      if (!r.ok) return;
+      patchTechs(qc, (list) => list.filter((x) => x.id !== r.value));
+      if (!demo) qc.invalidateQueries({ queryKey: [TEAM153_KEY, "techs"] });
     },
   });
 }

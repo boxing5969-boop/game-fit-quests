@@ -3,6 +3,7 @@
  *   신청마다 앱 계정 연결(같은 휴대폰 번호 계정 하나면 「잇기」 · 한 번에 잇기) · 153에 맡긴 용품(사이즈 메모 · 주문할 때 붙여 넣는 글 복사).
  *   입금 확인은 신청 페이지 운영진 화면(/events/nokonowin?admin=1)에서 — 입금 확인 + 앱 연결이면 칭호 · 알림이 간다.
  *   범위 = 굿즈 · 대회와 같은 _goods_staff_scope(전체관리자는 모든 지점 · 지점 코치진은 우리 지점).
+ *   맨 아래 「코치님 기술」(2차 1단계) — 코치님이 쓰고 대표님이 켠다(Team153TechAdmin).
  */
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { entryLine, gearRequestText, gearRequests, linkState, type Team153AdminEntry } from "@/lib/team153";
 import { TEAM153_LINKS } from "@/data/team153Content";
 import { useTeam153Admin, useTeam153AutoLink, useTeam153Link } from "@/services/team153Service";
+import Team153TechAdmin from "@/components/team153/Team153TechAdmin";
 
 const shortBranch = (b: string | null) => (b ? b.replace(/^153복싱짐\s*/, "") : "");
 
@@ -191,6 +193,8 @@ const Team153Staff = ({ demo }: { demo: boolean }) => {
           </ul>
         )}
       </section>
+
+      <Team153TechAdmin demo={demo ? "staff" : null} />
     </div>
   );
 };

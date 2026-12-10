@@ -343,15 +343,24 @@ export function scheduleView(items: readonly ScheduleItem[] = TEAM153_SCHEDULE, 
   });
 }
 
-export type Team153Tab = "team" | "schedule" | "guide" | "info" | "staff";
+/** info(대회 안내)는 2차 1단계부터 필승 가이드 탭 아래 — 옛 주소 ?tab=info 는 가이드로 연다 */
+export type Team153Tab = "team" | "skills" | "schedule" | "guide" | "info" | "staff";
 
 export interface NextTask {
   title: string;
   sub: string;
   tab: Team153Tab;
+  /** 우리 팀 탭 안에서 내려갈 칸 */
+  anchor?: "journey" | "gear";
 }
 
-export function nextTask(me: Team153Me, now: Date = new Date()): NextTask | null {
+/** 성장 여정(2차 1단계) — 목표 셋을 아직 안 적었으면 준비물보다 먼저 */
+export interface NextTaskJourney {
+  canEdit: boolean;
+  goals: readonly string[];
+}
+
+export function nextTask(me: Team153Me, now: Date = new Date(), journey: NextTaskJourney | null = null): NextTask | null {
   const stage = team153Stage(me);
   if (stage === "applied") {
     return { title: "참가비 입금하기", sub: "입금이 확인되면 153 대표선수가 돼요", tab: "team" };
@@ -365,9 +374,12 @@ export function nextTask(me: Team153Me, now: Date = new Date()): NextTask | null
   if (date && days === 0) return { title: "오늘 계체 오전 7~9시", sub: "신분증 꼭 · 서울과학기술대학교 체육관", tab: "info" };
   if (date && days !== null && days < 0) return { title: "수고했어요", sub: "153 커뮤니티에 대회 이야기를 남겨요", tab: "guide" };
   if (date && days !== null && days <= 3) return { title: "가방 싸기", sub: `계체 ${shortDate(date)} 오전 7~9시 · 신분증 꼭`, tab: "guide" };
+  if (journey && journey.canEdit && journey.goals.length === 0) {
+    return { title: "나의 목표 셋 정하기", sub: "이기기 대신 링에서 내가 해낼 것 세 가지", tab: "team", anchor: "journey" };
+  }
   const left = gearProgress(me.checks).left;
   if (left.length > 0) {
-    return { title: `준비물 ${left.length}개 남았어요`, sub: left.map(gearName).join(" · "), tab: "team" };
+    return { title: `준비물 ${left.length}개 남았어요`, sub: left.map(gearName).join(" · "), tab: "team", anchor: "gear" };
   }
   const next = scheduleView(TEAM153_SCHEDULE, now).find((s) => s.state === "next");
   if (next) return { title: next.title, sub: `${shortDate(next.date)} · ${next.left === 0 ? "오늘" : `D-${next.left}`}`, tab: "schedule" };
