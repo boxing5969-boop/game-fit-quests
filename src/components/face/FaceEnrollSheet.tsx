@@ -8,10 +8,12 @@
  *   · 찍는 순간 0.3초 동안 화면 3개를 보고 평균 하나만 보낸다(그사이 다른 얼굴이 섞이면 다시). 만 14세 · 같은 얼굴 · 하루 5번은 서버가 막는다.
  *   · 선릉역점 회원(broj · 진흥회 12/07 → 전체 12/08)은 「출입문(브로제이)에도 등록」에 따로 동의하면 같은 순간의 정면 한 장(정사각형 JPEG)을
  *     broj_photo_submit 으로 보낸다 — 클로드가 브로제이 프로필 사진(= 출입문 얼굴 인식)에 올린 뒤 바로 지운다 (2026-12-07 · 문서 80).
+ *   · 지도자 홈을 켠 지점 회원(coachPhoto · 서버 member_face_photo_status)은 「코치님 화면에도」에 따로 동의하면 같은 순간의 정면 한 장을
+ *     코치 확인 사진(coach-photos · 그 지점 지도진만)으로 남긴다 (2026-12-10 대표님 「1번진행하자」 · 문서 66 · 63).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, DoorOpen, Loader2, ScanFace, ShieldCheck, X } from "lucide-react";
+import { CheckCircle2, DoorOpen, Loader2, ScanFace, ShieldCheck, UserRound, X } from "lucide-react";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import {
   FACE_BURST,
@@ -32,6 +34,9 @@ import { loadFaceApi, type FaceApiLite } from "@/lib/faceApiLoader";
 import { FACE_KEY, enrollFace } from "@/services/faceEnrollService";
 import { BROJ_CONSENT_LINES, BROJ_PHOTO_QUALITY, outputSize, squareCrop, type FaceBox } from "@/lib/brojPhoto";
 import { BROJ_KEY, submitBrojPhoto } from "@/services/brojPhotoService";
+import { COACH_PHOTO_SELF_LINES } from "@/lib/leaderHome";
+import { LEADER_KEY, saveMyCoachPhoto } from "@/services/leaderHomeService";
+import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
 type Step = "consent" | "camera" | "saving" | "done" | "error";
@@ -43,6 +48,10 @@ interface Props {
   broj?: boolean;
   /** 「출입문 사진 보내기」로 열었을 때 — 글을 출입문 쪽으로 */
   brojFocus?: boolean;
+  /** 지도자 홈을 켠 지점 회원(서버가 정함) — 「코치님 화면에도 이 사진을 둬요」 칸을 보인다 */
+  coachPhoto?: boolean;
+  /** 「코치님 확인 사진 남기기」로 열었을 때 — 그 칸을 미리 고르고 제목을 그쪽으로 */
+  coachFocus?: boolean;
 }
 
 /** 지금 화면에서 얼굴 둘레 정사각형 JPEG 한 장 (실패하면 null — 얼굴 등록은 그대로 간다) */
@@ -64,8 +73,9 @@ function grabPhoto(v: HTMLVideoElement, box: FaceBox): Promise<Blob | null> {
   });
 }
 
-const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false }: Props) => {
+const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false, coachPhoto = false, coachFocus = false }: Props) => {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const [step, setStep] = useState<Step>("consent");
   const [agree, setAgree] = useState(false);
   const [prep, setPrep] = useState(true);
@@ -77,6 +87,9 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
   const [brojAgree, setBrojAgree] = useState(false);
   const brojAgreeRef = useRef(false);
   const [brojResult, setBrojResult] = useState<"" | "sent" | string>("");
+  const [coachAgree, setCoachAgree] = useState(coachPhoto && coachFocus);
+  const coachAgreeRef = useRef(false);
+  const [coachResult, setCoachResult] = useState<"" | "saved" | string>("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const faRef = useRef<FaceApiLite | null>(null);
@@ -110,12 +123,23 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
         }
         await qc.invalidateQueries({ queryKey: BROJ_KEY });
       }
+      // 코치 확인 사진 — 얼굴 등록이 된 뒤에만 · 실패해도 얼굴 등록은 끝난 것
+      if (coachAgreeRef.current) {
+        try {
+          if (!photo || !user?.id) throw new Error("사진이 제대로 찍히지 않았어요. 다시 등록해서 남겨 주세요.");
+          await saveMyCoachPhoto(user.id, photo);
+          setCoachResult("saved");
+        } catch (e) {
+          setCoachResult((e as Error)?.message || "코치님 확인 사진을 남기지 못했어요.");
+        }
+        await qc.invalidateQueries({ queryKey: LEADER_KEY });
+      }
       setStep("done");
     } catch (e) {
       setError((e as Error)?.message || "등록하지 못했어요. 잠시 뒤에 다시 해 주세요.");
       setStep("error");
     }
-  }, [qc, stopCamera]);
+  }, [qc, stopCamera, user?.id]);
 
   // 한 장 찍기 — 0.3초 동안 화면 3개에서 특징값을 만들어 평균 하나만 보낸다(회원에게는 한 번 찰칵)
   const capture = useCallback(async () => {
@@ -135,8 +159,8 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
           .withFaceLandmarks()
           .withFaceDescriptor();
         if (det?.descriptor) frames.push(Array.from(det.descriptor));
-        // 출입문 사진은 처음 잡힌 얼굴 화면 한 장
-        if (brojAgreeRef.current && !photoP && det?.detection?.box) photoP = grabPhoto(v, det.detection.box);
+        // 출입문 · 코치 확인 사진은 처음 잡힌 얼굴 화면 한 장
+        if ((brojAgreeRef.current || coachAgreeRef.current) && !photoP && det?.detection?.box) photoP = grabPhoto(v, det.detection.box);
       }
     } catch {
       // 감지 도중 오류(그래픽 끊김 등) — 굳지 않게 다시 찍을 수 있는 상태로 (2026-12-03 검수)
@@ -164,7 +188,7 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
       try {
         // 카메라 약속을 따로 들고 있다가, 모델 받기가 실패해도 켜진 카메라를 끈다 (2026-12-03 검수 — 카메라가 켜진 채 남던 것)
         // 출입문 사진까지 보내면 조금 더 선명하게(브로제이 얼굴 인식용)
-        const hi = brojAgreeRef.current;
+        const hi = brojAgreeRef.current || coachAgreeRef.current;
         const camP = navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: hi ? 1280 : 640 }, height: { ideal: hi ? 960 : 480 } }, audio: false });
         let fa: Awaited<ReturnType<typeof loadFaceApi>>;
         try {
@@ -220,7 +244,9 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
 
   const restart = () => {
     brojAgreeRef.current = broj && brojAgree;
+    coachAgreeRef.current = coachPhoto && coachAgree;
     setBrojResult("");
+    setCoachResult("");
     takenRef.current = false;
     stableRef.current = 0;
     setError("");
@@ -239,7 +265,7 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
       >
         <div className="flex items-center justify-between">
           <p id="face-enroll-title" className="flex items-center gap-2 text-title font-black text-foreground">
-            <ScanFace className="h-5 w-5 text-primary" aria-hidden /> {brojFocus ? "출입문 얼굴 사진 보내기" : "얼굴 출석 등록"}
+            <ScanFace className="h-5 w-5 text-primary" aria-hidden /> {brojFocus ? "출입문 얼굴 사진 보내기" : coachFocus ? "코치님 확인 사진 남기기" : "얼굴 출석 등록"}
           </p>
           {step !== "saving" && (
             <button type="button" onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-muted-foreground active:scale-95">
@@ -284,6 +310,24 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
                 <label className="flex items-start gap-2.5 rounded-xl border border-border px-3.5 py-3">
                   <input type="checkbox" checked={brojAgree} onChange={(e) => setBrojAgree(e.target.checked)} className="mt-0.5 h-5 w-5 accent-primary" />
                   <span className="text-body font-bold text-foreground">출입문(브로제이)에도 같은 사진을 등록해요</span>
+                </label>
+              </>
+            )}
+            {coachPhoto && (
+              <>
+                <div className="space-y-2 rounded-xl bg-primary/5 p-3.5 ring-1 ring-primary/20">
+                  <p className="flex items-center gap-1.5 text-label font-bold text-foreground">
+                    <UserRound className="h-4 w-4 text-primary" aria-hidden /> 코치님 확인 사진 동의 (선택)
+                  </p>
+                  {COACH_PHOTO_SELF_LINES.map((l) => (
+                    <p key={l.label} className="text-label leading-relaxed text-muted-foreground">
+                      <b className="text-foreground">{l.label}</b> · {l.text}
+                    </p>
+                  ))}
+                </div>
+                <label className="flex items-start gap-2.5 rounded-xl border border-border px-3.5 py-3">
+                  <input type="checkbox" checked={coachAgree} onChange={(e) => setCoachAgree(e.target.checked)} className="mt-0.5 h-5 w-5 accent-primary" />
+                  <span className="text-body font-bold text-foreground">우리 지점 코치님 화면에도 이 사진을 둬요</span>
                 </label>
               </>
             )}
@@ -332,9 +376,13 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
               </button>
             )}
             <p className="text-center text-micro text-muted-foreground">
-              {brojAgreeRef.current
-                ? "출입문 등록용 정면 사진 1장만 체육관에 보내요. 브로제이에 등록하면 바로 지워요."
-                : "사진은 저장하지 않아요. 얼굴 특징값(숫자)만 암호화해서 보내요."}
+              {brojAgreeRef.current && coachAgreeRef.current
+                ? "정면 사진 1장을 출입문 등록과 코치님 확인용으로 보내요. 얼굴 출석에는 특징값(숫자)만 써요."
+                : brojAgreeRef.current
+                  ? "출입문 등록용 정면 사진 1장만 체육관에 보내요. 브로제이에 등록하면 바로 지워요."
+                  : coachAgreeRef.current
+                    ? "코치님 확인용 정면 사진 1장만 남겨요. 얼굴 출석에는 특징값(숫자)만 써요."
+                    : "사진은 저장하지 않아요. 얼굴 특징값(숫자)만 암호화해서 보내요."}
             </p>
           </div>
         )}
@@ -358,6 +406,14 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false 
             )}
             {brojResult !== "" && brojResult !== "sent" && (
               <p className="rounded-xl bg-muted px-3 py-2.5 text-label leading-relaxed text-foreground">{brojResult}</p>
+            )}
+            {coachResult === "saved" && (
+              <p className="rounded-xl bg-primary/5 px-3 py-2.5 text-label leading-relaxed text-foreground">
+                코치님 확인 사진도 남겼어요. 우리 지점 코치님 화면에만 보이고, 수강권 화면에서 언제든 뺄 수 있어요.
+              </p>
+            )}
+            {coachResult !== "" && coachResult !== "saved" && (
+              <p className="rounded-xl bg-muted px-3 py-2.5 text-label leading-relaxed text-foreground">{coachResult}</p>
             )}
             <button type="button" onClick={onClose} className="mt-2 w-full rounded-xl bg-primary py-3.5 text-body font-black text-primary-foreground active:scale-[0.99]">
               확인

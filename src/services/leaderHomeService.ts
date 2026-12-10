@@ -14,6 +14,7 @@ import { compressImage } from "@/lib/imageCompression";
 import { translateError } from "@/lib/errorMessages";
 import {
   COACH_PHOTO_CONSENT_VERSION,
+  COACH_PHOTO_SELF_VERSION,
   LEADER_OFF,
   normalizeLeaderHome,
   type ContactKind,
@@ -147,4 +148,49 @@ export function useRemoveCoachPhoto() {
     },
     onSuccess: () => void qc.invalidateQueries({ queryKey: LEADER_KEY }),
   });
+}
+
+// ─── 회원 본인 — 얼굴 출석 등록 때 남기는 코치 확인 사진 (2026-12-10 · DB 20261210151629_member_face_photo_self.sql) ───
+
+export interface MyCoachPhoto {
+  /** 지도자 홈을 켠 지점의 회원 — 등록 창에 「코치님 화면에도」 칸을 보인다 */
+  on: boolean;
+  /** 지금 코치 화면에 내 사진이 있다 */
+  has: boolean;
+}
+
+export const MY_COACH_PHOTO_KEY = [...LEADER_KEY, "mine-photo"] as const;
+
+/** 내 코치 확인 사진 상태 — 함수가 없거나(적용 전) 막히면 꺼진 것 */
+export function useMyCoachPhoto() {
+  const { user } = useAuth();
+  return useQuery<MyCoachPhoto>({
+    queryKey: [...MY_COACH_PHOTO_KEY, user?.id ?? "anon"],
+    enabled: !!user?.id,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await rpc("member_face_photo_status");
+      if (error || !data) return { on: false, has: false };
+      const d = data as { on?: boolean; has?: boolean };
+      return { on: !!d.on, has: !!d.has };
+    },
+  });
+}
+
+/** 등록 창에서 찍은 사진을 512px 로 줄여 올리고 기록(동의 판 coach-photo-self-v1) */
+export async function saveMyCoachPhoto(userId: string, photo: Blob): Promise<void> {
+  const blob = await compressImage(new File([photo], "face.jpg", { type: photo.type || "image/jpeg" }), 512, 0.75);
+  const path = `${userId}/face.jpg`;
+  const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, blob, { upsert: true, contentType: "image/jpeg" });
+  if (upErr) throw new Error(translateError(upErr, "코치님 확인 사진을 올리지 못했어요"));
+  const { error } = await rpc("member_face_photo_saved", { p_consent_version: COACH_PHOTO_SELF_VERSION });
+  if (error) throw new Error(translateError(error, "코치님 확인 사진을 저장하지 못했어요"));
+}
+
+/** 내 사진 빼기 — 기록을 먼저 빼고 파일을 지운다(못 지운 파일은 밤 정리가 지운다) */
+export async function removeMyCoachPhoto(userId: string): Promise<void> {
+  const { data, error } = await rpc("leader_photo_remove", { p_member: userId, p_reason: "member" });
+  if (error) throw new Error(translateError(error, "사진을 빼지 못했어요"));
+  const path = (data as { path?: string | null } | null)?.path;
+  if (path) await supabase.storage.from(BUCKET).remove([path]);
 }

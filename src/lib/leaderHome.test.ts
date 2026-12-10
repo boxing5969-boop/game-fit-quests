@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  COACH_PHOTO_SELF_LINES,
+  COACH_PHOTO_SELF_VERSION,
   LEADER_DEMO,
   LEADER_OFF,
   canUndo,
@@ -156,5 +158,17 @@ describe("글", () => {
 
   it("얼굴 보이는 회원 비율", () => {
     expect(photoCoverage(LEADER_DEMO.counts).pct).toBe(13);
+  });
+});
+
+describe("회원이 직접 남기는 코치 확인 사진 동의 (12/10)", () => {
+  it("판 이름은 서버(member_face_photo_saved)와 같고 · 네 줄(수집 · 쓰는 곳 · 보관 · 거부) · 줄표 없음", () => {
+    expect(COACH_PHOTO_SELF_VERSION).toBe("coach-photo-self-v1");
+    expect(COACH_PHOTO_SELF_LINES.map((l) => l.label)).toEqual(["수집 항목", "쓰는 곳", "보관", "거부"]);
+    const all = COACH_PHOTO_SELF_LINES.map((l) => l.text).join(" ");
+    expect(all).toContain("코치님 화면에만");
+    expect(all).toContain("6개월");
+    expect(all).toContain("뺄 수 있어요");
+    expect(all.includes("—")).toBe(false);
   });
 });

@@ -482,6 +482,19 @@ export const COACH_PHOTO_CONSENT_LINES = [
   "수강권이 끝나고 6개월이 지나면 저절로 지워져요. 원하시면 언제든 코치님께 말씀해 주세요. 바로 지울게요.",
 ] as const;
 
+/**
+ * 회원이 얼굴 출석을 등록하면서 직접 남기는 코치 확인 사진 (2026-12-10 대표님 「1번진행하자」 — 문서 66 · 63)
+ *   같은 저장소 coach-photos/<회원>/face.jpg · 같은 표 member_coach_photos(taken_by = 회원 본인).
+ *   문구를 바꾸면 판(coach-photo-self-v2)을 올리고 서버 member_face_photo_saved 검사도 같이.
+ */
+export const COACH_PHOTO_SELF_VERSION = "coach-photo-self-v1";
+export const COACH_PHOTO_SELF_LINES: { label: string; text: string }[] = [
+  { label: "수집 항목", text: "지금 찍는 정면 얼굴 사진 1장" },
+  { label: "쓰는 곳", text: "코치님이 회원님 얼굴을 기억하고 이름을 불러 드리려고 써요. 이 지점 코치님 화면에만 보이고, 다른 회원 화면이나 TV에는 나오지 않아요." },
+  { label: "보관", text: "수강권이 끝나고 6개월이 지나면 저절로 지워요. 수강권 화면에서 언제든 바로 뺄 수 있어요." },
+  { label: "거부", text: "동의하지 않아도 얼굴 출석은 똑같이 돼요." },
+];
+
 // ─── 화면 확인용 예시 (미리보기 · 시험) ─────────────────
 export const LEADER_DEMO: LeaderHomeData = normalizeLeaderHome({
   on: true,
