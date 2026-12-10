@@ -30,6 +30,13 @@
 //   153OS 에 성별(male/female)이 있어도 앱 profiles.gender 는 늘 비어 있었다.
 //   이제 앱 성별이 비어 있을 때만 '남' · '여'로 채운다 — 회원이 고른 성별(앱 값)은 덮지 않는다.
 //   (내 신체 정보에서 회원이 고른 값은 member_fitness_profile 에 따로 있고 get_my_fitness_extra 가 그것을 먼저 쓴다.)
+//
+// 2026-11-24 수정 — 생년월일도 이미 있는 계정에 채운다(대표님 「진행」).
+//   예전에는 계정을 새로 만들 때만 user_metadata 로 넣어서, 계정이 먼저 생기고 나중에 153OS 생년월일이
+//   채워진 회원(브로제이 자동 등록 회원 — 선릉 111명)은 앱 생년월일이 계속 비어 있었다.
+//   그래서 「기록 찾기」 · 가입이 생년월일 확인 대신 휴대폰 인증으로 넘어갔다(claim-member-account need_sms).
+//   이제 앱 생년월일이 비어 있을 때만 153OS 값으로 채운다 — 회원이 직접 넣은 값(가입 · 넘겨받기)은 덮지 않는다.
+//   153OS members.birth_date 가 바뀌면 sync_member_to_app_aiu 트리거가 이 함수를 부른다.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -100,7 +107,7 @@ Deno.serve(async (req) => {
     if (rErr) return json({ error: "OS 조회 실패: " + rErr.message }, 502);
     const members = (rows || []) as Array<Record<string, unknown>>;
 
-    let created = 0, updated = 0, linked = 0, dupSkipped = 0, genderFilled = 0;
+    let created = 0, updated = 0, linked = 0, dupSkipped = 0, genderFilled = 0, birthFilled = 0;
     const failed: Array<{ member_id?: string; name: string; phone: string; reason: string }> = [];
 
     for (const m of members) {
@@ -122,19 +129,24 @@ Deno.serve(async (req) => {
       if (cumulative) billing.payment_total = Number(cumulative);
 
       const gender = toAppGender(m.gender);
+      const birth = toISODate(m.birth_date);
 
-      const { data: dup } = await app.from("profiles").select("user_id, is_staff, gender").eq("phone_number", phone).maybeSingle();
+      const { data: dup } = await app.from("profiles").select("user_id, is_staff, gender, birth_date").eq("phone_number", phone).maybeSingle();
       let appUserId: string | null = null;
 
       if (dup) {
         // 반영할 값이 하나도 없으면 쓰기 자체를 건너뛴다(빈 update 로 updated_at 만 흔들지 않는다).
-        // 지도진 계정은 수강권·결제를 CRM 회원권으로 덮지 않는다(무제한). 성별은 지도진도 빈 칸이면 채운다.
+        // 지도진 계정은 수강권·결제를 CRM 회원권으로 덮지 않는다(무제한). 성별·생년월일은 지도진도 빈 칸이면 채운다.
         const patch: Record<string, unknown> = dup.is_staff === true ? {} : { ...billing };
         const fillGender = gender !== null && isBlank(dup.gender);
         if (fillGender) patch.gender = gender;
+        // 생년월일 — 앱 값이 비어 있을 때만(회원이 직접 넣은 값은 덮지 않는다).
+        const fillBirth = birth !== null && isBlank(dup.birth_date);
+        if (fillBirth) patch.birth_date = birth;
         if (Object.keys(patch).length > 0) {
           const { error: pErr } = await app.from("profiles").update(patch).eq("user_id", dup.user_id);
           if (!pErr && fillGender) genderFilled++;
+          if (!pErr && fillBirth) birthFilled++;
         }
         appUserId = dup.user_id as string;
         updated++;
@@ -142,13 +154,14 @@ Deno.serve(async (req) => {
         const email = `${phone}@153rankup.app`;
         const { data: cu, error: cErr } = await app.auth.admin.createUser({
           email, password: phone, email_confirm: true,
-          user_metadata: { name, nickname: name || phone, phone_number: phone, branch_name: branch, birth_date: toISODate(m.birth_date), gender: m.gender ?? null },
+          user_metadata: { name, nickname: name || phone, phone_number: phone, branch_name: branch, birth_date: birth, gender: m.gender ?? null },
         });
         if (cErr || !cu?.user) { failed.push({ member_id: String(m.id), name, phone, reason: cErr?.message || "계정 생성 실패" }); continue; }
         appUserId = cu.user.id;
-        const { error: upErr } = await app.from("profiles").update({ ...billing, ...(gender ? { gender } : {}), is_approved: true, must_change_credentials: true, gym_reg_date: toISODate(m.created_at) }).eq("user_id", appUserId);
+        const { error: upErr } = await app.from("profiles").update({ ...billing, ...(gender ? { gender } : {}), ...(birth ? { birth_date: birth } : {}), is_approved: true, must_change_credentials: true, gym_reg_date: toISODate(m.created_at) }).eq("user_id", appUserId);
         if (upErr) { failed.push({ member_id: String(m.id), name, phone, reason: "프로필 업데이트 실패" }); continue; }
         if (gender) genderFilled++;
+        if (birth) birthFilled++;
         created++;
       }
 
@@ -196,7 +209,7 @@ Deno.serve(async (req) => {
     // dup_skipped 는 정상 상황이므로 실패가 아니다. next_offset 은 호출자가 커서를 넘길 때 쓴다.
     return json({
       ok: true, scanned: members.length, created, updated, linked,
-      dup_skipped: dupSkipped, gender_filled: genderFilled, offset, limit,
+      dup_skipped: dupSkipped, gender_filled: genderFilled, birth_filled: birthFilled, offset, limit,
       next_offset: members.length < limit ? null : offset + members.length,
       failed,
     });
