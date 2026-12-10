@@ -162,11 +162,13 @@ describe("준비물 글 (14:08 대표님) · 서버와 같은 이름", () => {
     expect(st![1].split(",").map((x) => x.trim().replace(/'/g, "")).sort()).toEqual(Object.keys(GEAR_STATE_LABEL).sort());
   });
 
-  it("낭심 · 가슴 보호대 · 헤드기어는 체육관 공용 · 복싱화는 운동화도 · 새로 준비는 유니폼", () => {
+  it("낭심 · 가슴 보호대는 체육관 공용 · 헤드기어는 대회에서(내 것도) · 복싱화는 운동화도 · 새로 준비는 유니폼", () => {
     const by = Object.fromEntries(TEAM153_GEAR.map((g) => [g.id, g]));
     expect(by.groin.who).toBe("gym");
     expect(by.chest.who).toBe("gym");
-    expect(by.headgear.who).toBe("gym");
+    // 16:36 대표님 「헤드기어도 대회측이 준비도 해주고 개인용을 사용해도되는걸로알고있는데」
+    expect(by.headgear.who).toBe("event");
+    expect(by.headgear.note).toContain("내 것");
     expect(by.shoes.who).toBe("nice");
     expect(by.shoes.note).toContain("운동화");
     expect(by.shoes.states).toContain("skip");

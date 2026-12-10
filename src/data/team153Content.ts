@@ -5,15 +5,16 @@
  *   준비물 (14:08 대표님): 「복싱화는 구매하라고는 하지만 없으면 운동할때 신는 운동화도 가능」 ·
  *   「여성 가슴보호대도. 남성 낭심 보호캡도 공용으로 복싱짐이 준비」 · 「유니폼만 준비하는데 … 어디서 구매하면 되는지」 ·
  *   「153은 물품 구매를 통해 어떤 이익도 없음을 명시」 · 「체육관 도매가로 제공 153대표선수들에게는」.
- *   헤드기어는 공문상 각자 준비지만 「유니폼만 준비」에 맞춰 체육관 공용으로 적었다(대표님 확인 뒤 바꾸면 이 줄만).
+ *   헤드기어 (16:36 대표님): 「헤드기어도 대회측이 준비도 해주고 개인용을 사용해도되는걸로알고있는데」 → 대회에서 줘요 · 내 것도 돼요.
+ *   (공문은 헤드기어를 개인 지참 용품 줄에 적었다 — 다르면 이 칸 who · note 만 바꾼다.)
  */
 import type { GearItemId, GearState } from "@/lib/team153";
 
 export interface GearItem {
   id: GearItemId;
   name: string;
-  /** me 내가 준비 · nice 있으면 좋아요 · gym 체육관 공용 */
-  who: "me" | "nice" | "gym";
+  /** me 내가 준비 · nice 있으면 좋아요 · gym 체육관 공용 · event 대회에서 줘요 */
+  who: "me" | "nice" | "gym" | "event";
   note: string;
   /** 이 성별만 보인다(모르면 둘 다) */
   gender?: "m" | "f";
@@ -65,7 +66,7 @@ export const TEAM153_GEAR: readonly GearItem[] = [
     states: ["have", "skip", "market", "buy"],
     noteHint: "예) 270mm",
   },
-  { id: "headgear", name: "헤드기어", who: "gym", note: "체육관 공용을 써요 · 내 것이 있으면 가져와도 돼요" },
+  { id: "headgear", name: "헤드기어", who: "event", note: "내 것을 써도 돼요 · 얼굴이 열린 T자형이 좋아요" },
   { id: "groin", name: "낭심보호대", who: "gym", note: "체육관 공용을 써요", gender: "m" },
   { id: "chest", name: "가슴보호대", who: "gym", note: "체육관 공용을 써요", gender: "f" },
 ];
@@ -77,7 +78,8 @@ export const GEAR_STATE_LABEL: Readonly<Record<GearState, string>> = {
   skip: "운동화로 할게요",
 };
 
-export const GEAR_GLOVE_LINE = "글러브는 대회에서 줘요 · 초등부 12온스 · 중등부 · 여성부 14온스 · 고등부 · 일반부 16온스";
+/** 「대회에서 줘요」 칸의 글러브 줄 */
+export const GEAR_GLOVE = { name: "글러브", note: "초등부 12온스 · 중등부 · 여성부 14온스 · 고등부 · 일반부 16온스" } as const;
 
 /** 153은 용품으로 남기지 않는다 (14:08 대표님) */
 export const TEAM153_NO_PROFIT = {
@@ -128,6 +130,6 @@ export const TEAM153_LINKS = {
     encodeURIComponent("서울과학기술대학교 체육관, 서울 노원구 공릉로 232") +
     "&details=" +
     encodeURIComponent(
-      "계체 오전 7시~9시 · 신분증 꼭\n유니폼 · 마우스피스 · 핸드랩 · 복싱화(없으면 운동화)\n헤드기어 · 낭심 · 가슴 보호대는 체육관 공용\nhttps://myboxer153.com/team",
+      "계체 오전 7시~9시 · 신분증 꼭\n유니폼 · 마우스피스 · 핸드랩 · 복싱화(없으면 운동화)\n글러브 · 헤드기어는 대회에서 · 낭심 · 가슴 보호대는 체육관 공용\nhttps://myboxer153.com/team",
     ),
 };

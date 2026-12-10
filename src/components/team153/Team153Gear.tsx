@@ -1,6 +1,7 @@
 /**
  * 🥊 대표선수단 「우리 팀」 · 준비물 체크 (2026-12-10 · 14:08 대표님 준비물 지시 · 문서 86)
- *   내가 준비(유니폼 · 마우스피스 · 핸드랩 · 신분증) → 있으면 좋아요(복싱화 — 없으면 운동화) → 체육관 공용(헤드기어 · 낭심 · 가슴 보호대) → 글러브는 대회.
+ *   내가 준비(유니폼 · 마우스피스 · 핸드랩 · 신분증) → 있으면 좋아요(복싱화 — 없으면 운동화) → 체육관 공용(낭심 · 가슴 보호대)
+ *   → 대회에서 줘요(글러브 · 헤드기어 — 헤드기어는 내 것도 · 16:36 대표님).
  *   맨 위 「153은 용품으로 남기지 않아요」 · 유니폼 「어디서 사요?」. 「153에 맡길래요」면 사이즈 메모 칸(운영진이 모아서 체육관 도매가로 주문).
  *   상태 칩을 한 번 더 누르면 지운다. 신청한 회원만(서버 NO_ENTRY).
  */
@@ -11,7 +12,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { gearDone, gearFor, gearProgress, type GearChecks, type GearItemId, type GearState, type Team153Gender } from "@/lib/team153";
 import {
-  GEAR_GLOVE_LINE,
+  GEAR_GLOVE,
   GEAR_STATE_LABEL,
   TEAM153_NO_PROFIT,
   UNIFORM_RULE,
@@ -156,11 +157,33 @@ const GearRow = ({
   );
 };
 
+/** 회원이 챙기지 않아도 되는 것 — 체육관 공용 · 대회에서 주는 것 */
+const ReadyList = ({ title, rows }: { title: string; rows: readonly { name: string; note: string }[] }) =>
+  rows.length === 0 ? null : (
+    <div>
+      <p className="text-micro font-black text-muted-foreground">{title}</p>
+      <ul className="mt-1 space-y-1.5">
+        {rows.map((it) => (
+          <li key={it.name} className="flex items-start gap-2.5">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600" aria-hidden>
+              <Check className="h-3.5 w-3.5" strokeWidth={3} />
+            </span>
+            <span className="min-w-0">
+              <span className="text-label font-black text-foreground">{it.name}</span>
+              <span className="ml-1.5 text-micro text-muted-foreground">{it.note}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
 const Team153Gear = ({ checks, gender, demo }: Props) => {
   const items = gearFor(gender);
   const mine = items.filter((i) => i.who === "me");
   const nice = items.filter((i) => i.who === "nice");
   const gym = items.filter((i) => i.who === "gym");
+  const event = items.filter((i) => i.who === "event");
   const p = gearProgress(checks);
   const save = useTeam153Check(demo);
 
@@ -211,24 +234,8 @@ const Team153Gear = ({ checks, gender, demo }: Props) => {
         </div>
       )}
 
-      <div>
-        <p className="text-micro font-black text-muted-foreground">체육관이 준비해요 · 공용</p>
-        <ul className="mt-1 space-y-1.5">
-          {gym.map((it) => (
-            <li key={it.id} className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600" aria-hidden>
-                <Check className="h-3.5 w-3.5" strokeWidth={3} />
-              </span>
-              <span className="min-w-0">
-                <span className="text-label font-black text-foreground">{it.name}</span>
-                <span className="ml-1.5 text-micro text-muted-foreground">{it.note}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <p className="rounded-xl bg-muted/60 px-3 py-2 text-micro text-muted-foreground">{GEAR_GLOVE_LINE}</p>
+      <ReadyList title="체육관이 준비해요 · 공용" rows={gym} />
+      <ReadyList title="대회에서 줘요" rows={[GEAR_GLOVE, ...event]} />
     </section>
   );
 };
