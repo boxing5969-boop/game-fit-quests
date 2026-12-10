@@ -194,6 +194,8 @@ describe("준비물 글 (14:08 대표님) · 서버와 같은 이름", () => {
       expect(t, t).not.toMatch(/[—–]/);
       expect(t, t).not.toMatch(/[\u{1F300}-\u{1FAFF}]/u);
       expect(t, t).not.toMatch(/도장|결론적으로|벨트|계급/);
+      // 처음 나가는 회원을 겁주는 문구 빼기 (2026-12-10 대표님 「상해보험 각자들어요 이런 문구는빼자」)
+      expect(t, t).not.toMatch(/보험|책임지지|책임을 지지/);
     }
   });
 });
