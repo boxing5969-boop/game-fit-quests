@@ -5,6 +5,7 @@
  *   캐시 키 접두어 "153team". 서버에 함수가 없으면(DB 적용 전 · 옛 DB 미리보기) 꺼진 것으로 — 홈 카드 · 메뉴 칸이 조용히 안 보인다.
  *   예시(demo)는 서버를 부르지 않는다.
  */
+import { useCallback } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -30,6 +31,22 @@ import {
 
 export const TEAM153_KEY = "153team";
 
+/**
+ * 대표선수단 화면(live) — 앱으로 돌아오면 숫자를 다시 받는다. 앱 전체 기본값은 창으로 돌아와도 다시 받지 않아서
+ * 2026-12-10 대표님 화면에 15:22 에 받은 「입금 0명」이 15:51 까지 남았다(입금 처리는 15:26 · 「입금했는데 이렇게 나오네」).
+ * 홈 카드 · 메뉴 칸(live 아님)은 1분이 지나면 다시 들어올 때 받는다.
+ */
+const LIVE_STALE_MS = 15_000;
+const HOME_STALE_MS = 60_000;
+
+/** 탭을 바꿀 때 — 15초가 지난 대표선수단 숫자만 다시 받는다(바로 전에 받은 것은 그대로) */
+export function useTeam153RefreshStale() {
+  const qc = useQueryClient();
+  return useCallback(() => {
+    void qc.refetchQueries({ queryKey: [TEAM153_KEY], type: "active", stale: true });
+  }, [qc]);
+}
+
 // 생성된 타입에 아직 없는 함수 — 느슨한 클라이언트로
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = supabase as any;
@@ -53,18 +70,25 @@ export function clearNewTeamTitle(): void {
   }
 }
 
-/** 내 자리 — 홈 카드 · 메뉴 칸 · 대표선수단 화면이 같은 캐시를 쓴다(요청 한 번) */
-export function useTeam153Me(enabled = true, demo: Team153DemoKind | null = null) {
+/** 내 자리 — 홈 카드 · 메뉴 칸 · 대표선수단 화면이 같은 캐시를 쓴다(요청 한 번) · live = 대표선수단 화면 */
+export function useTeam153Me(enabled = true, demo: Team153DemoKind | null = null, live = false) {
   const { user } = useAuth();
+  const qc = useQueryClient();
+  const key = [TEAM153_KEY, "me", demo ? `demo:${demo}` : (user?.id ?? "anon")];
   return useQuery<Team153Me>({
-    queryKey: [TEAM153_KEY, "me", demo ? `demo:${demo}` : (user?.id ?? "anon")],
+    queryKey: key,
     enabled: demo ? true : enabled && !!user,
-    staleTime: 5 * 60_000,
+    staleTime: live ? LIVE_STALE_MS : HOME_STALE_MS,
+    refetchOnWindowFocus: live,
     retry: 0,
     queryFn: async () => {
       if (demo) return team153Demo(demo);
       const { data, error } = await sb.rpc("team153_me", { p_event: null });
-      if (error) return TEAM153_OFF;
+      if (error) {
+        // 처음부터 안 되면(함수 없음 · 옛 DB 미리보기) 꺼진 것으로. 받아 둔 숫자가 있으면 잠깐 끊긴 것 — 그 숫자를 그대로 둔다
+        if (qc.getQueryData(key)) throw new Error(translateError(error));
+        return TEAM153_OFF;
+      }
       const me = normalizeTeam153Me(data);
       if (me.titleNow) {
         try {
@@ -81,12 +105,13 @@ export function useTeam153Me(enabled = true, demo: Team153DemoKind | null = null
 /** 전체 메뉴 「대표선수단」 칸 — 켜져 있을 때만 */
 export const useTeam153On = (): boolean => useTeam153Me(true).data?.on === true;
 
-export function useTeam153Roster(enabled = true, demo = false) {
+export function useTeam153Roster(enabled = true, demo = false, live = false) {
   const { user } = useAuth();
   return useQuery<Team153Roster>({
     queryKey: [TEAM153_KEY, "roster", demo ? "demo" : (user?.id ?? "anon")],
     enabled: demo ? true : enabled && !!user,
-    staleTime: 60_000,
+    staleTime: live ? LIVE_STALE_MS : HOME_STALE_MS,
+    refetchOnWindowFocus: live,
     retry: 0,
     queryFn: async () => {
       if (demo) return TEAM153_DEMO_ROSTER;
@@ -176,7 +201,9 @@ export function useTeam153Admin(enabled = true, demo = false) {
   return useQuery<Team153Admin>({
     queryKey: [TEAM153_KEY, "admin", demo ? "demo" : (user?.id ?? "anon")],
     enabled: demo ? true : enabled && !!user,
-    staleTime: 30_000,
+    // 운영 탭에서만 쓴다 — 앱으로 돌아오면 다시 받는다
+    staleTime: LIVE_STALE_MS,
+    refetchOnWindowFocus: true,
     retry: 0,
     queryFn: async () => {
       if (demo) return TEAM153_DEMO_ADMIN;

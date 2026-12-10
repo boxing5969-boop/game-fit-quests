@@ -14,7 +14,13 @@ import Team153Roster from "@/components/team153/Team153Roster";
 import Team153Staff from "@/components/team153/Team153Staff";
 import { Team153Guide, Team153Info, Team153Schedule } from "@/components/team153/Team153InfoTabs";
 import { ddayLabel, shortDate, type Team153DemoKind, type Team153Tab } from "@/lib/team153";
-import { clearNewTeamTitle, hasNewTeamTitle, useTeam153Me, useTeam153Roster } from "@/services/team153Service";
+import {
+  clearNewTeamTitle,
+  hasNewTeamTitle,
+  useTeam153Me,
+  useTeam153RefreshStale,
+  useTeam153Roster,
+} from "@/services/team153Service";
 
 const DEMO_KINDS: Record<string, Team153DemoKind> = { "1": "rep", rep: "rep", applied: "applied", staff: "staff", fan: "fan" };
 const TABS: readonly Team153Tab[] = ["team", "schedule", "guide", "info", "staff"];
@@ -23,8 +29,10 @@ const Team153Page = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const demo = DEMO_KINDS[params.get("demo") ?? ""] ?? null;
-  const { data: me, isLoading } = useTeam153Me(true, demo);
-  const roster = useTeam153Roster(!!me?.on, !!demo);
+  // live — 앱으로 돌아오면 · 탭을 바꾸면 숫자를 다시 받는다(2026-12-10 대표님 화면에 입금 전 숫자가 남았던 일)
+  const { data: me, isLoading } = useTeam153Me(true, demo, true);
+  const roster = useTeam153Roster(!!me?.on, !!demo, true);
+  const refreshStale = useTeam153RefreshStale();
   const [newTitle, setNewTitle] = useState(() => (demo ? demo === "rep" : hasNewTeamTitle()));
 
   const raw = params.get("tab") as Team153Tab | null;
@@ -41,6 +49,7 @@ const Team153Page = () => {
       { replace: true },
     );
     window.scrollTo({ top: 0 });
+    if (!demo) refreshStale();
   };
 
   const date = me?.event?.date ?? null;
