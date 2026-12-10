@@ -209,14 +209,16 @@ const placeOf = (branch: string, emp: ContractEmployer | null) => {
   return emp?.address?.trim() ? `${name} (${emp.address.trim()})` : name;
 };
 
-/** 같은 팀 크기 · 횟수 중 가장 최근 수당 */
-export const latestRates = (rates: OpsPtRate[], date: string): FreelanceRate[] => {
+/** 같은 팀 크기 · 횟수 중 가장 최근 수당 — staffId 를 주면 그 코치만의 줄이 있는 칸은 그 줄(다른 코치 줄은 빼고 · 2026-12-10 코치별 단가) */
+export const latestRates = (rates: OpsPtRate[], date: string, staffId?: string | null): FreelanceRate[] => {
   const pick = new Map<string, OpsPtRate>();
+  const own = (r: OpsPtRate) => !!staffId && r.coach_staff_id === staffId;
   for (const r of rates) {
     if (r.valid_from > date) continue;
+    if (r.coach_staff_id && !own(r)) continue;
     const k = `${r.team_size}:${r.sessions}`;
     const cur = pick.get(k);
-    if (!cur || cur.valid_from < r.valid_from) pick.set(k, r);
+    if (!cur || (own(r) && !own(cur)) || (own(r) === own(cur) && cur.valid_from < r.valid_from)) pick.set(k, r);
   }
   return [...pick.values()]
     .sort((a, b) => a.team_size - b.team_size || a.sessions - b.sessions)
@@ -272,7 +274,7 @@ export const defaultLaborTerms = (p: ContractPrefill): LaborTerms => {
 export const defaultFreelanceTerms = (p: ContractPrefill): FreelanceTerms => {
   const { staff } = p;
   const start = startOf(staff, p.today);
-  const rates = latestRates(p.ptRates ?? [], start > p.today ? start : p.today);
+  const rates = latestRates(p.ptRates ?? [], start > p.today ? start : p.today, staff.id);
   const monthly = staff.kind === "freelancer" && staff.pay_type === "monthly";
   return {
     kind: "freelance",

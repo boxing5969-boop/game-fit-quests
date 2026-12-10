@@ -410,12 +410,13 @@ var classifyTicket = (name) => {
     .../수업당/.test(s) ? { perClass: true } : {}
   };
 };
-var sessionRateFor = (rates, kind, date) => {
-  const pick = (size) => rates.filter((r) => r.team_size === size && (kind.sessions == null || r.sessions === kind.sessions) && r.valid_from <= date).sort((a, b) => b.valid_from.localeCompare(a.valid_from));
-  const hits = pick(kind.teamSize);
-  if (!hits.length && kind.teamSize === 2)
-    return pick(1)[0]?.session_rate ?? null;
-  return hits[0]?.session_rate ?? null;
+var sessionRateFor = (rates, kind, date, coachId) => {
+  const pick = (size, own) => rates.filter((r) => r.team_size === size && (kind.sessions == null || r.sessions === kind.sessions) && r.valid_from <= date && (own ? !!coachId && r.coach_staff_id === coachId : !r.coach_staff_id)).sort((a, b) => b.valid_from.localeCompare(a.valid_from));
+  const first = (size) => pick(size, true)[0] ?? pick(size, false)[0] ?? null;
+  const hit = first(kind.teamSize);
+  if (!hit && kind.teamSize === 2)
+    return first(1)?.session_rate ?? null;
+  return hit?.session_rate ?? null;
 };
 var ptModeSizeAt = (modes, userId, date) => {
   if (!modes?.length || !userId)
@@ -446,9 +447,9 @@ var applyPtModes = (d, modes, today) => {
     } : {}
   };
 };
-var perUseRate = (rates, ticket, date) => {
+var perUseRate = (rates, ticket, date, coachId) => {
   const kind = classifyTicket(ticket);
-  const rate = sessionRateFor(rates, kind, date);
+  const rate = sessionRateFor(rates, kind, date, coachId);
   if (rate == null)
     return null;
   return kind.perClass ? rate : Math.round(rate / kind.teamSize);
@@ -491,7 +492,7 @@ var computePtMonth = (events, members, rates, coachId) => {
     uses += e.used;
     const tk = classifyTicket(e.ticket_name ?? row.ticket);
     if (rates && tk.teamSize >= 2 && !tk.perClass) {
-      const rate = sessionRateFor(rates, tk, e.work_date);
+      const rate = sessionRateFor(rates, tk, e.work_date, e.coach_staff_id);
       if (rate == null)
         unpriced += e.used;
       else {
@@ -503,7 +504,7 @@ var computePtMonth = (events, members, rates, coachId) => {
       continue;
     }
     if (rates) {
-      const per = perUseRate(rates, e.ticket_name ?? row.ticket, e.work_date);
+      const per = perUseRate(rates, e.ticket_name ?? row.ticket, e.work_date, e.coach_staff_id);
       if (per == null)
         unpriced += e.used;
       else {

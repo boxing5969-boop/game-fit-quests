@@ -89,6 +89,51 @@ describe("153운영본부 PT 수당", () => {
   });
 });
 
+// 2026-12-10 대표님 「현동이는 1회에 2만5천원」 — 코치별 단가(지어낸 금액 · 코치 c2 만의 1:1 줄)
+describe("코치별 PT 단가", () => {
+  const withCoach: OpsPtRate[] = [
+    ...rates,
+    { team_size: 1, sessions: 10, session_rate: 25000, valid_from: "2026-12-01", coach_staff_id: "c2" },
+    { team_size: 1, sessions: 20, session_rate: 25000, valid_from: "2026-12-01", coach_staff_id: "c2" },
+  ];
+
+  it("그 코치만의 줄이 있으면 그 줄 · 다른 코치는 지점 기본 그대로", () => {
+    expect(perUseRate(withCoach, "퍼스널 트레이닝 20회권", "2026-12-08", "c2")).toBe(25000);
+    expect(perUseRate(withCoach, "퍼스널 트레이닝 20회권", "2026-12-08", "c1")).toBe(30000);
+    // 코치를 모르면(지점 전체) 지점 기본 — 다른 코치 줄이 더 최근이어도 끼어들지 않는다
+    expect(perUseRate(withCoach, "퍼스널 트레이닝 20회권", "2026-12-08")).toBe(30000);
+  });
+
+  it("코치 줄이 시작하기 전 날짜 · 코치 줄이 없는 칸(팀 PT)은 지점 기본", () => {
+    expect(perUseRate(withCoach, "퍼스널 트레이닝 20회권", "2026-11-30", "c2")).toBe(30000);
+    expect(perUseRate(withCoach, "팀PT 4인 10회", "2026-12-08", "c2")).toBe(20000);
+  });
+
+  it("2:1 은 그 코치의 1:1 단가로 수업 한 번", () => {
+    expect(perUseRate(withCoach, "2:1 퍼스널 트레이닝 20회권", "2026-12-08", "c2")).toBe(12500);
+    const s = computePtMonth(
+      [
+        ev({ coach_staff_id: "c2", member_user_id: "m1", ticket_name: "2:1 퍼스널 트레이닝 20회권", work_date: "2026-12-08" }),
+        ev({ coach_staff_id: "c2", member_user_id: "m2", ticket_name: "2:1 퍼스널 트레이닝 20회권", work_date: "2026-12-08" }),
+      ],
+      [],
+      withCoach,
+      "c2",
+    );
+    expect(s.gross).toBe(25000);
+  });
+
+  it("지점 전체 합계 — 코치마다 자기 단가로", () => {
+    const events = [
+      ev({ coach_staff_id: "c1", member_user_id: "m1", work_date: "2026-12-02" }),
+      ev({ coach_staff_id: "c2", member_user_id: "m3", work_date: "2026-12-08" }),
+    ];
+    expect(computePtMonth(events, [], withCoach, "c1").gross).toBe(30000);
+    expect(computePtMonth(events, [], withCoach, "c2").gross).toBe(25000);
+    expect(computePtMonth(events, [], withCoach, null).gross).toBe(55000);
+  });
+});
+
 // 2026-11-26 대표님 「이름이 이상하게 나와」 — 앱 이름이 기호 · 자음만인 회원은 PT 이름표로 (지어낸 이름)
 describe("PT 이름표 입히기", () => {
   const mem = (user_id: string, name: string): OpsPtMember => ({ user_id, name, ticket: "퍼스널 트레이닝 20회권", remaining: 5, end_date: null, checked_at: null });

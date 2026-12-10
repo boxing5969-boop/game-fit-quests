@@ -309,4 +309,24 @@ describe("계약서 — 근무자별 상태", () => {
     expect(latestRates([{ team_size: 1, sessions: 10, session_rate: 1, valid_from: "2027-01-01" }], "2026-11-03")).toEqual([]);
     expect(contractFileName("labor", "김 코치", "2026-11-03")).toBe("근로계약서_김코치_20261103.pdf");
   });
+
+  it("코치별 단가 — 그 근무자 줄이 먼저 · 다른 코치 줄은 계약서에 안 들어간다(2026-12-10)", () => {
+    const rates = [
+      { team_size: 1, sessions: 20, session_rate: 30000, valid_from: "2026-01-01" },
+      { team_size: 4, sessions: 10, session_rate: 80000, valid_from: "2026-01-01" },
+      { team_size: 1, sessions: 20, session_rate: 25000, valid_from: "2026-12-01", coach_staff_id: "c2" },
+    ];
+    expect(latestRates(rates, "2026-12-10", "c2")).toEqual([
+      { team: 1, sessions: 20, rate: 25000 },
+      { team: 4, sessions: 10, rate: 80000 },
+    ]);
+    expect(latestRates(rates, "2026-12-10", "c1")).toEqual([
+      { team: 1, sessions: 20, rate: 30000 },
+      { team: 4, sessions: 10, rate: 80000 },
+    ]);
+    expect(latestRates(rates, "2026-12-10")).toEqual([
+      { team: 1, sessions: 20, rate: 30000 },
+      { team: 4, sessions: 10, rate: 80000 },
+    ]);
+  });
 });

@@ -245,7 +245,7 @@ const teamClasses = (lines: PtPayLine[], meta: Map<string, TeamMeta>, rates: Ops
         // 팀원 한 명이라도 맞으면 지급 대상 — 아니면 대표 줄의 보류 사유
         state: paidOnes.length > 0 ? "paid" : carrier.state,
         // 팀 1회 수당 그대로(참석 인원과 무관 · ÷ 정원 없음)
-        rate: rates ? sessionRateFor(rates, kind, carrier.date) : null,
+        rate: rates ? sessionRateFor(rates, kind, carrier.date, meta.get(carrier.sessionId)?.coach ?? null) : null,
         team: {
           size: kind.teamSize,
           names,
@@ -367,7 +367,7 @@ export const ptPayLinesAll = (
         auto: r.s.source === "auto",
         noEntry: r.noEntry,
         state: st === "paid" && d?.disputed ? "member" : st,
-        rate: rates ? perUseRate(rates, ticket ?? null, r.s.session_date) : null,
+        rate: rates ? perUseRate(rates, ticket ?? null, r.s.session_date, r.s.coach_staff_id) : null,
         carry,
         payYm: carry && dYm ? dYm : s,
       });
@@ -433,7 +433,7 @@ export const ptPayMonth = (
   const preStart = dEvents.filter((e) => e.work_date < res.startedOn).reduce((n, e) => n + e.used, 0);
   const dGross = rates
     ? dEvents.reduce((n, e) => {
-        const per = perUseRate(rates, e.ticket_name, e.work_date);
+        const per = perUseRate(rates, e.ticket_name, e.work_date, e.coach_staff_id);
         return n + (per ?? 0) * e.used;
       }, 0)
     : null;

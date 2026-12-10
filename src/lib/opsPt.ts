@@ -39,6 +39,11 @@ export interface OpsPtRate {
   sessions: number;
   session_rate: number;
   valid_from: string;
+  /**
+   * 코치별 단가(2026-12-10 대표님 「현동이는 1회에 2만5천원」) — 비면 지점 기본, 있으면 그 코치만의 단가(같은 칸이면 코치 줄이 먼저).
+   *   코치끼리 단가를 모르게(대표님 「코치님들은 단가를 서로 몰라야해」) — 코치 본인 화면에는 서버(_ops_pt_rates_json)가 그 코치 몫만 보낸다.
+   */
+  coach_staff_id?: string | null;
 }
 
 export interface OpsPtTicketKind {
@@ -71,15 +76,23 @@ export const classifyTicket = (name: string | null | undefined): OpsPtTicketKind
 /**
  * 그 날짜에 맞는 1회 수당(팀은 팀 1회) — 같은 팀 크기 · 횟수 중 valid_from 이 가장 늦은 것. 없으면 null
  *   2:1(둘이 함께 받는 1:1 수업권)은 수당표에 2인 줄이 없으면 1:1 수당 그대로 — 수업 한 번에 한 번(2026-12-03 대표님 「2:1 2인 피티 수업당 한번 주는거야」)
+ *   coachId — 그 코치만의 줄(coach_staff_id)이 그 칸에 있으면 그 줄, 없으면 지점 기본 줄(2026-12-10 코치별 단가)
  */
-export const sessionRateFor = (rates: OpsPtRate[], kind: OpsPtTicketKind, date: string): number | null => {
-  const pick = (size: number) =>
+export const sessionRateFor = (rates: OpsPtRate[], kind: OpsPtTicketKind, date: string, coachId?: string | null): number | null => {
+  const pick = (size: number, own: boolean) =>
     rates
-      .filter((r) => r.team_size === size && (kind.sessions == null || r.sessions === kind.sessions) && r.valid_from <= date)
+      .filter(
+        (r) =>
+          r.team_size === size &&
+          (kind.sessions == null || r.sessions === kind.sessions) &&
+          r.valid_from <= date &&
+          (own ? !!coachId && r.coach_staff_id === coachId : !r.coach_staff_id),
+      )
       .sort((a, b) => b.valid_from.localeCompare(a.valid_from));
-  const hits = pick(kind.teamSize);
-  if (!hits.length && kind.teamSize === 2) return pick(1)[0]?.session_rate ?? null;
-  return hits[0]?.session_rate ?? null;
+  const first = (size: number) => pick(size, true)[0] ?? pick(size, false)[0] ?? null;
+  const hit = first(kind.teamSize);
+  if (!hit && kind.teamSize === 2) return first(1)?.session_rate ?? null;
+  return hit?.session_rate ?? null;
 };
 
 /** 화면 글 — 2:1 · 4인 팀 */
@@ -143,9 +156,9 @@ export const applyPtModes = <T extends ModeData>(d: T, modes: readonly OpsPtMemb
 };
 
 /** 차감 1회(팀은 팀원 1명)당 수당 — 「(수업당)」으로 넣은 팀 수업 한 줄은 팀 1회 수당 그대로 */
-export const perUseRate = (rates: OpsPtRate[], ticket: string | null, date: string): number | null => {
+export const perUseRate = (rates: OpsPtRate[], ticket: string | null, date: string, coachId?: string | null): number | null => {
   const kind = classifyTicket(ticket);
-  const rate = sessionRateFor(rates, kind, date);
+  const rate = sessionRateFor(rates, kind, date, coachId);
   if (rate == null) return null;
   return kind.perClass ? rate : Math.round(rate / kind.teamSize);
 };
@@ -251,7 +264,7 @@ export const computePtMonth = (
     uses += e.used;
     const tk = classifyTicket(e.ticket_name ?? row.ticket);
     if (rates && tk.teamSize >= 2 && !tk.perClass) {
-      const rate = sessionRateFor(rates, tk, e.work_date);
+      const rate = sessionRateFor(rates, tk, e.work_date, e.coach_staff_id);
       if (rate == null) unpriced += e.used;
       else {
         const gk = `${e.coach_staff_id ?? ""}|${e.work_date}|${tk.teamSize}|${tk.sessions ?? ""}`;
@@ -262,7 +275,7 @@ export const computePtMonth = (
       continue;
     }
     if (rates) {
-      const per = perUseRate(rates, e.ticket_name ?? row.ticket, e.work_date);
+      const per = perUseRate(rates, e.ticket_name ?? row.ticket, e.work_date, e.coach_staff_id);
       if (per == null) unpriced += e.used;
       else {
         gross += per * e.used;

@@ -1,7 +1,7 @@
 {
   "note": "scripts/check-db-drift.mjs 기준선 — 여기 있는 어긋남은 알리지 않는다(이미 알던 것). 고치면 --write-baseline 으로 다시 저장.",
-  "generated_at": "2026-11-26T15:09:58.271Z",
-  "db_functions": 1128,
+  "generated_at": "2026-12-10T03:16:26.172Z",
+  "db_functions": 1378,
   "db_edited": [
     "confirm_diet_photo_calories:ee256747488e722185f66d7fb5052879",
     "get_diet_ranking:fa451a083d713f8f739a0d8c16b8e28d"
@@ -22,10 +22,13 @@
   "patched": [
     "_is_rankable_member:5f3b8fbb2d9a81add898059adbc2dc56",
     "_king_scores:1c13c747f7e1fdeec23fa6a560c085ed",
+    "_ops_pt_capture:53e765bbfc40ff211a7e0161de93be26",
     "admin_member_activity:ae68d6fe29d1b330819cb02ff2b97502",
     "bulk_complete_member:7c645eca8c54a6dcf90edc5f6d93c232",
     "claim_gym_raid_reward:bb5c7bdd1fc25bd98cd7e6a1c46df65d",
     "claim_invite_reward_v2:78c4107cb0303ae56eff4cdcfbddbe47",
+    "coach_mind_state:ed9e89a8f32b012ff03163ddfb129758",
+    "coach_note_send:3ad93ccd3260b88df40431ad189ffac8",
     "contribute_to_gym_raid:9081d5975d8667398c6649032f9bdb69",
     "create_gear_post:8322936cdd702870a91b13a5c9a02892",
     "create_gear_post_v2:ac77bf67c35b9c7c087e125b6ac2fa6a",
@@ -39,7 +42,6 @@
     "get_branch_gym_raids:3f302d5b92340bbd2052089c96430ca6",
     "get_branch_stats:dd62769c056e052ca262bbaaf57a19d6",
     "get_coach_quest_dashboard:aed06e4950a65a1d9d25d1bf48ba1661",
-    "get_community_feed:b33a3359e3d06899e2b4cf4006672ae2",
     "get_community_welcomes:78e3c2f61d3e17b8dbb491ba644cb971",
     "get_division_ranking:a28b768ba4868db6aba126ef1cbc30e8",
     "get_gear_posts:0e6f71fa71d52e71ecdc199ed57a60d6",
@@ -55,6 +57,9 @@
     "get_workout_time_ranking:fda76575d6c8645239f2cecaa231ab9e",
     "grant_manual_xp:c34f2b7cac4309d07900d2f041661d14",
     "list_community_view_staff:ba3e300c987be890b9a6f811061fcc57",
+    "ops_pt_booking_save:3cc720f83b9dfb423c2b428154770b0a",
+    "ops_pt_report_send:0156e88aead551f3f340372076d5d663",
+    "ops_pt_session_save:736959514ca69a528bb2849ad4c076e5",
     "send_community_welcome:32846bf372206fe9c01094ebffb76761",
     "send_member_invite:be6aa0dd42da563a29d44a74e61ac38f",
     "set_community_view_grant:f1db5f21ea9f9e53878eb31609ddb181",
