@@ -21,6 +21,9 @@
 // 2026-12-08 수정 — 「같은 번호를 다른 회원이 이미 사용」(가족이 번호 하나를 같이 쓰는 경우 등)은 사람이 고칠 일이라
 //   실패가 아니라 「확인 필요」로 따로 센다. 8월부터 같은 3명 때문에 모든 실행이 실패(502)로 쌓여 진짜 고장을 가렸다.
 //   이력 error 칸에는 이름 · 번호 없이 member_id 만 남긴다(대표님 12/08 「DB 점검」 → 「올려」).
+//
+// 2026-12-10 수정 — sync-members-to-app 이 묶어 읽고 바뀐 회원만 쓰게 되면서(DB 3단계 ①) 이력 메모에
+//   「실제로 바뀐 회원 N명 · 같아서 건너뜀 N명」을 남긴다. 페이지가 빨라져 한 번 실행에 전 회원이 한 바퀴 돈다.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -75,6 +78,8 @@ Deno.serve(async (req) => {
 
     // 3) 페이지를 돌린다.
     let scanned = 0, createdN = 0, updatedN = 0, linkedN = 0, dupN = 0, pages = 0;
+    // 실제로 쓴 회원 · 같아서 건너뛴 회원(2026-12-10 판부터 응답에 있다 — 옛 판이면 메모에 안 쓴다)
+    let writtenN = 0, unchangedN = 0, writeKnown = false;
     let wrapped = false, ran = true, httpErr: string | null = null;
     const failedList: Array<{ member_id?: string; reason?: string }> = [];
 
@@ -102,6 +107,11 @@ Deno.serve(async (req) => {
       updatedN += Number(out?.updated ?? 0);
       linkedN += Number(out?.linked ?? 0);
       dupN += Number(out?.dup_skipped ?? 0);
+      if (typeof out?.written === "number") {
+        writeKnown = true;
+        writtenN += out.written;
+        unchangedN += Number(out?.unchanged ?? 0);
+      }
       if (Array.isArray(out?.failed)) failedList.push(...out.failed);
 
       if (!force) break;
@@ -147,9 +157,10 @@ Deno.serve(async (req) => {
     }
 
     const elapsed = Math.round((Date.now() - startedAt) / 1000);
+    const writeNote = writeKnown ? ` / 바뀐 회원 ${writtenN}명 · 같아서 건너뜀 ${unchangedN}명` : "";
     const note = force
-      ? `커서 ${startCursor}→${cursor}${wrapped ? " (한 바퀴 완주)" : ""} / ${pages}페이지 / 다지점중복 ${dupN}건 / ${elapsed}초`
-      : `${pages}페이지 / 다지점중복 ${dupN}건 / ${elapsed}초`;
+      ? `커서 ${startCursor}→${cursor}${wrapped ? " (한 바퀴 완주)" : ""} / ${pages}페이지${writeNote} / 다지점중복 ${dupN}건 / ${elapsed}초`
+      : `${pages}페이지${writeNote} / 다지점중복 ${dupN}건 / ${elapsed}초`;
     // 번호 겹침은 확인 필요로만 — 이름 · 번호 없이 member_id
     const conflictNote = conflicts.length
       ? ` / 확인 필요: 같은 번호를 다른 회원이 쓰는 ${conflicts.length}명(${conflicts.map((f) => String(f.member_id ?? "?").slice(0, 8)).join(", ")})`
@@ -161,7 +172,7 @@ Deno.serve(async (req) => {
       failed: realFails.length, error, note: (note + conflictNote).slice(0, 500),
     });
 
-    return json({ ok, mode, stuck, pages, cursor, wrapped, scanned, created: createdN, updated: updatedN, linked: linkedN, dup_skipped: dupN, failed: realFails, phone_conflicts: conflicts.length }, ok ? 200 : 502);
+    return json({ ok, mode, stuck, pages, cursor, wrapped, scanned, created: createdN, updated: updatedN, linked: linkedN, dup_skipped: dupN, written: writeKnown ? writtenN : null, unchanged: writeKnown ? unchangedN : null, failed: realFails, phone_conflicts: conflicts.length }, ok ? 200 : 502);
   } catch (e) {
     await db.from("member_sync_runs").insert({
       mode: "error", ok: false, error: (e instanceof Error ? e.message : String(e)).slice(0, 500),

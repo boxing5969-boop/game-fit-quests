@@ -37,6 +37,14 @@
 //   그래서 「기록 찾기」 · 가입이 생년월일 확인 대신 휴대폰 인증으로 넘어갔다(claim-member-account need_sms).
 //   이제 앱 생년월일이 비어 있을 때만 153OS 값으로 채운다 — 회원이 직접 넣은 값(가입 · 넘겨받기)은 덮지 않는다.
 //   153OS members.birth_date 가 바뀌면 sync_member_to_app_aiu 트리거가 이 함수를 부른다.
+//
+// 2026-12-10 수정 — 회원마다 읽고 쓰던 것을 묶는다(대표님 「추천대로」 · DB 3단계 ①).
+//   예전: 회원 한 명마다 앱 프로필 읽기(GET) 1번 + 쓰기(PATCH) 1번. 3시간마다 2,500명이면 2분 안에 요청 약 4,600개가
+//   몰렸고, 하루 약 2만 6천 번(앱 전체 요청의 3분의 1)이었다. 쓰기 1만 2천 번은 대부분 같은 값을 다시 쓴 것
+//   (값이 같아도 updated_at 이 바뀌고 행이 새로 써진다).
+//   이제: 페이지의 전화번호를 100개씩 묶어 한 번에 읽고, 앱 값과 실제로 다른 칸이 있는 회원만 쓴다.
+//   어떤 값을 쓰는지 · 덮지 않는 규칙(CRM 이 모르는 값 · 지도진 수강권 · 빈 칸만 채우는 성별 · 생년월일)은 그대로다.
+//   응답에 written(실제로 쓴 회원) · unchanged(같아서 건너뛴 회원)를 더했다.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -69,6 +77,33 @@ const isBlank = (v: unknown) => String(v ?? "").trim() === "";
 
 // 지점명 매핑 — 153OS ↔ 앱 이름 불일치 보정(선릉점 = 선릉역점 동일 지점).
 const BRANCH_MAP: Record<string, string> = { "153복싱짐 선릉점": "153복싱짐 선릉역점" };
+
+// 앱 프로필 — 페이지마다 전화번호를 묶어 한 번에 읽는다(2026-12-10).
+type AppProfile = {
+  user_id: string;
+  is_staff: boolean | null;
+  gender: string | null;
+  birth_date: string | null;
+  membership_end: string | null;
+  payment_total: number | null;
+  phone_number: string;
+};
+const PROFILE_COLS = "user_id, is_staff, gender, birth_date, membership_end, payment_total, phone_number";
+const PHONE_CHUNK = 100;
+
+// CRM 값 중 앱 값과 다른 수강권 · 결제 칸만 남긴다(날짜는 'YYYY-MM-DD' 글자, 금액은 숫자로 비교).
+// 같은 값을 다시 쓰지 않을 뿐, 쓰는 값은 예전과 같다.
+function changedBilling(cur: AppProfile, billing: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (billing.membership_end !== undefined && String(cur.membership_end ?? "") !== String(billing.membership_end)) {
+    out.membership_end = billing.membership_end;
+  }
+  if (billing.payment_total !== undefined
+      && (cur.payment_total === null || cur.payment_total === undefined || Number(cur.payment_total) !== Number(billing.payment_total))) {
+    out.payment_total = billing.payment_total;
+  }
+  return out;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -107,7 +142,19 @@ Deno.serve(async (req) => {
     if (rErr) return json({ error: "OS 조회 실패: " + rErr.message }, 502);
     const members = (rows || []) as Array<Record<string, unknown>>;
 
+    // 이 페이지 회원들의 앱 프로필을 전화번호 100개씩 한 번에 읽는다(회원마다 읽지 않는다).
+    // 읽기가 실패하면 이번 페이지는 쓰지 않고 실패로 돌려준다 — 호출자(auto-sync-members)가 커서를 넘기지 않는다.
+    const byPhone = new Map<string, AppProfile>();
+    const pagePhones = [...new Set(members.map((m) => onlyDigits(m.phone)).filter((p) => p.length >= 10))];
+    for (let i = 0; i < pagePhones.length; i += PHONE_CHUNK) {
+      const { data: found, error: fErr } = await app.from("profiles").select(PROFILE_COLS)
+        .in("phone_number", pagePhones.slice(i, i + PHONE_CHUNK));
+      if (fErr) return json({ error: "앱 프로필 조회 실패: " + fErr.message }, 502);
+      for (const p of (found || []) as AppProfile[]) byPhone.set(String(p.phone_number), p);
+    }
+
     let created = 0, updated = 0, linked = 0, dupSkipped = 0, genderFilled = 0, birthFilled = 0;
+    let written = 0, unchanged = 0;
     const failed: Array<{ member_id?: string; name: string; phone: string; reason: string }> = [];
 
     for (const m of members) {
@@ -131,13 +178,14 @@ Deno.serve(async (req) => {
       const gender = toAppGender(m.gender);
       const birth = toISODate(m.birth_date);
 
-      const { data: dup } = await app.from("profiles").select("user_id, is_staff, gender, birth_date").eq("phone_number", phone).maybeSingle();
+      const dup = byPhone.get(phone) ?? null;
       let appUserId: string | null = null;
 
       if (dup) {
         // 반영할 값이 하나도 없으면 쓰기 자체를 건너뛴다(빈 update 로 updated_at 만 흔들지 않는다).
+        // 2026-12-10: 앱에 이미 같은 값이 있는 칸도 쓰지 않는다 — 다른 칸만 쓴다(끝난 뒤의 값은 예전과 같다).
         // 지도진 계정은 수강권·결제를 CRM 회원권으로 덮지 않는다(무제한). 성별·생년월일은 지도진도 빈 칸이면 채운다.
-        const patch: Record<string, unknown> = dup.is_staff === true ? {} : { ...billing };
+        const patch: Record<string, unknown> = dup.is_staff === true ? {} : changedBilling(dup, billing);
         const fillGender = gender !== null && isBlank(dup.gender);
         if (fillGender) patch.gender = gender;
         // 생년월일 — 앱 값이 비어 있을 때만(회원이 직접 넣은 값은 덮지 않는다).
@@ -145,8 +193,15 @@ Deno.serve(async (req) => {
         if (fillBirth) patch.birth_date = birth;
         if (Object.keys(patch).length > 0) {
           const { error: pErr } = await app.from("profiles").update(patch).eq("user_id", dup.user_id);
+          if (!pErr) {
+            written++;
+            // 같은 번호가 이 페이지에 또 나오면(다지점 등록) 방금 쓴 값과 비교한다
+            Object.assign(dup, patch);
+          }
           if (!pErr && fillGender) genderFilled++;
           if (!pErr && fillBirth) birthFilled++;
+        } else {
+          unchanged++;
         }
         appUserId = dup.user_id as string;
         updated++;
@@ -163,6 +218,9 @@ Deno.serve(async (req) => {
         if (gender) genderFilled++;
         if (birth) birthFilled++;
         created++;
+        // 같은 번호가 이 페이지에 또 나오면(다지점 등록) 새 계정의 지금 값과 비교한다 — 새 계정일 때만 한 번 읽는다
+        const { data: fresh } = await app.from("profiles").select(PROFILE_COLS).eq("user_id", appUserId).maybeSingle();
+        if (fresh) byPhone.set(phone, fresh as AppProfile);
       }
 
       if (appUserId && m.ranking_app_user_id !== appUserId) {
@@ -209,7 +267,7 @@ Deno.serve(async (req) => {
     // dup_skipped 는 정상 상황이므로 실패가 아니다. next_offset 은 호출자가 커서를 넘길 때 쓴다.
     return json({
       ok: true, scanned: members.length, created, updated, linked,
-      dup_skipped: dupSkipped, gender_filled: genderFilled, birth_filled: birthFilled, offset, limit,
+      dup_skipped: dupSkipped, gender_filled: genderFilled, birth_filled: birthFilled, written, unchanged, offset, limit,
       next_offset: members.length < limit ? null : offset + members.length,
       failed,
     });
