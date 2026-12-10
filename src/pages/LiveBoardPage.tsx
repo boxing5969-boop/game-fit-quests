@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import LiveBoardEmptyState from "@/components/liveBoard/LiveBoardEmptyState";
 import LiveGymRaidStrip, { type LiveRaidRow } from "@/components/liveBoard/LiveGymRaidStrip";
 import { entranceSoundReady, playEntranceSound, tryResumeEntranceSound, unlockEntranceSound } from "@/lib/entranceSound";
+import { REP_BAND, repBandText } from "@/lib/team153Band";
 import { fetchBoardSound, setBoardSound } from "@/services/seasonService";
 import LiveSpotlightStage from "@/components/liveBoard/LiveSpotlightStage";
 import LiveCompactGrid from "@/components/liveBoard/LiveCompactGrid";
@@ -175,6 +176,8 @@ interface ActiveMember {
   records?: string[];
   /** 🎨 회원이 꾸민 카드 (decoMap 에서 채운다 — board_card_deco, 2026-11-21) */
   deco?: CardDecoStyle | null;
+  /** 🥊 153 대표선수 띠 글 D-day (teamMap 에서 채운다 — board_team153, 2026-12-10) */
+  team153?: string | null;
 }
 
 /**
@@ -585,6 +588,24 @@ const LiveBoardPage = () => {
     };
   }, [decoIdsKey, decoSlot, boardRpc]);
 
+  // 🥊 153 대표선수 (2026-12-10 대표님 「사이니지에도 뜰수있도록」 · 문서 86) — 꾸민 카드와 같은 때(사람이 바뀔 때 · 5분마다) 읽는다.
+  //   board_team153 = 같은 기준(TV 열쇠 · 오늘 온 사람) + 입금 확인 · 숨기지 않은 대표선수 → 대회 날. 못 읽으면(DB 적용 전) 알던 값 그대로
+  const [teamMap, setTeamMap] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!decoIdsKey) return;
+    let alive = true;
+    void (async () => {
+      const rows = await boardRpc<{ user_id: string; event_date: string }>("board_team153", { p_user_ids: decoIdsKey.split(",") });
+      if (!alive || rows === null) return;
+      const next: Record<string, string> = {};
+      for (const r of rows) if (r.user_id && r.event_date) next[r.user_id] = String(r.event_date).slice(0, 10);
+      setTeamMap((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [decoIdsKey, decoSlot, boardRpc]);
+
   /** 앱 운동세션 + 얼굴 출석 + mock 을 합쳐 시각효과에 전달 */
   //   회원이 앱에서 고른 '카드에 보일 것'을 따른다 — 사진만이면 캐릭터를 빼고, 캐릭터만이면(캐릭터가 있을 때) 사진을 뺀다
   const combinedMembers = useMemo<ActiveMember[]>(
@@ -605,9 +626,10 @@ const LiveBoardPage = () => {
         if (birthdayIds.has(m.user_id)) next = { ...next, birthday: true, birthdayCongrats: birthdayCongrats[m.user_id] ?? 0 };
         if (recordMap[m.user_id]?.length) next = { ...next, records: recordMap[m.user_id] };
         if (decoMap[m.user_id]) next = { ...next, deco: decoMap[m.user_id] };
+        if (teamMap[m.user_id]) next = { ...next, team153: repBandText(teamMap[m.user_id]) };
         return ptIds.has(m.user_id) ? { ...next, pt: true } : next;
       }),
-    [activeMembers, checkinMembers, mockMembers, liveLevels, staffUserIds, ptIds, displayPrefMap, birthdayIds, birthdayCongrats, recordMap, decoMap],
+    [activeMembers, checkinMembers, mockMembers, liveLevels, staffUserIds, ptIds, displayPrefMap, birthdayIds, birthdayCongrats, recordMap, decoMap, teamMap],
   );
   const [popupAvatarUrl, setPopupAvatarUrl] = useState<string | null>(null);
   const [popupPartsJson, setPopupPartsJson] = useState<{ style?: string; customization?: Record<string, unknown> } | null>(null);
@@ -617,6 +639,8 @@ const LiveBoardPage = () => {
   const [popupBirthday, setPopupBirthday] = useState(false);
   /** 지금 환영 화면의 회원이 153 레코드 보유자면 기록 이름들 — 금빛 판·10초 (2026-10-19) */
   const [popupRecords, setPopupRecords] = useState<string[] | null>(null);
+  /** 🥊 지금 환영 화면의 회원이 153 대표선수면 띠 글(D-day) — 민트 · 금빛 알약 · 10초 (2026-12-10) */
+  const [popupTeam, setPopupTeam] = useState<string | null>(null);
 
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [isBranchManager, setIsBranchManager] = useState(false);
@@ -968,7 +992,7 @@ const LiveBoardPage = () => {
   const popupSeqRef = useRef(0);
   const triggerPopup = useCallback(async (event: CheckinEvent) => {
     const seq = ++popupSeqRef.current;
-    const [person, isBirthday, kidRows] = await Promise.all([
+    const [person, isBirthday, kidRows, teamRows] = await Promise.all([
       // 사진·캐릭터를 새로 읽는다 — 오늘 사진을 새로 올린 회원도 바로 (TV 전용 읽기, 실패하면 알던 값)
       fetchPeople([event.user_id]).then((m) => m?.get(event.user_id) ?? null),
       // 🎂 오늘 생일인가 — 입실 행이 들어온 뒤라 DB 가 이 회원을 '오늘 온 회원'으로 본다 (실패하면 보통 환영)
@@ -984,6 +1008,8 @@ const LiveBoardPage = () => {
       })(),
       // 👧 아이 회원(미성년 · 보호자 연결)인가 — 사진 대신 캐릭터 (2026-12-06 · board_kids, 실패하면 아이 아님)
       boardRpc<{ user_id: string }>("board_kids", { p_user_ids: [event.user_id] }),
+      // 🥊 153 대표선수인가 — 입실 행이 들어온 뒤라 '오늘 온 사람'으로 본다 (2026-12-10 · board_team153, 실패하면 보통 환영)
+      boardRpc<{ user_id: string; event_date: string }>("board_team153", { p_user_ids: [event.user_id] }),
     ]);
     if (seq !== popupSeqRef.current) return; // 그 사이 더 새 입실이 왔다
     // 시범 지점 TV 만 사진을 환영 화면에 쓴다 — 다른 지점은 어제처럼 캐릭터
@@ -1002,18 +1028,22 @@ const LiveBoardPage = () => {
     if (popupTimeoutRef.current) clearTimeout(popupTimeoutRef.current);
     if (isBirthday) setBirthdayIds((prev) => (prev.has(event.user_id) ? prev : new Set(prev).add(event.user_id)));
     const records = recordMapRef.current[event.user_id]?.length ? recordMapRef.current[event.user_id] : null;
+    const teamDate = teamRows?.find((r) => r.user_id === event.user_id)?.event_date ?? null;
+    const team = teamDate ? repBandText(String(teamDate).slice(0, 10)) : null;
     setPopupAvatarUrl(avatar);
     setPopupPartsJson(partsJson);
     setPopupSmallPhoto(look.smallPhoto);
-    // 🔔 입장음 — 지점 TV 소리를 켰을 때만 · 고른 소리가 없으면 링 벨 (2026-12-06 캐릭터 2단계)
-    if (soundOnRef.current) playEntranceSound((partsJson?.customization as { sound?: string } | undefined)?.sound);
+    // 🔔 입장음 — 지점 TV 소리를 켰을 때만 · 고른 소리가 없으면 링 벨, 153 대표선수는 팡파르 (2026-12-06 캐릭터 2단계 · 12-10)
+    const chosenSound = (partsJson?.customization as { sound?: string } | undefined)?.sound;
+    if (soundOnRef.current) playEntranceSound(chosenSound ?? (team ? "sound_fanfare" : undefined));
     setPopupBirthday(isBirthday);
     setPopupRecords(records);
+    setPopupTeam(team);
     setLatestPopup(event);
     setShowPopup(true);
     popupTimeoutRef.current = setTimeout(
       () => setShowPopup(false),
-      isBirthday ? BIRTHDAY_POPUP_MS : records ? RECORD_POPUP_MS : POPUP_MS,
+      isBirthday ? BIRTHDAY_POPUP_MS : records || team ? RECORD_POPUP_MS : POPUP_MS,
     );
   }, [fetchPeople, boardRpc, boardPhotos, branchName]);
 
@@ -1324,6 +1354,7 @@ const LiveBoardPage = () => {
     setPopupSmallPhoto(real ? real.avatar_url ?? null : sampleSmallPhoto);
     setPopupBirthday(false);
     setPopupRecords(null);
+    setPopupTeam(null);
     setLatestPopup({
       id: target.id,
       user_id: target.user_id,
@@ -1356,6 +1387,37 @@ const LiveBoardPage = () => {
     setPopupSmallPhoto(null);
     setPopupBirthday(false);
     setPopupRecords(records);
+    setPopupTeam(null);
+    setLatestPopup({
+      id: target.id,
+      user_id: target.user_id,
+      display_name_snapshot: target.name,
+      league_snapshot: target.league,
+      level_snapshot: target.level,
+      checked_in_at: new Date().toISOString(),
+    });
+    setShowPopup(true);
+    popupTimeoutRef.current = setTimeout(() => setShowPopup(false), RECORD_POPUP_MS);
+  }, [mockMembers]);
+  // 🥊 153 대표선수 입장 미리보기 (2026-12-10) — 가상 회원 카드에 대표선수 띠 + 환영 화면 민트 · 금빛 알약 · 팡파르
+  const handleMockTeam = useCallback(() => {
+    const real = mockMembers.find((m) => !m.birthday && !m.team153 && (m.avatar_url || m.partsJson));
+    const team = repBandText("2027-01-23");
+    const base: MockActiveMember = real
+      ? { ...real, startedAt: Date.now() }
+      : generateMockMember({ fresh: true, usedNames: new Set(mockMembers.map((m) => m.name)) });
+    const target: MockActiveMember = { ...base, team153: team };
+    setMockMembers((prev) => (real ? prev.map((m) => (m.id === real.id ? target : m)) : [...prev, target]));
+    unlockEntranceSound();
+    playEntranceSound("sound_fanfare");
+    if (popupTimeoutRef.current) clearTimeout(popupTimeoutRef.current);
+    popupSeqRef.current += 1; // 읽는 중이던 실제 입실 환영이 이 미리보기를 덮지 않게
+    setPopupAvatarUrl(target.avatar_url ?? null);
+    setPopupPartsJson(target.partsJson ?? null);
+    setPopupSmallPhoto(null);
+    setPopupBirthday(false);
+    setPopupRecords(null);
+    setPopupTeam(team);
     setLatestPopup({
       id: target.id,
       user_id: target.user_id,
@@ -1540,6 +1602,15 @@ const LiveBoardPage = () => {
                     <div className="flex items-center gap-3 rounded-full bg-gray-950/90 px-7 py-2.5">
                       <span className="text-3xl">🏆</span>
                       <span className="bday-gold-text text-3xl font-black tracking-[0.25em]">153 RECORD</span>
+                    </div>
+                  </div>
+                )}
+                {/* 🥊 153 대표선수 (2026-12-10 대표님 「사이니지에도 뜰수있도록」) — 민트 · 금빛 알약 '✦ 153 대표선수 · D-44', 10초 */}
+                {popupTeam && !popupBirthday && !popupRecords && (
+                  <div className="bday-pop relative z-10 rounded-full p-[2px] shadow-[0_0_40px_rgba(63,232,192,0.35)]" style={{ background: REP_BAND }}>
+                    <div className="flex items-center gap-4 rounded-full bg-gray-950/90 px-7 py-2.5">
+                      <span className="whitespace-nowrap text-3xl font-black tracking-[0.12em] text-[#f5c453]">✦ 153 대표선수</span>
+                      <span className="whitespace-nowrap text-2xl font-black text-[#3fe8c0]">{popupTeam}</span>
                     </div>
                   </div>
                 )}
@@ -2111,6 +2182,7 @@ const LiveBoardPage = () => {
           onAddMedalSamples={handleMockMedalSamples}
           onBirthdaySample={handleMockBirthday}
           onRecordSample={handleMockRecord}
+          onTeamSample={handleMockTeam}
           onCharacterSample={handleMockCharacter}
           soundOn={soundOn}
           onToggleSound={() => void handleToggleSound()}

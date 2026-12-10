@@ -31,6 +31,9 @@ import SelfChallengeFlow from "@/components/SelfChallengeFlow";
 // QR 체크인은 폐지 — 출석은 입구 얼굴 인식으로 자동 기록된다 (2026-09-02).
 import LevelUpModal from "@/components/LevelUpModal";
 import HomeSeasonCard from "@/components/home/HomeSeasonCard";
+import HomeTeam153Card from "@/components/home/HomeTeam153Card";
+import { useTeam153Me } from "@/services/team153Service";
+import { repBandText } from "@/lib/team153Band";
 import VictoryPoseHost from "@/components/character/VictoryPoseHost";
 // 단계 47 — 홈 상단 정리: 오늘 할 일 / 오삼이 한마디 (기존 컴포넌트 0 변경)
 import TodayFocusCard from "@/components/home/TodayFocusCard";
@@ -146,6 +149,12 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const checkedInToday = !!workoutToday?.checked_in;
   // 지도진(profiles.is_staff)은 리그·레벨 대신 "이름 직함님" + 챔피언 · Lv.77 로 — 승급 막대도 없다 (2026-09-22, 09-23).
   const staffCard = isStaffProfile(profile) ? { title: staffTitleLabel(profile ?? {}) } : null;
+  // 🥊 153 대표선수 — 입금 확인된 대회 출전 회원이면 내 카드 머리줄이 민트 · 금빛 띠 + D-day (2026-12-10 · 문서 86).
+  //   홈 카드 · 메뉴 칸과 같은 캐시(team153_me 한 번). ?demo=team153 이면 예시
+  const team153Demo = homeParams.get("demo") === "team153" ? ("rep" as const) : null;
+  const { data: team153Me } = useTeam153Me(!!user?.id, team153Demo);
+  const team153Band =
+    !staffCard && team153Me?.on && team153Me.entry?.status === "paid" ? repBandText(team153Me.event?.date ?? null) : null;
   const ptDemo = isPtDemo();
   // 내 라이센스의 받은 하트 수 (MY복서 카드 아래 줄) — 지도진 카드는 하트·닉네임 바꾸기가 없다
   // 내 카드가 첫 화면(/home)에도 그려지므로 두 보기 모두에서 하트 수를 읽는다 (2026-10-10)
@@ -518,6 +527,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
         masterTitle={masterDef?.title}
         // 🎨 내가 꾸민 카드 (2026-11-21 — 체육관 TV 카드와 같은 모양)
         deco={staffCard ? null : myCardDeco?.equipped ?? null}
+        rep={team153Band}
         birthday={!!myBirthday}
         birthdayCongrats={myBirthday?.congrats ?? 0}
         birthdayLine={
@@ -684,6 +694,9 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               }}
             />
           )}
+          {/* ✦ 153 대표선수단 — 대회 출전 회원(입금 확인 = 대표선수 · 입금 전 = 신청) · 코치진 · 대표선수가 있으면 다른 회원도 응원 한 줄
+              (2026-12-10 대표님 「홈화면에 도전하는 사람들 리스펙 자부심 … 대표선수단 전용 기능」 · 문서 86). 꺼져 있으면 아무것도 그리지 않는다 */}
+          <HomeTeam153Card />
           {/* 🥊 PT 수업 — PT 회원에게만: 다음 수업 · 「수업 받았어요」 · 남은 횟수 · 예약 · 취소 (2026-11-14 대표님
               「홈화면에 PT 회원님들을 위한 스케줄관리」). PT 예약을 켠 지점의 PT 회원이 아니면 아무것도 그리지 않는다 */}
           <HomePtCard />

@@ -23,9 +23,22 @@ import { FEATURES } from "@/lib/appSearch";
  * crm: 관장 · 지점장 · 본사이고 CRM 켠 지점(서버 crm_scope — 2026-11-27) ·
  * money: 돈을 보는 분 — 대표님 · 회계매니저(서버 biz_home — 2026-11-28 사업자 가계부) ·
  * ringcam: 볼 수 있는 링 카메라가 있는 분(서버 ringcam_view — 처음엔 대표님만 · 2026-12-02 「링 카메라」 칸) ·
- * ringrec: 우리 지점에 링 카메라가 있다(서버 sparvid_self_status.available — 2026-12-03 「영상 찍기」 칸)
+ * ringrec: 우리 지점에 링 카메라가 있다(서버 sparvid_self_status.available — 2026-12-03 「영상 찍기」 칸) ·
+ * team153: 153 대표선수단이 켜져 있다(서버 team153_me.on — 2026-12-10 「대표선수단」 칸 · 대회 기간에만)
  */
-export type MenuRequire = "diet" | "staff" | "office" | "dm" | "manager" | "admin" | "market" | "crm" | "money" | "ringcam" | "ringrec";
+export type MenuRequire =
+  | "diet"
+  | "staff"
+  | "office"
+  | "dm"
+  | "manager"
+  | "admin"
+  | "market"
+  | "crm"
+  | "money"
+  | "ringcam"
+  | "ringrec"
+  | "team153";
 
 export interface MenuViewer {
   diet: boolean;
@@ -44,6 +57,8 @@ export interface MenuViewer {
   ringcam?: boolean;
   /** 우리 지점에 링 카메라가 있다(영상 찍기) — 안 넘기면 꺼진 것으로 */
   ringrec?: boolean;
+  /** 153 대표선수단이 켜져 있다(대회 기간) — 안 넘기면 꺼진 것으로 */
+  team153?: boolean;
 }
 
 export const canSee = (req: MenuRequire | undefined, v: MenuViewer): boolean => !req || v[req] === true;

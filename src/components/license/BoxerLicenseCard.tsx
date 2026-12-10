@@ -36,6 +36,7 @@ import { toGlobalLevel } from "@/lib/rankLabels";
 import birthdayCake from "@/assets/birthday/cake.webp";
 import fxAurora from "@/assets/effects/fx_aurora.png";
 import { resolveDeco, stickerSrc, type CardDecoStyle } from "@/lib/cardDeco";
+import { REP_BAND, REP_INK } from "@/lib/team153Band";
 
 const RANK_LABELS: Record<string, string> = {
   white: "WHITE",
@@ -231,6 +232,9 @@ export interface BoxerLicenseCardProps {
   /** 🎨 회원이 꾸민 카드 — 테두리 · 바탕 · 스티커 · 칭호 (2026-11-21 · src/lib/cardDeco.ts). 생일 · 153 레코드 · 지도진 카드는 그 모양이 먼저.
    *  PT 프리미엄 카드는 백금 면 · 테두리는 그대로 두고 스티커 · 칭호만. 모두 멈춘 그림 · 카드 높이 그대로 */
   deco?: CardDecoStyle | null;
+  /** 🥊 153 대표선수(대회 출전 · 입금 확인 — 2026-12-10 · 문서 86) — 머리줄이 민트 · 금빛 띠 「✦ 153 대표선수」, 오른쪽에 이 글(D-day).
+   *  생일 · 153 레코드가 먼저. 꾸민 카드의 테두리 · 바탕 · 스티커는 그대로 두고 머리줄 칭호 자리만 띠로. 카드 높이 그대로 */
+  rep?: string | null;
 }
 
 const BoxerLicenseCard = ({
@@ -267,11 +271,14 @@ const BoxerLicenseCard = ({
   birthdayLine,
   record: recordProp = null,
   deco: decoProp = null,
+  rep: repProp = null,
 }: BoxerLicenseCardProps) => {
   // 지도진 카드에는 생일 연출을 하지 않는다 (회원 카드 전용)
   const birthday = birthdayProp && !staff;
   // 153 레코드 — 회원 카드, 생일이 아닐 때만
   const record = !staff && !birthday && recordProp ? recordProp : null;
+  // 153 대표선수 띠 — 회원 카드, 생일 · 153 레코드가 아닐 때만
+  const rep = !staff && !birthday && !record && repProp ? repProp : null;
   const bdayFooter =
     birthdayLine ??
     (birthdayCongrats > 0
@@ -467,6 +474,21 @@ const BoxerLicenseCard = ({
               ✦ 153 RECORD
             </span>
             <span className={`relative min-w-0 truncate font-black leading-none text-[#2a1a00] ${cfg.metaText}`}>{record}</span>
+          </div>
+        ) : rep ? (
+          // 🥊 153 대표선수 — 레코드 띠와 같은 자리 · 같은 높이, 색만 민트 → 금빛
+          <div className={`relative mb-2 flex items-center justify-between gap-2 ${cfg.licText}`} style={{ height: "1.5em" }}>
+            <span
+              aria-hidden="true"
+              className="absolute -inset-x-1.5 -inset-y-[3px] rounded-md"
+              style={{ background: REP_BAND, boxShadow: "0 0 12px hsla(160, 80%, 55%, 0.35)" }}
+            />
+            <span className="relative whitespace-nowrap font-black leading-none tracking-[0.06em]" style={{ color: REP_INK }}>
+              ✦ 153 대표선수
+            </span>
+            <span className={`relative min-w-0 truncate font-black leading-none ${cfg.metaText}`} style={{ color: REP_INK }}>
+              {rep}
+            </span>
           </div>
         ) : (
         <div className="mb-2 flex items-center justify-between">

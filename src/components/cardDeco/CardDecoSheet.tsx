@@ -47,6 +47,7 @@ const SHORT_SOURCE: Record<string, string> = {
   review_google: "구글 리뷰",
   review_daangn: "당근 리뷰",
   review_all: "리뷰 3곳 완료",
+  team153: "153 대표선수",
 };
 
 /** 꾸미기 한 칸의 작은 그림 */

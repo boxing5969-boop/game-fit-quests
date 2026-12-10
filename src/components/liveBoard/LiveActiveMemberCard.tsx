@@ -41,6 +41,8 @@ export interface LiveActiveMember {
   records?: string[];
   /** 🎨 회원이 꾸민 카드(테두리 · 바탕 · 스티커 · 칭호) — TV 는 board_card_deco 로 받는다 (2026-11-21) */
   deco?: CardDecoStyle | null;
+  /** 🥊 153 대표선수 띠 글(D-day) — TV 는 board_team153 로 받는다 (2026-12-10 · 문서 86) */
+  team153?: string | null;
 }
 
 export type LiveCardSize = "spotlight" | "medium" | "compact";
@@ -178,6 +180,7 @@ const LiveActiveMemberCard = ({
         isFresh={isFresh}
         elapsedMinutes={elapsedMinutes}
         deco={member.deco ?? null}
+        rep={member.team153 ?? null}
       />
     </Wrap>
   );

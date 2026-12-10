@@ -44,6 +44,8 @@ export interface LiveBoardTestPanelProps {
   onRecordSample?: () => void;
   /** 🥊 캐릭터 회원 입장 — 캐릭터 크게 · 사진 작게 (2026-12-06 캐릭터 1단계) */
   onCharacterSample?: () => void;
+  /** ✦ 153 대표선수 입장 — 민트 · 금빛 알약 10초 + 카드 대표선수 띠 + 팡파르 (2026-12-10) */
+  onTeamSample?: () => void;
   /** 🔔 이 지점 TV 입장음 켜짐 · 켜고 끄기 (2026-12-06 캐릭터 2단계 · set_board_sound) */
   soundOn?: boolean;
   onToggleSound?: () => void;
@@ -62,6 +64,7 @@ const LiveBoardTestPanel = ({
   onBirthdaySample,
   onRecordSample,
   onCharacterSample,
+  onTeamSample,
   soundOn,
   onToggleSound,
 }: LiveBoardTestPanelProps) => {
@@ -129,7 +132,7 @@ const LiveBoardTestPanel = ({
                 </div>
 
                 {/* 실제 회원 미리보기 — 메달·사진·캐릭터가 실제로 어떻게 보이는지 (이 기기에서만) */}
-                {(onAddReal || onAddMedalSamples || onBirthdaySample || onRecordSample || onCharacterSample) && (
+                {(onAddReal || onAddMedalSamples || onBirthdaySample || onRecordSample || onCharacterSample || onTeamSample) && (
                   <div>
                     <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400">
                       실제 모습 미리보기
@@ -178,6 +181,15 @@ const LiveBoardTestPanel = ({
                           title="캐릭터를 고른 회원이 들어온 것처럼 — 캐릭터 크게 · 사진 작게"
                         >
                           🥊 캐릭터 회원 입장
+                        </button>
+                      )}
+                      {onTeamSample && (
+                        <button
+                          onClick={onTeamSample}
+                          className="rounded-lg bg-gradient-to-r from-emerald-300/25 via-amber-300/25 to-yellow-200/25 px-2.5 py-1.5 text-xs font-black text-emerald-50 hover:from-emerald-300/40 hover:via-amber-300/40 hover:to-yellow-200/40 transition-colors"
+                          title="153 대표선수가 들어온 것처럼 — 민트 · 금빛 알약 10초 + 카드 대표선수 띠 + 팡파르"
+                        >
+                          ✦ 153 대표선수 입장
                         </button>
                       )}
                     </div>

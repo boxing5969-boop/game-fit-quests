@@ -61,6 +61,8 @@ export interface MockActiveMember {
   birthday?: boolean;
   /** 생일 축하 수 미리보기 */
   birthdayCongrats?: number;
+  /** 153 대표선수 띠 미리보기 (테스트 패널 '대표선수 입장', 2026-12-10) */
+  team153?: string | null;
 }
 
 let counter = 0;

@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261210-team153",
+    date: "2026-12-10",
+    title: "153 대표선수단이 열렸어요",
+    lines: [
+      "대회에 나가는 회원은 카드에 「153 대표선수」 띠 · 칭호가 생겨요",
+      "준비물 체크 · 일정 · 생활체육 필승 가이드를 한곳에서 봐요",
+      "새로 준비할 건 유니폼 하나 · 153은 용품으로 남기지 않아요",
+    ],
+    link: { to: "/team", label: "대표선수단 열기" },
+  },
+  {
     id: "20261210-duty-gap",
     date: "2026-12-10",
     title: "얼굴 출근이 빈 날 — 신고 · 알림을 고쳤어요",

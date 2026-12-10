@@ -27,6 +27,7 @@ import { useMarketOn } from "@/services/marketOn";
 import { useCrmOn } from "@/services/crmOn";
 import { useBizOn } from "@/services/bizOn";
 import { useRingCamOn, useRingRecOn } from "@/services/ringcamOn";
+import { useTeam153On } from "@/services/team153Service";
 import { isManagerRole } from "@/lib/rankLabels";
 import {
   MAX_FOLDER_ITEMS,
@@ -192,6 +193,8 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
   const ringcam = useRingCamOn(staff);
   // 영상 찍기 칸 — 우리 지점에 링 카메라가 있는 회원 · 코치님 (서버 sparvid_self_status · 2026-12-03 밤 대표님 「홈화면에도 · 전체 화면에도」)
   const ringrec = useRingRecOn(true);
+  // 대표선수단 칸 — 153 팀이 대회에 나가는 기간에만 (서버 team153_me.on · 2026-12-10 · 홈 카드와 같은 캐시)
+  const team153 = useTeam153On();
 
   const viewer: MenuViewer = useMemo(
     () => ({
@@ -206,8 +209,9 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
       money,
       ringcam,
       ringrec,
+      team153,
     }),
-    [diet, staff, office, dmOff, role, market, crm, money, ringcam, ringrec],
+    [diet, staff, office, dmOff, role, market, crm, money, ringcam, ringrec, team153],
   );
 
   const { layout, save } = useMenuLayout();

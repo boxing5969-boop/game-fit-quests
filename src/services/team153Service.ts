@@ -1,0 +1,229 @@
+/**
+ * 🥊 153 대표선수단 — 서버 읽기 · 쓰기 (2026-12-10 · lib/team153 · 문서 86)
+ *   team153_me(내 자리 · 처음 열면 휴대폰 번호 + 생년월일이 같은 신청을 내 계정에 잇고, 입금 확인이면 칭호를 넣는다) ·
+ *   team153_roster · team153_check_set · team153_pref_set / 운영진 team153_admin_list · team153_admin_link · team153_admin_autolink.
+ *   캐시 키 접두어 "153team". 서버에 함수가 없으면(DB 적용 전 · 옛 DB 미리보기) 꺼진 것으로 — 홈 카드 · 메뉴 칸이 조용히 안 보인다.
+ *   예시(demo)는 서버를 부르지 않는다.
+ */
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { translateError } from "@/lib/errorMessages";
+import {
+  TEAM153_DEMO_ADMIN,
+  TEAM153_DEMO_ROSTER,
+  TEAM153_OFF,
+  normalizeChecks,
+  normalizeTeam153Admin,
+  normalizeTeam153Me,
+  normalizeTeam153Roster,
+  team153Demo,
+  team153ErrorText,
+  type GearChecks,
+  type GearItemId,
+  type GearState,
+  type Team153Admin,
+  type Team153DemoKind,
+  type Team153Me,
+  type Team153Roster,
+} from "@/lib/team153";
+
+export const TEAM153_KEY = "153team";
+
+// 생성된 타입에 아직 없는 함수 — 느슨한 클라이언트로
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const sb = supabase as any;
+
+// ── 새 칭호 축하 — 서버는 처음 넣을 때 한 번만 title_now 를 준다. 홈 · 화면 어디서 받았든 볼 때까지 남겨 둔다 ──
+const NEW_TITLE_KEY = "153team:new-title";
+
+export function hasNewTeamTitle(): boolean {
+  try {
+    return window.localStorage.getItem(NEW_TITLE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function clearNewTeamTitle(): void {
+  try {
+    window.localStorage.removeItem(NEW_TITLE_KEY);
+  } catch {
+    /* 저장소가 막힌 기기 — 넘어간다 */
+  }
+}
+
+/** 내 자리 — 홈 카드 · 메뉴 칸 · 대표선수단 화면이 같은 캐시를 쓴다(요청 한 번) */
+export function useTeam153Me(enabled = true, demo: Team153DemoKind | null = null) {
+  const { user } = useAuth();
+  return useQuery<Team153Me>({
+    queryKey: [TEAM153_KEY, "me", demo ? `demo:${demo}` : (user?.id ?? "anon")],
+    enabled: demo ? true : enabled && !!user,
+    staleTime: 5 * 60_000,
+    retry: 0,
+    queryFn: async () => {
+      if (demo) return team153Demo(demo);
+      const { data, error } = await sb.rpc("team153_me", { p_event: null });
+      if (error) return TEAM153_OFF;
+      const me = normalizeTeam153Me(data);
+      if (me.titleNow) {
+        try {
+          window.localStorage.setItem(NEW_TITLE_KEY, "1");
+        } catch {
+          /* 넘어간다 */
+        }
+      }
+      return me;
+    },
+  });
+}
+
+/** 전체 메뉴 「대표선수단」 칸 — 켜져 있을 때만 */
+export const useTeam153On = (): boolean => useTeam153Me(true).data?.on === true;
+
+export function useTeam153Roster(enabled = true, demo = false) {
+  const { user } = useAuth();
+  return useQuery<Team153Roster>({
+    queryKey: [TEAM153_KEY, "roster", demo ? "demo" : (user?.id ?? "anon")],
+    enabled: demo ? true : enabled && !!user,
+    staleTime: 60_000,
+    retry: 0,
+    queryFn: async () => {
+      if (demo) return TEAM153_DEMO_ROSTER;
+      const { data, error } = await sb.rpc("team153_roster", { p_event: null });
+      if (error) throw new Error(translateError(error));
+      return normalizeTeam153Roster(data);
+    },
+  });
+}
+
+export interface Team153Result {
+  ok: boolean;
+  message: string;
+}
+
+/** 준비물 체크 — state 를 비우면 지움 · note 는 153에 맡길 때 사이즈 */
+export function useTeam153Check(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<
+    Team153Result & { checks?: GearChecks },
+    Error,
+    { item: GearItemId; state: GearState | null; note?: string | null }
+  >({
+    mutationFn: async ({ item, state, note }) => {
+      if (demo) return { ok: true, message: "저장했어요" };
+      const { data, error } = await sb.rpc("team153_check_set", {
+        p_event: null,
+        p_item: item,
+        p_state: state,
+        p_note: note ?? null,
+      });
+      if (error) throw new Error(translateError(error));
+      const o = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+      if (o.ok !== true) return { ok: false, message: team153ErrorText(String(o.error ?? "")) };
+      return { ok: true, message: "저장했어요", checks: normalizeChecks(o.checks) };
+    },
+    onMutate: ({ item, state, note }) => {
+      // 누르자마자 바뀌게 — 실패하면 다시 받아 온다
+      qc.setQueriesData<Team153Me>({ queryKey: [TEAM153_KEY, "me"] }, (old) => {
+        if (!old) return old;
+        const checks = { ...old.checks };
+        if (state) checks[item] = { state, note: note ?? null };
+        else delete checks[item];
+        return { ...old, checks };
+      });
+    },
+    onSuccess: (r) => {
+      if (r.ok && r.checks) {
+        const checks = r.checks;
+        qc.setQueriesData<Team153Me>({ queryKey: [TEAM153_KEY, "me"] }, (old) => (old ? { ...old, checks } : old));
+      } else if (!r.ok && !demo) {
+        qc.invalidateQueries({ queryKey: [TEAM153_KEY, "me"] });
+      }
+    },
+    onError: () => {
+      if (!demo) qc.invalidateQueries({ queryKey: [TEAM153_KEY, "me"] });
+    },
+  });
+}
+
+/** 명단 · TV 에서 내 이름 숨기기 */
+export function useTeam153Hide(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<Team153Result, Error, { hide: boolean }>({
+    mutationFn: async ({ hide }) => {
+      if (demo) return { ok: true, message: hide ? "숨겼어요" : "다시 보여요" };
+      const { data, error } = await sb.rpc("team153_pref_set", { p_event: null, p_hide: hide });
+      if (error) throw new Error(translateError(error));
+      const o = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+      if (o.ok !== true) return { ok: false, message: team153ErrorText(String(o.error ?? "")) };
+      return { ok: true, message: hide ? "숨겼어요" : "다시 보여요" };
+    },
+    onMutate: ({ hide }) => {
+      qc.setQueriesData<Team153Me>({ queryKey: [TEAM153_KEY, "me"] }, (old) => (old ? { ...old, hide } : old));
+    },
+    onSettled: () => {
+      if (demo) return;
+      qc.invalidateQueries({ queryKey: [TEAM153_KEY] });
+    },
+  });
+}
+
+// ── 운영진 ───────────────────────────────────────────────────
+
+export function useTeam153Admin(enabled = true, demo = false) {
+  const { user } = useAuth();
+  return useQuery<Team153Admin>({
+    queryKey: [TEAM153_KEY, "admin", demo ? "demo" : (user?.id ?? "anon")],
+    enabled: demo ? true : enabled && !!user,
+    staleTime: 30_000,
+    retry: 0,
+    queryFn: async () => {
+      if (demo) return TEAM153_DEMO_ADMIN;
+      const { data, error } = await sb.rpc("team153_admin_list", { p_event: null });
+      if (error) throw new Error(translateError(error));
+      return normalizeTeam153Admin(data);
+    },
+  });
+}
+
+/** 신청 하나를 앱 계정에 잇기 · 끊기(user = null) — 같은 휴대폰 번호 계정만 */
+export function useTeam153Link(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<Team153Result, Error, { entryId: string; userId: string | null }>({
+    mutationFn: async ({ entryId, userId }) => {
+      if (demo) return { ok: true, message: userId ? "이었어요" : "끊었어요" };
+      const { data, error } = await sb.rpc("team153_admin_link", { p_entry: entryId, p_user: userId });
+      if (error) throw new Error(translateError(error));
+      const o = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+      if (o.ok !== true) return { ok: false, message: team153ErrorText(String(o.error ?? "")) };
+      const msg = !userId ? "끊었어요" : o.title_now === true ? "이었어요 · 칭호를 보냈어요" : "이었어요";
+      return { ok: true, message: msg };
+    },
+    onSuccess: () => {
+      if (!demo) qc.invalidateQueries({ queryKey: [TEAM153_KEY] });
+    },
+  });
+}
+
+/** 같은 번호 앱 계정이 하나뿐인 신청을 한 번에 잇고, 입금 확인된 대표선수에게 칭호를 넣는다 */
+export function useTeam153AutoLink(demo = false) {
+  const qc = useQueryClient();
+  return useMutation<Team153Result, Error, void>({
+    mutationFn: async () => {
+      if (demo) return { ok: true, message: "1명을 이었어요" };
+      const { data, error } = await sb.rpc("team153_admin_autolink", { p_event: null });
+      if (error) throw new Error(translateError(error));
+      const o = (data && typeof data === "object" ? data : {}) as Record<string, unknown>;
+      if (o.ok !== true) return { ok: false, message: team153ErrorText(String(o.error ?? "")) };
+      const linked = Number(o.linked ?? 0);
+      const titles = Number(o.titles ?? 0);
+      const parts = [linked > 0 ? `${linked}명을 이었어요` : "새로 이을 신청이 없어요"];
+      if (titles > 0) parts.push(`칭호 ${titles}명`);
+      return { ok: true, message: parts.join(" · ") };
+    },
+    onSuccess: () => {
+      if (!demo) qc.invalidateQueries({ queryKey: [TEAM153_KEY] });
+    },
+  });
+}

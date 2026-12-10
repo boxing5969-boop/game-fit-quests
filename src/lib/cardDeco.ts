@@ -13,7 +13,8 @@
 import { icon3dSrc } from "@/lib/emoji3d/map";
 
 export type DecoSlot = "frame" | "skin" | "sticker" | "title";
-export type DecoSource = "free" | "review_naver" | "review_google" | "review_daangn" | "review_all";
+/** team153: 153 대표선수(대회 출전 · 입금 확인) 칭호 — 서버 _team153_grant 가 card_deco_owned 에 넣는다 (2026-12-10 · 문서 86) */
+export type DecoSource = "free" | "review_naver" | "review_google" | "review_daangn" | "review_all" | "team153";
 
 export interface DecoItem {
   id: string;
@@ -107,6 +108,8 @@ export const DECO_ITEMS: readonly DecoItem[] = [
   { id: "free_title_steady", slot: "title", name: "꾸준함이 무기", source: "free", text: "꾸준함이 무기" },
   { id: "free_title_happy", slot: "title", name: "153 건강과 행복", source: "free", text: "153 건강과 행복" },
   { id: "title_supporter", slot: "title", name: "153 서포터", source: "review_all", text: "153 서포터", textClass: "text-[#f5c453]" },
+  // 🥊 153 대표선수 — 대회에 나간 회원에게 남는 칭호(대회가 끝나도 그대로 · 서버 _team153_grant)
+  { id: "title_team153", slot: "title", name: "153 대표선수", source: "team153", text: "153 대표선수", textClass: "text-[#3fe8c0]" },
 ];
 
 const BY_ID = new Map(DECO_ITEMS.map((d) => [d.id, d]));
@@ -132,6 +135,7 @@ export const SOURCE_LABEL: Record<DecoSource, string> = {
   review_google: "구글 리뷰 미션 선물",
   review_daangn: "당근 리뷰 미션 선물",
   review_all: "리뷰 미션 모두 완료 선물",
+  team153: "153 대표선수 선물",
 };
 
 export interface CardDecoStyle {
