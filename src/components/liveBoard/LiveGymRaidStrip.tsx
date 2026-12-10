@@ -66,6 +66,9 @@ export interface LiveGymRaidStripProps {
   load?: () => Promise<RaidRow[] | null>;
 }
 
+/** 레이드 띠 다시 읽기 간격 */
+export const RAID_REFRESH_MS = 2 * 60_000;
+
 const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp }: LiveGymRaidStripProps) => {
   const [raids, setRaids] = useState<RaidRow[]>([]);
   const loadRef = useRef(loadProp);
@@ -100,7 +103,8 @@ const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp }: Li
     };
 
     void load();
-    const t = setInterval(() => void load(), 30_000);
+    // 2분마다 (2026-12-11 DB 5단계 ① — 예전 30초) · 보스 진행은 5분 예약 작업이 올리므로 30초 읽기는 같은 값만 받았다.
+    const t = setInterval(() => void load(), RAID_REFRESH_MS);
     return () => clearInterval(t);
   }, [branchName]);
 

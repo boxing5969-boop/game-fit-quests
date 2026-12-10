@@ -50,6 +50,14 @@ const POPUP_MS = 7000;
 const BIRTHDAY_POPUP_MS = 12000;
 /** 153 레코드(최초 기록) 보유자 입장 환영 — 금빛 판 10초 (2026-10-19 대표님 "가 적용시켜주고 10초정도") */
 const RECORD_POPUP_MS = 10000;
+/** TV 요청 줄이기 (2026-12-11 DB 5단계 ① · 문서 85) — 60분 넘은 운동 자동 종료는 5분에 한 번은 꼭 */
+const STALE_END_EVERY_MS = 5 * 60_000;
+/** end_stale_sessions 가 끝내는 기준과 같은 60분 — 이보다 오래된 세션이 보이면 그 자리에서 끝내고 다시 읽는다 */
+const STALE_SESSION_MS = 60 * 60_000;
+/** 같은 오늘 명단의 지금 레벨은 5분에 한 번만 다시 묻는다 */
+const LIVE_LEVELS_REFRESH_MS = 5 * 60_000;
+/** 근무 중 코치 다시 읽기 (예전 1분) — 코치 출근 이벤트는 실시간으로 바로 읽는다 */
+const ON_DUTY_REFRESH_MS = 2 * 60_000;
 
 const RANK_COLORS: Record<string, string> = {
   white: "border-gray-400 bg-gray-200 text-gray-900",
@@ -281,19 +289,26 @@ const LiveBoardPage = () => {
    *   get_board_member_levels(한 번에 50명)로 오늘 명단을 읽을 때마다(1분마다) 다시 읽어 카드에 덮어쓴다.
    */
   const [liveLevels, setLiveLevels] = useState<Record<string, { league: string; level: number }>>({});
+  // 같은 명단이면 5분에 한 번만 다시 묻는다 (2026-12-11 DB 5단계 ① — 예전엔 1분마다 TV 2대가 함께 불러 하루 2,153번).
+  //   새 회원이 오면 명단이 바뀌어 바로 묻고, 출석 직후 자동 승급은 checkLevelUpSoon 이 그 회원만 따로 덮어쓴다.
+  const liveLevelsReadRef = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const loadLiveLevels = useCallback(async (ids: string[]) => {
     if (!branchName || ids.length === 0) return;
+    const key = [...ids].sort().join(",");
+    if (liveLevelsReadRef.current.key === key && Date.now() - liveLevelsReadRef.current.at < LIVE_LEVELS_REFRESH_MS) return;
     const got: Record<string, { league: string; level: number }> = {};
+    let ok = true;
     for (let i = 0; i < ids.length; i += 50) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase.rpc as any)("get_board_member_levels", {
         p_branch: branchName, p_user_ids: ids.slice(i, i + 50),
       });
-      if (error || !Array.isArray(data)) break; // 실패하면 그전 값을 그대로 둔다
+      if (error || !Array.isArray(data)) { ok = false; break; } // 실패하면 그전 값을 그대로 두고 다음 차례에 다시
       for (const r of data as { user_id: string; current_rank: string | null; current_level: number | null }[]) {
         if (r.current_level) got[r.user_id] = { league: r.current_rank || "white", level: r.current_level };
       }
     }
+    if (ok) liveLevelsReadRef.current = { key, at: Date.now() };
     setLiveLevels((prev) => {
       const changed = Object.entries(got).some(([id, v]) => prev[id]?.level !== v.level || prev[id]?.league !== v.league);
       return changed ? { ...prev, ...got } : prev;
@@ -739,18 +754,34 @@ const LiveBoardPage = () => {
     })();
   }, [branchCode]);
 
+  /** 마지막으로 60분 넘은 운동을 끝낸 시각 (0 = 화면을 켜고 아직 안 함 → 첫 읽기에서 바로) */
+  const staleEndAtRef = useRef(0);
   // Load active sessions — only status='active', use attendance_logs as fallback for display data
   const loadActivitySessions = useCallback(async () => {
     if (!branchName) return;
 
     // Auto-end stale sessions (>60 minutes old)
     // ⚠️ RPC 경유 — 직접 UPDATE 는 RLS(본인·super_admin만)에 걸려 비로그인 TV 에서 0행 무음 실패했다.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (supabase.rpc as any)("end_stale_sessions", { _branch_name: branchName });
+    // 2026-12-11 DB 5단계 ①: 예전엔 읽을 때마다(1분 · TV 2대) 불러 하루 2,108번 → 5분에 한 번은 꼭,
+    //   그 사이엔 60분 넘은 세션이 보일 때만 끝내고 다시 읽는다. 끝낼지는 늘 DB 시계가 정한다(화면은 예전과 같다).
+    const endStale = async () => {
+      staleEndAtRef.current = Date.now();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await (supabase.rpc as any)("end_stale_sessions", { _branch_name: branchName });
+    };
+    if (Date.now() - staleEndAtRef.current >= STALE_END_EVERY_MS) await endStale();
 
     // TV 전용 읽기 — 실패하면 그전 화면 그대로 (예전엔 읽기 실패에도 '운동 중 0명'으로 지웠다)
-    const activeSessions = await boardRpc<{ id: string; user_id: string; started_at: string }>("board_active_sessions", {});
+    type ActiveSessionRow = { id: string; user_id: string; started_at: string };
+    let activeSessions = await boardRpc<ActiveSessionRow>("board_active_sessions", {});
     if (activeSessions === null) return;
+    const staleCut = Date.now() - STALE_SESSION_MS;
+    if (activeSessions.some((s) => Date.parse(s.started_at) < staleCut)) {
+      await endStale();
+      const again = await boardRpc<ActiveSessionRow>("board_active_sessions", {});
+      if (again === null) return;
+      activeSessions = again;
+    }
     if (activeSessions.length === 0) {
       setActiveMembers([]);
       return;
@@ -960,9 +991,10 @@ const LiveBoardPage = () => {
   useEffect(() => { loadToday(); loadHall(); loadActivitySessions(); loadOnDutyStaff(); }, [loadToday, loadHall, loadActivitySessions, loadOnDutyStaff]);
 
   // 근무중 판정은 시간이 지나면 바뀐다(코치 4시간 · 근무 시간표). 페이지 자동 새로고침은
-  // 20분 주기라 그 사이를 1분마다 메운다 — 앱 계정 없는 코치의 첫 등장도 여기서 잡힌다.
+  // 20분 주기라 그 사이를 2분마다 메운다 — 앱 계정 없는 코치의 첫 등장도 여기서 잡힌다.
+  // (2026-12-11 DB 5단계 ①: 1분 → 2분. 코치 출근 이벤트가 오면 실시간으로 바로 다시 읽는 것은 그대로)
   useEffect(() => {
-    const t = setInterval(() => { void loadOnDutyStaff(); }, 60_000);
+    const t = setInterval(() => { void loadOnDutyStaff(); }, ON_DUTY_REFRESH_MS);
     return () => clearInterval(t);
   }, [loadOnDutyStaff]);
 
