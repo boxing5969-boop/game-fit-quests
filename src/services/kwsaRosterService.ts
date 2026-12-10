@@ -1,7 +1,8 @@
 /**
  * 🤝 진흥회 신청자 관리 — 서버 부르기 (2026-12-08 대표님 「운영리포트에 생활체육진흥회사람들 신청했을때 링크 보내는 메뉴 … 총 20명 까지」
  *    · 「mou 패키지 … 브로제이에 자동으로 입력 해주는 기능도 같이 앱에」 · docs/features/80)
- *   Edge Function kwsa-roster — list · add · add_many(카톡 명단 한 번에 · 12/09) · check · send · auto_send · remove · broj_resolve · reg_resolve.
+ *   Edge Function kwsa-roster — list · add · add_many(카톡 명단 한 번에 · 12/09) · check · send · auto_send · remove · broj_resolve · reg_resolve
+ *   · photo_ask(코치 확인 사진 부탁 알림 · 12/10).
  *   누가 쓸 수 있는지(대표님 · 관리자 · 선릉 지점장)는 서버가 정한다. 바꾸는 요청은 새 명단을 같이 돌려준다.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -40,7 +41,8 @@ export type KwsaAction =
   | { action: "auto_send"; phone: string; on: boolean }
   | { action: "remove"; phone: string }
   | { action: "broj_resolve"; phone: string; order_id: string }
-  | { action: "reg_resolve"; phone: string };
+  | { action: "reg_resolve"; phone: string }
+  | { action: "photo_ask"; phone: string };
 
 /** 넣기 전 확인(한 번에 넣기 미리보기) — 이미 명단 · 기존 회원 · 앱 계정. 명단 캐시는 건드리지 않는다 */
 export const useKwsaCheck = () =>

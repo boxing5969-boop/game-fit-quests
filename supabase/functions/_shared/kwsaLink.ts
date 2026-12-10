@@ -134,6 +134,35 @@ export type LinkStatus = "queued" | "sent" | "failed" | "cancelled";
 /** none: 브로제이 기록 없음 · os: 브로제이 → 153OS 까지 옴(앱 계정 만드는 중 · 30분 안) · ok: 앱 계정까지 연결 */
 export type BrojStep = "none" | "os" | "ok";
 export type DoorStep = "none" | "received" | "done" | "withdraw";
+/**
+ * 코치 확인 사진 (2026-12-10 대표님 「진행회 회원 목록에 업로드한 사진도 확인할수있게」 · 문서 80 · 66)
+ *   member_coach_photos · 비공개 저장소 coach-photos/<회원>/face.jpg — 회원이 얼굴 등록 때 직접 남겼거나(self)
+ *   데스크 폰에서 동의를 누르고 찍은 것(staff). 얼굴 출석 등록 자체는 사진을 남기지 않는다(특징값만).
+ */
+export interface KwsaPhoto {
+  /** 앱 회원 id — 「여기서 찍기」 창이 쓴다. 앱 계정이 없으면 null */
+  member: string | null;
+  /** 저장소 경로 — 사진이 없으면 null */
+  path: string | null;
+  by: "self" | "staff" | null;
+  at: string | null;
+  /** 마지막 「사진 부탁」 알림 */
+  asked_at: string | null;
+}
+/** 「사진 부탁」 알림 — 누르면 수강권 화면 얼굴 출석 카드(코치 확인 사진 줄) */
+export const PHOTO_ASK_LINK = "/membership?photo=1";
+export const PHOTO_ASK_TITLE = "📷 코치님 확인 사진을 남겨 주세요";
+export const PHOTO_ASK_BODY =
+  "수강권 화면 얼굴 출석 카드에서 한 장만 찍으면 돼요. 우리 지점 코치님만 보고, 얼굴을 기억해 이름을 불러 드리려고 써요. 출입문 사진도 같이 보낼 수 있어요.";
+/** 같은 분께 다시 부탁할 수 있기까지(시간) */
+export const PHOTO_ASK_GAP_H = 20;
+/** 사진 부탁을 보낼 수 있나 — 앱에 가입했고 · 사진이 없고 · 마지막 부탁에서 20시간이 지났을 때 */
+export function canAskPhoto(r: { joined: boolean; photo: KwsaPhoto }, now: Date): boolean {
+  if (!r.joined || !r.photo.member || r.photo.path) return false;
+  if (!r.photo.asked_at) return true;
+  const t = new Date(r.photo.asked_at).getTime();
+  return !Number.isFinite(t) || now.getTime() - t >= PHOTO_ASK_GAP_H * 3600_000;
+}
 /** 앱 결제 → 브로제이 자동 입력 결과(broj_entries · 문서 82) — src/lib/brojEntry.ts BrojEntryLite 와 같은 모양 */
 export interface KwsaBrojEntry {
   status: "done" | "skipped" | "desk" | "failed";
@@ -188,6 +217,8 @@ export interface KwsaRow {
   joined: boolean;
   face: boolean;
   door: DoorStep;
+  /** 코치 확인 사진 · 사진 부탁 알림 (12/10) */
+  photo: KwsaPhoto;
   /** MOU 용품 결제(브로제이 입력 상태 포함) */
   mou: KwsaMou[];
 }

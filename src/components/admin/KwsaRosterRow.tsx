@@ -2,17 +2,26 @@
  * 🤝 진흥회 신청자 한 사람 — 누르면 펼쳐진다 (2026-12-08 · docs/features/80)
  *   접힘: 이름 · 번호 · 진행 6칸(브로제이 → 링크 문자 → 앱 가입 → 얼굴 출석 → 출입문 사진 → MOU 용품)
  *   펼침: 칸마다 말로 + 브로제이 3개월 등록(로봇) · MOU 용품 결제의 브로제이 자동 입력 상태(문서 82 로봇) + 단추(링크 보내기 · 글 복사 · 자동 · 빼기)
+ *   왼쪽 동그라미 = 코치 확인 사진(누르면 크게) · 펼치면 「여기서 찍기」(지도자 홈 사진 창 그대로) · 「사진 부탁 보내기」(앱 알림)
+ *   (2026-12-10 대표님 「진행회 회원 목록에 업로드한 사진도 확인할수있게」 — 얼굴 출석 등록은 사진을 남기지 않는다)
  */
 import { useState } from "react";
-import { ChevronDown, Copy, Loader2, Send } from "lucide-react";
+import { createPortal } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { BellRing, Camera, ChevronDown, Copy, Loader2, Send, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { BROJ_RUN_TIMES, brojEntryView, brojWhen, type BrojTone } from "@/lib/brojEntry";
-import type { KwsaAction } from "@/services/kwsaRosterService";
+import { KWSA_ROSTER_KEY, type KwsaAction } from "@/services/kwsaRosterService";
+import LeaderPhotoSheet from "@/components/leader/LeaderPhotoSheet";
 import {
-  KWSA_BRANCH, buildLinkSms, canRemove, canSend, fmtPhone, koDate, mouNeedsDesk, programEnd, sendWhenKo, shortDate,
-  type KwsaMou, type KwsaRow,
+  KWSA_BRANCH, buildLinkSms, canAskPhoto, canRemove, canSend, fmtPhone, koDate, mouNeedsDesk, programEnd, sendWhenKo, shortDate,
+  type KwsaMou, type KwsaPhoto, type KwsaRow,
 } from "../../../supabase/functions/_shared/kwsaLink.ts";
+
+/** 옛 서버 답(사진 칸 없음)이어도 깨지지 않게 */
+const NO_PHOTO: KwsaPhoto = { member: null, path: null, by: null, at: null, asked_at: null };
+const photoOf = (r: KwsaRow): KwsaPhoto => r.photo ?? NO_PHOTO;
 
 const TONE: Record<BrojTone, string> = {
   ok: "border-primary/30 bg-primary/10 text-primary",
@@ -83,6 +92,19 @@ export function rowSteps(r: KwsaRow): Step[] {
   };
   s.push(door[r.door]);
 
+  const ph = photoOf(r);
+  s.push(ph.path
+    ? {
+        key: "photo", label: "사진 ✓", tone: "ok",
+        detail: `코치 확인 사진 있음 · ${ph.by === "self" ? "회원님이 직접 남김" : "데스크에서 찍음"}${ph.at ? ` · ${brojWhen(ph.at)}` : ""}`,
+      }
+    : {
+        key: "photo", label: "사진 없음", tone: "muted",
+        detail: r.face
+          ? "얼굴 출석은 사진을 남기지 않아요(특징값만) — 코치 확인 사진을 따로 남겨야 여기 보여요"
+          : "코치 확인 사진이 아직 없어요",
+      });
+
   const paid = r.mou.filter((m) => m.status === "paid");
   if (r.mou.some(mouNeedsDesk)) s.push({ key: "mou", label: "용품 · 데스크 확인", tone: "warn", detail: "" });
   else if (paid.some((m) => mouView(m)?.tone === "wait")) s.push({ key: "mou", label: "용품 · 브로제이 대기", tone: "wait", detail: "" });
@@ -91,11 +113,18 @@ export function rowSteps(r: KwsaRow): Step[] {
   return s;
 }
 
-const KwsaRosterRow = ({ row, busy, onAction }: { row: KwsaRow; busy: boolean; onAction: (a: KwsaAction) => void }) => {
+const KwsaRosterRow = ({ row, busy, onAction, photoUrl = null }: {
+  row: KwsaRow; busy: boolean; onAction: (a: KwsaAction) => void; photoUrl?: string | null;
+}) => {
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [sure, setSure] = useState(false);
+  const [zoom, setZoom] = useState(false);
+  const [shoot, setShoot] = useState(false);
   const steps = rowSteps(row);
   const end = programEnd(row.start_date);
+  const ph = photoOf(row);
+  const askOk = canAskPhoto({ joined: row.joined, photo: ph }, new Date());
 
   const copy = async () => {
     try {
@@ -108,18 +137,65 @@ const KwsaRosterRow = ({ row, busy, onAction }: { row: KwsaRow; busy: boolean; o
 
   return (
     <li className="rounded-2xl border border-border bg-card">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="w-full px-4 py-3 text-left">
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-body font-black text-foreground">{row.name}</span>
-          <span className="shrink-0 text-label tabular-nums text-muted-foreground">{fmtPhone(row.phone)}</span>
-          <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
-        </span>
-        <span className="mt-2 flex flex-wrap gap-1">
-          {steps.map((s) => (
-            <span key={s.key} className={cn("rounded-full border px-2 py-0.5 text-micro font-bold", TONE[s.tone])}>{s.label}</span>
-          ))}
-        </span>
-      </button>
+      <div className="flex items-start gap-3 px-4 py-3">
+        <button
+          type="button"
+          onClick={() => (photoUrl ? setZoom(true) : setOpen(true))}
+          aria-label={photoUrl ? `${row.name}님 사진 크게 보기` : `${row.name}님 사진 없음`}
+          className={cn(
+            "mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border bg-secondary active:scale-95",
+            ph.path ? "border-primary/40" : "border-dashed border-border",
+          )}
+        >
+          {photoUrl ? (
+            <img src={photoUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+          ) : ph.path ? (
+            <span className="h-full w-full animate-pulse bg-muted" aria-hidden />
+          ) : (
+            <UserRound className="h-6 w-6 text-muted-foreground" aria-hidden />
+          )}
+        </button>
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="min-w-0 flex-1 text-left">
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-body font-black text-foreground">{row.name}</span>
+            <span className="shrink-0 text-label tabular-nums text-muted-foreground">{fmtPhone(row.phone)}</span>
+            <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+          </span>
+          <span className="mt-2 flex flex-wrap gap-1">
+            {steps.map((s) => (
+              <span key={s.key} className={cn("rounded-full border px-2 py-0.5 text-micro font-bold", TONE[s.tone])}>{s.label}</span>
+            ))}
+          </span>
+        </button>
+      </div>
+
+      {zoom && photoUrl && createPortal(
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${row.name}님 사진`}
+          onClick={(e) => { e.stopPropagation(); setZoom(false); }}
+          className="fixed inset-0 z-[130] flex flex-col items-center justify-center bg-black/80 p-6"
+        >
+          <img src={photoUrl} alt={`${row.name}님 코치 확인 사진`} className="aspect-square w-full max-w-sm rounded-3xl object-cover" />
+          <p className="mt-4 text-body font-black text-white">{row.name}</p>
+          <p className="mt-1 text-label text-white/70">우리 지점 지도진만 봐요 · 누르면 닫혀요</p>
+        </div>,
+        document.body,
+      )}
+
+      {ph.member && (
+        <LeaderPhotoSheet
+          open={shoot}
+          onOpenChange={(v) => {
+            setShoot(v);
+            if (!v) void qc.invalidateQueries({ queryKey: KWSA_ROSTER_KEY });
+          }}
+          target={{ userId: ph.member, name: row.name, photoPath: ph.path }}
+          photoUrl={photoUrl}
+          layer="z-[130]"
+        />
+      )}
 
       {open && (
         <div className="space-y-3 border-t border-border px-4 pb-4 pt-3">
@@ -135,6 +211,38 @@ const KwsaRosterRow = ({ row, busy, onAction }: { row: KwsaRow; busy: boolean; o
               <li key={s.key} className={cn("text-label", TEXT[s.tone])}>· {s.detail}</li>
             ))}
           </ul>
+
+          {ph.member && (
+            <div className="space-y-2 rounded-xl bg-secondary/60 p-3">
+              <p className="text-label font-bold text-foreground">코치 확인 사진</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShoot(true)}
+                  className="flex items-center gap-1.5 rounded-xl bg-foreground px-3 py-2 text-label font-bold text-background active:scale-95"
+                >
+                  <Camera className="h-4 w-4" /> {ph.path ? "다시 찍기 · 빼기" : "여기서 찍기"}
+                </button>
+                {!ph.path && row.joined && askOk && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onAction({ action: "photo_ask", phone: row.phone })}
+                    className="flex items-center gap-1.5 rounded-xl border border-border bg-card px-3 py-2 text-label font-bold text-foreground active:scale-95 disabled:opacity-50"
+                  >
+                    <BellRing className="h-4 w-4" /> {ph.asked_at ? "다시 부탁 보내기" : "사진 부탁 보내기"}
+                  </button>
+                )}
+              </div>
+              <p className="text-micro leading-relaxed text-muted-foreground">
+                {ph.path
+                  ? "회원님 얼굴을 기억해 이름을 불러 드리려고 남긴 사진이에요. 우리 지점 지도진만 봐요."
+                  : row.joined
+                    ? `여기서 찍기: 회원님이 이 폰에서 동의를 읽고 누르면 바로 한 장 · 사진 부탁: 회원님 앱에 알림이 가요${ph.asked_at ? ` (지난 부탁 ${brojWhen(ph.asked_at)}${askOk ? "" : " · 20시간 뒤 다시"})` : ""}`
+                    : "여기서 찍기: 회원님이 이 폰에서 동의를 읽고 누르면 바로 한 장 · 앱에 가입하면 사진 부탁 알림도 보낼 수 있어요"}
+              </p>
+            </div>
+          )}
 
           {row.broj === "none" && (row.reg?.status === "desk" || row.reg?.status === "failed") && (
             <button

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { COACH_PHOTO_CONSENT_LINES } from "@/lib/leaderHome";
+import { cn } from "@/lib/utils";
 import { useRemoveCoachPhoto, useSaveCoachPhoto } from "@/services/leaderHomeService";
 
 export interface LeaderPhotoTarget {
@@ -23,9 +24,11 @@ interface Props {
   onOpenChange: (v: boolean) => void;
   target: LeaderPhotoTarget | null;
   photoUrl?: string | null;
+  /** 다른 창 위에서 열 때 층(예: 진흥회 명단 z-[120] 위 → "z-[130]") */
+  layer?: string;
 }
 
-const LeaderPhotoSheet = ({ open, onOpenChange, target, photoUrl }: Props) => {
+const LeaderPhotoSheet = ({ open, onOpenChange, target, photoUrl, layer }: Props) => {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -82,7 +85,7 @@ const LeaderPhotoSheet = ({ open, onOpenChange, target, photoUrl }: Props) => {
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="max-h-[92dvh]">
+      <DrawerContent className={cn("max-h-[92dvh]", layer)} overlayClassName={layer}>
         <DrawerHeader className="text-left">
           <DrawerTitle className="text-heading font-black">{target.name}님 사진 남기기</DrawerTitle>
           <DrawerDescription className="text-label">회원님께 휴대폰을 보여 드리고 직접 읽고 누르시게 해 주세요</DrawerDescription>

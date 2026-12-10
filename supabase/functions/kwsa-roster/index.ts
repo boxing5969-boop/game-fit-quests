@@ -2,7 +2,9 @@
 // 관리하자 앞으로 추가 신청자들이 계속있을것같아 총 20명 까지」 → 계획 「이대로 진행」 · 볼 수 있는 사람: 대표님 · 관리자 · 선릉 지점장).
 //
 // 회원관리 「진흥회」 창(src/components/admin/KwsaRoster*.tsx)과 30분 크론(kwsa-roster-auto)이 부른다. POST { action, … }
-//   list   : 명단 + 사람마다 진행(브로제이 · 링크 문자 · 앱 가입 · 얼굴 출석 · 출입문 사진 · MOU 용품) + 정원
+//   list   : 명단 + 사람마다 진행(브로제이 · 링크 문자 · 앱 가입 · 얼굴 출석 · 출입문 사진 · MOU 용품 · 코치 확인 사진) + 정원
+//   photo_ask : { phone } — 「사진 부탁」 앱 알림(코치 확인 사진 · 누르면 수강권 화면 /membership?photo=1) · 가입한 분 · 사진 없을 때 · 20시간에 한 번
+//            (2026-12-10 대표님 「진행회 회원 목록에 업로드한 사진도 확인할수있게」 — 사진은 화면이 서명 주소로 본다: 저장소 규칙 can_access_coach_photo)
 //   add    : { name, phone, gender(남성 · 여성), birth_date?, start_date, note?, auto_send? } → promo_roster. 정원(20)은 DB 트리거가 막는다(ROSTER_FULL).
 //            브로제이 3개월 등록은 「브로제이 자동 입력」 로봇이 kwsa_broj_pending 으로 받아 넣는다(대표님 12/08 10:45 「붙히자」 · 신규 등록에 성별 필수).
 //            자동 보내기가 켜져 있고 이미 앱 계정까지 있으면 바로 보낸다.
@@ -23,8 +25,8 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-  KWSA_BRANCH, KWSA_CAMPAIGN, buildLinkSms, canRemove, cleanName, coversProgram, fmtPhone, isDaytime, isGender, isIsoDay,
-  isMobile, kstDay, linkFromOs, linkSmsTitle, nextSendAt, normPhone, sendWhenKo,
+  KWSA_BRANCH, KWSA_CAMPAIGN, PHOTO_ASK_BODY, PHOTO_ASK_LINK, PHOTO_ASK_TITLE, buildLinkSms, canAskPhoto, canRemove, cleanName,
+  coversProgram, fmtPhone, isDaytime, isGender, isIsoDay, isMobile, kstDay, linkFromOs, linkSmsTitle, nextSendAt, normPhone, sendWhenKo,
   type DoorStep, type KwsaAddResult, type KwsaBrojEntry, type KwsaCheck, type KwsaList, type KwsaMou, type KwsaReg, type KwsaRow,
   type LinkStatus,
 } from "../_shared/kwsaLink.ts";
@@ -105,6 +107,20 @@ async function loadRows({ app, os }: Ctx): Promise<Loaded[]> {
   }
   const door = new Map<string, DoorStep>();
   const mou = new Map<string, KwsaMou[]>();
+  // 코치 확인 사진(member_coach_photos · 12/10) + 마지막 「사진 부탁」 알림
+  const photo = new Map<string, { path: string; by: string | null; at: string | null }>();
+  const asked = new Map<string, string>();
+  if (uids.length) {
+    const { data: cps } = await app.from("member_coach_photos")
+      .select("user_id, path, taken_by, updated_at").in("user_id", uids).is("removed_at", null);
+    for (const c of cps ?? []) {
+      if (c.path) photo.set(String(c.user_id), { path: String(c.path), by: c.taken_by ? String(c.taken_by) : null, at: c.updated_at ?? null });
+    }
+    const { data: asks } = await app.from("notifications")
+      .select("user_id, created_at").in("user_id", uids).eq("link", PHOTO_ASK_LINK)
+      .order("created_at", { ascending: false }).limit(200);
+    for (const a of asks ?? []) if (!asked.has(String(a.user_id))) asked.set(String(a.user_id), String(a.created_at));
+  }
   if (uids.length) {
     const { data: photos } = await app.from("broj_face_photos")
       .select("user_id, sent_at, uploaded_at, withdraw_requested_at").in("user_id", uids);
@@ -176,6 +192,13 @@ async function loadRows({ app, os }: Ctx): Promise<Loaded[]> {
       joined: p?.must_change_credentials === false,
       face: !!osMemberId && faced.has(osMemberId),
       door: uid ? (door.get(uid) ?? "none") : "none",
+      photo: {
+        member: uid,
+        path: uid ? (photo.get(uid)?.path ?? null) : null,
+        by: uid && photo.has(uid) ? (photo.get(uid)!.by === uid ? "self" : "staff") : null,
+        at: uid ? (photo.get(uid)?.at ?? null) : null,
+        asked_at: uid ? (asked.get(uid) ?? null) : null,
+      },
       mou: uid ? (mou.get(uid) ?? []) : [],
       uid, osMemberId, link_msg_id: r.link_msg_id ?? null, link_sending_at: r.link_sending_at ?? null,
     } as Loaded;
@@ -396,6 +419,15 @@ Deno.serve(async (req) => {
       if (!res.ok) return json({ ...res, list: await buildList(ctx, rows) });
       const message = `가입 링크 문자를 예약했어요 · ${sendWhenKo(res.at ? new Date(res.at) : ctx.now, ctx.now)} 가요`;
       return json({ ok: true, message, list: await buildList(ctx) });
+    }
+    if (action === "photo_ask") {
+      // 코치 확인 사진 부탁 — 앱 알림(+ 휴대폰 알림) 한 통 · 같은 분께 20시간에 한 번 (12/10)
+      if (!r.uid || !r.joined) return fail("NOT_JOINED", "앱에 가입한 분께만 보낼 수 있어요");
+      if (r.photo.path) return fail("HAS_PHOTO", "이미 코치 확인 사진이 있어요");
+      if (!canAskPhoto(r, ctx.now)) return fail("TOO_SOON", "오늘 이미 부탁을 보냈어요 · 내일 다시 보낼 수 있어요");
+      const { error } = await app.from("notifications").insert({ user_id: r.uid, title: PHOTO_ASK_TITLE, body: PHOTO_ASK_BODY, link: PHOTO_ASK_LINK });
+      if (error) return fail("ASK_FAILED", "알림을 보내지 못했어요: " + error.message);
+      return json({ ok: true, message: `${r.name}님께 사진 부탁 알림을 보냈어요`, list: await buildList(ctx) });
     }
     if (action === "auto_send") {
       const on = body?.on === true;

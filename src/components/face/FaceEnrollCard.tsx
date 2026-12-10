@@ -5,7 +5,7 @@
  *   선릉역점 회원은 출입문(브로제이) 사진 줄이 더 붙는다 — 아직 · 받음(등록 중) · 등록 끝 · 삭제 요청 (진흥회 2026-12-07 · 선릉 전체 12-08 · 문서 80 · 82).
  *   지도자 홈을 켠 지점 회원은 코치 확인 사진 줄 — 있음(빼기) · 없음(남기기) (2026-12-10 · 문서 66).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, DoorOpen, ScanFace, UserRound } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +19,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
 // highlightTitle — 결제 없이 가입한 진흥회 회원(?kwsa=1)은 「결제 완료」 대신 이 글 (2026-12-07)
-const FaceEnrollCard = ({ highlight = false, highlightTitle }: { highlight?: boolean; highlightTitle?: string }) => {
+// askPhoto — 「사진 부탁」 알림을 누르고 들어옴(?photo=1 · 진흥회 명단 · 12/10): 카드로 내려 주고 코치 확인 사진 줄을 강조
+const FaceEnrollCard = ({ highlight = false, highlightTitle, askPhoto = false }: { highlight?: boolean; highlightTitle?: string; askPhoto?: boolean }) => {
   const qc = useQueryClient();
   const { data: s } = useFaceEnrollStatus();
   const { data: bs } = useBrojPhotoStatus();
@@ -28,6 +29,13 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle }: { highlight?: boo
   const [open, setOpen] = useState<false | "face" | "broj" | "coach">(false);
   const [askOff, setAskOff] = useState(false);
   const [busy, setBusy] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const ready = !!s && showFaceCard(s);
+  useEffect(() => {
+    if (!askPhoto || !ready) return;
+    const t = setTimeout(() => boxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 300);
+    return () => clearTimeout(t);
+  }, [askPhoto, ready]);
 
   if (!s || !showFaceCard(s)) return null;
   const broj = !!bs?.eligible && !s.minor;
@@ -77,7 +85,13 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle }: { highlight?: boo
 
   return (
     <>
-      <div className={cn("rounded-2xl border bg-card p-4", highlight && (!s.enrolled || (broj && bst === "none")) ? "border-primary/50 bg-primary/5" : "border-border")}>
+      <div
+        ref={boxRef}
+        className={cn(
+          "rounded-2xl border bg-card p-4",
+          (highlight && (!s.enrolled || (broj && bst === "none"))) || (askPhoto && coach && !cp?.has) ? "border-primary/50 bg-primary/5" : "border-border",
+        )}
+      >
         <div className="flex items-start gap-3">
           <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10">
             <ScanFace className="h-5 w-5 text-primary" aria-hidden />
@@ -146,7 +160,7 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle }: { highlight?: boo
         )}
 
         {coach && (
-          <div className="mt-3 rounded-xl border border-border bg-background px-3 py-2.5">
+          <div className={cn("mt-3 rounded-xl border bg-background px-3 py-2.5", askPhoto && !cp?.has ? "border-primary ring-2 ring-primary/20" : "border-border")}>
             <p className="flex items-start gap-1.5 text-label font-bold leading-snug text-foreground">
               {cp?.has ? (
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />

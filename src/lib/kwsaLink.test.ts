@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  addMonths, buildLinkSms, canRemove, canSend, cleanName, coversProgram, defaultStart, fmtPhone, isDaytime, isMobile,
+  PHOTO_ASK_BODY, PHOTO_ASK_LINK, PHOTO_ASK_TITLE, addMonths, buildLinkSms, canAskPhoto, canRemove, canSend, cleanName, coversProgram, defaultStart, fmtPhone, isDaytime, isMobile,
   hourKo, isGender, koDate, linkFromOs, linkSmsTitle, maskName, memberStatusKo, mouNeedsDesk, nextSendAt, normPhone, parseBirth,
   parseRosterPaste, pasteNote, pasteSelectable, pasteState, programEnd, regNeedsDesk, rosterTodo, sendWhenKo, todoLine,
-  type KwsaMou, type KwsaReg, type KwsaRow,
+  type KwsaMou, type KwsaPhoto, type KwsaReg, type KwsaRow,
 } from "../../supabase/functions/_shared/kwsaLink.ts";
 
 // 지어낸 이름 · 번호만 쓴다
 const row = (p: Partial<KwsaRow> = {}): KwsaRow => ({
   phone: "01000000000", name: "홍길동", start_date: "2026-12-23", note: null, created_at: "2026-12-08T01:00:00Z",
   auto_send: true, link_status: null, link_sched_at: null, link_sent_at: null, link_error: null, link_send_count: 0,
-  gender: null, birth_date: null, reg: null, broj: "none", membership_end: null, covered: false, joined: false, face: false, door: "none", mou: [], ...p,
+  gender: null, birth_date: null, reg: null, broj: "none", membership_end: null, covered: false, joined: false, face: false, door: "none",
+  photo: { member: null, path: null, by: null, at: null, asked_at: null }, mou: [], ...p,
 });
 const mou = (p: Partial<KwsaMou> = {}): KwsaMou => ({
   order_id: "o1", name: "MOU 풀세트", amount: 100000, paid_at: "2026-12-07T12:15:44Z", status: "paid", broj: null, ...p,
@@ -227,5 +228,27 @@ describe("가입 링크 문자 나가는 때 — 153OS 매분 발송(12/9 13:09�
     expect(hourKo(new Date("2026-12-09T02:00:00Z"))).toBe("오전 11시");
     expect(hourKo(new Date("2026-12-09T04:00:00Z"))).toBe("오후 1시");
     expect(hourKo(new Date("2026-12-09T03:00:00Z"))).toBe("오후 12시");
+  });
+});
+
+describe("코치 확인 사진 · 사진 부탁 (12/10)", () => {
+  const photo = (p: Partial<KwsaPhoto> = {}): KwsaPhoto => ({ member: "u1", path: null, by: null, at: null, asked_at: null, ...p });
+  const now = new Date("2026-12-10T09:00:00Z");
+  it("가입했고 사진이 없을 때만 부탁할 수 있어요", () => {
+    expect(canAskPhoto(row({ joined: true, photo: photo() }), now)).toBe(true);
+    expect(canAskPhoto(row({ joined: false, photo: photo() }), now)).toBe(false);
+    expect(canAskPhoto(row({ joined: true, photo: photo({ member: null }) }), now)).toBe(false);
+    expect(canAskPhoto(row({ joined: true, photo: photo({ path: "u1/face.jpg", by: "self" }) }), now)).toBe(false);
+  });
+  it("같은 분께는 20시간에 한 번", () => {
+    expect(canAskPhoto(row({ joined: true, photo: photo({ asked_at: "2026-12-10T01:00:00Z" }) }), now)).toBe(false); // 8시간 전
+    expect(canAskPhoto(row({ joined: true, photo: photo({ asked_at: "2026-12-09T13:00:00Z" }) }), now)).toBe(true); // 20시간 전
+    expect(canAskPhoto(row({ joined: true, photo: photo({ asked_at: "엉뚱한 값" }) }), now)).toBe(true);
+  });
+  it("알림은 수강권 화면 사진 줄로 · 글은 짧게", () => {
+    expect(PHOTO_ASK_LINK).toBe("/membership?photo=1");
+    expect(PHOTO_ASK_TITLE.length).toBeLessThanOrEqual(30);
+    expect(PHOTO_ASK_BODY).toContain("코치님만");
+    expect(PHOTO_ASK_BODY).not.toMatch(/[—–]/);
   });
 });

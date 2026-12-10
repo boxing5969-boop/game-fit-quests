@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261210-kwsa-roster-photo",
+    date: "2026-12-10",
+    title: "진흥회 명단에서 회원 얼굴 사진을 봐요",
+    lines: [
+      "줄마다 왼쪽 동그라미에 코치 확인 사진 · 누르면 크게 봐요",
+      "사진이 없으면 펼쳐서 「여기서 찍기」나 「사진 부탁 보내기」",
+      "얼굴 출석 등록만으로는 사진이 남지 않아요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261210-team153-growth",
     date: "2026-12-10",
     title: "대표선수단에 「기술」 탭과 성장 여정이 생겼어요",

@@ -8,6 +8,7 @@ import { ClipboardPaste, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { useKwsaAction, useKwsaRoster, type KwsaAction } from "@/services/kwsaRosterService";
+import { useCoachPhotoUrls } from "@/services/leaderHomeService";
 import KwsaRosterRow from "./KwsaRosterRow";
 import KwsaRosterBulk from "./KwsaRosterBulk";
 import { BROJ_RUN_TIMES } from "@/lib/brojEntry";
@@ -126,6 +127,9 @@ export const KwsaRosterSheet = ({ open, onClose }: { open: boolean; onClose: () 
   const full = !!c && c.count >= c.max;
   const joined = rows.filter((r) => r.joined).length;
   const mou = rows.filter((r) => r.mou.some((m) => m.status === "paid")).length;
+  // 코치 확인 사진 — 한 번에 서명 주소(1시간 · 저장소 규칙 can_access_coach_photo: 대표님 · 관리자 · 선릉 지도진) (12/10)
+  const { data: photoUrls } = useCoachPhotoUrls(rows.map((r) => r.photo?.path ?? "").filter(Boolean));
+  const photos = rows.filter((r) => r.photo?.path).length;
 
   return (
     <AnimatePresence>
@@ -145,7 +149,7 @@ export const KwsaRosterSheet = ({ open, onClose }: { open: boolean; onClose: () 
               <div className="min-w-0">
                 <h2 className="text-body font-bold text-foreground">생활건강체육진흥회 신청자</h2>
                 <p className="mt-0.5 text-label text-muted-foreground">
-                  {c ? `선릉역점 · ${c.count} / ${c.max}명 · 가입 ${joined} · 용품 ${mou}` : "불러오는 중"}
+                  {c ? `선릉역점 · ${c.count} / ${c.max}명 · 가입 ${joined} · 사진 ${photos} · 용품 ${mou}` : "불러오는 중"}
                 </p>
               </div>
               <button type="button" onClick={onClose} aria-label="닫기"
@@ -194,7 +198,12 @@ export const KwsaRosterSheet = ({ open, onClose }: { open: boolean; onClose: () 
                     </div>
                   )}
                   <ul className="space-y-2">
-                    {rows.map((r) => <KwsaRosterRow key={r.phone} row={r} busy={act.isPending} onAction={(a) => void run(a)} />)}
+                    {rows.map((r) => (
+                      <KwsaRosterRow
+                        key={r.phone} row={r} busy={act.isPending} onAction={(a) => void run(a)}
+                        photoUrl={r.photo?.path ? (photoUrls?.[r.photo.path] ?? null) : null}
+                      />
+                    ))}
                   </ul>
                   {rows.length === 0 && <p className="text-label text-muted-foreground">아직 신청자가 없어요</p>}
                 </>
