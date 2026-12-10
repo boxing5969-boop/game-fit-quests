@@ -4,6 +4,7 @@
  *   결제하고 돌아오면(highlight) 「다음 방문부터 얼굴로 출석」을 앞에 둔다.
  *   선릉역점 회원은 출입문(브로제이) 사진 줄이 더 붙는다 — 아직 · 받음(등록 중) · 등록 끝 · 삭제 요청 (진흥회 2026-12-07 · 선릉 전체 12-08 · 문서 80 · 82).
  *   지도자 홈을 켠 지점 회원은 코치 확인 사진 줄 — 있음(빼기) · 없음(남기기) (2026-12-10 · 문서 66).
+ *   둘 다 쓰는 회원(선릉)은 두 줄 대신 「회원 확인 사진」 한 줄 — 사진 · 출입문 상태 · 「회원 확인 사진 남기기」 (2026-12-10 대표님 「사진저장 해서 브로제이에 올려야되」).
  */
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle, askPhoto = false }:
   const { data: bs } = useBrojPhotoStatus();
   const { data: cp } = useMyCoachPhoto();
   const { user } = useAuth();
-  const [open, setOpen] = useState<false | "face" | "broj" | "coach">(false);
+  const [open, setOpen] = useState<false | "face" | "broj" | "coach" | "photo">(false);
   const [askOff, setAskOff] = useState(false);
   const [busy, setBusy] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -41,6 +42,9 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle, askPhoto = false }:
   const broj = !!bs?.eligible && !s.minor;
   const bst = brojState(bs);
   const coach = !!cp?.on && !s.minor;
+  // 출입문 + 코치 확인 사진을 둘 다 쓰는 회원(선릉) — 「회원 확인 사진」 한 줄 (2026-12-10)
+  const unified = broj && coach;
+  const photoMissing = !cp?.has || bst === "none";
 
   const coachRemove = async () => {
     if (!user?.id) return;
@@ -89,7 +93,7 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle, askPhoto = false }:
         ref={boxRef}
         className={cn(
           "rounded-2xl border bg-card p-4",
-          (highlight && (!s.enrolled || (broj && bst === "none"))) || (askPhoto && coach && !cp?.has) ? "border-primary/50 bg-primary/5" : "border-border",
+          (highlight && (!s.enrolled || (broj && bst === "none"))) || (askPhoto && coach && (!cp?.has || (unified && bst === "none"))) ? "border-primary/50 bg-primary/5" : "border-border",
         )}
       >
         <div className="flex items-start gap-3">
@@ -124,7 +128,57 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle, askPhoto = false }:
           </button>
         )}
 
-        {broj && (
+        {unified && (
+          <div className={cn("mt-3 rounded-xl border bg-background px-3 py-2.5", askPhoto && photoMissing ? "border-primary ring-2 ring-primary/20" : "border-border")}>
+            <p className="flex items-start gap-1.5 text-label font-bold leading-snug text-foreground">
+              {cp?.has ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+              ) : (
+                <UserRound className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+              )}
+              {cp?.has ? "회원 확인 사진 있음 · 우리 지점 지도진만 봐요" : "회원 확인 사진 없음"}
+            </p>
+            <p className="mt-1 flex items-start gap-1.5 text-micro leading-relaxed text-muted-foreground">
+              <DoorOpen className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden /> {BROJ_STATE_TEXT[bst]}
+            </p>
+            {photoMissing && !s.enrolled && (
+              <p className="mt-1 text-micro leading-relaxed text-muted-foreground">등록 창에서 「회원 확인 사진으로 저장해요」를 고르면 출입문이 얼굴로 열리고, 코치님이 얼굴을 알아봐요.</p>
+            )}
+            {photoMissing && s.enrolled && (
+              <button
+                type="button"
+                onClick={() => setOpen("photo")}
+                className="mt-2 w-full rounded-xl bg-primary py-2.5 text-label font-black text-primary-foreground active:scale-[0.99]"
+              >
+                회원 확인 사진 남기기
+              </button>
+            )}
+            <div className="mt-1 flex flex-wrap gap-x-3">
+              {cp?.has && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void coachRemove()}
+                  className="text-micro font-bold text-muted-foreground underline underline-offset-2 disabled:opacity-50"
+                >
+                  사진 빼기
+                </button>
+              )}
+              {(bst === "pending" || bst === "done") && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void brojCancel()}
+                  className="text-micro font-bold text-muted-foreground underline underline-offset-2 disabled:opacity-50"
+                >
+                  {bst === "pending" ? "보낸 출입문 사진 지우기" : "출입문 사진 지우기 요청"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {broj && !unified && (
           <div className="mt-3 rounded-xl border border-border bg-background px-3 py-2.5">
             <p className="flex items-start gap-1.5 text-label font-bold leading-snug text-foreground">
               {bst === "done" ? (
@@ -159,7 +213,7 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle, askPhoto = false }:
           </div>
         )}
 
-        {coach && (
+        {coach && !unified && (
           <div className={cn("mt-3 rounded-xl border bg-background px-3 py-2.5", askPhoto && !cp?.has ? "border-primary ring-2 ring-primary/20" : "border-border")}>
             <p className="flex items-start gap-1.5 text-label font-bold leading-snug text-foreground">
               {cp?.has ? (
@@ -226,6 +280,7 @@ const FaceEnrollCard = ({ highlight = false, highlightTitle, askPhoto = false }:
           brojFocus={open === "broj"}
           coachPhoto={coach}
           coachFocus={open === "coach"}
+          photoFocus={open === "photo"}
           onClose={() => setOpen(false)}
         />
       )}

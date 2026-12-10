@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261210-member-face-manage",
+    date: "2026-12-10",
+    title: "회원관리에서 회원 얼굴을 바로 봐요",
+    lines: [
+      "회원 목록 · 회원 상세에 회원 확인 사진이 보여요 · 누르면 크게",
+      "회원 상세에서 바로 찍기 · 바꾸기 · 찍은 사진은 출입문에도 올라가요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261210-kwsa-roster-photo",
     date: "2026-12-10",
     title: "진흥회 명단에서 회원 얼굴 사진을 봐요",
@@ -46,10 +58,11 @@ export const APP_UPDATES: readonly AppUpdate[] = [
   {
     id: "20261210-coach-face-photo",
     date: "2026-12-10",
-    title: "코치님이 내 얼굴을 기억해요 (선택)",
+    title: "회원 확인 사진 한 장이면 출입문도 얼굴로 (선택)",
     lines: [
-      "얼굴 출석 등록 때 '코치님 화면에도 이 사진을 둬요'를 고르면 돼요",
-      "우리 지점 코치님 화면에만 보이고 수강권 화면에서 언제든 뺄 수 있어요",
+      "얼굴 출석 등록 때 '회원 확인 사진으로 저장해요'를 고르면 돼요",
+      "출입문이 얼굴로 열리고 코치님이 얼굴을 알아보고 이름을 불러 드려요",
+      "우리 지점 지도진만 보고 수강권 화면에서 언제든 뺄 수 있어요",
     ],
     link: { to: "/membership", label: "수강권 화면 열기" },
     branches: [...SEOLLEUNG],

@@ -35,7 +35,7 @@ describe("KwsaRosterRow · 코치 확인 사진", () => {
     expect(screen.getByText("사진 ✓")).toBeTruthy();
     fireEvent.click(screen.getByLabelText("홍길동님 사진 크게 보기"));
     expect(screen.getByRole("dialog", { name: "홍길동님 사진" })).toBeTruthy();
-    expect(screen.getByAltText("홍길동님 코치 확인 사진").getAttribute("src")).toBe("https://example.test/u1.jpg");
+    expect(screen.getByAltText("홍길동님 회원 확인 사진").getAttribute("src")).toBe("https://example.test/u1.jpg");
   });
 
   it("사진이 없으면 「사진 없음」 · 얼굴 출석만 한 분은 왜 없는지 말해 줘요", () => {

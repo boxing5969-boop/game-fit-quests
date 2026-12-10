@@ -22,6 +22,7 @@ import MemberPassPanel from "@/components/admin/MemberPassPanel";
 import GuardianStaffSection from "@/components/guardian/GuardianStaffSection";
 import { useAttendanceHistory } from "@/hooks/useAttendanceHistory";
 import { minutesToHours } from "@/lib/achievement153";
+import MemberFacePhoto from "@/components/leader/MemberFacePhoto";
 import {
   MILEAGE_GRANT_REASON_MAX,
   formatGrantInput,
@@ -457,6 +458,8 @@ const MemberDetailPage = () => {
         <button onClick={() => navigate(-1)} className="rounded-full bg-secondary p-2 active:scale-95">
           <ArrowLeft className="h-5 w-5 text-secondary-foreground" />
         </button>
+        {/* 회원 확인 사진 — 그 지점 지도진 · 본사만 · 누르면 크게 · 찍기/바꾸기 (2026-12-10 대표님 「얼굴을 알면 회원관리할때 더편할것같아」) */}
+        {!isStaffProfile(p) && <MemberFacePhoto memberId={p.user_id} name={p.nickname || p.name || "회원"} />}
         <div className="flex-1">
           <div className="flex items-center gap-2">
             <h1 className="text-lg text-foreground">{p.nickname || p.name}</h1>

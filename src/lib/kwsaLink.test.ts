@@ -248,7 +248,7 @@ describe("코치 확인 사진 · 사진 부탁 (12/10)", () => {
   it("알림은 수강권 화면 사진 줄로 · 글은 짧게", () => {
     expect(PHOTO_ASK_LINK).toBe("/membership?photo=1");
     expect(PHOTO_ASK_TITLE.length).toBeLessThanOrEqual(30);
-    expect(PHOTO_ASK_BODY).toContain("코치님만");
+    expect(PHOTO_ASK_BODY).toContain("지도진만");
     expect(PHOTO_ASK_BODY).not.toMatch(/[—–]/);
   });
 });

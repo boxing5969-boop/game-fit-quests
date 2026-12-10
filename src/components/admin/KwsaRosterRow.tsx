@@ -96,13 +96,13 @@ export function rowSteps(r: KwsaRow): Step[] {
   s.push(ph.path
     ? {
         key: "photo", label: "사진 ✓", tone: "ok",
-        detail: `코치 확인 사진 있음 · ${ph.by === "self" ? "회원님이 직접 남김" : "데스크에서 찍음"}${ph.at ? ` · ${brojWhen(ph.at)}` : ""}`,
+        detail: `회원 확인 사진 있음 · ${ph.by === "self" ? "회원님이 직접 남김" : "데스크에서 찍음"}${ph.at ? ` · ${brojWhen(ph.at)}` : ""}`,
       }
     : {
         key: "photo", label: "사진 없음", tone: "muted",
         detail: r.face
-          ? "얼굴 출석은 사진을 남기지 않아요(특징값만) — 코치 확인 사진을 따로 남겨야 여기 보여요"
-          : "코치 확인 사진이 아직 없어요",
+          ? "얼굴 출석은 사진을 남기지 않아요(특징값만) — 회원 확인 사진을 따로 남겨야 여기 보여요"
+          : "회원 확인 사진이 아직 없어요",
       });
 
   const paid = r.mou.filter((m) => m.status === "paid");
@@ -177,7 +177,7 @@ const KwsaRosterRow = ({ row, busy, onAction, photoUrl = null }: {
           onClick={(e) => { e.stopPropagation(); setZoom(false); }}
           className="fixed inset-0 z-[130] flex flex-col items-center justify-center bg-black/80 p-6"
         >
-          <img src={photoUrl} alt={`${row.name}님 코치 확인 사진`} className="aspect-square w-full max-w-sm rounded-3xl object-cover" />
+          <img src={photoUrl} alt={`${row.name}님 회원 확인 사진`} className="aspect-square w-full max-w-sm rounded-3xl object-cover" />
           <p className="mt-4 text-body font-black text-white">{row.name}</p>
           <p className="mt-1 text-label text-white/70">우리 지점 지도진만 봐요 · 누르면 닫혀요</p>
         </div>,
@@ -214,7 +214,7 @@ const KwsaRosterRow = ({ row, busy, onAction, photoUrl = null }: {
 
           {ph.member && (
             <div className="space-y-2 rounded-xl bg-secondary/60 p-3">
-              <p className="text-label font-bold text-foreground">코치 확인 사진</p>
+              <p className="text-label font-bold text-foreground">회원 확인 사진</p>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
@@ -236,9 +236,9 @@ const KwsaRosterRow = ({ row, busy, onAction, photoUrl = null }: {
               </div>
               <p className="text-micro leading-relaxed text-muted-foreground">
                 {ph.path
-                  ? "회원님 얼굴을 기억해 이름을 불러 드리려고 남긴 사진이에요. 우리 지점 지도진만 봐요."
+                  ? "출입문 얼굴 인식과 지도진 회원 확인에 쓰는 사진이에요. 우리 지점 지도진만 봐요."
                   : row.joined
-                    ? `여기서 찍기: 회원님이 이 폰에서 동의를 읽고 누르면 바로 한 장 · 사진 부탁: 회원님 앱에 알림이 가요${ph.asked_at ? ` (지난 부탁 ${brojWhen(ph.asked_at)}${askOk ? "" : " · 20시간 뒤 다시"})` : ""}`
+                    ? `여기서 찍기: 회원님이 이 폰에서 동의를 읽고 누르면 바로 한 장(선릉은 출입문에도) · 사진 부탁: 회원님 앱에 알림이 가요${ph.asked_at ? ` (지난 부탁 ${brojWhen(ph.asked_at)}${askOk ? "" : " · 20시간 뒤 다시"})` : ""}`
                     : "여기서 찍기: 회원님이 이 폰에서 동의를 읽고 누르면 바로 한 장 · 앱에 가입하면 사진 부탁 알림도 보낼 수 있어요"}
               </p>
             </div>

@@ -151,9 +151,9 @@ export interface KwsaPhoto {
 }
 /** 「사진 부탁」 알림 — 누르면 수강권 화면 얼굴 출석 카드(코치 확인 사진 줄) */
 export const PHOTO_ASK_LINK = "/membership?photo=1";
-export const PHOTO_ASK_TITLE = "📷 코치님 확인 사진을 남겨 주세요";
+export const PHOTO_ASK_TITLE = "📷 회원 확인 사진을 남겨 주세요";
 export const PHOTO_ASK_BODY =
-  "수강권 화면 얼굴 출석 카드에서 한 장만 찍으면 돼요. 우리 지점 코치님만 보고, 얼굴을 기억해 이름을 불러 드리려고 써요. 출입문 사진도 같이 보낼 수 있어요.";
+  "수강권 화면 얼굴 출석 카드에서 한 장만 찍으면 돼요. 출입문이 얼굴로 열리고, 코치님이 얼굴을 알아보고 이름을 불러 드려요. 사진은 우리 지점 지도진만 봐요.";
 /** 같은 분께 다시 부탁할 수 있기까지(시간) */
 export const PHOTO_ASK_GAP_H = 20;
 /** 사진 부탁을 보낼 수 있나 — 앱에 가입했고 · 사진이 없고 · 마지막 부탁에서 20시간이 지났을 때 */

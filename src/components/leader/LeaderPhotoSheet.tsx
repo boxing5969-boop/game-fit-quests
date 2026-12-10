@@ -1,7 +1,8 @@
 /**
  * 📷 지도자 홈 — 코치용 얼굴 사진 남기기 (2026-11-26 대표님 「추천대로 가자」 · 사진 A안)
  *   코치가 회원님께 휴대폰을 보여 드리면 회원님이 직접 읽고 「동의하고 사진 찍기」를 누른다 → 사진 한 장 → 저장.
- *   그 지점 지도진 · 본사만 보는 비공개 저장소(coach-photos). 출입 얼굴 인식에는 쓰지 않는다 · TV 표시 없음.
+ *   그 지점 지도진 · 본사만 보는 비공개 저장소(coach-photos) · TV 표시 없음.
+ *   2026-12-10 동의 판 coach-photo-v2 — 같은 사진을 출입문(브로제이) 대기열에도 보낸다(선릉 출입문 자격 회원만 · 대표님 「사진저장 해서 브로제이에 올려야되」).
  *   이미 있으면 지금 사진 + 「사진 빼기」(두 번 눌러). 저장 · 빼기는 services/leaderHomeService.ts.
  */
 import { useEffect, useRef, useState } from "react";
@@ -61,8 +62,11 @@ const LeaderPhotoSheet = ({ open, onOpenChange, target, photoUrl, layer }: Props
   const onSave = async () => {
     if (!file) return;
     try {
-      await save.mutateAsync({ member: target.userId, file });
-      toast.success(`${target.name}님 사진을 남겼어요`);
+      const r = await save.mutateAsync({ member: target.userId, file });
+      // 같은 사진이 출입문(브로제이) 대기열에도 — 다음 회차(07:12 · 23:12)에 올라간다 (2026-12-10)
+      if (r.door === "sent") toast.success(`${target.name}님 사진을 남기고 출입문에도 보냈어요`);
+      else if (r.door === "skipped") toast.success(`${target.name}님 사진을 남겼어요`);
+      else toast.warning(`${target.name}님 사진은 남겼어요 · 출입문은 못 보냈어요: ${r.door}`);
       onOpenChange(false);
     } catch (e) {
       toast.error((e as Error).message);
@@ -87,7 +91,7 @@ const LeaderPhotoSheet = ({ open, onOpenChange, target, photoUrl, layer }: Props
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className={cn("max-h-[92dvh]", layer)} overlayClassName={layer}>
         <DrawerHeader className="text-left">
-          <DrawerTitle className="text-heading font-black">{target.name}님 사진 남기기</DrawerTitle>
+          <DrawerTitle className="text-heading font-black">{target.name}님 회원 확인 사진</DrawerTitle>
           <DrawerDescription className="text-label">회원님께 휴대폰을 보여 드리고 직접 읽고 누르시게 해 주세요</DrawerDescription>
         </DrawerHeader>
         <div className="overflow-y-auto px-4 pb-6">

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  COACH_PHOTO_CONSENT_LINES,
+  COACH_PHOTO_CONSENT_VERSION,
   COACH_PHOTO_SELF_LINES,
   COACH_PHOTO_SELF_VERSION,
+  MEMBER_PHOTO_LINES,
+  MEMBER_PHOTO_VERSION,
   LEADER_DEMO,
   LEADER_OFF,
   canUndo,
@@ -170,5 +174,24 @@ describe("회원이 직접 남기는 코치 확인 사진 동의 (12/10)", () =>
     expect(all).toContain("6개월");
     expect(all).toContain("뺄 수 있어요");
     expect(all.includes("—")).toBe(false);
+  });
+
+  it("회원 확인 사진 한 칸 동의(12/10) — 출입문 + 지도진 · 항목 · 보관 · 거부", () => {
+    expect(MEMBER_PHOTO_VERSION).toBe("member-photo-2026-12-10");
+    expect(MEMBER_PHOTO_LINES.map((l) => l.label)).toEqual(["수집 항목", "쓰는 곳", "보관", "거부"]);
+    const all = MEMBER_PHOTO_LINES.map((l) => l.text).join(" ");
+    expect(all).toContain("출입문");
+    expect(all).toContain("브로제이");
+    expect(all).toContain("지도진");
+    expect(all).toContain("6개월");
+    expect(all).toContain("동의하지 않아도");
+    expect(all.includes("—")).toBe(false);
+  });
+
+  it("데스크 사진 동의는 v2 — 출입문에도 쓴다고 말해요", () => {
+    expect(COACH_PHOTO_CONSENT_VERSION).toBe("coach-photo-v2");
+    const all = COACH_PHOTO_CONSENT_LINES.join(" ");
+    expect(all).toContain("출입문");
+    expect(all).not.toContain("쓰지 않아요");
   });
 });

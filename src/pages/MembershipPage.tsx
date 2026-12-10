@@ -330,7 +330,7 @@ const MembershipPage = () => {
           {(hasMembership || paidReturn || kwsaReturn || photoAsk) && (
             <FaceEnrollCard
               highlight={paidReturn || kwsaReturn || photoAsk}
-              highlightTitle={photoAsk && !paidReturn ? "코치님 확인 사진을 남겨 주세요" : kwsaReturn && !paidReturn ? "가입 완료! 얼굴 사진 한 장을 등록해 주세요" : undefined}
+              highlightTitle={photoAsk && !paidReturn ? "회원 확인 사진을 남겨 주세요" : kwsaReturn && !paidReturn ? "가입 완료! 얼굴 사진 한 장을 등록해 주세요" : undefined}
               askPhoto={photoAsk}
             />
           )}

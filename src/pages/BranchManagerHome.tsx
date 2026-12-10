@@ -34,6 +34,7 @@ import PushOptInCard from "@/components/notifications/PushOptInCard";
 import { ViewAsMemberButton } from "@/components/admin/ViewAsMember";
 import { QuickTile, QuickTileGrid } from "@/components/admin/QuickTile";
 import { toast } from "sonner";
+import { useCoachPhotoUrls, useMemberPhotoPaths } from "@/services/leaderHomeService";
 
 const RANK_ORDER_MAP: Record<string, number> = { white: 0, blue: 1, red: 2, black: 3 };
 
@@ -310,6 +311,10 @@ const BranchManagerHome = () => {
   const safePage = Math.min(page, totalPages);
   const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   useEffect(() => { setPage(1); }, [search, filter, sort]);
+  // 회원 확인 사진 — 보이는 줄(10명)만 · 볼 수 있는 회원만(그 지점 지도진 · 본사) · 없으면 프로필 사진
+  // (2026-12-10 대표님 「마이복서153에서도 앞으로 사진 확인하게 해줘 얼굴을 알면 회원관리할때 더편할것같아」 · 문서 66)
+  const { data: facePaths } = useMemberPhotoPaths(pageItems.filter((m) => !isStaffProfile(m)).map((m) => m.user_id));
+  const { data: faceUrls } = useCoachPhotoUrls(Object.values(facePaths ?? {}));
 
   const unapprovedCount = useMemo(() => members?.filter(m => !(m as any).is_approved).length || 0, [members]);
 
@@ -500,7 +505,9 @@ const BranchManagerHome = () => {
               >
                 <div className="flex items-center gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg">
-                    {m.avatar_url ? (
+                    {facePaths?.[m.user_id] && faceUrls?.[facePaths[m.user_id]] ? (
+                      <img src={faceUrls[facePaths[m.user_id]]} alt="회원 확인 사진" className="h-11 w-11 rounded-full object-cover ring-2 ring-primary/40" />
+                    ) : m.avatar_url ? (
                       <img src={m.avatar_url} alt="" className="h-11 w-11 rounded-full object-cover" />
                     ) : (
                       <span>{m.prog ? RANK_ICONS[m.prog.current_rank] : "⚪"}</span>

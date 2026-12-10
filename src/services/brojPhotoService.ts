@@ -1,6 +1,7 @@
 /**
  * 🚪 출입문(브로제이) 얼굴 사진 — 서버 부르기 · 훅 (2026-12-07 · 문서 80). 글 · 규칙은 lib/brojPhoto.
  *   · 내 상태: my_broj_photo_status() · 보내기: broj_photo_submit(사진 base64, 동의 판) · 취소: broj_photo_cancel()
+ *   · 데스크 사진: broj_photo_submit_for(회원, 사진, 판) — 지점 지도진 · 본사만 (2026-12-10)
  *   · 사진 자체는 회원도 다시 못 읽는다(표 권한 없음) — 클로드가 열쇠 RPC 로만 꺼낸다.
  */
 import { useQuery } from "@tanstack/react-query";
@@ -52,10 +53,25 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-export async function submitBrojPhoto(photo: Blob): Promise<void> {
+/** version — 출입문만 동의(broj-photo-2026-12-07) · 회원 확인 사진 한 칸 동의(member-photo-2026-12-10 · lib/leaderHome MEMBER_PHOTO_VERSION) */
+export async function submitBrojPhoto(photo: Blob, version: string = BROJ_PHOTO_CONSENT_VERSION): Promise<void> {
   const b64 = await blobToBase64(photo);
-  const { error } = await db.rpc("broj_photo_submit", { p_photo_b64: b64, p_consent_version: BROJ_PHOTO_CONSENT_VERSION });
+  const { error } = await db.rpc("broj_photo_submit", { p_photo_b64: b64, p_consent_version: version });
   if (error) throw new Error(brojSubmitError(error.message));
+}
+
+/**
+ * 데스크 폰 「여기서 찍기」 사진을 출입문 대기열에도 (2026-12-10 · broj_photo_submit_for · 판 coach-photo-v2)
+ *   출입문 자격이 없는 회원(선릉 밖 · 미성년)이면 조용히 건너뛴다(skipped). 그 밖의 실패는 글로 돌려준다.
+ */
+export async function submitBrojPhotoFor(member: string, photo: Blob, version: string): Promise<"sent" | "skipped"> {
+  const b64 = await blobToBase64(photo);
+  const { error } = await db.rpc("broj_photo_submit_for", { p_member: member, p_photo_b64: b64, p_consent_version: version });
+  if (!error) return "sent";
+  const m = String(error.message ?? "");
+  if (m.includes("NOT_ELIGIBLE") || m.includes("NOT_MEMBER")) return "skipped";
+  if (m.includes("NO_ACCESS")) throw new Error("그 지점 지도진만 출입문 사진을 보낼 수 있어요.");
+  throw new Error(brojSubmitError(m));
 }
 
 export async function cancelBrojPhoto(): Promise<"none" | "deleted" | "withdraw_requested"> {
