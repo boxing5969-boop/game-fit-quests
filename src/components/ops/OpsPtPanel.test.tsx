@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // 화면 조각만 그린다 — 서버는 쓰지 않는다
 const mutate = vi.fn();
-vi.mock("@/services/opsService", () => ({ useOpsPtEventSet: () => ({ mutate, isPending: false }) }));
+vi.mock("@/services/opsService", () => ({ OPS_KEY: ["ops"], useOpsPtEventSet: () => ({ mutate, isPending: false }) }));
+// 브로제이 로그(2026-12-11)가 서버 묶음을 들여온다 — 여기서는 부르지 않는다
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
 import { PtCheckItem } from "./OpsPtPanel";

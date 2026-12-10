@@ -4,6 +4,7 @@
  *   계산은 src/lib/opsPt.ts
  */
 import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -21,6 +22,10 @@ import {
 } from "@/lib/opsPt";
 import { useOpsPtEventSet } from "@/services/opsService";
 import { OpsChip, OpsLabel, fmtDay, opsInput } from "./OpsParts";
+import { PtBrojLogMini, PtBrojLogSheet } from "./OpsPtBrojLog";
+
+/** 회원 계산 키가 회원 id 일 때만 브로제이 로그를 연다(이름만 있는 줄 — 단체피티 등 — 은 못 연다) */
+const isMemberId = (key: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key);
 
 export const ptTicketLabel = (ticket: string | null) => {
   if (!ticket) return "";
@@ -40,7 +45,20 @@ const STATUS: Record<OpsPtEvent["status"], { label: string; cls: string }> = {
  * 「빼기」 까닭 칸 (2026-12-03 대표님 「또다시 이런일 발생하지않도록 하자」) — 11/11 에 브로제이 로그를 보지 않고
  *   「10월 보정분」으로 뺀 차감이 11/10 수업이었다 → 빼기 전에 로그기록을 보라는 안내 + 까닭 한 줄(서버도 2자 미만이면 막는다).
  */
-const PtExcludeForm = ({ e, onDone, onCancel }: { e: OpsPtEvent; onDone: () => void; onCancel: () => void }) => {
+const PtExcludeForm = ({
+  e,
+  onDone,
+  onCancel,
+  branch,
+  demo,
+}: {
+  e: OpsPtEvent;
+  onDone: () => void;
+  onCancel: () => void;
+  /** 있으면 그 차감 무렵 브로제이 로그를 안내 밑에 붙인다(2026-12-11) */
+  branch?: string;
+  demo?: boolean;
+}) => {
   const set = useOpsPtEventSet();
   const [reason, setReason] = useState("");
   const save = () => {
@@ -64,6 +82,7 @@ const PtExcludeForm = ({ e, onDone, onCancel }: { e: OpsPtEvent; onDone: () => v
     <div className="mt-2 rounded-xl border border-border bg-background p-3">
       <p className="text-label font-bold text-foreground">왜 빼나요?</p>
       <p className="mt-0.5 text-label text-muted-foreground">{PT_LOG_HINT}</p>
+      {branch && e.member_user_id && <PtBrojLogMini branch={branch} member={e.member_user_id} day={e.work_date} demo={demo} />}
       <div className="mt-2 flex flex-wrap gap-1.5">
         {PT_EXCLUDE_REASONS.map((r) => (
           <OpsChip key={r} on={reason === r} onClick={() => setReason(r)}>
@@ -106,7 +125,7 @@ const PtExcludeForm = ({ e, onDone, onCancel }: { e: OpsPtEvent; onDone: () => v
  *   + 2026-12-03: 새 수업권을 앱이 처음 봤을 때 이미 쓴 횟수 · 브로제이에서 되돌린 차감(kind used · 서버 _ops_pt_capture)
  *   + 빼기는 까닭을 적어야 한다(PtExcludeForm)
  */
-export const PtCheckItem = ({ e }: { e: OpsPtEvent }) => {
+export const PtCheckItem = ({ e, branch, demo }: { e: OpsPtEvent; branch?: string; demo?: boolean }) => {
   const ended = e.kind === "ended";
   const set = useOpsPtEventSet();
   const [excluding, setExcluding] = useState(false);
@@ -128,7 +147,7 @@ export const PtCheckItem = ({ e }: { e: OpsPtEvent }) => {
       </p>
       {e.note && <p className="text-label text-muted-foreground">{e.note}</p>}
       {excluding ? (
-        <PtExcludeForm e={e} onDone={() => setExcluding(false)} onCancel={() => setExcluding(false)} />
+        <PtExcludeForm e={e} onDone={() => setExcluding(false)} onCancel={() => setExcluding(false)} branch={branch} demo={demo} />
       ) : (
         <div className="mt-2 grid grid-cols-2 gap-2">
           <button
@@ -158,6 +177,8 @@ const OpsPtPanel = ({
   events,
   manage,
   showPay,
+  branch,
+  demo = false,
 }: {
   summary: OpsPtSummary;
   /** 이 코치의 이번 달 차감 기록 (최근 먼저) */
@@ -166,12 +187,18 @@ const OpsPtPanel = ({
   manage: boolean;
   /** 금액 — 대표님 · 회계매니저 · 그 코치 본인만 (2026-10-29 "다른 코치 버는 돈은 못 보게") */
   showPay: boolean;
+  /** 있으면 회원 줄을 눌러 브로제이 로그기록을 본다(2026-12-11 — 대표님 · 지점장 = 모두 · 코치 = 자기 PT 회원만, 서버가 막음) */
+  branch?: string;
+  /** 예시 화면 — 브로제이 로그도 예시 자료 */
+  demo?: boolean;
 }) => {
   const money = showPay && summary.gross != null;
   const set = useOpsPtEventSet();
   const tax = summary.gross != null ? withholding33(summary.gross) : null;
   // 되돌리기는 바로 · 빼기는 까닭 칸을 연다(2026-12-03)
   const [excludingId, setExcludingId] = useState<string | null>(null);
+  // 브로제이 로그 시트(2026-12-11)
+  const [logFor, setLogFor] = useState<{ member: string; name: string } | null>(null);
   const toggle = (e: OpsPtEvent) => {
     if (e.status !== "excluded") {
       setExcludingId(e.id);
@@ -207,7 +234,7 @@ const OpsPtPanel = ({
           <OpsLabel>확인할 것</OpsLabel>
           <ul className="space-y-2">
             {summary.toCheck.map((e) => (
-              <PtCheckItem key={e.id} e={e} />
+              <PtCheckItem key={e.id} e={e} branch={branch} demo={demo} />
             ))}
           </ul>
         </>
@@ -218,22 +245,42 @@ const OpsPtPanel = ({
         <p className="rounded-xl bg-secondary/60 px-3 py-4 text-center text-label text-muted-foreground">PT 수업권이 있는 회원이 없어요</p>
       ) : (
         <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border">
-          {summary.members.map((m) => (
-            <li key={m.key} className="flex items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-body font-bold text-foreground">{m.name}</p>
-                <p className="truncate text-label text-muted-foreground">
-                  {ptTicketLabel(m.ticket)}
-                  {m.remaining != null ? ` · 남음 ${m.remaining}회` : " · 끝남"}
-                  {m.endDate ? ` · ~${Number(m.endDate.slice(5, 7))}/${Number(m.endDate.slice(8, 10))}` : ""}
-                </p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-body font-black tabular-nums text-foreground">{m.usedThisMonth > 0 ? `${m.usedThisMonth}회` : "—"}</p>
-                {money && m.pay != null && m.pay > 0 && <p className="text-label tabular-nums text-muted-foreground">{fmtWon(m.pay)}</p>}
-              </div>
-            </li>
-          ))}
+          {summary.members.map((m) => {
+            const canLog = !!branch && isMemberId(m.key);
+            const body = (
+              <>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-body font-bold text-foreground">{m.name}</p>
+                  <p className="truncate text-label text-muted-foreground">
+                    {ptTicketLabel(m.ticket)}
+                    {m.remaining != null ? ` · 남음 ${m.remaining}회` : " · 끝남"}
+                    {m.endDate ? ` · ~${Number(m.endDate.slice(5, 7))}/${Number(m.endDate.slice(8, 10))}` : ""}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-body font-black tabular-nums text-foreground">{m.usedThisMonth > 0 ? `${m.usedThisMonth}회` : "—"}</p>
+                  {money && m.pay != null && m.pay > 0 && <p className="text-label tabular-nums text-muted-foreground">{fmtWon(m.pay)}</p>}
+                </div>
+                {canLog && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+              </>
+            );
+            return (
+              <li key={m.key}>
+                {canLog ? (
+                  <button
+                    type="button"
+                    onClick={() => setLogFor({ member: m.key, name: m.name })}
+                    aria-label={`${m.name} 브로제이 로그 보기`}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left active:bg-secondary/60"
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-3 px-4 py-3">{body}</div>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -266,7 +313,13 @@ const OpsPtPanel = ({
                 )}
               </div>
               {manage && excludingId === e.id && (
-                <PtExcludeForm e={e} onDone={() => setExcludingId(null)} onCancel={() => setExcludingId(null)} />
+                <PtExcludeForm
+                  e={e}
+                  onDone={() => setExcludingId(null)}
+                  onCancel={() => setExcludingId(null)}
+                  branch={branch}
+                  demo={demo}
+                />
               )}
             </li>
           ))}
@@ -274,7 +327,18 @@ const OpsPtPanel = ({
       )}
       <p className="mt-3 text-label text-muted-foreground">
         PT 회원 남은 횟수는 1시간마다 브로제이에서 확인해요 — 차감은 보통 1시간 안에 잡혀요(새로 산 수업권은 하루까지 걸릴 수 있어요)
+        {branch ? " · 회원을 누르면 브로제이 로그기록(입장 · 차감 시각, 하루 두 번 읽어 옴)을 볼 수 있어요" : ""}
       </p>
+      {branch && (
+        <PtBrojLogSheet
+          open={!!logFor}
+          onClose={() => setLogFor(null)}
+          branch={branch}
+          member={logFor?.member ?? null}
+          name={logFor?.name ?? ""}
+          demo={demo}
+        />
+      )}
     </div>
   );
 };

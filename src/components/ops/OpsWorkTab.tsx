@@ -669,7 +669,7 @@ const ManagerView = ({
           {ptToCheck.length > 0 && (
             <ul className="mt-3 space-y-2">
               {ptToCheck.map((e) => (
-                <PtCheckItem key={e.id} e={e} />
+                <PtCheckItem key={e.id} e={e} branch={data.branch} />
               ))}
             </ul>
           )}
@@ -915,6 +915,7 @@ const ManagerView = ({
                 events={pt.events.filter((e) => e.coach_staff_id === openStaff.id)}
                 manage
                 showPay={ptPay}
+                branch={data.branch}
               />
             </>
           ) : undefined
@@ -1147,7 +1148,13 @@ const CoachView = ({ data, onOpenContract, ptDemo }: { data: OpsMonthData; onOpe
           {!ptDemo && (
             <OpsPtPay branch={data.branch} coachId={mine.id} month={data.month} rates={ptPay ? ptQ.data.rates : null} monthEvents={ptQ.data.events} panelBelow />
           )}
-          <OpsPtPanel summary={ptSummary} events={(ptShown ?? ptQ.data).events.filter((e) => e.coach_staff_id === mine.id)} manage={false} showPay={ptPay} />
+          <OpsPtPanel
+            summary={ptSummary}
+            events={(ptShown ?? ptQ.data).events.filter((e) => e.coach_staff_id === mine.id)}
+            manage={false}
+            showPay={ptPay}
+            branch={data.branch}
+          />
         </section>
       )}
 
