@@ -3,9 +3,12 @@ import type { OpsDay, OpsMonthSummary, OpsStaff } from "./opsWork";
 import {
   applyDutyDemo,
   buildDutySample,
+  dutyCanHere,
   dutyCheckFlags,
   dutyDefaultAt,
   dutyDraftError,
+  dutyGapRange,
+  dutyGapText,
   dutyKindText,
   dutyMinutesLine,
   dutyMissingDays,
@@ -77,7 +80,7 @@ describe("인정 시간 제안", () => {
 });
 
 describe("보내기 검사 — 서버와 같은 말", () => {
-  const ctx = { today: "2026-11-12", nowHm: "18:20", checkedIn: false };
+  const ctx = { today: "2026-11-12", nowHm: "18:20", checkinAt: null as string | null };
   const d = { kind: "here" as const, date: "2026-11-12", at: "18:05", note: "" };
   it("통과", () => expect(dutyDraftError(d, ctx)).toBeNull());
   it("종류 · 날짜 · 미래 · 14일", () => {
@@ -93,9 +96,11 @@ describe("보내기 검사 — 서버와 같은 말", () => {
     expect(dutyDraftError({ ...d, at: "18:26" }, ctx)).toBe("아직 오지 않은 시각이에요");
     expect(dutyDraftError({ ...d, date: "2026-11-11", at: "23:00" }, ctx)).toBeNull();
   });
-  it("얼굴 출근이 찍힌 날 here 막힘 · 쉬는 날은 시각 없이", () => {
-    expect(dutyDraftError(d, { ...ctx, checkedIn: true })).toMatch(/얼굴 출근이 찍혀/);
-    expect(dutyDraftError({ ...d, kind: "early" }, { ...ctx, checkedIn: true })).toBeNull();
+  it("얼굴 출근이 찍힌 날 here — 그 시각보다 이르면 받고(12/10), 같거나 늦으면 막힘 · 쉬는 날은 시각 없이", () => {
+    expect(dutyDraftError(d, { ...ctx, checkinAt: "18:05" })).toBe("이날은 얼굴 출근이 18:05에 찍혀 있어요 — 그보다 이른 시각만 알릴 수 있어요");
+    expect(dutyDraftError(d, { ...ctx, checkinAt: "18:00" })).toMatch(/얼굴 출근이 18:00에 찍혀/);
+    expect(dutyDraftError({ ...d, date: "2026-11-11", at: "10:50" }, { ...ctx, checkinAt: "18:54" })).toBeNull();
+    expect(dutyDraftError({ ...d, kind: "early" }, { ...ctx, checkinAt: "18:00" })).toBeNull();
     expect(dutyDraftError({ ...d, kind: "off", at: "" }, ctx)).toBeNull();
   });
   it("보낼 모양 — 쉬는 날은 시각 · 시간 없이 · 메모 공백 정리", () => {
@@ -139,6 +144,21 @@ describe("코치 화면 — 오늘 · 지난 날", () => {
     ];
     const got = dutyMissingDays(days, { today: "2026-11-12", reports: [rep({ work_date: "2026-11-05" })], staffId: "s1" });
     expect(got.map((d) => d.date)).toEqual(["2026-11-11", "2026-11-01"]);
+  });
+  it("앞 근무 기록이 빈 날도 — 오늘 포함 · 신고하면 빠짐 (12/10)", () => {
+    const gap = (date: string, extra: Partial<OpsDay> = {}) =>
+      day(date, [["11:00", "14:00"], ["17:00", "20:00"]], { status: "late", checkin: "18:54", gapSegs: [{ start: "11:00", end: "14:00" }], ...extra });
+    const days = [gap("2026-11-08"), gap("2026-11-10", { status: "late", gapSegs: [] }), gap("2026-11-12", { status: "today" })];
+    expect(dutyMissingDays(days, { today: "2026-11-12", reports: [], staffId: "s1" }).map((d) => d.date)).toEqual(["2026-11-12", "2026-11-08"]);
+    expect(dutyMissingDays(days, { today: "2026-11-12", reports: [rep({ work_date: "2026-11-08" })], staffId: "s1" }).map((d) => d.date)).toEqual(["2026-11-12"]);
+    const g = gap("2026-11-08");
+    expect(dutyGapText(g)).toBe("앞 근무 11:00~14:00 출근 기록 없음");
+    expect(dutyGapRange(g)).toBe("11:00~14:00");
+    expect(dutyGapText(day("2026-11-08", [["11:00", "14:00"]]))).toBe("");
+    expect(dutyCanHere(g)).toBe(true);
+    expect(dutyCanHere({ ...g, gapSegs: [] })).toBe(false);
+    expect(dutyCanHere({ ...g, checkin: null, gapSegs: [] })).toBe(true);
+    expect(dutyDefaultAt("here", g, "2026-11-08", "19:30")).toBe("11:00"); // 기록이 있는 날은 지금이 아니라 시작
   });
   it("처음 시각", () => {
     const d = day("2026-11-12", [["18:00", "21:00"]]);
@@ -195,6 +215,18 @@ describe("관리자 '확인할 것' — 출근 기록 없음 · 시간표 밖", 
   it("신고한 날은 '출근 신고'에서 — 반려된 신고는 다시 뜬다", () => {
     expect(dutyCheckFlags(staff, months, [rep({ staff_id: "on", work_date: "2026-12-01" })]).map((f) => f.day.date)).toEqual(["2026-12-02"]);
     expect(dutyCheckFlags(staff, months, [rep({ staff_id: "on", work_date: "2026-12-01", status: "rejected" })])).toHaveLength(2);
+  });
+  it("앞 근무 기록이 빈 지각 날도 뜬다 · 그냥 지각은 안 뜬다 (12/10)", () => {
+    const m = new Map<string, OpsMonthSummary>([
+      [
+        "on",
+        month([
+          day("2026-12-08", [["11:00", "14:00"], ["17:00", "20:00"]], { status: "late", checkin: "18:54", gapSegs: [{ start: "11:00", end: "14:00" }] }),
+          day("2026-12-07", [["11:00", "14:00"], ["17:00", "20:00"]], { status: "late", checkin: "13:24", gapSegs: [] }),
+        ]),
+      ],
+    ]);
+    expect(dutyCheckFlags([person("on", true)], m, null).map((f) => f.day.date)).toEqual(["2026-12-08"]);
   });
   it("다시 근무자로 넣으면 그 사람 날이 다시 뜬다", () => {
     const back = [person("on", true), person("gone", true)];

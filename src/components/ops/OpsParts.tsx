@@ -149,8 +149,11 @@ export const STATUS_META: Record<OpsDayStatus, { label: string; cls: string }> =
   none: { label: "", cls: "" },
 };
 
-export const StatusPill = ({ status }: { status: OpsDayStatus }) =>
-  status === "none" ? null : (
+/** gap = 나눠 일하는 날 앞 근무 기록이 빈 날(OpsDay.gapSegs) — '지각' 대신 '앞 근무 기록 없음'(2026-12-10) */
+export const StatusPill = ({ status, gap = false }: { status: OpsDayStatus; gap?: boolean }) =>
+  status === "none" ? null : gap && (status === "late" || status === "today") ? (
+    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-micro font-bold", STATUS_META.late.cls)}>앞 근무 기록 없음</span>
+  ) : (
     <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-micro font-bold", STATUS_META[status].cls)}>
       {STATUS_META[status].label}
     </span>
@@ -227,7 +230,7 @@ export const DayRow = ({ day, onClick }: { day: OpsDay; onClick: () => void }) =
           {day.overtimeMin > 0 ? ` · 연장 ${fmtDuration(day.overtimeMin)}` : ""}
         </p>
       </div>
-      {day.status !== "ok" && <StatusPill status={day.status} />}
+      {day.status !== "ok" && <StatusPill status={day.status} gap={(day.gapSegs?.length ?? 0) > 0} />}
       <span className="w-16 shrink-0 text-right text-body font-black tabular-nums text-foreground">
         {day.creditedMin > 0 ? fmtDuration(day.creditedMin) : "—"}
       </span>

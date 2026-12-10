@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 import { fmtDuration, hmToMin, type OpsDay, type OpsEntry, type OpsStaff } from "@/lib/opsWork";
-import { DUTY_BACK_DAYS, dutyDayDiff, type DutyData, type DutyKind } from "@/lib/opsDuty";
+import { DUTY_BACK_DAYS, dutyDayDiff, dutyGapText, dutyHasGap, type DutyData, type DutyKind } from "@/lib/opsDuty";
 import { useOpsEntryCancel, useOpsEntrySave } from "@/services/opsService";
 import type { DutyActions } from "@/services/opsDutyService";
 import { DutyDecideBox, DutyReportForm } from "./OpsDuty";
@@ -73,7 +73,9 @@ const OpsDaySheet = ({ open, onClose, staff, day, hq, manage, colleagues, staffB
     setH(String(Math.floor(base / 60)));
     setM(String(base % 60));
     setReason("");
-    const dutyFirst = canDuty && (!!initialDutyKind || day.status === "missing" || (day.status === "today" && !day.checkin && day.segs.length > 0));
+    const dutyFirst =
+      canDuty &&
+      (!!initialDutyKind || day.status === "missing" || dutyHasGap(day) || (day.status === "today" && !day.checkin && day.segs.length > 0));
     setMode(manage ? "hours" : dutyFirst ? "duty" : day.segs.some((s) => !s.coverFor) ? "cover" : "overtime");
     setCoverTo("");
     setSegIdx(0);
@@ -115,7 +117,7 @@ const OpsDaySheet = ({ open, onClose, staff, day, hq, manage, colleagues, staffB
           <p className="text-title font-black tabular-nums text-foreground">{fmtDuration(day.creditedMin)}</p>
         </div>
         <div className="text-right">
-          <StatusPill status={day.status} />
+          <StatusPill status={day.status} gap={dutyHasGap(day)} />
           <p className="mt-1 text-label text-muted-foreground">
             {day.checkin
               ? `얼굴 출근 ${day.checkin}`
@@ -311,8 +313,18 @@ const OpsDaySheet = ({ open, onClose, staff, day, hq, manage, colleagues, staffB
           </ul>
         </>
       )}
-      {manage && day.segs.length > 0 && day.checkin && hmToMin(day.checkin) > hmToMin(day.segs[0].start) + 10 && (
-        <p className="mt-3 text-label text-orange-700">시간표({day.segs[0].start})보다 늦게 찍혔어요 — 늦게 왔다면 인정 시간을 줄여 주세요</p>
+      {manage && dutyHasGap(day) ? (
+        // 나눠 일하는 날 앞 근무 기록이 빈 날 — '늦게 찍혔다'가 아니라 앞 근무를 확인할 일(2026-12-10)
+        <p className="mt-3 text-label text-orange-700">
+          {dutyGapText(day)}(얼굴 출근 {day.checkin}) — 코치님 신고를 기다리거나, 앞 근무를 안 했다면 인정 시간을 줄여 주세요
+        </p>
+      ) : (
+        manage &&
+        day.segs.length > 0 &&
+        day.checkin &&
+        hmToMin(day.checkin) > hmToMin(day.segs[0].start) + 10 && (
+          <p className="mt-3 text-label text-orange-700">시간표({day.segs[0].start})보다 늦게 찍혔어요 — 늦게 왔다면 인정 시간을 줄여 주세요</p>
+        )
       )}
     </OpsSheet>
   );

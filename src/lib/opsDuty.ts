@@ -117,8 +117,12 @@ export interface DutyDraft {
   note: string;
 }
 
-/** 보내기 전 검사 — 서버(ops_duty_report_send)와 같은 말 */
-export const dutyDraftError = (d: DutyDraft, ctx: { today: string; nowHm: string; checkedIn: boolean }): string | null => {
+/**
+ * 보내기 전 검사 — 서버(ops_duty_report_send)와 같은 말.
+ *   checkinAt = 그날 첫 얼굴 출근 "HH:MM"(없으면 null). 2026-12-10부터 얼굴 기록이 있는 날도 그보다 이른 시각이면 「와 있었어요」를 받는다
+ *   (나눠 일하는 날 앞 근무 기록이 빈 날 — 12/8 유현동 코치 · 저녁 18:54 기록 때문에 신고가 막혀 지각으로 남았다).
+ */
+export const dutyDraftError = (d: DutyDraft, ctx: { today: string; nowHm: string; checkinAt: string | null }): string | null => {
   if (!d.kind) return "무엇을 알릴지 골라 주세요";
   if (!d.date) return "날짜를 골라 주세요";
   if (d.date > ctx.today) return "아직 오지 않은 날은 신고할 수 없어요";
@@ -127,9 +131,28 @@ export const dutyDraftError = (d: DutyDraft, ctx: { today: string; nowHm: string
     if (!isHm(d.at)) return "시각을 넣어 주세요";
     if (d.date === ctx.today && isHm(ctx.nowHm) && hmToMin(d.at) - hmToMin(ctx.nowHm) > 5) return "아직 오지 않은 시각이에요";
   }
-  if (d.kind === "here" && ctx.checkedIn) return "이날은 얼굴 출근이 찍혀 있어요 — 시각이 다르면 지점장님께 말씀해 주세요";
+  if (d.kind === "here" && isHm(ctx.checkinAt) && hmToMin(d.at) >= hmToMin(ctx.checkinAt))
+    return `이날은 얼굴 출근이 ${ctx.checkinAt}에 찍혀 있어요 — 그보다 이른 시각만 알릴 수 있어요`;
   return null;
 };
+
+/** 앞 근무 기록이 빈 날(OpsDay.gapSegs) */
+export const dutyHasGap = (day: Pick<OpsDay, "gapSegs">): boolean => (day.gapSegs?.length ?? 0) > 0;
+
+/** 빈 앞 근무 "11:00~14:00" — 없으면 "" */
+export const dutyGapRange = (day: Pick<OpsDay, "gapSegs">): string => {
+  const g = day.gapSegs ?? [];
+  return g.length === 0 ? "" : `${g[0].start}~${g[g.length - 1].end}`;
+};
+
+/** "앞 근무 11:00~14:00 출근 기록 없음" — 빈 구간이 없으면 "" */
+export const dutyGapText = (day: Pick<OpsDay, "gapSegs">): string => {
+  const r = dutyGapRange(day);
+  return r ? `앞 근무 ${r} 출근 기록 없음` : "";
+};
+
+/** 신고 시트에서 「와 있었어요」를 고를 수 있나 — 얼굴 기록이 없거나, 앞 근무 기록이 빈 날 */
+export const dutyCanHere = (day: Pick<OpsDay, "checkin" | "gapSegs">): boolean => !day.checkin || dutyHasGap(day);
 
 export const dutyPayload = (staffId: string, d: DutyDraft, minutes: number | null) => ({
   staff_id: staffId,
@@ -162,13 +185,15 @@ export const dutyTodayNudge = (
   return { start: day.segs[0].start };
 };
 
-/** 신고할 수 있는 지난 날 — 14일 안 · 출근 기록 없음(누락) · 살아 있는 신고 없음(최근 날 먼저) */
+/**
+ * 신고할 수 있는 날 — 14일 안 · 살아 있는 신고 없음(최근 날 먼저).
+ *   지난 날 출근 기록 없음(누락) + 앞 근무 기록이 빈 날(오늘 포함 · 2026-12-10)
+ */
 export const dutyMissingDays = (days: OpsDay[], ctx: { today: string; reports: DutyReport[]; staffId: string }): OpsDay[] =>
   days
     .filter(
       (d) =>
-        d.status === "missing" &&
-        d.date < ctx.today &&
+        ((d.status === "missing" && d.date < ctx.today) || (dutyHasGap(d) && d.date <= ctx.today)) &&
         dutyDayDiff(d.date, ctx.today) <= DUTY_BACK_DAYS &&
         dutyLiveFor(ctx.reports, ctx.staffId, d.date).length === 0,
     )
@@ -179,6 +204,7 @@ export const dutyMissingDays = (days: OpsDay[], ctx: { today: string; reports: D
  *   · 근무자에서 뺀 사람(active=false · 「지금 근무 안 함」)은 넣지 않는다 — 2026-12-04 대표님 「근무자에서 빼면 확인할것에서도 빼자~」
  *     (휴직 · 그만둔 코치의 '출근 없음', 운동하러 와서 찍힌 '시간표 밖'이 쌓였다. 그 사람 날은 근무자 카드에서 그대로 본다)
  *   · 코치가 신고한 날(살아 있는 신고)은 '출근 신고'에서 본다
+ *   · 앞 근무 기록이 빈 날(지각으로만 보이던 날)도 넣는다 — 2026-12-10(12/8 유현동 코치 날이 어디에도 안 떴다)
  */
 export const dutyCheckFlags = (
   staff: OpsStaff[],
@@ -189,7 +215,7 @@ export const dutyCheckFlags = (
   for (const s of staff) {
     if (!s.active) continue;
     for (const d of months.get(s.id)?.days ?? []) {
-      if (d.status !== "missing" && d.status !== "extra") continue;
+      if (d.status !== "missing" && d.status !== "extra" && !(d.status === "late" && dutyHasGap(d))) continue;
       if (reports && dutyLiveFor(reports, s.id, d.date).length > 0) continue;
       out.push({ staff: s, day: d });
     }
@@ -197,11 +223,20 @@ export const dutyCheckFlags = (
   return out.sort((a, b) => b.day.date.localeCompare(a.day.date));
 };
 
-/** 신고 시트의 처음 시각 — here: 오늘이면 지금(시간표 시작보다 이르면 시작), 지난 날이면 시작 · early: 오늘이면 지금, 지난 날이면 끝 */
-export const dutyDefaultAt = (kind: DutyKind, day: Pick<OpsDay, "date" | "segs">, today: string, nowHm: string): string => {
+/**
+ * 신고 시트의 처음 시각 — here: 오늘이면 지금(시간표 시작보다 이르면 시작), 지난 날이면 시작 · 얼굴 기록이 이미 있는 날(앞 근무가 빈 날)은 시작
+ *   early: 오늘이면 지금, 지난 날이면 끝
+ */
+export const dutyDefaultAt = (
+  kind: DutyKind,
+  day: Pick<OpsDay, "date" | "segs"> & Partial<Pick<OpsDay, "checkin">>,
+  today: string,
+  nowHm: string,
+): string => {
   const first = day.segs[0]?.start ?? "";
   const last = day.segs[day.segs.length - 1]?.end ?? "";
   if (kind === "here") {
+    if (day.checkin) return isHm(first) ? first : "09:00";
     if (day.date === today && isHm(nowHm)) return isHm(first) && hmToMin(nowHm) < hmToMin(first) ? first : nowHm;
     return isHm(first) ? first : "09:00";
   }

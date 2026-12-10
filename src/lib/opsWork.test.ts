@@ -83,6 +83,30 @@ describe("153운영본부 근무 계산", () => {
     expect(d.creditedMin).toBe(120);
   });
 
+  it("나눠 일하는 날 앞 근무가 끝난 뒤 처음 찍으면 빈 구간(gapSegs) — 인정은 지각과 같다 (12/10)", () => {
+    // 화 11:00~14:00 · 17:00~20:00 · 첫 기록 18:54 (12/8 유현동 코치 날과 같은 모양)
+    const split: OpsRule[] = [
+      { id: "s1", staff_id: "a", weekday: 2, start_time: "11:00", end_time: "14:00", valid_from: "2026-10-01", valid_to: null },
+      { id: "s2", staff_id: "a", weekday: 2, start_time: "17:00", end_time: "20:00", valid_from: "2026-10-01", valid_to: null },
+    ];
+    const at = (hm: string) => computeDay(staff(), "2026-12-08", ctx({ rules: split, today: "2026-12-10", checkins: [{ staff_id: "a", work_date: "2026-12-08", at_hm: hm }] }));
+    const d = at("18:54");
+    expect(d.status).toBe("late");
+    expect(d.creditedMin).toBe(360);
+    expect(d.gapSegs).toEqual([{ start: "11:00", end: "14:00" }]);
+    expect(at("13:24").gapSegs).toEqual([]); // 앞 근무 안에 찍었으면 그냥 지각
+    expect(at("14:00").gapSegs).toEqual([{ start: "11:00", end: "14:00" }]); // 끝나는 시각에 찍어도 빈 것
+    expect(at("10:51").gapSegs).toEqual([]);
+    // 고친 날 · 기록 없는 날은 빈 구간 없음
+    const fixed = computeDay(
+      staff(),
+      "2026-12-08",
+      ctx({ rules: split, today: "2026-12-10", entries: [entry({ work_date: "2026-12-08", minutes: 360 })], checkins: [{ staff_id: "a", work_date: "2026-12-08", at_hm: "18:54" }] }),
+    );
+    expect(fixed.gapSegs).toEqual([]);
+    expect(computeDay(staff(), "2026-12-08", ctx({ rules: split, today: "2026-12-10" })).gapSegs).toEqual([]);
+  });
+
   it("지점장이 고친 시간이 우선", () => {
     const d = computeDay(
       staff(),

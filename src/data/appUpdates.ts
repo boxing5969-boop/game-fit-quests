@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261210-duty-gap",
+    date: "2026-12-10",
+    title: "얼굴 출근이 빈 날 — 신고 · 알림을 고쳤어요",
+    lines: [
+      "나눠 일하는 날 앞 근무가 비면 '앞 근무 기록 없음'으로 보여요",
+      "저녁 기록보다 이른 시각이면 '와 있었어요'를 보낼 수 있어요",
+      "비면 밤 9시 · 다음 날 아침에 다시 알리고, 2번 연속이면 얼굴 등록을 알려요",
+    ],
+    link: { to: "/office?tab=work", label: "근무 탭 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261209-kwsa-link-fast",
     date: "2026-12-09",
     title: "진흥회 가입 링크 문자가 1분 안에 나가요",

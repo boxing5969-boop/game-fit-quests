@@ -126,7 +126,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [02 전략 회의](docs/features/02-전략-회의.md) — `src/services/strategyService.ts`
 - [03 153 기준 — 코치 기준 다섯 가지 · 4주 성장 · 수업…](docs/features/03-153-기준.md) — `src/lib/coachGrowth.ts`
 - [04 지점 회의실(2026-10-29 부터 이름 153운영본부) …](docs/features/04-지점-회의실.md) — `src/services/officeService.ts`
-- [05 153운영본부 — 「근무」 탭 1단계](docs/features/05-153운영본부.md) — `src/lib/opsWork.ts`
+- [05 153운영본부 — 「근무」 탭 1단계 · 출근 누락 막기(앞 근무 기록 없음 · 밤 9시 · 다음 날 · 연속 알림 · 12/10)](docs/features/05-153운영본부.md) — `src/lib/opsWork.ts` · `src/lib/opsDuty.ts`
 - [06 회원 화면 리디자인 — 글씨 6단계 · 화면 규칙 7가지](docs/features/06-회원-화면-리디자인.md) — `src/lib/textScale.ts`
 - [07 회원 감정 설계 기준](docs/features/07-회원-감정-설계-기준.md)
 - [08 랭킹 설명 단추 · 내 순위](docs/features/08-랭킹-설명-단추-내-순위.md) — `src/lib/rankingHelp.ts`

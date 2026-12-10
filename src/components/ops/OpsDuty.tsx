@@ -16,8 +16,12 @@ import {
   DUTY_KIND_LABEL,
   DUTY_SAMPLE_STAFF,
   DUTY_STATUS,
+  dutyCanHere,
   dutyDefaultAt,
   dutyDraftError,
+  dutyGapRange,
+  dutyGapText,
+  dutyHasGap,
   dutyKindText,
   dutyLiveFor,
   dutyMinutesLine,
@@ -55,7 +59,9 @@ export const DutyReportForm = ({
   initialKind?: DutyKind | null;
   onDone: () => void;
 }) => {
-  const kinds: DutyKind[] = day.checkin ? ["early", "off"] : ["here", "early", "off"];
+  // 얼굴 기록이 있어도 앞 근무가 빈 날은 「와 있었어요」(기록보다 이른 시각) — 2026-12-10
+  const kinds: DutyKind[] = dutyCanHere(day) ? ["here", "early", "off"] : ["early", "off"];
+  const gapText = dutyGapText(day);
   const firstKind = initialKind && kinds.includes(initialKind) ? initialKind : kinds[0];
   const [kind, setKind] = useState<DutyKind>(firstKind);
   const [at, setAt] = useState(() => dutyDefaultAt(firstKind, day, today, nowHm));
@@ -77,8 +83,10 @@ export const DutyReportForm = ({
   const approved = live.find((r) => r.status === "approved");
   const minutes = dutyProposedMinutes(day, kind, at);
   const draft = { kind, date: day.date, at, note };
-  const err = dutyDraftError(draft, { today, nowHm, checkedIn: !!day.checkin });
+  const err = dutyDraftError(draft, { today, nowHm, checkinAt: day.checkin });
   const busy = actions.send.isPending;
+  // 알림을 보고 바로 연 오늘 — 시각이 지금이면 단추에 그대로(손으로 안 적음)
+  const nowHere = kind === "here" && day.date === today && !day.checkin && at === nowHm;
 
   const send = () => {
     if (err) return toast.error(err);
@@ -103,7 +111,9 @@ export const DutyReportForm = ({
           </OpsChip>
         ))}
       </div>
-      <p className="mt-2 text-label text-muted-foreground">{DUTY_KIND_HINT[kind]}</p>
+      <p className="mt-2 text-label text-muted-foreground">
+        {kind === "here" && gapText ? `${gapText} — 얼굴 출근 ${day.checkin}보다 먼저 왔다면 온 시각을 알려 주세요` : DUTY_KIND_HINT[kind]}
+      </p>
       {kind !== "off" && (
         <>
           <OpsLabel>{kind === "here" ? "온 시각" : "나간 시각"}</OpsLabel>
@@ -127,7 +137,7 @@ export const DutyReportForm = ({
       {same && <p className="mt-2 text-label font-bold text-amber-700">보낸 신고가 확인을 기다려요 — 다시 보내면 그 신고가 바뀌어요</p>}
       <div className="mt-4">
         <OpsButton disabled={busy || !!err} onClick={send}>
-          {same ? "신고 고치기" : "지점장님께 알리기"}
+          {same ? "신고 고치기" : nowHere ? `지금 와 있어요 · ${at} 알리기` : "지점장님께 알리기"}
         </OpsButton>
         {err && <p className="mt-2 text-center text-label font-bold text-destructive">{err}</p>}
       </div>
@@ -191,7 +201,7 @@ export const DutyCoachCards = ({
       {missing.length > 0 && (
         <section className="overflow-hidden rounded-2xl border border-border bg-card">
           <div className="px-5 pb-2 pt-5">
-            <h2 className="text-heading font-black text-foreground">출근 기록이 없는 날 {missing.length}일</h2>
+            <h2 className="text-heading font-black text-foreground">출근 기록이 빈 날 {missing.length}일</h2>
             <p className="mt-0.5 text-label text-muted-foreground">일했다면 날짜를 눌러 알려 주세요 — 지점장님이 확인하면 시간이 잡혀요</p>
           </div>
           <ul className="divide-y divide-border/70 border-t border-border/70">
@@ -200,7 +210,7 @@ export const DutyCoachCards = ({
                 <button type="button" onClick={() => onOpenDay(d.date, "here")} className="flex w-full items-center gap-2 px-5 py-3 text-left active:bg-secondary/60">
                   <span className="min-w-0 flex-1 truncate text-body font-bold text-foreground">{fmtDay(d.date)}</span>
                   <span className="shrink-0 text-label tabular-nums text-muted-foreground">
-                    {d.segs.map((s) => `${s.start}~${s.end}`).join(" · ")}
+                    {dutyHasGap(d) ? `앞 근무 ${dutyGapRange(d)} 기록 없음` : d.segs.map((s) => `${s.start}~${s.end}`).join(" · ")}
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </button>

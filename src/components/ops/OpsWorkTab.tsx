@@ -730,7 +730,7 @@ const ManagerView = ({
                       <span className="min-w-0 flex-1 truncate text-body text-foreground">
                         <b className="font-black">{staff.name}</b> · {fmtDay(day.date)}
                       </span>
-                      <StatusPill status={day.status} />
+                      <StatusPill status={day.status} gap={(day.gapSegs?.length ?? 0) > 0} />
                       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                     </button>
                   </li>
@@ -745,7 +745,10 @@ const ManagerView = ({
                   {showAll ? "접기" : `${flags.length - 5}개 더 보기`}
                 </button>
               )}
-              <p className="mt-2 text-label text-muted-foreground">출근 기록이 없는 날은 0시간이에요 — 일했다면 눌러서 고쳐 주세요</p>
+              <p className="mt-2 text-label text-muted-foreground">
+                출근 기록이 없는 날은 0시간이에요 — 일했다면 눌러서 고쳐 주세요
+                {flags.some((f) => (f.day.gapSegs?.length ?? 0) > 0) ? " · 앞 근무 기록 없음은 시간표대로 잡혀 있어요(늦게 왔다면 줄여 주세요)" : ""}
+              </p>
             </>
           )}
         </section>

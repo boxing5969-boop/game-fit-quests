@@ -88,6 +88,12 @@ export interface OpsDay {
   adjust: OpsEntry | null;
   pending: OpsEntry[];
   givenAway: OpsEntry[]; // 내가 대타로 넘긴 수업(승인됨)
+  /**
+   * 첫 얼굴 출근 전에 이미 끝난 근무 구간 — 나눠 일하는 날 앞 근무에 기록이 빈 것(2026-12-10 대표님 「이런 오류가 생기지 않도록 구조 만들자」).
+   *   예: 11:00~14:00 · 17:00~20:00 인데 첫 기록 18:54 → [11:00~14:00]. 고친 날 · 쉰 날 · 기록 없는 날은 빈 배열.
+   *   인정 시간 계산은 그대로(지각과 같다) — 표시 · 코치 신고 · '확인할 것'에만 쓴다.
+   */
+  gapSegs?: OpsSeg[];
 }
 
 export interface OpsMonthSummary {
@@ -243,6 +249,7 @@ export const computeDay = (
   }
 
   creditedMin += overtimeMin;
+  const gapSegs = checkin && !adjust && !off ? segs.filter((s) => hmToMin(s.end) <= hmToMin(checkin)) : [];
   return {
     date,
     weekday: weekdayOf(date),
@@ -255,6 +262,7 @@ export const computeDay = (
     adjust,
     pending,
     givenAway,
+    gapSegs,
   };
 };
 
