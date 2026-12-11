@@ -2,6 +2,7 @@
  * 🔁 관리자 대시보드 「브로제이」 칸 — 앱 결제 · 진흥회 등록 · 출입문 사진 · 환불 기록을 브로제이에 올리는 자동 연동을 앱에서 켜고 끄고 본다
  *   (2026-12-08 대표님 「자동으로 매시간 올라가는걸 마이복서 153에서 통제하고 컨트롤」 → 13:21 「하루에 두번만 · 오전 7시 · 저녁 11시」 · 「하루 두 번만」 · 문서 82)
  *   로봇은 매일 07:12 · 23:12 두 번만 깨어나 밀린 것을 모두 넣는다 — 주기 칸 · 「지금 올리기」 단추는 뺐다.
+ *   12/11 「결제 직후 바로」 스위치 — 대표님 PC 문지기(~/.153broj · 작업 스케줄러 1분)가 broj_watch_due 로 묻고 바로 실행.
  *   글 · 계산은 lib/brojControl.ts · DB broj_control_get · broj_control_set · broj_entry_action.
  */
 import { useState } from "react";
@@ -20,6 +21,7 @@ import {
   type BrojRefundMode,
   type BrojTone,
 } from "@/lib/brojControl";
+import { BROJ_RUN_TIMES, brojWhen } from "@/lib/brojEntry";
 import BrojOrderList from "./BrojOrderList";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,6 +39,13 @@ async function loadControl(): Promise<BrojControl> {
   const { data, error } = await sb.rpc("broj_control_get");
   if (error) throw new Error(translateError(error));
   return data as BrojControl;
+}
+
+/** 「결제 직후 바로」 스위치 (2026-12-11 · PC 문지기) — 함수가 없는 DB면 null(칸을 안 그림) */
+async function loadInstant(): Promise<{ on: boolean; watch_at: string | null } | null> {
+  const { data, error } = await sb.rpc("broj_instant_get");
+  if (error) return null;
+  return data as { on: boolean; watch_at: string | null };
 }
 
 const Toggle = ({ on, disabled, onChange, label, desc }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string; desc: string }) => (
@@ -59,6 +68,7 @@ const BrojControlPanel = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const q = useQuery({ queryKey: ["admin-broj-control"], queryFn: loadControl, staleTime: 10_000, refetchInterval: 30_000 });
   const c = q.data;
+  const instant = useQuery({ queryKey: ["admin-broj-instant"], queryFn: loadInstant, staleTime: 10_000, refetchInterval: 60_000 });
 
   const call = async (key: string, fn: string, args: Record<string, unknown>, ok: string) => {
     setBusy(key);
@@ -124,6 +134,14 @@ const BrojControlPanel = () => {
       <div className="rounded-2xl bg-card px-3 py-1 shadow-elev-1">
         <Toggle on={s.enabled} disabled={!admin || busy === "set"} label="앱 결제 자동 입력" desc="수강권 · 락카 · 운동복 결제(카드) · 진흥회 3개월 등록(계좌이체)을 브로제이 현장판매로"
           onChange={(v) => void set({ p_enabled: v }, v ? "결제 자동 입력을 켰어요" : "결제 자동 입력을 껐어요")} />
+        {instant.data && (
+          <>
+            <div className="border-t border-border" />
+            <Toggle on={instant.data.on} disabled={!admin || busy === "instant"} label="결제 직후 바로 넣기"
+              desc={`대표님 PC가 켜져 있으면 결제 1~5분 뒤 바로 넣어요(07~23시) · 꺼져 있으면 ${BROJ_RUN_TIMES}${instant.data.watch_at ? ` · 마지막 ${brojWhen(instant.data.watch_at)}` : ""}`}
+              onChange={(v) => void call("instant", "broj_instant_set", { p_on: v }, v ? "결제 직후 바로 넣기를 켰어요" : "결제 직후 바로 넣기를 껐어요").then(() => instant.refetch())} />
+          </>
+        )}
         <div className="border-t border-border" />
         <Toggle on={s.photo_enabled} disabled={!admin || busy === "set"} label="출입문 사진 자동 올리기" desc="동의한 회원 얼굴 사진을 브로제이 고객 사진으로"
           onChange={(v) => void set({ p_photo_enabled: v }, v ? "사진 올리기를 켰어요" : "사진 올리기를 껐어요")} />
