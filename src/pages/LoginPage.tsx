@@ -457,6 +457,14 @@ const LoginPage = () => {
               <HeartHandshake className="h-5 w-5 text-primary" aria-hidden="true" />
               자녀가 다니고 있어요 · 엄마 · 아빠
             </button>
+            {/* 2026-12-12 네이버 예약으로 결제한 손님 (문서 87) — 안내 문구 링크(myboxer153.com/naver)를 못 누른 분도 여기서 */}
+            <button
+              type="button"
+              onClick={() => navigate("/naver")}
+              className="mt-3 w-full rounded-2xl border border-border bg-card py-4 text-body font-bold text-foreground transition-all active:scale-[0.98]"
+            >
+              네이버로 결제했어요
+            </button>
             <button
               type="button"
               onClick={() => { setTab("login"); setEntry("login"); }}

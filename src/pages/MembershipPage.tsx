@@ -20,6 +20,8 @@ import RenewalStoryCard from "@/components/attendance/RenewalStoryCard";
 import { ptTicketView, rentalUseRows } from "@/lib/gymTicketInfo";
 import MembershipProducts from "@/components/MembershipProducts";
 import FaceEnrollCard from "@/components/face/FaceEnrollCard";
+import NaverPayClaimCard from "@/components/membership/NaverPayClaimCard";
+import { useMyNaverClaim } from "@/services/naverPayService";
 import KwsaAddOnCard from "@/components/membership/KwsaAddOnCard";
 
 interface MReq {
@@ -87,6 +89,11 @@ const MembershipPage = () => {
   const [kwsaReturn] = useState(() => searchParams.get("kwsa") === "1");
   // 「사진 부탁」 알림을 누르고 들어옴(?photo=1) — 얼굴 출석 카드로 내려 주고 코치 확인 사진 줄을 강조 (2026-12-10 진흥회 명단)
   const [photoAsk] = useState(() => searchParams.get("photo") === "1");
+  // 네이버 예약 결제 손님(?naver=1 · 문서 87) — 「네이버로 결제했어요」 카드 · 확인되면 얼굴 출석 등록 강조
+  const [naverReturn] = useState(() => searchParams.get("naver") === "1");
+  const { data: naverClaim } = useMyNaverClaim();
+  const naverOpen = naverClaim?.status === "waiting" || naverClaim?.status === "rejected";
+  const naverDone = naverReturn && naverClaim?.status === "matched";
   const [modal, setModal] = useState<null | "hold" | "transfer" | "refund">(null);
   // 환불 창 1장째 = 「환불 전에 확인해 주세요」(손해액 + 홀딩 · 양도 대안, 한 번만) → 2장째 = 신청서 (2026-11-30)
   const [refundStep, setRefundStep] = useState<"check" | "form">("check");
@@ -327,10 +334,13 @@ const MembershipPage = () => {
         )}
 
           {/* 얼굴 출석 등록 — 얼굴 키오스크 지점 · 153OS 준비됨일 때만 보인다 (2026-12-01 대표님 「수강권 등록할때 … 사진찍어서 … 153os에 바로 등록되게」) */}
-          {(hasMembership || paidReturn || kwsaReturn || photoAsk) && (
+          {/* 네이버 예약으로 결제했어요 — 보낼 것 · 확인 중 · 못 찾음일 때 (확인되면 수강권 카드로 보인다) */}
+          {(naverOpen || (naverReturn && !naverDone)) && <NaverPayClaimCard />}
+
+          {(hasMembership || paidReturn || kwsaReturn || photoAsk || naverDone) && (
             <FaceEnrollCard
-              highlight={paidReturn || kwsaReturn || photoAsk}
-              highlightTitle={photoAsk && !paidReturn ? "회원 확인 사진을 남겨 주세요" : kwsaReturn && !paidReturn ? "가입 완료! 얼굴 사진 한 장을 등록해 주세요" : undefined}
+              highlight={paidReturn || kwsaReturn || photoAsk || naverDone}
+              highlightTitle={photoAsk && !paidReturn ? "회원 확인 사진을 남겨 주세요" : kwsaReturn && !paidReturn ? "가입 완료! 얼굴 사진 한 장을 등록해 주세요" : naverDone && !paidReturn ? "네이버 결제 확인 끝! 얼굴 출석도 등록해 주세요" : undefined}
               askPhoto={photoAsk}
             />
           )}

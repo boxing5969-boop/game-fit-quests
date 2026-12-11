@@ -56,6 +56,9 @@ interface Props {
   coachFocus?: boolean;
   /** 「회원 확인 사진 남기기」로 열었을 때(출입문 + 코치 둘 다 쓰는 회원) — 한 칸을 미리 고르고 제목을 그쪽으로 */
   photoFocus?: boolean;
+  /** 출입문 사진만 — 아직 체육관(153OS) 회원으로 이어지기 전(네이버 결제 손님 승인 대기 · 문서 87).
+   *  키오스크 얼굴 출석(특징값)은 건너뛰고 출입문(브로제이) 사진 한 장만 보낸다. 얼굴 출석은 승인 뒤 수강권 화면에서. */
+  doorOnly?: boolean;
 }
 
 /** 지금 화면에서 얼굴 둘레 정사각형 JPEG 한 장 (실패하면 null — 얼굴 등록은 그대로 간다) */
@@ -77,9 +80,9 @@ function grabPhoto(v: HTMLVideoElement, box: FaceBox): Promise<Blob | null> {
   });
 }
 
-const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false, coachPhoto = false, coachFocus = false, photoFocus = false }: Props) => {
-  // 출입문 + 코치 확인 사진을 둘 다 쓰는 회원 — 동의 칸 하나(회원 확인 사진)
-  const unified = broj && coachPhoto;
+const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false, coachPhoto = false, coachFocus = false, photoFocus = false, doorOnly = false }: Props) => {
+  // 출입문 + 코치 확인 사진을 둘 다 쓰는 회원 — 동의 칸 하나(회원 확인 사진) · 출입문 사진만이면 따로 없음
+  const unified = !doorOnly && broj && coachPhoto;
   const qc = useQueryClient();
   const { user } = useAuth();
   const [step, setStep] = useState<Step>("consent");
@@ -118,8 +121,11 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
     setStep("saving");
     stopCamera();
     try {
-      await enrollFace(embs);
-      await qc.invalidateQueries({ queryKey: FACE_KEY });
+      // 출입문 사진만(doorOnly) — 153OS 회원으로 이어지기 전이라 얼굴 출석 등록은 건너뛴다
+      if (!doorOnly) {
+        await enrollFace(embs);
+        await qc.invalidateQueries({ queryKey: FACE_KEY });
+      }
       // 출입문(브로제이) 사진 — 얼굴 등록이 된 뒤에만 · 실패해도 얼굴 등록은 끝난 것
       if (brojAgreeRef.current) {
         try {
@@ -147,7 +153,7 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
       setError((e as Error)?.message || "등록하지 못했어요. 잠시 뒤에 다시 해 주세요.");
       setStep("error");
     }
-  }, [qc, stopCamera, user?.id]);
+  }, [qc, stopCamera, user?.id, doorOnly]);
 
   // 한 장 찍기 — 0.3초 동안 화면 3개에서 특징값을 만들어 평균 하나만 보낸다(회원에게는 한 번 찰칵)
   const capture = useCallback(async () => {
@@ -251,7 +257,11 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
   }, [step, capture, stopCamera]);
 
   const restart = () => {
-    if (unified) {
+    if (doorOnly) {
+      brojAgreeRef.current = true;
+      coachAgreeRef.current = false;
+      versionRef.current = undefined;
+    } else if (unified) {
       brojAgreeRef.current = photoAgree;
       coachAgreeRef.current = photoAgree;
       versionRef.current = MEMBER_PHOTO_VERSION;
@@ -280,7 +290,7 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
       >
         <div className="flex items-center justify-between">
           <p id="face-enroll-title" className="flex items-center gap-2 text-title font-black text-foreground">
-            <ScanFace className="h-5 w-5 text-primary" aria-hidden /> {unified && (photoFocus || brojFocus || coachFocus) ? "회원 확인 사진 남기기" : brojFocus ? "출입문 얼굴 사진 보내기" : coachFocus ? "코치님 확인 사진 남기기" : "얼굴 출석 등록"}
+            <ScanFace className="h-5 w-5 text-primary" aria-hidden /> {doorOnly ? "출입문 얼굴 사진 보내기" : unified && (photoFocus || brojFocus || coachFocus) ? "회원 확인 사진 남기기" : brojFocus ? "출입문 얼굴 사진 보내기" : coachFocus ? "코치님 확인 사진 남기기" : "얼굴 출석 등록"}
           </p>
           {step !== "saving" && (
             <button type="button" onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-muted-foreground active:scale-95">
@@ -289,7 +299,37 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
           )}
         </div>
 
-        {step === "consent" && (
+        {step === "consent" && doorOnly && (
+          <div className="mt-3 space-y-3">
+            <p className="text-body leading-relaxed text-foreground">
+              {branchName ? `${branchName} ` : ""}출입문이 얼굴로 열려요. 정면 사진 한 장이면 끝나요. 첫날 바로 들어올 수 있게 미리 보내 두세요.
+            </p>
+            <div className="space-y-2 rounded-xl bg-primary/5 p-3.5 ring-1 ring-primary/20">
+              <p className="flex items-center gap-1.5 text-label font-bold text-foreground">
+                <DoorOpen className="h-4 w-4 text-primary" aria-hidden /> 출입문 얼굴 인식 사진 등록 동의
+              </p>
+              {BROJ_CONSENT_LINES.map((l) => (
+                <p key={l.label} className="text-label leading-relaxed text-muted-foreground">
+                  <b className="text-foreground">{l.label}</b> · {l.text}
+                </p>
+              ))}
+            </div>
+            <label className="flex items-start gap-2.5 rounded-xl border border-border px-3.5 py-3">
+              <input type="checkbox" checked={brojAgree} onChange={(e) => setBrojAgree(e.target.checked)} className="mt-0.5 h-5 w-5 accent-primary" />
+              <span className="text-body font-bold text-foreground">출입문(브로제이)에 이 사진을 등록해요</span>
+            </label>
+            <button
+              type="button"
+              disabled={!brojAgree}
+              onClick={restart}
+              className="w-full rounded-xl bg-primary py-3.5 text-body font-black text-primary-foreground transition-all active:scale-[0.99] disabled:opacity-40"
+            >
+              동의하고 촬영 시작
+            </button>
+          </div>
+        )}
+
+        {step === "consent" && !doorOnly && (
           <div className="mt-3 space-y-3">
             <p className="text-body leading-relaxed text-foreground">
               {broj
@@ -431,14 +471,19 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
         {step === "done" && (
           <div className="flex flex-col items-center gap-3 py-8 text-center">
             <CheckCircle2 className="h-12 w-12 text-primary" aria-hidden />
-            <p className="text-title font-black text-foreground">등록했어요</p>
-            <p className="text-body leading-relaxed text-muted-foreground">다음 출석부터 키오스크 앞에서 얼굴만 보여 주세요.</p>
+            <p className="text-title font-black text-foreground">{doorOnly ? (brojResult === "sent" ? "보냈어요" : "보내지 못했어요") : "등록했어요"}</p>
+            {!doorOnly && <p className="text-body leading-relaxed text-muted-foreground">다음 출석부터 키오스크 앞에서 얼굴만 보여 주세요.</p>}
             {unified && brojResult === "sent" && coachResult === "saved" && (
               <p className="rounded-xl bg-primary/5 px-3 py-2.5 text-label leading-relaxed text-foreground">
                 회원 확인 사진도 저장했어요. 우리 지점 지도진만 보고, 체육관이 출입문에 등록하면 수강권 화면에 「출입문 등록 끝」으로 보여요.
               </p>
             )}
-            {brojResult === "sent" && !(unified && coachResult === "saved") && (
+            {doorOnly && brojResult === "sent" && (
+              <p className="rounded-xl bg-primary/5 px-3 py-2.5 text-label leading-relaxed text-foreground">
+                체육관이 출입문에 등록하면 이 화면에 「출입문 등록 끝」으로 보여요. 얼굴 출석(키오스크)은 가입 확인이 끝난 뒤 수강권 화면에서 할 수 있어요.
+              </p>
+            )}
+            {!doorOnly && brojResult === "sent" && !(unified && coachResult === "saved") && (
               <p className="rounded-xl bg-primary/5 px-3 py-2.5 text-label leading-relaxed text-foreground">
                 출입문 사진도 보냈어요. 체육관이 출입문에 등록하면 수강권 화면에 「출입문 등록 끝」으로 보여요.
               </p>

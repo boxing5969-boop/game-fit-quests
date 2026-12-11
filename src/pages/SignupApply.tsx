@@ -44,6 +44,9 @@ import {
 import { fetchPromoCampaigns, submitExamProof } from "@/services/examPromoService";
 import { GUARDIAN_SELF_PATH } from "@/lib/guardian";
 import { KWSA_BRANCH, KWSA_NOT_FOUND_TEXT, KWSA_START_TEXT, KWSA_TITLE, isKwsaPartner } from "@/lib/kwsaPromo";
+import { NAVER_BRANCH, emptyNaverForm, isNaverPay, validateNaverForm, type NaverForm } from "@/lib/naverPay";
+import { NaverPayFields, useNaverProducts } from "@/components/membership/NaverPayClaimCard";
+import { submitNaverClaim } from "@/services/naverPayService";
 
 const AGREEMENT_VERSION = "2026-06";
 const toFakeEmail = (id: string) => `${id.toLowerCase().trim()}@153rankup.app`;
@@ -87,12 +90,16 @@ const STEPS_NEW = ["계정 정보", "추가 정보", "규정 동의", "수강권
 /** 데스크 결제 지점(칠금점) 신규 회원 — 결제 대신 결제 안내 */
 const STEPS_NEW_OFFLINE = ["계정 정보", "추가 정보", "규정 동의", "결제 안내"];
 const STEPS_EXISTING = ["계정 정보", "추가 정보", "규정 동의"];
+// 네이버 예약으로 이미 결제한 손님 (myboxer153.com/naver · 문서 87) — 결제 단계 대신 「네이버 결제 확인」
+const STEPS_NAVER = ["계정 정보", "추가 정보", "규정 동의", "네이버 결제 확인"];
 
 const SignupApply = () => {
   const navigate = useNavigate();
   const location = useLocation();
   // 생활건강체육진흥회 전용 링크로 왔나 (?partner=kwsa · 2026-12-07)
   const partnerKwsa = isKwsaPartner(location.search);
+  // 네이버 예약으로 결제하고 왔나 (/naver · ?naver=1 · 2026-12-12) — 선릉역점 · 결제 단계 없음 · 데스크가 네이버 예약과 맞춰 본다
+  const partnerNaver = !partnerKwsa && isNaverPay(location.search, location.pathname);
   // 첫 화면 「다니고 있어요 → 기록을 찾았어요 → 아이디 · 비밀번호 만들기」(2026-11-22)에서 넣은 정보 — 다시 묻지 않게 채워 둔다.
   //   판정은 그대로 '다음'에서 서버가 다시 한다(이 값을 믿지 않는다).
   const prefill = (() => {
@@ -123,12 +130,14 @@ const SignupApply = () => {
   const [branch, setBranch] = useState<string>(() => {
     const mine = (profile as { branch_name?: string | null } | null)?.branch_name ?? "";
     if (SIGNUP_BRANCHES.some((b) => b.name === mine)) return mine;
+    // 네이버 예약은 선릉역점만 받는다
+    if (partnerNaver) return NAVER_BRANCH;
     // 진흥회 링크 — 선릉역점 프로그램이라 지점을 채워 둔다
     return partnerKwsa && SIGNUP_BRANCHES.some((b) => b.name === KWSA_BRANCH) ? KWSA_BRANCH : "";
   });
   const offline = isOfflinePayBranch(branch);
   // 진흥회 링크는 결제 단계가 아예 없다 — 어떤 길로도 수강권 결제 화면에 닿지 않게
-  const steps = memberMode === "existing" || partnerKwsa ? STEPS_EXISTING : offline ? STEPS_NEW_OFFLINE : STEPS_NEW;
+  const steps = memberMode === "existing" || partnerKwsa ? STEPS_EXISTING : partnerNaver ? STEPS_NAVER : offline ? STEPS_NEW_OFFLINE : STEPS_NEW;
   const lastStep = steps.length;
 
   // 계정
@@ -153,6 +162,9 @@ const SignupApply = () => {
   const [campaigns, setCampaigns] = useState<PromoCampaign[]>([]);
   const [examFile, setExamFile] = useState<File | null>(null);
   const examFileRef = useRef<HTMLInputElement>(null);
+  // 네이버 결제 확인 — 예약자 이름 · 번호 · 산 수강권 · 결제한 날
+  const [naverForm, setNaverForm] = useState<NaverForm>(() => emptyNaverForm("", "", kstToday()));
+  const naverProductList = useNaverProducts(partnerNaver);
 
   useEffect(() => {
     (async () => {
@@ -264,6 +276,10 @@ const SignupApply = () => {
       if (!(await checkMember())) return;
     }
     if (step === 3 && !allAgreed) return setErr("필수 약관에 모두 동의해주세요");
+    // 네이버 결제 확인 칸 — 예약자는 보통 본인이라 가입 이름 · 번호를 먼저 채워 둔다(고칠 수 있다)
+    if (step === 3 && partnerNaver) {
+      setNaverForm((f) => ({ ...f, bookerName: f.bookerName || name.trim(), bookerPhone: f.bookerPhone || phone }));
+    }
     setStep((s) => Math.min(lastStep, s + 1));
   };
   const back = () => {
@@ -275,8 +291,13 @@ const SignupApply = () => {
 
   const submit = async () => {
     if (!branch) return setErr("다니실 지점을 골라 주세요");
-    if (!offline && !productId) return setErr("수강권(개월수)을 선택해주세요");
-    if (!offline && pickedExam && !examFile) return setErr("수험생 할인은 수험표 사진이 있어야 해요. 사진을 올려 주세요");
+    if (partnerNaver) {
+      // 계정을 만들기 전에 먼저 본다 — 계정만 생기고 확인 요청이 빠지지 않게
+      const ne = validateNaverForm(naverForm, kstToday());
+      if (ne) return setErr(ne);
+    }
+    if (!partnerNaver && !offline && !productId) return setErr("수강권(개월수)을 선택해주세요");
+    if (!partnerNaver && !offline && pickedExam && !examFile) return setErr("수험생 할인은 수험표 사진이 있어야 해요. 사진을 올려 주세요");
     setErr("");
     setSubmitting(true);
     try {
@@ -352,6 +373,23 @@ const SignupApply = () => {
           }
         }
       }
+      // 네이버 예약 결제 손님 — 결제선생으로 가지 않는다. 확인 요청을 보내고 승인 대기 (데스크가 네이버 예약과 맞춰 보고 승인)
+      if (partnerNaver) {
+        if (!uid) {
+          setErr("가입 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+          return;
+        }
+        await refreshProfile();
+        try {
+          await submitNaverClaim(naverForm);
+          toast.success("가입 신청이 끝났어요. 데스크가 네이버 예약을 확인하면 앱이 열려요.");
+        } catch (e) {
+          // 계정은 이미 생겼다 — 대기 화면 카드에서 다시 보낼 수 있다
+          toast.error(`가입은 됐어요. 네이버 결제 확인은 다음 화면에서 한 번 더 보내 주세요 (${(e as Error)?.message || "오류"})`);
+        }
+        navigate("/waiting-approval?naver=1", { replace: true });
+        return;
+      }
       // 데스크 결제 지점(칠금점) — 결제선생으로 가지 않는다. 가입 신청만 하고 승인 대기 (데스크가 결제 확인 후 승인)
       if (offline) {
         if (!uid) {
@@ -407,6 +445,12 @@ const SignupApply = () => {
     if (partnerKwsa) {
       toast.success("진흥회 회원 가입 완료! 얼굴 사진 한 장을 등록해 주세요 🥊");
       navigate("/membership?kwsa=1", { replace: true });
+      return;
+    }
+    // 네이버 결제 손님인데 이미 체육관 회원 — 수강권 화면의 「네이버로 결제했어요」 카드로
+    if (partnerNaver) {
+      toast.success("기존 회원 확인 완료! 네이버 결제 내용을 보내 주세요 🥊");
+      navigate("/membership?naver=1", { replace: true });
       return;
     }
     if (membershipActive) {
@@ -550,7 +594,7 @@ const SignupApply = () => {
           <ArrowLeft className="h-5 w-5 text-secondary-foreground" />
         </button>
         <div>
-          <h1 className="text-heading font-bold text-foreground">{partnerKwsa ? "진흥회 회원 앱 가입" : existing ? "기존 회원 앱 가입" : "신규 회원 가입 신청"}</h1>
+          <h1 className="text-heading font-bold text-foreground">{partnerKwsa ? "진흥회 회원 앱 가입" : existing ? "기존 회원 앱 가입" : partnerNaver ? "네이버 결제 손님 가입" : "신규 회원 가입 신청"}</h1>
           <p className="text-label text-muted-foreground">{partnerKwsa ? KWSA_TITLE : branch ? branch : "다니실 지점을 골라 주세요"}</p>
         </div>
       </div>
@@ -593,8 +637,17 @@ const SignupApply = () => {
               </p>
             </div>
           )}
+          {/* 네이버 예약 결제 손님 (/naver · 2026-12-12) — 결제 없이 가입 → 네이버 결제 확인 → 출입문 사진 */}
+          {partnerNaver && (
+            <div className="rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+              <p className="text-body font-bold text-foreground">네이버로 결제하셨군요</p>
+              <p className="mt-0.5 text-label leading-relaxed text-muted-foreground">
+                결제는 끝났으니 가입만 하면 돼요. 가입 → <b className="text-foreground">네이버 결제 확인</b> → 출입문 얼굴 사진 순서예요. 데스크가 네이버 예약과 맞춰 보면 앱이 바로 열려요.
+              </p>
+            </div>
+          )}
           {/* 학부모 길 (2026-11-30 · 어머님이 이 화면으로 가입해 수강권이 어머님 계정에 들어간 일) */}
-          {!partnerKwsa && (
+          {!partnerKwsa && !partnerNaver && (
             <button
               type="button"
               onClick={() => navigate(GUARDIAN_SELF_PATH)}
@@ -606,6 +659,9 @@ const SignupApply = () => {
           )}
           {/* 지점 — 선릉역점은 앱 결제, 칠금점은 계좌이체 · 현장 결제 (2026-10-21) */}
           <Field label="다니실 지점">
+            {partnerNaver ? (
+              <p className="rounded-xl bg-muted px-3 py-2.5 text-body font-bold text-foreground">선릉역점 <span className="text-label font-medium text-muted-foreground">· 네이버 예약 지점</span></p>
+            ) : (
             <div className="flex gap-2">
               {SIGNUP_BRANCHES.map((b) => (
                 <button
@@ -619,6 +675,7 @@ const SignupApply = () => {
                 </button>
               ))}
             </div>
+            )}
             {offline && (
               <p className="mt-1 px-1 text-label leading-relaxed text-muted-foreground">{branchShortName(branch)}은 앱 결제 대신 계좌이체 · 현장 결제로 받아요. 가입 신청 뒤 데스크에서 승인해 드려요.</p>
             )}
@@ -692,11 +749,16 @@ const SignupApply = () => {
         </div>
       )}
 
+      {/* STEP 4 — 네이버 결제 확인 (네이버 예약 결제 손님) */}
+      {step === 4 && !existing && partnerNaver && (
+        <NaverPayFields value={naverForm} onChange={setNaverForm} products={naverProductList} />
+      )}
+
       {/* STEP 4 — 결제 안내 (데스크 결제 지점 신규 회원) */}
-      {step === 4 && !existing && offline && <OfflinePayCard branch={branch} context="signup" />}
+      {step === 4 && !existing && !partnerNaver && offline && <OfflinePayCard branch={branch} context="signup" />}
 
       {/* STEP 4 — 수강권 선택 (신규 회원 · 앱 결제 지점) */}
-      {step === 4 && !existing && !offline && (
+      {step === 4 && !existing && !partnerNaver && !offline && (
         <div className="space-y-2.5">
           <p className="px-1 text-label text-muted-foreground">등록하실 수강권을 선택하세요. 다음 단계에서 안전한 결제창으로 이동합니다.</p>
           {examCampaign && examOpts.length > 0 && (
@@ -786,6 +848,10 @@ const SignupApply = () => {
         ) : partnerKwsa ? (
           <button onClick={() => { setStep(1); setErr(KWSA_NOT_FOUND_TEXT); }} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98]">
             처음으로 돌아가 이름 · 번호 다시 확인
+          </button>
+        ) : partnerNaver ? (
+          <button onClick={submit} disabled={submitting} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50">
+            {submitting ? "처리 중..." : "가입 신청하기 (네이버 결제 확인)"}
           </button>
         ) : offline ? (
           <button onClick={submit} disabled={submitting} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50">

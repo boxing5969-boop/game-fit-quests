@@ -20,6 +20,7 @@ import { isManagerRole } from "@/lib/rankLabels";
 import { isSignageRoute } from "@/lib/displayMode";
 import { GUARDIAN_JOIN_PATH, GUARDIAN_SELF_PATH, isGuardianOnlyProfile, readGuardianSelf, readGuardianToken } from "@/lib/guardian";
 import { guardianDemo } from "@/services/guardianService";
+import { isNaverPay } from "@/lib/naverPay";
 import WelcomeLetter from "@/components/WelcomeLetter";
 import LevelGuideHost from "@/components/levelGuide/LevelGuideHost";
 import PostActionReflectionSheet from "@/components/home/PostActionReflectionSheet";
@@ -289,6 +290,16 @@ const RoleBasedRedirect = () => {
   return <Navigate to="/home" replace />;
 };
 
+// 네이버 예약 결제 손님 입구 (myboxer153.com/naver · 2026-12-12 · 문서 87)
+//   안내 칸이 = 를 못 받아 ?naver=1 대신 경로로 들어온다. 들어온 사람 상태에 맞는 화면으로 보낸다.
+const NaverEntry = () => {
+  const { user, profile, loading } = useAuth();
+  if (loading) return <RouteLoader />;
+  if (!user) return <Navigate to="/signup?naver=1" replace />;
+  if (profile && !profile.is_approved) return <Navigate to="/waiting-approval?naver=1" replace />;
+  return <Navigate to="/membership?naver=1" replace />;
+};
+
 const AppRoutes = () => {
   const { user, profile, loading } = useAuth();
   const { pathname, search } = useLocation();
@@ -344,7 +355,9 @@ const AppRoutes = () => {
       <InboxReturnBridge disabled={signage} />
       <Suspense fallback={signage ? <div className="fixed inset-0 bg-background" /> : <RouteLoader />}>
       <Routes>
-        <Route path="/" element={user ? <RoleBasedRedirect /> : <LoginPage />} />
+        {/* myboxer153.com/?naver=1 (예전 안내 문구) — /naver 와 같은 길 */}
+        <Route path="/" element={isNaverPay(search) ? <Navigate to="/naver" replace /> : user ? <RoleBasedRedirect /> : <LoginPage />} />
+        <Route path="/naver" element={<NaverEntry />} />
         {/* OAuth callback 안전망 — Google/Apple/Microsoft broker 가 흔히 사용하는 path 들.
             search/hash 의 OAuth 파라미터 (code/state/access_token) 는 LoginPage 가 받아
             Supabase JS 의 detectSessionInUrl 로 자동 세션 설정. NotFound 도 추가 fallback. */}

@@ -1,13 +1,27 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { isOfflinePayBranch } from "@/lib/branchPayment";
 import OfflinePayCard from "@/components/membership/OfflinePayCard";
+import NaverPayClaimCard from "@/components/membership/NaverPayClaimCard";
+import { isNaverPay } from "@/lib/naverPay";
+import { useMyNaverClaim } from "@/services/naverPayService";
 
 const WaitingApprovalPage = () => {
   const { profile, signOut, refreshProfile } = useAuth();
   const navigate = useNavigate();
+  const { search } = useLocation();
+  // 네이버 예약 결제 손님 (/naver · 문서 87) — 확인 요청 카드 · 출입문 사진을 이 화면에서
+  const { data: naverClaim } = useMyNaverClaim();
+  const naverFlow = isNaverPay(search) || (!!naverClaim && naverClaim.status !== "cancelled");
+  const naverMatchedRef = useRef(false);
+  naverMatchedRef.current = naverClaim?.status === "matched";
+
+  // 데스크가 「맞아요」 하면 확인 줄이 matched 가 된다 — 6분이 지났어도 바로 다시 읽어 들여보낸다
+  useEffect(() => {
+    if (naverClaim?.status === "matched" && !profile?.is_approved) void refreshProfile();
+  }, [naverClaim?.status, profile?.is_approved, refreshProfile]);
 
   // 결제로 가입하는 회원은 결제 완료 통보(결제선생 콜백)가 도착하는 순간 승인된다(2026-09-28).
   // 결제 직후 잠깐 이 화면에 머물 수 있으니 몇 초마다 다시 확인해, 승인되면 바로 들여보낸다.
@@ -31,7 +45,9 @@ const WaitingApprovalPage = () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data } = await (supabase as any)
         .from("payment_orders").select("id").eq("status", "paid").gte("paid_at", since).limit(1);
-      if (!cancelled) navigate(data && data.length > 0 ? "/membership?paid=1" : "/", { replace: true });
+      if (cancelled) return;
+      // 네이버 결제가 확인돼 승인됐으면 수강권 화면(확인됨 · 얼굴 출석 등록)으로
+      navigate(data && data.length > 0 ? "/membership?paid=1" : naverMatchedRef.current ? "/membership?naver=1" : "/", { replace: true });
     })();
     return () => { cancelled = true; };
   }, [profile?.is_approved, navigate]);
@@ -49,7 +65,14 @@ const WaitingApprovalPage = () => {
         <p className="mb-2 text-muted-foreground">
           관장님이 가입을 승인하면 로그인할 수 있습니다.
         </p>
-        {isOfflinePayBranch(profile?.branch_name) ? (
+        {naverFlow ? (
+          <>
+            <p className="mb-4 text-body text-muted-foreground">
+              데스크가 네이버 예약을 확인하면 자동으로 들어가요.
+            </p>
+            <NaverPayClaimCard className="mx-auto mb-6 w-full max-w-sm" />
+          </>
+        ) : isOfflinePayBranch(profile?.branch_name) ? (
           <>
             <p className="mb-2 text-body text-muted-foreground">
               소속: <span className="font-medium text-foreground">{profile?.branch_name}</span>
