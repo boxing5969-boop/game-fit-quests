@@ -400,7 +400,7 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
       },
     });
     expect(screen.getByText("기록 중")).toBeInTheDocument();
-    expect(screen.getByText(/1:0[5-9]/)).toBeInTheDocument();
+    expect(screen.getByText(/^1:0[5-9]$/)).toBeInTheDocument();
     expect(screen.getByText(/끝은 코치님이 눌러요/)).toBeInTheDocument();
   });
 });
