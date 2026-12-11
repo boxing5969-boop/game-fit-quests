@@ -74,5 +74,7 @@ describe("brojCounts · 상태 줄 · 실행 기록", () => {
     expect(brojRunLine({ kind: "auto", requested_by: null, started_at: "2026-12-08T02:00:00Z", finished_at: "2026-12-08T02:01:00Z", result: {}, note: null })).toContain("할 일 없음");
     expect(brojRunLine({ kind: "auto", requested_by: null, started_at: "2026-12-08T14:12:00Z", finished_at: "2026-12-08T14:30:00Z", result: { done: 1, kwsa: 2 }, note: null }))
       .toBe("12/8 오후 11:12 자동 · 넣음 1 · 진흥회 2");
+    expect(brojRunLine({ kind: "auto", requested_by: null, started_at: "2026-12-08T14:12:00Z", finished_at: "2026-12-08T14:20:00Z", result: { ptlog: 6, ptlog_skip: 1 }, note: null }))
+      .toBe("12/8 오후 11:12 자동 · PT 로그 6줄 · PT 로그 못 읽음 1명");
   });
 });

@@ -210,6 +210,8 @@ export function brojRunLine(r: BrojRun): string {
   if (n("failed")) parts.push(`실패 ${n("failed")}`);
   if (n("photos")) parts.push(`사진 ${n("photos")}`);
   if (n("refunds")) parts.push(`환불 기록 ${n("refunds")}`);
+  if (n("ptlog")) parts.push(`PT 로그 ${n("ptlog")}줄`);
+  if (n("ptlog_skip")) parts.push(`PT 로그 못 읽음 ${n("ptlog_skip")}명`);
   const what = parts.length ? parts.join(" · ") : r.finished_at ? "할 일 없음" : "진행 중";
   return `${brojAt(r.started_at)} ${r.kind === "manual" ? `지금 올리기${r.requested_by ? `(${r.requested_by})` : ""}` : "자동"} · ${what}${r.note ? ` · ${r.note}` : ""}`;
 }
