@@ -5,6 +5,8 @@
 # · 매일 07:40 KST, 그리고 마이그레이션·점검 파일이 main 에 올라올 때.
 # · 이미 알던 어긋남은 scripts/db-drift-baseline.json(기준선) — 고친 뒤 --write-baseline 으로 다시 저장.
 # · 비밀값 없음: 운영 사이트에 공개된 앱 키로 지문(이름·md5)만 읽는다.
+# · 올릴 때(push) 도는 점검은 어긋나도 10분 기다렸다 한 번 더 본다 (2026-12-11 대표님 「둘 다 올리기」)
+#   — DB 에 먼저 적용하고 몇 분 뒤 파일을 올리는 사이, 다른 푸시가 돌면 빨간불이 나던 것. 매일 07:40 점검은 그대로 한 번에 판정.
 name: DB 어긋남 점검
 
 on:
@@ -29,7 +31,7 @@ permissions:
 jobs:
   drift:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v5
 
@@ -38,4 +40,11 @@ jobs:
           node-version: 22
 
       - name: DB 함수 ↔ 저장소 비교
-        run: node scripts/check-db-drift.mjs
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          node scripts/check-db-drift.mjs && exit 0
+          if [ "$EVENT" != "push" ]; then exit 1; fi
+          echo "::notice::어긋남이 보여요 — DB 먼저 적용하고 파일을 곧 올리는 중일 수 있어 10분 뒤 한 번 더 봅니다."
+          sleep 600
+          node scripts/check-db-drift.mjs
