@@ -241,6 +241,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
   2. **Supabase Dashboard SQL Editor** — 마이그레이션 SQL 수동 붙여넣기 → Run
   3. **Personal Access Token** — owner 계정으로 토큰 발급 후 `SUPABASE_ACCESS_TOKEN` 환경변수
 - `auth.uid()` 는 SQL Editor 에서 NULL. 테스트 쿼리는 명시적 `user_id = '...'` 사용.
+- **클라우드(원격 · 예약 작업) 세션의 Supabase MCP 는 `drop` 이 든 SQL 에 승인 질문을 띄우는데, 그 질문이 대표님께 가지 않아 180초 뒤 멈춘다**(2026-12-11 `apply_migration` · `execute_sql` 5번 — 대표님 「항상 이것때문에 시간과 돈을 낭비」). DB 변경은 `drop` 없이(`create or replace function` · `create or replace trigger` · `add column if not exists`) `execute_sql` 로 넣는다. 한 번 막히면 같은 길을 되풀이하지 말고 바로 바꾼다 — 꼭 `drop` 이 필요하면 PC 세션에서.
 
 ---
 

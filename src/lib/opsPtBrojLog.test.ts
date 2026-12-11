@@ -68,6 +68,13 @@ describe("하루씩 묶기 · 표시", () => {
     expect(of("2026-11-11").restored).toBe(1);
   });
 
+  it("입장과 거의 같이(10분 안) 먼저 찍힌 차감은 표시하지 않는다", () => {
+    const near = groupPtLogs([ded("2026-12-01 15:37:28", 15, 14), entry("2026-12-01 15:37:48")]);
+    expect(near[0].flags).toEqual([]);
+    const edge = groupPtLogs([ded("2026-12-02 12:45:00", 14, 13), entry("2026-12-02 12:56:31")]);
+    expect(edge[0].flags).toEqual(["before_entry"]);
+  });
+
   it("그 무렵 로그 — 앞 3일 ~ 뒤 1일 · 이른 것 먼저", () => {
     const near = ptLogsAround(rows, "2026-11-10");
     expect(near.map((r) => r.at.slice(0, 10))).toEqual(["2026-11-09", "2026-11-10", "2026-11-10", "2026-11-11"]);

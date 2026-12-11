@@ -44,8 +44,8 @@ begin
 end $$;
 revoke all on function public._broj_pt_logs_keep() from public, anon, authenticated;
 
-drop trigger if exists broj_pt_logs_keep on public.broj_pt_logs;
-create trigger broj_pt_logs_keep
+-- drop 없이(Postgres 17 — create or replace trigger) · 다시 돌려도 같다
+create or replace trigger broj_pt_logs_keep
   before update or delete on public.broj_pt_logs
   for each row execute function public._broj_pt_logs_keep();
 
@@ -99,6 +99,9 @@ grant execute on function public.broj_pt_log_targets(text) to service_role;
 -- 로봇이 읽은 줄 넣기 — 열쇠 · 그 지점 PT 회원만 · 같은 줄(회원 · 작업 일시 · 작업 종류 · 내용)은 한 번만.
 --   p_rows = [{"at":"2026-12-09 16:03:23","service":"출석부","action":"출석 기록 생성","content":"입장출석","reason":"-","actor":"…","note":"-"}, …]
 --   at 은 브로제이 화면 그대로(KST). 「-」 칸은 비운다. 내용이 「<수업권> / 남은횟수 n > m」이면 수업권 · 전 · 후 횟수를 뽑아 둔다.
+--   돈이 든 줄(매출 · 결제 · 환불 · 「…원」 — 예: 「매출 생성 · … / 990,000원 / 카드결제」)은 넣지 않는다 — PT 화면엔 금액을 두지 않는다(코치도 본다).
+--   「수업단가 49500 > 25000」 은 숫자를 지우고 「수업단가 바뀜」 으로 넣는다(담당자 바뀜 같은 나머지 글은 남김).
+--   개인 정보가 바뀐 줄(생년월일 · 전화번호 · 주소 · 비밀번호 · 메모 …)은 넣지 않는다 — PT 확인에 필요 없음(처음 채우기에서 「생년월일 … > …」 줄을 봄).
 create or replace function public.broj_pt_log_add(p_key text, p_user uuid, p_rows jsonb, p_customer text default null, p_by text default null)
 returns jsonb
 language plpgsql
@@ -115,6 +118,8 @@ declare
   v_added integer := 0;
   v_seen integer := 0;
   v_bad integer := 0;
+  v_money integer := 0;
+  v_private integer := 0;
   v_n integer;
 begin
   if not public._broj_export_key_ok(p_key) then
@@ -151,6 +156,15 @@ begin
     end if;
     v_action := left(btrim(coalesce(r->>'action', '')), 60);
     v_content := left(btrim(coalesce(r->>'content', '')), 300);
+    if v_action ~ '(매출|결제|환불)' or v_content ~ '[0-9]원' then
+      v_money := v_money + 1;
+      continue;
+    end if;
+    if v_action ~ '메모' or v_content ~ '(생년월일|전화번호|휴대폰|연락처|주소|이메일|비밀번호|성별|메모)' then
+      v_private := v_private + 1;
+      continue;
+    end if;
+    v_content := regexp_replace(v_content, '수업단가\s*[0-9,]+(\s*>\s*[0-9,]+)?', '수업단가 바뀜', 'g');
     m := regexp_match(v_content, '^(.*\S)\s*/\s*남은횟수\s*(\d+)\s*>\s*(\d+)');
     insert into public.broj_pt_logs (branch_name, member_user_id, log_at, service, action, content, reason, actor, note,
                                      ticket_name, before_remaining, after_remaining, fingerprint, broj_customer, fetched_by)
@@ -173,7 +187,7 @@ begin
   end loop;
 
   return jsonb_build_object(
-    'ok', true, 'added', v_added, 'seen', v_seen, 'bad', v_bad,
+    'ok', true, 'added', v_added, 'seen', v_seen, 'bad', v_bad, 'money_skipped', v_money, 'private_skipped', v_private,
     'last_log_at', to_char((select max(l.log_at) from public.broj_pt_logs l
                              where l.branch_name = v_branch and l.member_user_id = p_user) at time zone 'Asia/Seoul',
                            'YYYY-MM-DD HH24:MI:SS'));

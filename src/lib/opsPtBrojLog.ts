@@ -92,9 +92,18 @@ export interface PtLogDay {
 }
 
 /**
+ * 「입장보다 먼저 차감」 여유 — 첫 차감이 첫 입장보다 이 분 넘게 이를 때만 표시.
+ *   (2026-12-11 첫 채우기: 문을 들어서는 그 순간 차감해 20초 먼저 찍힌 날이 있었다 — 그런 날은 표시하지 않는다)
+ */
+export const PT_LOG_BEFORE_ENTRY_GRACE_MIN = 10;
+
+/** "2026-12-09 14:28:51" → 그날 0시부터 분 */
+const dayMinutes = (at: string): number => Number(at.slice(11, 13)) * 60 + Number(at.slice(14, 16));
+
+/**
  * 하루씩 묶기 — 날짜는 최근 먼저 · 하루 안은 이른 것 먼저.
  *   표시만 하는 신호(노쇼처럼 입장 없이 차감하는 날도 있다 — 틀렸다는 뜻이 아니라 「한번 보세요」):
- *   입장 없는 날 차감 · 첫 차감이 첫 입장보다 먼저 · 하루 차감 2회 이상 · 되돌림
+ *   입장 없는 날 차감 · 첫 차감이 첫 입장보다 10분 넘게 먼저 · 하루 차감 2회 이상 · 되돌림
  */
 export const groupPtLogs = (rows: readonly PtBrojLogRow[]): PtLogDay[] => {
   const byDay = new Map<string, PtBrojLogRow[]>();
@@ -127,7 +136,14 @@ export const groupPtLogs = (rows: readonly PtBrojLogRow[]): PtLogDay[] => {
     }
     const flags: PtLogFlag[] = [];
     if (deducted > 0 && entries === 0) flags.push("no_entry");
-    if (deducted > 0 && firstEntry && firstDeduct && firstDeduct < firstEntry) flags.push("before_entry");
+    if (
+      deducted > 0 &&
+      firstEntry &&
+      firstDeduct &&
+      dayMinutes(firstEntry) - dayMinutes(firstDeduct) > PT_LOG_BEFORE_ENTRY_GRACE_MIN
+    ) {
+      flags.push("before_entry");
+    }
     if (deducted >= 2) flags.push("multi");
     if (restored > 0) flags.push("restore");
     days.push({ date, rows: sorted, entries, deducted, restored, flags });
