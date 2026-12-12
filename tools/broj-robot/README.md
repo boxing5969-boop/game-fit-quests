@@ -23,7 +23,7 @@
 1. **Node.js LTS**(22) 설치 — nodejs.org 윈도우 설치 파일. 크롬은 노트북에 이미 있는 것을 쓴다.
 2. 저장소 받기 → `cd tools\broj-robot` → `npm install` (playwright 하나만 깐다 · 브라우저는 깔린 크롬 사용).
 3. 열쇠 파일 `%USERPROFILE%\.153broj\export-key.txt` — 브로제이 열쇠(`broj_photo_export_key`) 한 줄. 클로드가 PC 에서 SQL 로 읽어 파일에 바로 쓴다(대화 · 문서에 적지 않는다).
-4. DB 마이그레이션 [20261212201806_broj_local_robot.sql](../../supabase/migrations/20261212201806_broj_local_robot.sql) 적용(대표님 확인 뒤) — 진흥회 · 네이버 함수 4개를 열쇠로 부르기 + 휴대폰 알림 함수 `broj_robot_notify`. 안 넣으면 진흥회 · 네이버는 「권한 없음」으로 멈추고 알림은 앱 실행 기록에만 남는다.
+4. DB 마이그레이션 [20261212201806_broj_local_robot.sql](../../supabase/migrations/20261212201806_broj_local_robot.sql) — 2026-12-12 운영 적용 끝 — 진흥회 · 네이버 함수 4개를 열쇠로 부르기 + 휴대폰 알림 함수 `broj_robot_notify`. 안 넣으면 진흥회 · 네이버는 「권한 없음」으로 멈추고 알림은 앱 실행 기록에만 남는다.
 5. 로그인 준비: `npm run login` → 뜬 창 두 개(브로제이 · 153OS)에서 **대표님이 직접** 로그인 → 창 닫기. 로그인은 로봇 전용 프로필(`%USERPROFILE%\.153broj\browser-profile`)에 남는다. 평소 크롬과 따로라 대표님 크롬 화면을 건드리지 않는다(그래서 153OS 화면 잠금 `mkt_screen` 도 필요 없다).
 6. 점검: `npm run check` — 열쇠 · DB 권한 · 브로제이 로그인을 본다(아무것도 넣지 않음).
 7. 시험: 아래 「월요일 시험」.
