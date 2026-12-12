@@ -1,0 +1,18 @@
+{
+  "name": "153-broj-robot",
+  "private": true,
+  "version": "0.1.0",
+  "description": "브로제이 자동 입력 — 클로드 없이 노트북 작업 스케줄러로 도는 프로그램",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "run": "node src/run.mjs",
+    "dry": "node src/run.mjs --dry-run --show",
+    "check": "node src/check.mjs",
+    "login": "node src/setup-login.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "playwright": "1.57.0"
+  }
+}

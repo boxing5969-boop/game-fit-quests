@@ -1,0 +1,139 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  amountAfter, cardName, datesIn, doneNote, existingCoverage, finishCounts, isForbiddenButton, isIdle,
+  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, phoneTail8, searchCount, splitPending,
+  summaryText, toSaleJob,
+} from "../src/plan.mjs";
+
+const NOW = new Date("2026-12-12T11:00:00Z"); // 한국 12/12 20:00
+
+test("카드사 이름", () => {
+  assert.equal(cardName("KB"), "KB국민카드");
+  assert.equal(cardName("woori"), "우리카드");
+  assert.equal(cardName("KAKAO"), "직접입력");
+  assert.equal(cardName(null), "직접입력");
+});
+
+test("할인 키패드 — 지시문 예와 같은 금액", () => {
+  assert.deepEqual(keypadKeys(378000), ["3", "7", "8", "000"]);
+  assert.deepEqual(keypadKeys(18000), ["1", "8", "000"]);
+  assert.deepEqual(keypadKeys(2000), ["2", "000"]);
+  assert.deepEqual(keypadKeys(1500), ["1", "5", "00"]);
+  assert.deepEqual(keypadKeys(0), []);
+});
+
+test("이번 달 결제일만 날짜를 바꾼다", () => {
+  assert.equal(isThisMonthKst("2026-12-01", NOW), true);
+  assert.equal(isThisMonthKst("2026-11-30", NOW), false);
+  assert.equal(isThisMonthKst(null, NOW), false);
+  // 한국 1일 새벽(UTC 전날)
+  assert.equal(isThisMonthKst("2027-01-01", new Date("2026-12-31T16:30:00Z")), true);
+});
+
+test("이름 · 번호", () => {
+  assert.equal(maskName("김민수"), "김○○");
+  assert.equal(maskName(""), "회원");
+  assert.equal(phoneTail8("01012345678"), "12345678");
+  assert.equal(phoneTail8("010-1234-5678"), "12345678");
+});
+
+test("검색 수 · 금액 읽기", () => {
+  assert.equal(searchCount("고객 목록\n검색 수: 1\n"), 1);
+  assert.equal(searchCount("검색 수 0"), 0);
+  assert.equal(searchCount("없음"), null);
+  assert.equal(amountAfter("장바구니 … 결제하기 162,000원", "결제하기"), 162000);
+  assert.equal(amountAfter("총 결제금액\n540,000", "총 결제금액"), 540000);
+  assert.equal(amountAfter("x", "결제하기"), null);
+});
+
+test("날짜 읽기 · 이미 있는 상품", () => {
+  assert.deepEqual([...datesIn("2026.12.12 ~ 2027.03.11")], ["2026-12-12", "2027-03-11"]);
+  assert.deepEqual([...datesIn("26.1.5~26.2.4")], ["2026-01-05", "2026-02-04"]);
+  const lines = [{ product: "153복싱짐 프리미엄 무제한 3개월 수강권", start: "2026-12-12", end: "2027-03-11" }];
+  assert.equal(existingCoverage("김○○ 153복싱짐 프리미엄 무제한 3개월 수강권 2026.12.12 ~ 2027.03.11", lines), "all");
+  assert.equal(existingCoverage("153복싱짐 프리미엄 무제한 3개월 수강권 2026.09.01 ~ 2026.11.30", lines), "none");
+  const two = [...lines, { product: "운동복 1개월", start: "2026-12-12", end: "2027-01-11" }];
+  assert.equal(existingCoverage("153복싱짐 프리미엄 무제한 3개월 수강권 2026.12.12 ~ 2027.03.11", two), "some");
+});
+
+const order = {
+  order_id: "o1", paid_day: "2026-12-10",
+  member: { name: "김민수", phone: "01012345678", gender: "남성", birth: "1990-01-01" },
+  pay: { total: 198000, card: "HANA", appr_num: "12345678" },
+  memo: "마이복서153 앱 결제 12/10 09:00 · 승인번호 12345678",
+  lines: [{ product: "153복싱짐 1개월 주3회 기간권", start: "2026-12-10", end: "2027-01-09", price: 220000, discount: 22000, amount: 198000 }],
+  desk: [], checks: [], attempts: 0,
+};
+
+test("할 일 나누기 — desk · 성별 없는 진흥회 · 사진 꺼짐", () => {
+  const s = splitPending({
+    q: { photo_enabled: false, orders: [order, { ...order, order_id: "o2", desk: ["보호자 결제"] }], cancels: [], refunds: [] },
+    kwsa: { rows: [{ phone: "010", gender: "여성" }, { phone: "011", gender: null }] },
+    naver: { rows: [{ id: "n1", desk: [] }, { id: "n2", desk: ["1일권"] }] },
+    photos: [{ r_photo_b64: "x" }],
+  });
+  assert.equal(s.orders.length, 1);
+  assert.equal(s.orderDesk.length, 1);
+  assert.equal(s.kwsa.length, 1);
+  assert.equal(s.kwsaDesk.length, 1);
+  assert.equal(s.naver.length, 1);
+  assert.equal(s.naverDesk.length, 1);
+  assert.equal(s.photos.length, 0); // 사진이 꺼져 있으면 0
+  assert.equal(isIdle(s), false);
+  assert.equal(needsBrowser(s), true);
+  const idle = splitPending({ q: { orders: [], cancels: [], refunds: [] }, kwsa: { rows: [] }, naver: { rows: [] }, photos: [] });
+  assert.equal(isIdle(idle), true);
+  const refundsOnly = splitPending({ q: { orders: [], cancels: [], refunds: [{ order_id: "r" }] }, kwsa: null, naver: null, photos: [] });
+  assert.equal(needsBrowser(refundsOnly, { refundMode: "skip" }), false);
+  assert.equal(needsBrowser(refundsOnly, { refundMode: "auto" }), true);
+});
+
+test("판매 한 건 모양 — 앱 결제 · 네이버 · 진흥회", () => {
+  const a = toSaleJob("order", order, NOW);
+  assert.equal(a.method, "카드");
+  assert.equal(a.card, "하나카드");
+  assert.equal(a.payDay, "2026-12-10");
+  assert.equal(a.dupMemo, "승인번호 12345678");
+  assert.match(a.customerNote, /앱 결제 12\/10/);
+  const old = toSaleJob("order", { ...order, paid_day: "2026-11-18" }, NOW);
+  assert.equal(old.payDay, null); // 지난달은 「현재 시간」
+
+  const n = toSaleJob("naver", { ...order, id: "n1", pay: { total: 198000, method: "네이버페이" } }, NOW);
+  assert.equal(n.method, "네이버페이");
+  assert.equal(n.id, "n1");
+  assert.equal(n.dupMemo, "네이버 예약 결제");
+
+  const k = toSaleJob("kwsa", {
+    phone: "01099998888", name: "이영희", gender: "여성", start: "2026-12-14", end: "2027-03-13",
+    product: "153복싱짐 프리미엄 무제한 3개월 수강권", list_price: 540000, discount: 378000, amount: 162000,
+    memo: "생활건강체육진흥회 3개월(진흥회 결제 · 계좌이체) · 마이복서153 진흥회 명단 12/12", customer_note: "생활건강체육진흥회 3개월 · 마이복서153 진흥회 명단", attempts: 0,
+  }, NOW);
+  assert.equal(k.method, "계좌이체");
+  assert.equal(k.total, 162000);
+  assert.equal(k.lines[0].discount, 378000);
+  assert.equal(k.payDay, null);
+});
+
+test("기록 한 줄 · 알림 · 회차 결과", () => {
+  const a = toSaleJob("order", order, NOW);
+  const n = doneNote(a, { isNew: true });
+  assert.match(n, /하나카드 승인 12345678/);
+  assert.match(n, /새 고객/);
+  const r = newResult();
+  assert.equal(summaryText(r), "");
+  assert.deepEqual(finishCounts(r), {});
+  r.done.push("김○○ 1개월 198,000원");
+  r.desk.push("이○○ 성별 없음");
+  r.locker = true;
+  assert.match(summaryText(r), /넣음 1건/);
+  assert.match(summaryText(r), /데스크 확인 1건/);
+  assert.match(summaryText(r), /락카 번호/);
+  assert.deepEqual(finishCounts(r), { done: 1, desk: 1 });
+});
+
+test("누르지 않는 단추", () => {
+  for (const b of ["삭제", "거래 수정", "OPEN", "홀딩", "문자 보내기", "전체동의", "환불"]) assert.equal(isForbiddenButton(b), true, b);
+  for (const b of ["상품구매", "옵션 변경", "결제하기", "계약서 미작성", "변경 완료", "확인"]) assert.equal(isForbiddenButton(b), false, b);
+  assert.equal(isForbiddenButton("환불", { allowRefund: true }), false);
+});

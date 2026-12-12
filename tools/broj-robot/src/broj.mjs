@@ -1,0 +1,441 @@
+// 브로제이(crm.broj.co.kr) 화면 다루기 — Playwright.
+// 칸 이름 · 단추 글은 지시문(docs/features/82-예약작업-지시문.md)에 적힌 글 그대로 찾는다.
+// 「확인:」 주석 = 실제 화면을 아직 못 본 곳 → 월요일 --dry-run 시험에서 맞출 곳(README 「월요일 시험」).
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { amountAfter, isForbiddenButton, keypadKeys, last4, phoneTail8, searchCount } from "./plan.mjs";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export class BrojError extends Error {
+  constructor(where, what) {
+    super(`${where}: ${what}`);
+    this.where = where;
+  }
+}
+
+export class Broj {
+  constructor(context, page, cfg, log) {
+    this.ctx = context;
+    this.page = page;
+    this.cfg = cfg;
+    this.log = log;
+    this.base = cfg.brojBase.replace(/\/$/, "");
+    this.dialogSeen = null;
+    this.allowRefund = false;
+  }
+
+  static async open(cfg, log, { headless = cfg.headless } = {}) {
+    let chromium;
+    try {
+      ({ chromium } = await import("playwright"));
+    } catch {
+      throw new BrojError("시작", "playwright 가 설치돼 있지 않아요 — tools/broj-robot 에서 npm install");
+    }
+    mkdirSync(cfg.profileDir, { recursive: true });
+    const ctx = await chromium.launchPersistentContext(cfg.profileDir, {
+      channel: cfg.browserChannel || undefined,
+      headless,
+      slowMo: cfg.slowMoMs || 0,
+      viewport: { width: 1600, height: 1000 },
+      locale: "ko-KR",
+      timezoneId: "Asia/Seoul",
+    });
+    const page = ctx.pages()[0] ?? (await ctx.newPage());
+    page.setDefaultTimeout(cfg.stepTimeoutMs);
+    const b = new Broj(ctx, page, cfg, log);
+    // 브라우저 확인 창(alert · confirm)은 누르지 않는다 — 닫고(취소) 그 동작을 실패로 본다.
+    page.on("dialog", async (d) => {
+      b.dialogSeen = d.message().slice(0, 80);
+      log("확인 창이 떠서 취소로 닫음:", b.dialogSeen);
+      await d.dismiss().catch(() => {});
+    });
+    return b;
+  }
+
+  async close() {
+    await this.ctx.close().catch(() => {});
+  }
+
+  async shot(name) {
+    try {
+      mkdirSync(this.cfg.shotDir, { recursive: true });
+      const f = join(this.cfg.shotDir, `${Date.now()}-${name}.png`);
+      await this.page.screenshot({ path: f, fullPage: false });
+      this.log("화면 저장:", f);
+    } catch { /* 무시 */ }
+  }
+
+  /** 누르기 — 금지 단추면 누르지 않고 멈춘다 */
+  async press(locator, label, where) {
+    if (isForbiddenButton(label, { allowRefund: this.allowRefund })) {
+      throw new BrojError(where, `누르지 않는 단추: ${label}`);
+    }
+    this.dialogSeen = null;
+    await locator.click();
+    await sleep(300);
+    if (this.dialogSeen) throw new BrojError(where, `확인 창이 떠서 멈춤(${label})`);
+  }
+
+  button(scope, name, exact = true) {
+    return scope.getByRole("button", { name, exact }).or(scope.getByText(name, { exact })).first();
+  }
+
+  async bodyText() {
+    return this.page.locator("body").innerText();
+  }
+
+  /** 로그인 상태 — 로그인 화면이면 false (아이디 · 비밀번호는 넣지 않는다) */
+  async isLoggedIn() {
+    await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" });
+    await sleep(2500);
+    const url = this.page.url();
+    if (/login|signin|auth/i.test(url)) return false;
+    const pw = await this.page.locator("input[type=password]").count();
+    return pw === 0;
+  }
+
+  // ── 고객 찾기 · 등록 ─────────────────────────────────────────────
+
+  async searchCustomer(phone) {
+    if (!this.page.url().includes("/customer/customer")) {
+      await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" });
+    }
+    const box = this.page.getByPlaceholder("고객명, 연락처, 운톡 아이디 검색");
+    await box.fill("");
+    await box.fill(String(phone));
+    await box.press("Enter");
+    await sleep(1800); // 확인: 검색 결과가 바뀌는 데 걸리는 시간
+    const count = searchCount(await this.bodyText());
+    if (count == null) throw new BrojError("고객 찾기", "「검색 수」 글을 못 찾음");
+    const rows = this.page.locator("[role=row]").filter({ hasText: last4(phone) });
+    const rowText = count === 1 ? await rows.first().innerText().catch(() => "") : "";
+    return { count, rowText, row: rows.first() };
+  }
+
+  /** 줄 글 첫 칸에서 브로제이 이름 — 확인: 줄 글 모양 */
+  brojNameFrom(rowText, fallback) {
+    const first = String(rowText).split(/\n|\t/).map((s) => s.trim()).find((s) => /^[가-힣A-Za-z][가-힣A-Za-z\s]{0,19}$/.test(s));
+    return first || fallback || "";
+  }
+
+  async registerCustomer(m, note) {
+    const where = "새 고객 등록";
+    if (!m.gender) throw new BrojError(where, "성별 없음");
+    await this.press(this.button(this.page, "고객 추가"), "고객 추가", where);
+    const dlg = this.page.getByRole("dialog").last(); // 확인: 신규 등록 창이 dialog 역할인지
+    const scope = (await dlg.count()) ? dlg : this.page;
+    await scope.getByLabel("이름").or(scope.getByPlaceholder(/이름/)).first().fill(m.name);
+    await scope.getByText(m.gender, { exact: true }).first().click();
+    // 전화번호 칸은 010- 이 이미 있어 뒤 8자리만(11자리를 치면 010-0101-… 로 틀어짐)
+    const tel = scope.getByLabel("전화번호").or(scope.locator("input[type=tel]")).first();
+    await tel.fill(phoneTail8(m.phone));
+    if (m.birth) {
+      await scope.getByLabel("생년월일").or(scope.getByPlaceholder(/생년월일|YYYY/)).first().fill(String(m.birth)).catch(() => {
+        this.log("생년월일 칸을 못 채움(그대로 진행)");
+      });
+    }
+    await scope.getByText("기타", { exact: true }).first().click(); // 방문경로
+    await scope.getByLabel("특이사항").or(scope.locator("textarea")).first().fill(note);
+    // 가입약관은 [필수] 두 줄만(전체동의 · [선택] 광고성 수신은 누르지 않는다 — 대표님 12/07 방식)
+    await scope.getByText("[필수] 개인정보 수집 및 이용에 동의합니다.", { exact: true }).click();
+    await scope.getByText("[필수] 서비스 이용약관에 동의합니다.", { exact: true }).click();
+    await this.press(this.button(scope, "등록하기"), "등록하기", where);
+    await sleep(1500);
+    const again = await this.searchCustomer(m.phone);
+    if (again.count !== 1) throw new BrojError(where, `등록 뒤 검색 수 ${again.count}`);
+    return again;
+  }
+
+  // ── 판매 ─────────────────────────────────────────────────────────
+
+  async openSale(found, phone, name) {
+    const where = "판매 창 열기";
+    // 고객 줄의 이름을 눌러 옆 창 → 「상품구매」 (확인: 이름 칸을 누르는 곳)
+    const nameHit = name ? found.row.getByText(name, { exact: true }).first() : null;
+    if (nameHit && (await nameHit.count())) await nameHit.click();
+    else await found.row.locator("[role=gridcell], [role=cell], td").nth(1).click();
+    await sleep(800);
+    await this.press(this.button(this.page, "상품구매"), "상품구매", where);
+    await sleep(1500);
+    const text = await this.bodyText();
+    if (!text.includes(last4(phone))) throw new BrojError(where, "판매 창 고객 번호가 안 맞음");
+  }
+
+  async addLine(line) {
+    const card = this.page.getByText(line.product, { exact: true }).first();
+    if (!(await card.count())) throw new BrojError("상품 담기", `상품 카드 없음: ${line.product}`);
+    await card.click();
+    await sleep(500);
+  }
+
+  /** 달력에서 날짜 고르기 — 칸에 바로 쓸 수 있으면 쓰고, 아니면 ‹ › 로 달을 옮겨 날을 누른다(확인: 달력 모양) */
+  async pickDate(scope, input, ymd, where) {
+    const [y, mo, d] = ymd.split("-").map(Number);
+    await input.click();
+    await sleep(300);
+    if (await input.isEditable().catch(() => false)) {
+      await input.fill(ymd);
+      await input.press("Enter").catch(() => {});
+      await sleep(300);
+      const v = await input.inputValue().catch(() => "");
+      if (v.replace(/\D/g, "").includes(ymd.replace(/\D/g, ""))) return;
+    }
+    const cal = this.page.locator("[class*=calendar], [class*=Calendar], [class*=picker], [class*=Picker]").last();
+    for (let i = 0; i < 30; i += 1) {
+      const head = await cal.innerText().catch(() => "");
+      const m = /(\d{4})\s*[년.\-/]\s*(\d{1,2})/.exec(head);
+      if (!m) throw new BrojError(where, "달력 머리글을 못 읽음");
+      const diff = (y - Number(m[1])) * 12 + (mo - Number(m[2]));
+      if (diff === 0) break;
+      const nav = diff > 0 ? cal.getByText("›").or(cal.getByRole("button", { name: /다음|next/i })) : cal.getByText("‹").or(cal.getByRole("button", { name: /이전|prev/i }));
+      await nav.first().click();
+      await sleep(250);
+    }
+    const day = cal.getByText(String(d), { exact: true }).filter({ hasNot: this.page.locator("[class*=disabled], [class*=outside], [class*=other]") }).first();
+    await day.click();
+    await sleep(300);
+  }
+
+  async setOptions(idx, line) {
+    const where = `옵션 변경(${line.product})`;
+    await this.press(this.page.getByRole("button", { name: "옵션 변경" }).or(this.page.getByText("옵션 변경", { exact: true })).nth(idx), "옵션 변경", where);
+    await sleep(600);
+    const dlg = this.page.getByRole("dialog").last();
+    const scope = (await dlg.count()) ? dlg : this.page;
+    // 수량 N = N개월(custom 줄 · 확인: 수량 + 단추)
+    if (line.custom && Number(line.app_months) > 1) {
+      const plus = scope.getByRole("button", { name: "+" }).or(scope.getByText("+", { exact: true })).first();
+      for (let i = 1; i < Number(line.app_months); i += 1) { await plus.click(); await sleep(150); }
+    }
+    if (line.start) {
+      const startIn = scope.getByLabel(/시작/).or(scope.locator("input")).first(); // 확인: 이용일 시작 칸
+      await this.pickDate(scope, startIn, String(line.start).slice(0, 10), where);
+      const t = await scope.innerText();
+      if (line.end && !t.replace(/\D/g, "").includes(String(line.end).replace(/\D/g, "").slice(0, 8))) {
+        const endIn = scope.getByLabel(/종료|끝/).first();
+        if (await endIn.count()) await this.pickDate(scope, endIn, String(line.end).slice(0, 10), where);
+        const t2 = await scope.innerText();
+        if (!t2.replace(/\D/g, "").includes(String(line.end).replace(/\D/g, ""))) throw new BrojError(where, `끝나는 날이 ${line.end} 가 아님`);
+      }
+    }
+    if (Number(line.discount) > 0) {
+      await scope.getByPlaceholder("금액을 입력해 주세요").click();
+      await sleep(400);
+      const pad = this.page.getByRole("dialog").last();
+      for (const k of keypadKeys(line.discount)) {
+        await pad.getByRole("button", { name: k, exact: true }).or(pad.getByText(k, { exact: true })).first().click();
+        await sleep(120);
+      }
+      const finalAmt = amountAfter(await pad.innerText(), "최종 결제금액");
+      if (finalAmt !== Number(line.amount)) throw new BrojError(where, `최종 결제금액 ${finalAmt} ≠ ${line.amount}`);
+      await this.press(this.button(pad, "적용하기"), "적용하기", where);
+      await sleep(400);
+    }
+    // 락커 줄: 락커 선택은 하지 않는다(비밀번호 · 번호 비움 — 데스크가 정함)
+    await this.press(this.button(scope, "변경 완료"), "변경 완료", where);
+    await sleep(500);
+  }
+
+  async cartText() {
+    return this.page.locator("aside, section, div").filter({ hasText: "장바구니" }).filter({ hasText: "결제하기" }).last().innerText();
+  }
+
+  async clearCart() {
+    const b = this.button(this.page, "전체삭제");
+    if (await b.count()) {
+      this.dialogSeen = null;
+      await b.click().catch(() => {});
+      await sleep(400);
+    }
+  }
+
+  async closeSale() {
+    await this.clearCart();
+    await this.page.keyboard.press("Escape").catch(() => {});
+    await sleep(300);
+  }
+
+  /** 장바구니가 계획과 같은가 — 상품 이름 · 금액 · 결제하기 금액 */
+  async checkCart(job) {
+    const t = await this.cartText();
+    for (const l of job.lines) {
+      if (!t.includes(l.product)) throw new BrojError("장바구니 확인", `없는 줄: ${l.product}`);
+    }
+    const pay = amountAfter(t, "결제하기");
+    if (pay != null && pay !== Number(job.total)) throw new BrojError("장바구니 확인", `결제하기 ${pay} ≠ ${job.total}`);
+    return t;
+  }
+
+  /** 결제 창 — dryRun 이면 창만 열어 화면을 남기고 닫는다(결제하지 않음) */
+  async pay(job, { dryRun = false } = {}) {
+    const where = "결제";
+    await this.press(this.button(this.page, "결제하기"), "결제하기", where);
+    await sleep(1000);
+    const dlg = this.page.getByRole("dialog").last();
+    const scope = (await dlg.count()) ? dlg : this.page;
+    if (dryRun) {
+      await this.shot(`결제창-${job.kind}`);
+      await this.page.keyboard.press("Escape").catch(() => {});
+      return { dry: true };
+    }
+    if (job.payDay) {
+      await this.press(this.button(scope, "변경"), "변경", where);
+      const dateIn = scope.getByLabel(/결제일/).or(scope.locator("input")).first(); // 확인: 결제일 칸
+      await this.pickDate(scope, dateIn, job.payDay, where);
+    }
+    await scope.getByText("단일", { exact: true }).first().click().catch(() => {});
+    const method = scope.getByText(job.method, { exact: true }).first();
+    if (!(await method.count())) throw new BrojError(where, `결제 창에 ${job.method} 칸이 없음`);
+    await method.click();
+    if (job.method === "카드") {
+      await scope.getByText("일시불", { exact: true }).first().click().catch(() => {});
+      const sel = scope.getByLabel(/카드사/).first();
+      if (await sel.count()) {
+        await sel.selectOption({ label: job.card }).catch(async () => { await sel.click(); await scope.getByText(job.card, { exact: true }).first().click(); });
+      } else {
+        await scope.getByText(job.card, { exact: true }).first().click();
+      }
+      await scope.getByPlaceholder(/승인번호/).or(scope.getByLabel(/승인번호/)).first().fill(String(job.appr ?? ""));
+    } else if (job.method === "계좌이체") {
+      const payer = scope.getByPlaceholder(/입금자/).or(scope.getByLabel(/입금자/)).first();
+      if (await payer.count()) await payer.fill("생활건강체육진흥회");
+    }
+    await scope.getByPlaceholder(/메모/).or(scope.getByLabel(/메모/)).or(scope.locator("textarea")).first().fill(job.memo);
+    const total = amountAfter(await scope.innerText(), "총 결제금액");
+    if (total !== Number(job.total)) throw new BrojError(where, `총 결제금액 ${total} ≠ ${job.total}`);
+    await this.press(this.button(scope, "계약서 미작성"), "계약서 미작성", where);
+    await this.page.getByText("결제가 완료되었습니다", { exact: false }).waitFor({ timeout: 20000 });
+    await this.press(this.button(this.page, "확인"), "확인", where);
+    return { paid: true };
+  }
+
+  /** 매출내역에 같은 메모가 있나(다시 시도할 때 두 번 넣지 않게) */
+  async salesHistoryHas(phone, needle) {
+    await this.page.goto(`${this.base}/sales/history`, { waitUntil: "domcontentloaded" });
+    await sleep(1500);
+    const box = this.page.getByPlaceholder(/고객명, 연락처/).first();
+    await box.fill(String(phone));
+    await box.press("Enter");
+    await sleep(1800);
+    return (await this.bodyText()).includes(needle);
+  }
+
+  // ── 환불 장부 기록(지시문 6) — 실제 카드 취소는 하지 않는다 ─────────────
+  async recordRefund(r) {
+    const where = "환불 기록";
+    await this.page.goto(`${this.base}/sales/history`, { waitUntil: "domcontentloaded" });
+    await sleep(1500);
+    await this.page.getByText("주문내역", { exact: true }).first().click();
+    await sleep(800);
+    const box = this.page.getByPlaceholder(/고객명, 연락처/).first();
+    await box.fill(String(r.phone));
+    await box.press("Enter");
+    await sleep(1800);
+    // 확인: 달 바꾸기(sale_day 가 이번 달이 아닐 때) — 지금은 이번 달 화면만 본다
+    const needle = r.appr_num ? `승인번호 ${r.appr_num}` : "마이복서153 앱 결제";
+    const rows = this.page.locator("[role=row], tr").filter({ hasText: needle });
+    if ((await rows.count()) !== 1) return { desk: "브로제이 주문을 하나로 못 찾음" };
+    await rows.first().getByText("열기", { exact: true }).click();
+    await sleep(1200);
+    const win = this.page.getByRole("dialog").last();
+    const deals = win.locator("[role=row], tr");
+    if (await deals.filter({ hasText: "환불" }).count()) return { done: "이미 환불 기록 있음" };
+    const sale = deals.filter({ hasText: "판매" }).filter({ hasText: Number(r.amount).toLocaleString("ko-KR") });
+    if ((await sale.count()) !== 1) return { desk: "판매 거래 줄을 하나로 못 찾음" };
+    await sale.first().locator("input[type=checkbox]").first().check();
+    this.allowRefund = true;
+    try {
+      await this.press(win.getByRole("button", { name: "환불", exact: true }), "환불", where);
+      const rf = this.page.getByRole("dialog").last();
+      const txt = await rf.innerText();
+      if (/승인\s*취소|PG|단말기/.test(txt)) {
+        const real = rf.getByLabel(/승인\s*취소|PG|단말기/);
+        if ((await real.count()) && (await real.first().isChecked().catch(() => false))) {
+          await real.first().uncheck().catch(() => {});
+          if (await real.first().isChecked().catch(() => true)) {
+            await this.page.keyboard.press("Escape").catch(() => {});
+            return { desk: "실제 카드 취소를 끌 수 없음" };
+          }
+        }
+      }
+      const amt = amountAfter(txt, "환불 금액");
+      if (amt != null && amt !== Number(r.amount)) {
+        await this.page.keyboard.press("Escape").catch(() => {});
+        return { desk: `환불 금액 ${amt} ≠ ${r.amount}` };
+      }
+      const memo = rf.getByPlaceholder(/메모/).or(rf.locator("textarea")).first();
+      if (await memo.count()) await memo.fill(`앱 결제 취소(마이복서153) · 승인번호 ${r.appr_num ?? "-"} · 클로드 없이 자동 기록`);
+      await this.press(rf.getByRole("button", { name: /^환불(하기| 확인)?$/ }).last(), "환불", where); // 확인: 환불 확인 단추 글
+      await sleep(1500);
+      const after = await this.page.getByRole("dialog").last().innerText().catch(() => "");
+      if (!after.includes("환불")) return { failed: "환불 줄이 안 보임" };
+      return { done: `환불 ${Number(r.amount).toLocaleString("ko-KR")}원 기록` };
+    } finally {
+      this.allowRefund = false;
+    }
+  }
+
+  // ── 출입문 사진 ────────────────────────────────────────────────────
+  async openSidePanel(found, phone) {
+    await found.row.locator("[role=gridcell], [role=cell], td").nth(1).click();
+    await sleep(900);
+    if (!(await this.bodyText()).includes(last4(phone))) throw new BrojError("옆 창", "번호 뒤 4자리가 안 보임");
+  }
+
+  async uploadPhoto(found, phone, file) {
+    await this.openSidePanel(found, phone);
+    const input = this.page.locator("input[type=file][accept*=image]").first();
+    if (!(await input.count())) throw new BrojError("사진", "파일 칸을 못 찾음");
+    const before = await this.page.locator("img").evaluateAll((a) => a.map((i) => i.src).join("|"));
+    await input.setInputFiles(file);
+    await sleep(2500);
+    const after = await this.page.locator("img").evaluateAll((a) => a.map((i) => i.src).join("|"));
+    if (before === after) throw new BrojError("사진", "사진이 바뀐 것을 못 봄");
+    await this.page.keyboard.press("Escape").catch(() => {});
+  }
+
+  /** 프로필 사진 지우기 — 지우는 단추가 안 보이면 false(알림으로 넘김) */
+  async removePhoto(found, phone) {
+    await this.openSidePanel(found, phone);
+    const b = this.page.getByRole("button", { name: /프로필 사진 (삭제|지우기)/ }).first(); // 확인: 지우는 단추가 있는지
+    if (!(await b.count())) return false;
+    this.dialogSeen = null;
+    await b.click();
+    await sleep(800);
+    if (this.dialogSeen) return false;
+    return true;
+  }
+
+  // ── 153OS 명부 맞추기(지시문 5-3) — 문자를 보내지 않는 요청 ─────────────
+  async os153Sync() {
+    const p = await this.ctx.newPage();
+    try {
+      await p.goto(this.cfg.os153Url, { waitUntil: "domcontentloaded" });
+      await sleep(3000);
+      if ((await p.locator("input[type=password]").count()) > 0) return "LOGIN";
+      const run = () => p.evaluate(async ({ url, branch }) => {
+        const k = Object.keys(localStorage).find((x) => /^sb-.*-auth-token$/.test(x));
+        if (!k) return "NO_SESSION";
+        const rd = () => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch { return null; } };
+        let s = rd();
+        if (!s || !s.access_token) return "NO_TOKEN";
+        if ((s.expires_at || 0) * 1000 < Date.now() + 60000) {
+          await new Promise((r) => setTimeout(r, 5000));
+          s = rd();
+          if (!s || !s.access_token) return "NO_TOKEN";
+        }
+        const r = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${s.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ branch_id: branch }) });
+        const j = await r.json().catch(() => null);
+        const b = j && j.data && j.data.branches && j.data.branches[0];
+        return `${r.status} ${b ? `ok=${b.ok} fetched=${b.fetched} written=${b.written}` : String((j && j.error && j.error.message) || "").slice(0, 120)}`;
+      }, { url: this.cfg.os153SyncUrl, branch: this.cfg.os153BranchId });
+      let out = await run();
+      if (String(out).startsWith("401")) { await p.reload(); await sleep(5000); out = await run(); }
+      return out;
+    } finally {
+      await p.close().catch(() => {});
+    }
+  }
+}
+
