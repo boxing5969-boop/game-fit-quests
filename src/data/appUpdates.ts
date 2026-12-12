@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261212-winback21",
+    date: "2026-12-12",
+    title: "출석이 적었던 회원에게 21일 건강습관 수강권을 선물해요",
+    lines: [
+      "회원관리 할 일 「21일 건강습관 선물」에서 대상을 골라 보내요",
+      "회원은 수강권 탭에서 첫 운동 날을 골라 받아요",
+      "받은 분은 브로제이에 무료 수강권으로 넣고 「넣었어요」",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261212-naver-pay-signup",
     date: "2026-12-12",
     title: "네이버로 결제한 손님이 앱으로 바로 가입해요",
