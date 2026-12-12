@@ -396,7 +396,6 @@ begin
      set status = 'claimed', claimed_at = now(), start_on = p_start, end_on = p_start + v_s.pass_days - 1, updated_at = now()
    where id = g.id
   returning * into g;
-  -- 데스크(대표님 · 관리자 · 그 지점 지점장)에게 — 브로제이에 넣어야 출입문이 열린다
   insert into public.notifications (user_id, title, body, link)
   select distinct r.user_id, '🎁 21일 습관 수강권을 받았어요',
          coalesce((select p.name from public.profiles p where p.user_id = g.user_id), '회원') || '님 · '
