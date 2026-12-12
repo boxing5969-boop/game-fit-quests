@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261212-naver-pay-signup",
+    date: "2026-12-12",
+    title: "네이버로 결제한 손님이 앱으로 바로 가입해요",
+    lines: [
+      "네이버 예약 확정 안내의 링크로 가입하면 결제 단계 없이 끝나요",
+      "회원관리 할 일에 「네이버 결제 확인」 · 예약과 맞으면 「맞아요」",
+      "맞아요를 누르면 가입 승인과 수강권 기간이 한 번에 잡혀요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261210-member-face-manage",
     date: "2026-12-10",
     title: "회원관리에서 회원 얼굴을 바로 봐요",
