@@ -9,6 +9,7 @@ import MarketAdminEntryCard from "@/components/admin/MarketAdminEntryCard";
 import ReviewMissionAdminCard from "@/components/reviewMission/ReviewMissionAdmin";
 import KwsaRosterCard from "@/components/admin/KwsaRosterCard";
 import NaverPayClaimsCard from "@/components/admin/NaverPayClaimsCard";
+import WinbackCard from "@/components/admin/WinbackCard";
 import DailyReportCard from "@/components/DailyReportCard";
 import TodayListPanel from "@/components/manager/TodayListPanel";
 import Test153MeasurePanel from "@/components/test153/Test153MeasurePanel";
@@ -781,6 +782,7 @@ const BranchManagerHome = () => {
         <ReviewMissionAdminCard layout="mobile" variant="todo" />
         <KwsaRosterCard variant="todo" />
         <NaverPayClaimsCard />
+        <WinbackCard />
 
         {/* Main Tab Switch */}
         <div data-manager-tabs className="mb-4 scroll-mt-4 flex gap-1.5 rounded-2xl border border-border bg-muted/30 p-1">
@@ -900,6 +902,7 @@ const BranchManagerHome = () => {
           <ReviewMissionAdminCard layout="desktop" variant="todo" />
           <KwsaRosterCard variant="todo" />
           <NaverPayClaimsCard />
+          <WinbackCard />
 
           {/* Tabs */}
           <div data-manager-tabs className="mb-4 scroll-mt-4 flex gap-1.5 rounded-2xl border border-border bg-muted/30 p-1">

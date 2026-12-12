@@ -116,3 +116,7 @@ verify_jwt = false
 # 진흥회 신청자 관리 — 30분 크론이 x-auto-key 로 부른다. 사람 요청은 함수 안에서 토큰 · 역할(대표님 · 관리자 · 선릉 지점장)을 본다 (2026-12-08)
 [functions.kwsa-roster]
 verify_jwt = false
+
+# 다시 시작 21일 건강습관 수강권 — 크론이 x-auto-key 로 부른다. 사람 요청은 회원 토큰으로 DB 함수를 불러 역할을 DB 가 본다 (2026-12-12 · 문서 88)
+[functions.winback]
+verify_jwt = false

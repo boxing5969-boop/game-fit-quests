@@ -208,6 +208,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [85 DB 성능 — 순간 몰림 막기(12/9 DB 느려짐 원인 = 회원관리 화면 요청 120개 동시) · 조각 요청 앱 전체 동시 4개 · 예약 작업 시작 분 흩기 · 2단계: 회원관리 목록 서버 함수 하나(admin_member_list_v2) · 로그인 정보 한 번만 · 링 카메라 도우미 30초 · 자주 도는 예약 작업 묶음(cron_tick_bundle — 새 1·2·5·10분 SQL 작업은 묶음에) · 3단계: 회원 동기화 묶어 읽고 바뀐 회원만 쓰기 · 생일 함수 plpgsql · 권한 규칙 has_role 쿼리당 한 번(새 규칙도 감싸기) · 4단계: 같은 지점 · 담당 코치 권한은 목록 비교(_rls_branch_member_ids) · DM 도우미 plpgsql · 5단계: TV 요청 줄이기 · 회원 라이선스 하트 세기 · 첫 화면 요청 묶기 rpc_batch(12/11 꺼짐 · 앱 연결 뺌 — 묶음 안 함수가 차례로 돌아 더 느렸다) · 연결 살려 두기 시험(12/11 중단 · 예약 작업 지움 · 디스크 IO 경고) · 새 화면 · 새 예약 작업 규칙](docs/features/85-DB-성능.md) — `src/lib/supabasePaging.ts` · `src/lib/userDataGate.ts` · `src/lib/rpcBatch.ts` · `supabase/migrations/20261209135017_cron_tick_bundle.sql`
 - [86 153 대표선수단 — 칭호 · 카드 · TV 띠 · 홈 · /team 준비물 · 일정 · 필승 가이드 · 기술 · 성장 여정 · 코치 기술 · 운영](docs/features/86-153-대표선수단.md) — `src/lib/team153.ts` · `team153Growth.ts`
 - [87 네이버 예약 결제 손님 가입 — myboxer153.com/naver · 결제 단계 없는 가입 · 네이버 결제 확인 · 승인 전 출입문 사진 · 데스크 맞춰 보기](docs/features/87-네이버-예약-결제-가입.md) — `src/lib/naverPay.ts` · `src/components/membership/NaverPayClaimCard.tsx`
+- [88 다시 시작 21일 건강습관 수강권 — 출석이 적었던 끝난 회원에게 무료 21일 선물 · 수강권 탭 받기 · 21칸 기록 · 광고 문자는 동의한 분만 · 크론은 대표님 확인 뒤](docs/features/88-21일-건강습관-선물.md) — `src/components/admin/WinbackCard.tsx` · `src/components/membership/WinbackGiftCard.tsx` · Edge `winback`
 
 ### Supabase 연결
 

@@ -21,6 +21,7 @@ import { ptTicketView, rentalUseRows } from "@/lib/gymTicketInfo";
 import MembershipProducts from "@/components/MembershipProducts";
 import FaceEnrollCard from "@/components/face/FaceEnrollCard";
 import NaverPayClaimCard from "@/components/membership/NaverPayClaimCard";
+import WinbackGiftCard from "@/components/membership/WinbackGiftCard";
 import { useMyNaverClaim } from "@/services/naverPayService";
 import KwsaAddOnCard from "@/components/membership/KwsaAddOnCard";
 
@@ -319,6 +320,8 @@ const MembershipPage = () => {
       </div>
 
       <div className="space-y-4">
+        {/* 다시 시작 21일 건강습관 수강권 — 선물이 왔거나 받은 분만 (?gift=1 이면 강조 · 문서 88) */}
+        <WinbackGiftCard highlight={searchParams.get("gift") === "1"} />
         {hasMembership ? (
           <>
             <MembershipCard />
