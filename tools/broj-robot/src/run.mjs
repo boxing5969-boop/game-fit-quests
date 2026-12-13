@@ -4,6 +4,7 @@
 //
 //   node src/run.mjs              한 회차(작업 스케줄러 07:12 · 23:12 · 문지기)
 //   node src/run.mjs --dry-run    결제 · 기록 없이 화면만 따라가 보기(월요일 시험) — 회차 기록도 안 남김
+//   node src/run.mjs --probe=01012345678 --show   대기 건이 없을 때 화면 시험(그 번호 고객 · 장바구니까지 · 결제 없음)
 //   node src/run.mjs --show       브라우저 창을 띄워서
 //   node src/run.mjs --only=orders,naver,kwsa,refunds,photos   그 일만
 import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
@@ -13,12 +14,14 @@ import { Db } from "./db.mjs";
 import { Broj, BrojError } from "./broj.mjs";
 import { makeLogger } from "./log.mjs";
 import {
-  doneNote, existingCoverage, finishCounts, isIdle, last4, maskName, needsBrowser, newResult,
+  doneNote, existingCoverage, finishCounts, isIdle, kstDay, last4, maskName, needsBrowser, newResult,
   splitPending, summaryText, toSaleJob, won,
 } from "./plan.mjs";
 
 const args = process.argv.slice(2);
-const DRY = args.includes("--dry-run");
+// --probe=01012345678 : 대기 건이 없어도 그 번호 고객으로 진흥회 3개월 장바구니까지만 따라가 본다(결제 · 기록 없음)
+const PROBE = (args.find((a) => a.startsWith("--probe=")) ?? "").slice(8).replace(/\D/g, "");
+const DRY = args.includes("--dry-run") || PROBE.length >= 10;
 const SHOW = args.includes("--show");
 const ONLY = (args.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 const want = (k) => ONLY.length === 0 || ONLY.includes(k);
@@ -62,6 +65,8 @@ async function main() {
       runId = b.run_id;
       log("회차 시작", b.manual ? "(문지기 · 지금)" : "(정시)");
     }
+
+    if (PROBE) return await probe(PROBE);
 
     // 2) 할 일 보기
     const [q, kwsa, naver] = await Promise.all([db.entryPending(), db.kwsaPending(), db.naverPending()]);
@@ -143,6 +148,32 @@ async function main() {
     }
     freeLock();
     log("끝 · 로그:", log.file);
+  }
+}
+
+/** 화면 시험 — 기존 고객 한 명으로 판매 창 · 상품 · 옵션 · 장바구니 · 결제 창까지(결제 · 등록 · 기록 없음) */
+async function probe(phone) {
+  const start = kstDay();
+  const end = new Date(Date.parse(`${start}T00:00:00Z`));
+  end.setUTCMonth(end.getUTCMonth() + 3);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const job = toSaleJob("kwsa", {
+    phone, name: "", gender: "", birth: null, start, end: end.toISOString().slice(0, 10),
+    product: "153복싱짐 프리미엄 무제한 3개월 수강권", list_price: 540000, discount: 378000, amount: 162000,
+    memo: "화면 시험", customer_note: "화면 시험", attempts: 0,
+  });
+  const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
+  try {
+    if (!(await b.isLoggedIn())) { log("브로제이 로그인 풀림 — npm run login"); return 1; }
+    const found = await b.searchCustomer(phone);
+    log("검색 수:", found.count);
+    await b.shot("시험-고객목록");
+    if (found.count !== 1) { log("시험은 고객이 딱 1명인 번호로 해 주세요"); return 1; }
+    log("줄 글(앞부분):", found.rowText.replace(/\s+/g, " ").slice(0, 160));
+    await saleOne(null, b, job, newResult());
+    return 0;
+  } finally {
+    await b.close();
   }
 }
 
