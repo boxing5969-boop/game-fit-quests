@@ -30,6 +30,7 @@ import TextScaleToggle from "@/components/profile/TextScaleToggle";
 import AccountDeleteDialog from "@/components/account/AccountDeleteDialog";
 import AppShareCard from "@/components/share/AppShareCard";
 import GuardianLinkCard from "@/components/guardian/GuardianLinkCard";
+import KidsModeRow from "@/components/kids/KidsModeRow";
 import { SettingsExpandRow, SettingsGroup, SettingsLinkRow, SettingsSwitchRow } from "@/components/settings/SettingsList";
 
 // ── Home widget toggle helpers ──
@@ -492,6 +493,8 @@ const SettingsPage = () => {
 
         {/* ── 화면 · 알림 ── */}
         <SettingsGroup title="화면 · 알림">
+          {/* 👦 키즈 화면 — 만 13세 이하 회원 · ?kids=1 미리 보기 중에만 (문서 89) */}
+          <KidsModeRow />
           <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
             <span className="min-w-0 flex-1 text-body font-medium text-foreground">화면 모드</span>
             <ThemeToggle variant="segment" className="w-52 shrink-0" />

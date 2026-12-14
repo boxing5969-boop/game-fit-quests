@@ -37,6 +37,7 @@ import PushBridge from "@/components/notifications/PushBridge";
 import { ViewAsMemberBar } from "@/components/admin/ViewAsMember";
 import { initBackExit } from "@/lib/androidBackExit";
 import { rememberDocCache } from "@/lib/docCache";
+import { useKidsMode } from "@/hooks/useKidsMode";
 
 // Route-level code splitting — every page below is fetched on demand.
 // LoginPage + NotFound stay eager: Login is the cold-start screen
@@ -88,6 +89,8 @@ const RankUpPage = lazyWithRetry(() => import("@/pages/RankUpPage"));
 const CharacterStudioPage = lazyWithRetry(() => import("@/pages/CharacterStudioPage"));
 const MasterTrackPage = lazyWithRetry(() => import("@/pages/MasterTrackPage"));
 const MinigamePage = lazyWithRetry(() => import("@/pages/MinigamePage"));
+// 🔐 금고 탈출 — 키즈 체력훈련 방탈출 (2026-12-14 · 문서 89). 로그인 없이(체육관 태블릿 · TV)
+const KidsVaultPage = lazyWithRetry(() => import("@/pages/KidsVaultPage"));
 const DietHubPage = lazyWithRetry(() => import("@/pages/diet/DietHubPage"));
 const DietOnboardingPage = lazyWithRetry(() => import("@/pages/diet/DietOnboardingPage"));
 const DietTrackerPage = lazyWithRetry(() => import("@/pages/diet/DietTrackerPage"));
@@ -308,7 +311,11 @@ const AppRoutes = () => {
   const signage = isSignageRoute(pathname);
   // 보호자 화면 · 보호자만 쓰는 계정 — 하단 탭 · 코치봇 · 회원 안내 창(튜토리얼 · 환영 · 편지 · 연동 권유)을 끈다 (2026-11-23)
   const guardianScreen = pathname.startsWith("/guardian") || isGuardianOnlyProfile(profile);
-  const memberChrome = !signage && !guardianScreen;
+  // 금고 탈출(/kids/vault) — 수업 중 태블릿 · TV 전체 화면 게임이라 하단 탭 · 코치봇 · 안내 창을 끈다 (2026-12-14 · 문서 89)
+  const kidsVault = pathname === "/kids/vault";
+  const memberChrome = !signage && !guardianScreen && !kidsVault;
+  // 👦 키즈 모드 — 코치봇(어른용 상담 · 다이어트 주제)은 아이 화면에서 뺀다. 아이 전용 말투는 다음 단계 (문서 89)
+  const kids = useKidsMode();
 
   // (2026-11-27) 옛 7일 캠프 글로벌 튜토리얼 오버라이드 부팅은 뺐다 — 레벨업 안내(LevelGuideHost)로 바뀌어 쓰는 곳이 없다.
 
@@ -404,6 +411,7 @@ const AppRoutes = () => {
         <Route path="/character-studio" element={<ProtectedRoute><CharacterStudioPage /></ProtectedRoute>} />
         <Route path="/master-track" element={<ProtectedRoute><MasterTrackPage /></ProtectedRoute>} />
         <Route path="/minigame" element={<ProtectedRoute><MinigamePage /></ProtectedRoute>} />
+        <Route path="/kids/vault" element={<KidsVaultPage />} />
         <Route path="/diet" element={<ProtectedRoute><DietHubPage /></ProtectedRoute>} />
         <Route path="/diet/onboarding" element={<ProtectedRoute><DietOnboardingPage /></ProtectedRoute>} />
         <Route path="/diet/tracker" element={<ProtectedRoute><DietTrackerPage /></ProtectedRoute>} />
@@ -491,7 +499,7 @@ const AppRoutes = () => {
       {memberChrome && <BottomNav />}
       {/* 👀 회원으로 보기 중 — 아래 띠 (대표님 계정 · 누르면 관리자 화면으로, 2026-10-21) */}
       {user && memberChrome && <ViewAsMemberBar />}
-      {memberChrome && (
+      {memberChrome && !kids.on && (
         <Suspense fallback={null}>
           <ChatAssistant />
         </Suspense>

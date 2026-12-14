@@ -13,6 +13,7 @@
 import type { MenuGlyphName } from "@/components/icons/menuGlyphs";
 import { APP_MENU, isMenuFolder } from "@/lib/appMenu";
 import { FEATURES } from "@/lib/appSearch";
+import { kidsHidesMenu } from "@/lib/kids153";
 
 // ── 보이는 조건 ─────────────────────────────────────────────
 
@@ -59,6 +60,8 @@ export interface MenuViewer {
   ringrec?: boolean;
   /** 153 대표선수단이 켜져 있다(대회 기간) — 안 넘기면 꺼진 것으로 */
   team153?: boolean;
+  /** 키즈 모드 — 아이에게 안 맞는 칸(다이어트 · 마켓 · 메시지 · 커뮤니티 · 결제 …)을 뺀다 (lib/kids153 · 2026-12-14) */
+  kids?: boolean;
 }
 
 export const canSee = (req: MenuRequire | undefined, v: MenuViewer): boolean => !req || v[req] === true;
@@ -465,6 +468,7 @@ export function buildMenuView(
   const toView = (it: LayoutItem): MenuViewItem | null => {
     const c = map.get(it.id);
     if (!c || seen.has(it.id) || !canSee(c.requires, viewer)) return null;
+    if (viewer.kids && kidsHidesMenu(c.id)) return null;
     seen.add(it.id);
     return { kind: "item", id: it.id, path: c.id, label: it.label || c.label, defaultLabel: c.label, glyph: c.glyph };
   };

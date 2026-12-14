@@ -197,6 +197,7 @@ const MinigamePage = () => {
           onMode3={() => setAppMode("mode3")}
           onEducation={() => setAppMode("education")}
           onLeaderboard={() => setAppMode("leaderboard")}
+          onVault={() => navigate("/kids/vault")}
         />
       );
     }

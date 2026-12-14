@@ -80,6 +80,8 @@ import HomeNoticeBoard from "@/components/home/HomeNoticeBoard";
 import BirthdayCongratsCard from "@/components/home/BirthdayCongratsCard";
 import GrowthLessonCard from "@/components/home/GrowthLessonCard";
 import HomeAffirmLine from "@/components/home/HomeAffirmLine";
+import KidsHome from "@/components/kids/KidsHome";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import OfficeEntryCard from "@/components/office/OfficeEntryCard";
 import HomeCleanCard from "@/components/home/HomeCleanCard";
 import HomeRingRecCard from "@/components/home/HomeRingRecCard";
@@ -122,6 +124,8 @@ import {
 const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const navigate = useNavigate();
   const { user, profile, progress, role, viewAsMember, refreshProgress, refreshProfile } = useAuth();
+  // 👦 키즈 모드 — 만 13세 이하 회원은 키즈 홈(오늘의 미션 스티커 · 큰 타일) · 아이에게 안 맞는 칸은 숨김 (2026-12-14 · 문서 89)
+  const kids = useKidsMode();
   const queryClient = useQueryClient();
   const { data: levels } = useLevels();
   // useMyBadges 호출 제거 — 배지 섹션 제거 후 결과 미사용인데 홈 진입마다
@@ -647,18 +651,21 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           }
           rightAction={
             <>
-              <button
-                onClick={() => navigate("/membership-plans")}
-                className="badge-pill bg-primary/15 text-primary active:scale-95"
-                aria-label="153멤버십"
-              >
-                <Ticket className="h-3.5 w-3.5" />
-                {/* 폭이 좁은 폰(390px 미만)에선 글자를 빼 닉네임 자리를 지킨다 — 머리글에 종이 늘어서 (2026-10-01) */}
-                <span className="hidden min-[390px]:inline">멤버십</span>
-              </button>
+              {/* 키즈 화면에는 결제(멤버십) · 메시지 단추를 두지 않는다 — 결제는 보호자 계정, 메시지는 아이 안전 (2026-12-14) */}
+              {!kids.on && (
+                <button
+                  onClick={() => navigate("/membership-plans")}
+                  className="badge-pill bg-primary/15 text-primary active:scale-95"
+                  aria-label="153멤버십"
+                >
+                  <Ticket className="h-3.5 w-3.5" />
+                  {/* 폭이 좁은 폰(390px 미만)에선 글자를 빼 닉네임 자리를 지킨다 — 머리글에 종이 늘어서 (2026-10-01) */}
+                  <span className="hidden min-[390px]:inline">멤버십</span>
+                </button>
+              )}
               {/* 알림 — 공지·출석·수업 소식 (2026-10-01) · 메시지(DM) — 인스타그램처럼 오른쪽 위 종이비행기 (2026-09-30) */}
               <NotificationBellButton />
-              <DmHeaderButton />
+              {!kids.on && <DmHeaderButton />}
               {/* '내 정보' 단추는 뺐다 — 왼쪽 내 사진이 같은 곳으로 간다 (2026-10-28 리디자인: 같은 단추 두 번 X) */}
             </>
           }
@@ -680,9 +687,14 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               · 1순위 기간 임박 · 2순위 재미 위험 신규). 켠 지점 지도진 · 본사에게만 — 회원에게는 아무것도 그리지 않는다 */}
           <LeaderHome />
           {renderHero(true, showLevelQuest)}
+          {/* 👦 키즈 홈 — 오늘의 미션 스티커 + 큰 타일(금고 탈출 · 복싱 게임 · 타이머 · 레벨 지도 · 캐릭터 · 붕대 · 엄마 아빠 연결 · 달력).
+              키즈 모드일 때만 · 아래 어른용 칸(리뷰 미션 · 링 영상 · 커뮤니티 · 확언 · 1분 성장 · 순위 · 설문 · 굿즈)은 숨긴다 (문서 89) */}
+          {kids.on && user && (
+            <KidsHome uid={user.id} name={profile?.nickname || profile?.name || "복서"} checkedIn={checkedInToday} />
+          )}
           {/* 🎨 카드 꾸미기 · ⭐ 리뷰 미션 (2026-11-21 대표님 「구글 · 네이버 · 당근 리뷰를 미션으로 · 리뷰를 달면 마일리지와 선물 ·
               선물은 프로필 카드를 꾸밀 수 있는 것 · 꾸민 카드는 사이니지에」). 회원 카드에만 */}
-          {!staffCard && profile && (
+          {!staffCard && profile && !kids.on && (
             <HomeCardDecoRow
               preview={{
                 name: profile.nickname || profile.name || "복서",
@@ -705,7 +717,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           <HomeCleanCard />
           {/* 🎥 링 영상 — 우리 지점에 링 카메라가 있는 회원 · 코치님에게만 「● 지금 찍기」 · 「끝나고 받기」 (2026-12-03 밤 대표님
               「영상 촬영 홈화면에도 있고 전체 화면에도 있고 직관적이고 심플하게」 · 문서 64). 누르면 훈련 탭 링 영상 창이 그 칸으로 */}
-          <HomeRingRecCard />
+          {!kids.on && <HomeRingRecCard />}
           {/* 🎯 다음 레벨까지 — 몇 번 더 오면 되는지 + 이번 레벨 미션 (2026-11-16 대표님 「홈화면에 회원님들에게 다음 레벨로
               가려면 얼마나 출석하면 될지? 또 어떤 미션을 달성하면 되는지 알려주자」). 훈련 탭 '레벨업까지'와 같은 카드.
               2026-11-18 레벨 퀘스트(대표님 「1일차 수업 2일차 수업 3일차 수업 반복은 천재를 만든다 … 레벨업 하는재미」) —
@@ -737,13 +749,13 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {/* 👊 오늘 우리 체육관 — 커뮤니티 입구 한 줄 (2026-10-27 대표님 "니가 추천해주는대로 진행", 커뮤니티 보고서 1단계) */}
           {/* 👪 우리 아이 — 회원이면서 자녀의 보호자인 분께만 (2026-11-23) */}
           <GuardianHomeCard />
-          <CommunityTodayStrip />
+          {!kids.on && <CommunityTodayStrip />}
           {/* 🎂 오늘 생일인 동료가 운동하러 왔거나 오늘 내 생일일 때만 보인다 (2026-10-16 대표님) */}
           <BirthdayCongratsCard />
           {/* 🌅 오늘의 확언 한 줄 — 누르면 153마인드셋 「확언」 칸 (2026-12-05 대표님 「예씨처럼」) */}
-          <HomeAffirmLine />
+          {!kids.on && <HomeAffirmLine />}
           {/* 🌱 오늘의 1분 성장 교육 — 대표님이 공유한 글을 복싱에 옮긴 짧은 이야기 + 오늘의 방향 (2026-10-27 대표님) */}
-          <GrowthLessonCard />
+          {!kids.on && <GrowthLessonCard />}
           {/* ⏱ 내 운동 시간 + 💚 153과 함께하며 (2026-10-22 대표님: "마일리지 · 오늘의 시작 · 출석은 빼고,
               한 달 · 전달 총 몇 시간 · 가장 많이 한 달 · 건강 수명 · 근력 · 심폐지구력 · 행복도를 직관적으로").
               QR 출석 · 운동 종료는 '내 운동 시간' 카드 머리에 작게. 마일리지는 내정보로 옮겼다.
@@ -753,7 +765,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {/* 2026-10-28 리디자인: 홈의 운동 카드는 '내 운동' 하나 — '153과 함께하며'는 '내 운동 기록'(자세히)으로 옮겼다 */}
           <HomeWorkoutCard />
           {/* 📅 운동 달력(스케줄러)은 2026-12-03 대표님 「홈화면에서 빼주고 전체메뉴에 넣어줘」로 전체 메뉴 「스케줄러」(/scheduler)로 옮겼다 */}
-          {renderRankingPreview(true)}
+          {!kids.on && renderRankingPreview(true)}
 
           {/* 휴대폰 알림 켜기 — 아직 안 켠 회원에게만 보인다 ('나중에'는 2주 접힘).
               첫 로그인 직후 한 번 권하라는 대표님 지시(2026-10-10)의 자리. */}
@@ -763,10 +775,10 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           <HandWrapPracticeCard variant="home" />
 
           {/* 이번 달 만족도 조사 — 설문이 열린 지점 · 아직 참여 전인 회원에게만 (2026-10-15 대표님) */}
-          <SurveyNudgeCard />
+          {!kids.on && <SurveyNudgeCard />}
 
           {/* 153 플리스 집업 사전예약 — 열려 있는 동안만 · 결제를 마치면 사라진다 (2026-11-12 대표님 「마이복서에 올려서 판매신청받고」) */}
-          <GoodsNudgeCard />
+          {!kids.on && <GoodsNudgeCard />}
 
           {/* 🏢 회의실 참석 — 지점 회의실에 들어갈 수 있는 지도진 · 대표님에게만 (회원에게는 칸 자체가 없다, 2026-10-27) */}
           <OfficeEntryCard />

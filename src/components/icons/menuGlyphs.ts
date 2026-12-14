@@ -36,7 +36,8 @@ export type MenuGlyphName =
   | "roadmap"
   | "market"
   | "ledger"
-  | "camera";
+  | "camera"
+  | "vault";
 
 type GradientKey = "mint" | "mintD" | "gold" | "goldD" | "ink" | "paper" | "skin";
 
@@ -282,4 +283,15 @@ export const MENU_GLYPHS: Record<SvgGlyphName, (p: string) => string> = {
 <circle cx="18" cy="24.5" r="3.2" fill="#fff" opacity=".9"/>
 <circle cx="28.8" cy="18.2" r="2.3" fill="url(#${p}gold)"/>
 <path d="M9 18a4.5 4.5 0 0 1 4.5-4.5h7" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round" fill="none"/>`,
+
+  /** 금고 탈출 — 먹색 금고 + 민트 다이얼 + 금색 손잡이 (2026-12-14 키즈 체력훈련 방탈출) */
+  vault: (p) => `${defs(p, ["ink", "mint", "gold"])}
+<rect x="6" y="6.5" width="36" height="32" rx="7" fill="url(#${p}ink)"/>
+<rect x="10" y="10.5" width="28" height="24" rx="4.5" fill="#fff" opacity=".1"/>
+<circle cx="22" cy="22.5" r="9" fill="url(#${p}mint)"/>
+<circle cx="22" cy="22.5" r="3.2" fill="#fff"/>
+<g stroke="#fff" stroke-width="1.7" stroke-linecap="round"><path d="M22 15.1v2.2"/><path d="M22 27.7v2.2"/><path d="M14.6 22.5h2.2"/><path d="M27.2 22.5h2.2"/></g>
+<rect x="34" y="16.5" width="4.4" height="12" rx="2.2" fill="url(#${p}gold)"/>
+<rect x="10" y="38" width="7" height="4.5" rx="1.6" fill="url(#${p}ink)"/><rect x="31" y="38" width="7" height="4.5" rx="1.6" fill="url(#${p}ink)"/>
+<path d="M10.5 12.5a4 4 0 0 1 4-4h8" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round" fill="none"/>`,
 };

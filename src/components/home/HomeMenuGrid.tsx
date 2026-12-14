@@ -63,6 +63,7 @@ import {
   type FolderOption,
 } from "@/components/home/menuEdit/MenuEditSheets";
 import { cn } from "@/lib/utils";
+import { useKidsMode } from "@/hooks/useKidsMode";
 
 // "153마인드셋"처럼 띄어쓰기 없는 긴 이름은 좁은 칸에서 "153마인드 / 셋"으로 끊긴다 —
 // 앞의 "153" 뒤에 줄바꿈 자리(<wbr>)를 둬서 필요할 때만 "153 / 마인드셋"으로 끊기게.
@@ -196,22 +197,26 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
   // 대표선수단 칸 — 153 팀이 대회에 나가는 기간에만 (서버 team153_me.on · 2026-12-10 · 홈 카드와 같은 캐시)
   const team153 = useTeam153On();
 
+  // 👦 키즈 모드 — 아이에게 안 맞는 칸(메시지 · 다이어트 · 마켓 · 커뮤니티 · 결제 …)을 뺀다 (lib/kids153 · 2026-12-14)
+  const { on: kids } = useKidsMode();
+
   const viewer: MenuViewer = useMemo(
     () => ({
-      diet,
+      diet: diet && !kids,
       staff,
       office,
-      dm: !dmOff,
+      dm: !dmOff && !kids,
       manager: isManagerRole(role),
       admin: role === "admin" || role === "super_admin",
-      market,
+      market: market && !kids,
       crm,
       money,
       ringcam,
-      ringrec,
+      ringrec: ringrec && !kids,
       team153,
+      kids,
     }),
-    [diet, staff, office, dmOff, role, market, crm, money, ringcam, ringrec, team153],
+    [diet, staff, office, dmOff, role, market, crm, money, ringcam, ringrec, team153, kids],
   );
 
   const { layout, save } = useMenuLayout();

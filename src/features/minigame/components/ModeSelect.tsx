@@ -15,6 +15,8 @@ interface ModeSelectProps {
   onMode3: () => void;
   onEducation: () => void;
   onLeaderboard: () => void;
+  /** 🔐 금고 탈출 — 키즈 체력훈련 방탈출(/kids/vault · 2026-12-14). 없으면 카드를 그리지 않는다 */
+  onVault?: () => void;
 }
 
 const MODES: {
@@ -53,7 +55,7 @@ const MODES: {
   },
 ];
 
-const ModeSelect = ({ onMode1, onMode2, onMode3, onEducation, onLeaderboard }: ModeSelectProps) => {
+const ModeSelect = ({ onMode1, onMode2, onMode3, onEducation, onLeaderboard, onVault }: ModeSelectProps) => {
   const [helpMode, setHelpMode] = useState<GameMode | null>(null);
   const go = (fn: () => void) => () => { audio.tap(); fn(); };
   const start: Record<GameMode, () => void> = { reaction: onMode1, mitt: onMode2, defense: onMode3 };
@@ -125,6 +127,37 @@ const ModeSelect = ({ onMode1, onMode2, onMode3, onEducation, onLeaderboard }: M
               </div>
             </motion.button>
           ))}
+
+          {/* 🔐 금고 탈출 — 키즈 수업 체력훈련 방탈출 (2026-12-14). 밝은 화면 전용 주소로 간다 */}
+          {onVault && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.29 }}
+              whileTap={{ scale: 0.98 }}
+              onClick={go(onVault)}
+              className="mg-card relative w-full overflow-hidden p-4 text-left active:brightness-110"
+            >
+              <div
+                aria-hidden
+                className="pointer-events-none absolute -left-6 -top-10 h-32 w-32 rounded-full"
+                style={{ background: 'radial-gradient(circle, hsl(43 90% 60% / 0.3), transparent 70%)' }}
+              />
+              <span className="absolute right-3 top-3 rounded-md bg-secondary px-1.5 py-0.5 font-display text-[11px] tracking-[0.2em] text-secondary-foreground">
+                KIDS
+              </span>
+              <div className="relative flex items-center gap-3.5">
+                <Icon3D name="trophy" size={64} />
+                <div className="min-w-0 flex-1">
+                  <div className="font-display text-[12px] tracking-[0.25em] text-primary">VAULT ESCAPE</div>
+                  <div className="text-[17px] font-black leading-tight text-foreground">금고 탈출</div>
+                  <div className="mt-0.5 text-[12.5px] text-muted-foreground">자물쇠를 풀어라! 틀리면 다 같이 벌칙 운동</div>
+                </div>
+                <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground/70" />
+              </div>
+            </motion.button>
+          )}
 
           {/* 랭킹 · 배우기 */}
           <div className="grid grid-cols-2 gap-3">

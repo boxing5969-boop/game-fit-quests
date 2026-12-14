@@ -209,6 +209,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [86 153 대표선수단 — 칭호 · 카드 · TV 띠 · 홈 · /team 준비물 · 일정 · 필승 가이드 · 기술 · 성장 여정 · 코치 기술 · 운영](docs/features/86-153-대표선수단.md) — `src/lib/team153.ts` · `team153Growth.ts`
 - [87 네이버 예약 결제 손님 가입 — myboxer153.com/naver · 결제 단계 없는 가입 · 네이버 결제 확인 · 승인 전 출입문 사진 · 데스크 맞춰 보기](docs/features/87-네이버-예약-결제-가입.md) — `src/lib/naverPay.ts` · `src/components/membership/NaverPayClaimCard.tsx`
 - [88 21일 건강습관 선물](docs/features/88-21일-건강습관-선물.md) — `src/components/admin/WinbackCard.tsx` · Edge `winback`
+- [89 키즈 모드 · 금고 탈출(/kids/vault)](docs/features/89-키즈-금고탈출.md) — `src/lib/kids153.ts` · `src/features/minigame/vault/`
 
 ### Supabase 연결
 

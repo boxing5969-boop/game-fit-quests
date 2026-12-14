@@ -88,6 +88,8 @@ export const APP_MENU: readonly AppMenuEntry[] = [
     label: "훈련 도구",
     items: [
       { path: "/minigame", label: "복싱 트레이닝", glyph: "glove" },
+      // 금고 탈출 (2026-12-14) — 키즈 수업 체력훈련 방탈출 · 로그인 없이도 열리는 주소(체육관 태블릿 · TV) · 문서 89
+      { path: "/kids/vault", label: "금고 탈출", glyph: "vault" },
       // 복싱 타이머 (2026-11-22) — 훈련 탭 위에 뜨는 라운드 타이머 화면 (주소는 훈련 탭 + ?timer=1)
       { path: "/missions?timer=1", label: "복싱 타이머", glyph: "bell" },
       // 훈련 영상 (2026-11-25 스파링 영상 → 11-26 회원이 직접 올리기) — 레벨 상관없이 우리 지점 · 내 영상 (훈련 탭 + ?sparvid=1)
