@@ -37,6 +37,8 @@ export interface KidsInput {
   pref: KidsPref | null;
   /** 주소 ?kids=1 · 0 (이번 창) */
   force: KidsPref | null;
+  /** 운영진 「키즈 화면으로 보기」(설정 › 관리자 · 이 기기) — 내 계정에서 아이 회원 홈을 본다 (2026-12-15) */
+  preview?: boolean;
 }
 
 /** 아이 나이인가(설정 스위치를 보여 줄지) */
@@ -45,6 +47,7 @@ export const kidsEligible = (i: Pick<KidsInput, "age" | "staff" | "guardianOnly"
 
 export function kidsModeOn(i: KidsInput): boolean {
   if (i.force) return i.force === "on";
+  if (i.preview) return true;
   if (i.guardianOnly) return false;
   if (!kidsEligible(i)) return false;
   return i.pref !== "off";
@@ -52,7 +55,26 @@ export function kidsModeOn(i: KidsInput): boolean {
 
 // ── 이 기기 저장 ─────────────────────────────────────────
 const PREF_KEY = (uid: string) => `153kids:pref:${uid}`;
+const PREVIEW_KEY = (uid: string) => `153kids:preview:${uid}`;
 const FORCE_KEY = "153kids:force";
+
+/** 운영진 「키즈 화면으로 보기」 — 이 기기 · 이 계정만 (회원으로 보기처럼) */
+export function readKidsPreview(uid: string | null | undefined): boolean {
+  if (!uid) return false;
+  try {
+    return window.localStorage.getItem(PREVIEW_KEY(uid)) === "on";
+  } catch {
+    return false;
+  }
+}
+export function saveKidsPreview(uid: string, on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(PREVIEW_KEY(uid), "on");
+    else window.localStorage.removeItem(PREVIEW_KEY(uid));
+  } catch {
+    /* 저장이 막힌 기기 — 이번 화면만 */
+  }
+}
 
 export function readKidsPref(uid: string | null | undefined): KidsPref | null {
   if (!uid) return null;
@@ -142,7 +164,7 @@ export interface KidsMission {
 export const KIDS_MISSIONS: readonly KidsMission[] = [
   { id: "checkin", label: "체육관에 와서 운동하기", sub: "출석하면 저절로 붙어요", auto: true },
   { id: "vault", label: "금고 탈출 한 판", sub: "혼자 해도 OK · 탈출하면 저절로", auto: true, path: "/kids/vault" },
-  { id: "show", label: "엄마 · 아빠에게 오늘 배운 기술 보여 주기", sub: "보여 줬으면 눌러요", auto: false },
+  { id: "show", label: "오늘 배운 기술 보여 주기", sub: "엄마 · 아빠에게 보여 줬으면 눌러요", auto: false },
 ];
 
 /** 한국 시간 날짜 YYYY-MM-DD */
@@ -185,6 +207,6 @@ export const WEEK_KO = ["월", "화", "수", "목", "금", "토", "일"] as cons
 
 export function kidsGreeting(name: string, now: number = Date.now()): string {
   const h = new Date(now + 9 * 3_600_000).getUTCHours();
-  const when = h < 11 ? "좋은 아침" : h < 17 ? "반가워요" : "오늘도 수고했어요";
+  const when = h >= 5 && h < 11 ? "좋은 아침" : h >= 11 && h < 17 ? "반가워요" : "오늘도 수고했어요";
   return `${name} 복서, ${when}!`;
 }

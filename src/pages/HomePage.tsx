@@ -684,13 +684,21 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               공지사항을 전달하자」 · 고정 · 최근 공지 4초마다 · 닫기 없음 · 문서 83). 띄울 공지가 없으면 아무것도 그리지 않는다 */}
           <HomeNoticeBoard />
           {/* 🧭 지도자 홈 — 코치 · 관장 · 관리자 홈 맨 위 (2026-11-26 대표님 「코치님용 관장님용 관리자용 홈화면 · 신규 회원 재등록률 70%」
-              · 1순위 기간 임박 · 2순위 재미 위험 신규). 켠 지점 지도진 · 본사에게만 — 회원에게는 아무것도 그리지 않는다 */}
-          <LeaderHome />
+              · 1순위 기간 임박 · 2순위 재미 위험 신규). 켠 지점 지도진 · 본사에게만 — 회원에게는 아무것도 그리지 않는다.
+              키즈 화면(운영진 「키즈 화면으로 보기」 포함)에서는 아이가 보는 홈 그대로 보이게 뺀다 */}
+          {!kids.on && <LeaderHome />}
           {renderHero(true, showLevelQuest)}
           {/* 👦 키즈 홈 — 오늘의 미션 스티커 + 큰 타일(금고 탈출 · 복싱 게임 · 타이머 · 레벨 지도 · 캐릭터 · 붕대 · 엄마 아빠 연결 · 달력).
               키즈 모드일 때만 · 아래 어른용 칸(리뷰 미션 · 링 영상 · 커뮤니티 · 확언 · 1분 성장 · 순위 · 설문 · 굿즈)은 숨긴다 (문서 89) */}
           {kids.on && user && (
-            <KidsHome uid={user.id} name={profile?.nickname || profile?.name || "복서"} checkedIn={checkedInToday} />
+            <KidsHome
+              uid={user.id}
+              name={profile?.nickname || profile?.name || "복서"}
+              checkedIn={checkedInToday}
+              // 운영진이 「키즈 화면으로 보기」로 보는 중이면 스티커를 남기지 않고, 맨 위 띠에 「끄기」 (2026-12-15)
+              demo={kids.canPreview}
+              onStopPreview={kids.canPreview ? () => kids.setPreview(false) : undefined}
+            />
           )}
           {/* 🎨 카드 꾸미기 · ⭐ 리뷰 미션 (2026-11-21 대표님 「구글 · 네이버 · 당근 리뷰를 미션으로 · 리뷰를 달면 마일리지와 선물 ·
               선물은 프로필 카드를 꾸밀 수 있는 것 · 꾸민 카드는 사이니지에」). 회원 카드에만 */}

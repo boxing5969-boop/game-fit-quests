@@ -30,7 +30,7 @@ import TextScaleToggle from "@/components/profile/TextScaleToggle";
 import AccountDeleteDialog from "@/components/account/AccountDeleteDialog";
 import AppShareCard from "@/components/share/AppShareCard";
 import GuardianLinkCard from "@/components/guardian/GuardianLinkCard";
-import KidsModeRow from "@/components/kids/KidsModeRow";
+import KidsModeRow, { KidsPreviewRow } from "@/components/kids/KidsModeRow";
 import { SettingsExpandRow, SettingsGroup, SettingsLinkRow, SettingsSwitchRow } from "@/components/settings/SettingsList";
 
 // ── Home widget toggle helpers ──
@@ -544,6 +544,8 @@ const SettingsPage = () => {
                 }}
               />
             )}
+            {/* 🌱 키즈 화면으로 보기 — 내 계정에서 아이 회원(만 13세 이하) 홈 보기 · 이 폰에서만 (2026-12-15 · 문서 89) */}
+            <KidsPreviewRow />
             {/* 테스트 지점 — 누르면 내 소속 지점이 바로 바뀌어 그 지점 회원 화면으로 보인다 (2026-10-15).
                 앱에서 숨긴 지점도 고를 수 있다. 예전 '프로필 수정'의 소속 지점 고르기와 같은 일이라 여기 하나로 합쳤다 */}
             <SettingsExpandRow label="테스트 지점" value={switchingBranch ? "바꾸는 중…" : shortBranch(profile.branch_name)}>

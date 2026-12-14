@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, ChevronRight, Star } from "lucide-react";
+import { Check, ChevronRight, Eye, Star } from "lucide-react";
 import GlyphTile from "@/components/icons/GlyphTile";
 import { cn } from "@/lib/utils";
 import {
@@ -28,9 +28,11 @@ interface Props {
   checkedIn: boolean;
   /** 화면 예시(운영진 미리 보기) — 저장하지 않는다 */
   demo?: boolean;
+  /** 운영진 「키즈 화면으로 보기」 중 — 맨 위 띠 「끄기」 */
+  onStopPreview?: () => void;
 }
 
-const KidsHome = ({ uid, name, checkedIn, demo = false }: Props) => {
+const KidsHome = ({ uid, name, checkedIn, demo = false, onStopPreview }: Props) => {
   const navigate = useNavigate();
   const today = kstDate();
   const [book, setBook] = useState<StickerBook>(() => (demo ? {} : readStickers(uid)));
@@ -62,6 +64,23 @@ const KidsHome = ({ uid, name, checkedIn, demo = false }: Props) => {
 
   return (
     <section aria-label="키즈 홈" className="space-y-3">
+      {/* 운영진 미리 보기 띠 — 아이 회원에게는 안 보인다 */}
+      {onStopPreview && (
+        <div className="flex items-center gap-3 rounded-2xl border border-primary/40 bg-primary/10 px-3 py-2.5">
+          <Eye className="h-5 w-5 shrink-0 text-primary" aria-hidden />
+          <p className="min-w-0 flex-1 text-label font-bold text-foreground">
+            키즈 화면 미리 보기 중 · 아이 회원에게 보이는 홈이에요
+          </p>
+          <button
+            type="button"
+            onClick={onStopPreview}
+            className="shrink-0 rounded-full bg-foreground px-3.5 py-1.5 text-label font-black text-background active:scale-95"
+          >
+            끄기
+          </button>
+        </div>
+      )}
+
       {/* 오늘의 미션 스티커 */}
       <div className="rounded-3xl border border-border bg-card p-4 shadow-elev-1">
         <div className="flex items-center justify-between gap-2">

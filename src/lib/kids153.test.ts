@@ -12,8 +12,10 @@ import {
   kidsModeOn,
   kstDate,
   readKidsPref,
+  readKidsPreview,
   readStickers,
   saveKidsPref,
+  saveKidsPreview,
   saveStickers,
   weekDates,
 } from "./kids153";
@@ -45,6 +47,11 @@ describe("키즈 모드 켜기", () => {
     expect(kidsModeOn({ ...base, staff: true })).toBe(false);
     expect(kidsModeOn({ ...base, guardianOnly: true })).toBe(false);
   });
+  it("운영진 「키즈 화면으로 보기」 — 켜면 어른 · 지도진 계정도 키즈 화면 · 주소 ?kids=0 이 더 먼저", () => {
+    expect(kidsModeOn({ ...base, age: 40, staff: true, preview: true })).toBe(true);
+    expect(kidsModeOn({ ...base, age: 40, staff: true, preview: false })).toBe(false);
+    expect(kidsModeOn({ ...base, age: 40, staff: true, preview: true, force: "off" })).toBe(false);
+  });
   it("아이가 설정에서 끄면 꺼짐 · 어른은 설정으로 켤 수 없음 · 주소 ?kids= 가 가장 먼저", () => {
     expect(kidsModeOn({ ...base, pref: "off" })).toBe(false);
     expect(kidsModeOn({ ...base, age: 30, pref: "on" })).toBe(false);
@@ -59,6 +66,15 @@ describe("이 기기 저장", () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
+  });
+  it("운영진 미리 보기 — 계정마다 이 기기에", () => {
+    expect(readKidsPreview("u1")).toBe(false);
+    saveKidsPreview("u1", true);
+    expect(readKidsPreview("u1")).toBe(true);
+    expect(readKidsPreview("u2")).toBe(false);
+    expect(readKidsPreview(null)).toBe(false);
+    saveKidsPreview("u1", false);
+    expect(readKidsPreview("u1")).toBe(false);
   });
   it("설정 스위치 · 주소로 켜고 끄기(이번 창 유지)", () => {
     expect(readKidsPref("u1")).toBeNull();
@@ -108,5 +124,6 @@ describe("메뉴 · 타일 · 날짜", () => {
     expect(kstDate(Date.parse("2026-12-14T15:30:00Z"))).toBe("2026-12-15");
     expect(kidsGreeting("하준", Date.parse("2026-12-14T00:00:00Z"))).toBe("하준 복서, 좋은 아침!");
     expect(kidsGreeting("하준", NOW)).toBe("하준 복서, 반가워요!");
+    expect(kidsGreeting("하준", Date.parse("2026-12-14T15:30:00Z"))).toBe("하준 복서, 오늘도 수고했어요!"); // 밤 0시 30분
   });
 });
