@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261215-broj-hold-auto",
+    date: "2026-12-15",
+    title: "홀딩을 승인하면 브로제이에도 홀딩이 들어가요",
+    lines: [
+      "회원 홀딩 신청을 승인하면 같은 일수로 브로제이에 자동으로 넣어요",
+      "승인한 날부터 · 수강권과 락커 · 운동복 함께 · 회원 사유는 홀딩 사유 칸에",
+      "관리자 「브로제이」 칸에서 켜고 끄고 · 홀딩마다 결과를 봐요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: [...SEOLLEUNG],
+  },
+  {
     id: "20261214-kids-vault",
     date: "2026-12-14",
     title: "키즈 화면과 금고 탈출 게임이 생겼어요",

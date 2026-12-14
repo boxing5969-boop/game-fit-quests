@@ -5,6 +5,8 @@
  *     · broj_entry_action(다시 시도 · 건너뛰기 · 지난 결제 넣기/빼기 · 환불 진행 · 데스크가 환불함)
  *   · 브로제이 입력은 클로드 예약 작업(대표님 PC 크롬)이 매일 07:12 · 23:12 두 번 깨어나 broj_run_begin 으로 묻고 밀린 것을 모두 넣는다.
  *     주기(15/30/60분) · 「지금 올리기」는 화면에서 뺐다(DB 칸 interval_min · run_requested_at · broj_run_request 는 남아 있지만 안 씀).
+ *   · 2026-12-15 홀딩(대표님 「내가 승인하면 브로제이에서도 니가 직접 홀딩 해줘 메모에 이유도 적어주고」): 앱 홀딩 승인 → 로봇이 브로제이
+ *     「홀딩하기」(승인한 날부터 · 신청 일수 · 수강권 + 락커 · 운동복 · 사유 칸) · DB broj_hold_entries · broj_hold_set · broj_hold_action.
  */
 import { BROJ_RUN_SLOTS, BROJ_RUN_TIMES } from "./brojEntry";
 
@@ -25,6 +27,9 @@ export interface BrojSettings {
   /** 화면에서 안 씀(하루 두 번) — DB 에 남은 칸 */
   interval_min: number;
   refund_mode: BrojRefundMode;
+  /** 앱 홀딩 승인 → 브로제이 홀딩 (2026-12-15 · 없는 DB 면 undefined) */
+  hold_enabled?: boolean;
+  hold_since?: string | null;
   branch: string;
   go_live_at: string;
   run_requested_at: string | null;
@@ -80,6 +85,31 @@ export interface BrojRun {
   note: string | null;
 }
 
+export interface BrojHoldEntry {
+  status: "done" | "skipped" | "desk" | "failed";
+  note: string | null;
+  attempts: number;
+  entered_at: string | null;
+  entered_by: string | null;
+  customer: string | null;
+  /** 브로제이와 같게 늘린 앱 락커 · 운동복 끝나는 날 */
+  app_rental: { locker_end?: string | null; sportswear_end?: string | null; days?: number } | null;
+}
+
+/** 앱에서 승인한 홀딩 한 건 (사유는 안 옴) */
+export interface BrojHold {
+  request_id: string;
+  approved_at: string | null;
+  type: string;
+  kind: string | null;
+  days: number | null;
+  /** 브로제이 홀딩 시작일 = 승인한 날(YYYY-MM-DD) */
+  start: string | null;
+  name: string;
+  tail: string;
+  entry: BrojHoldEntry | null;
+}
+
 export interface BrojControl {
   admin: boolean;
   settings: BrojSettings;
@@ -87,6 +117,8 @@ export interface BrojControl {
   photos: { wait: number; withdraw: number; uploaded: number };
   orders: BrojOrder[];
   past: BrojPast[];
+  /** 2026-12-15 — 없는 DB 면 undefined */
+  holds?: BrojHold[];
   runs: BrojRun[];
 }
 
@@ -160,9 +192,67 @@ export const BROJ_ACTION_LABEL: Record<BrojAction, string> = {
   refund_desk: "데스크가 환불했어요",
 };
 
-/** 지금 할 일 숫자 */
-export function brojCounts(c: Pick<BrojControl, "orders" | "photos">) {
+// ── 홀딩 (2026-12-15) ─────────────────────────────────────────────
+
+export type BrojHoldAction = "retry" | "resolve" | "skip";
+
+export const BROJ_HOLD_ACTION_LABEL: Record<BrojHoldAction, string> = {
+  retry: "다시 시도",
+  resolve: "데스크가 넣었어요",
+  skip: "넣지 않기",
+};
+
+/** "일반 홀딩" · "부상·질병 홀딩" · "출장 홀딩" · "연기 홀딩" — DB _broj_hold_plan 과 같은 말 */
+export function brojHoldKind(h: Pick<BrojHold, "type" | "kind">): string {
+  if (h.type === "postpone") return "연기 홀딩";
+  if (h.kind === "medical") return "부상·질병 홀딩";
+  if (h.kind === "business_trip") return "출장 홀딩";
+  return "일반 홀딩";
+}
+
+/** "12/15~12/29" — 시작 + 일수 − 1 (브로제이 홀딩 기간) */
+export function brojHoldRange(start: string | null | undefined, days: number | null | undefined): string {
+  if (!start || !days || days < 1) return "";
+  const s = new Date(`${start}T00:00:00Z`);
+  if (Number.isNaN(s.getTime())) return "";
+  const e = new Date(s.getTime() + (days - 1) * 86_400_000);
+  const md = (d: Date) => `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+  return `${md(s)}~${md(e)}`;
+}
+
+/** 홀딩 한 건의 브로제이 상태 · 누를 수 있는 단추 */
+export function brojHoldView(h: BrojHold): { label: string; tone: BrojTone; note?: string; actions: BrojHoldAction[] } {
+  const e = h.entry;
+  if (!e) return { label: `브로제이 홀딩 대기 · 곧(PC 문지기) · 늦어도 ${BROJ_RUN_TIMES}`, tone: "wait", actions: ["resolve", "skip"] };
+  const note = clean(e.note);
+  if (e.status === "done") {
+    const r = e.app_rental;
+    const extra = r && (r.locker_end || r.sportswear_end)
+      ? `앱 ${[r.locker_end ? `락커 ~${r.locker_end}` : "", r.sportswear_end ? `운동복 ~${r.sportswear_end}` : ""].filter(Boolean).join(" · ")}`
+      : undefined;
+    return {
+      label: `브로제이 홀딩 끝${e.entered_at ? ` · ${brojAt(e.entered_at)}` : ""}`,
+      tone: "ok",
+      note: [note, extra].filter(Boolean).join(" · ") || undefined,
+      actions: [],
+    };
+  }
+  if (e.status === "skipped") return { label: "브로제이에 넣지 않음", tone: "muted", note, actions: [] };
+  if (e.status === "desk") return { label: "데스크 확인 필요", tone: "warn", note, actions: ["retry", "resolve", "skip"] };
+  const tries = Math.max(0, e.attempts | 0);
+  return tries >= 3
+    ? { label: "3번 실패 · 데스크 확인 필요", tone: "bad", note, actions: ["retry", "resolve", "skip"] }
+    : { label: `다시 시도 중 (${tries}/3)`, tone: "warn", note, actions: ["resolve", "skip"] };
+}
+
+/** 지금 할 일 숫자 — 홀딩 대기 · 데스크 확인도 같은 칸에 센다(2026-12-15) */
+export function brojCounts(c: Pick<BrojControl, "orders" | "photos" | "holds">) {
   let wait = 0, desk = 0, refundWait = 0, refundTodo = 0;
+  for (const h of c.holds ?? []) {
+    const e = h.entry;
+    if (!e || (e.status === "failed" && e.attempts < 3)) wait++;
+    else if (e.status === "desk" || (e.status === "failed" && e.attempts >= 3)) desk++;
+  }
   for (const o of c.orders) {
     const e = o.entry;
     const canceled = o.order_status === "canceled" || o.order_status === "refunded";
@@ -191,7 +281,7 @@ export function brojNextRun(now = Date.now()): string {
 
 /** 위 상태 한 줄 — 진행 중 · 꺼짐 · 마지막 · 다음 회차 */
 export function brojStatusLine(s: BrojSettings, running: boolean, now = Date.now()): { text: string; tone: BrojTone } {
-  if (!s.enabled && !s.photo_enabled && s.refund_mode === "off") return { text: "자동 연동이 꺼져 있어요", tone: "muted" };
+  if (!s.enabled && !s.photo_enabled && s.refund_mode === "off" && !s.hold_enabled) return { text: "자동 연동이 꺼져 있어요", tone: "muted" };
   if (running) return { text: "지금 브로제이에 올리는 중이에요", tone: "ok" };
   const next = `다음 ${brojAt(brojNextRun(now))}`;
   if (!s.last_run_at) return { text: `${BROJ_RUN_LABEL} · 첫 회차를 기다리는 중 · ${next}`, tone: "wait" };
@@ -205,6 +295,7 @@ export function brojRunLine(r: BrojRun): string {
   const parts: string[] = [];
   if (n("done")) parts.push(`넣음 ${n("done")}`);
   if (n("kwsa")) parts.push(`진흥회 ${n("kwsa")}`);
+  if (n("holds")) parts.push(`홀딩 ${n("holds")}`);
   if (n("skipped")) parts.push(`건너뜀 ${n("skipped")}`);
   if (n("desk")) parts.push(`데스크 ${n("desk")}`);
   if (n("failed")) parts.push(`실패 ${n("failed")}`);

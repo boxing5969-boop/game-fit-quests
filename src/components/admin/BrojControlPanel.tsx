@@ -3,6 +3,7 @@
  *   (2026-12-08 대표님 「자동으로 매시간 올라가는걸 마이복서 153에서 통제하고 컨트롤」 → 13:21 「하루에 두번만 · 오전 7시 · 저녁 11시」 · 「하루 두 번만」 · 문서 82)
  *   로봇은 매일 07:12 · 23:12 두 번만 깨어나 밀린 것을 모두 넣는다 — 주기 칸 · 「지금 올리기」 단추는 뺐다.
  *   12/11 「결제 직후 바로」 스위치 — 대표님 PC 문지기(~/.153broj · 작업 스케줄러 1분)가 broj_watch_due 로 묻고 바로 실행.
+ *   12/15 「홀딩 승인 → 브로제이 홀딩」 스위치 · 홀딩 줄(BrojHoldList) — DB broj_hold_set · broj_hold_action.
  *   글 · 계산은 lib/brojControl.ts · DB broj_control_get · broj_control_set · broj_entry_action.
  */
 import { useState } from "react";
@@ -23,6 +24,7 @@ import {
 } from "@/lib/brojControl";
 import { BROJ_RUN_TIMES, brojWhen } from "@/lib/brojEntry";
 import BrojOrderList from "./BrojOrderList";
+import BrojHoldList from "./BrojHoldList";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = supabase as any;
@@ -101,7 +103,7 @@ const BrojControlPanel = () => {
           <h2 className="flex items-center gap-1.5 text-body font-black text-foreground">
             <Repeat2 className="h-4 w-4 text-primary" /> 브로제이 연동
           </h2>
-          <p className="text-micro text-muted-foreground">{s.branch.replace("153복싱짐 ", "")} · 앱 결제 · 출입문 사진 · 환불 기록을 브로제이에 올려요</p>
+          <p className="text-micro text-muted-foreground">{s.branch.replace("153복싱짐 ", "")} · 앱 결제 · 홀딩 · 출입문 사진 · 환불 기록을 브로제이에 올려요</p>
         </div>
         <button
           onClick={() => q.refetch()}
@@ -142,6 +144,14 @@ const BrojControlPanel = () => {
               onChange={(v) => void call("instant", "broj_instant_set", { p_on: v }, v ? "결제 직후 바로 넣기를 켰어요" : "결제 직후 바로 넣기를 껐어요").then(() => instant.refetch())} />
           </>
         )}
+        {s.hold_enabled !== undefined && (
+          <>
+            <div className="border-t border-border" />
+            <Toggle on={s.hold_enabled} disabled={!admin || busy === "hold"} label="홀딩 승인 → 브로제이 홀딩"
+              desc="승인한 날부터 신청 일수만큼 · 수강권 + 락커 · 운동복 · 회원 사유는 브로제이 홀딩 사유 칸에"
+              onChange={(v) => void call("hold", "broj_hold_set", { p_on: v }, v ? "홀딩 자동 입력을 켰어요" : "홀딩 자동 입력을 껐어요")} />
+          </>
+        )}
         <div className="border-t border-border" />
         <Toggle on={s.photo_enabled} disabled={!admin || busy === "set"} label="출입문 사진 자동 올리기" desc="동의한 회원 얼굴 사진을 브로제이 고객 사진으로"
           onChange={(v) => void set({ p_photo_enabled: v }, v ? "사진 올리기를 켰어요" : "사진 올리기를 껐어요")} />
@@ -166,6 +176,11 @@ const BrojControlPanel = () => {
       </div>
 
       <BrojOrderList control={c} admin={admin} busy={busy} onAction={(order, action, ok) => call(order + action, "broj_entry_action", { p_order: order, p_action: action }, ok)} />
+
+      {c.holds && (
+        <BrojHoldList holds={c.holds} admin={admin} busy={busy}
+          onAction={(request, action, ok) => call(request + action, "broj_hold_action", { p_request: request, p_action: action }, ok)} />
+      )}
 
       {c.runs.length > 0 && (
         <div className="rounded-2xl bg-card p-3 shadow-elev-1">

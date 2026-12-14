@@ -3,6 +3,8 @@
 // 처리는 process_membership_request RPC(SECURITY DEFINER) — 홀딩 승인 시 앱 만료일을 바로 늘린다.
 //   ⚠️ 앱 만료일은 회원 동기화(sync-members-to-app, 3시간마다)가 브로제이·CRM 값으로 다시 맞춘다.
 //      그래서 홀딩을 승인하면 브로제이에도 같은 일수로 홀딩을 등록해야 연장이 유지된다(승인 직후 안내).
+//      2026-12-15 선릉역점은 클로드 로봇이 넣는다(대표님 「내가 승인하면 브로제이에서도 니가 직접 홀딩 해줘 메모에 이유도 적어주고」 ·
+//      승인한 날부터 · 수강권 + 락커 · 운동복 · 회원 사유는 브로제이 홀딩 사유 칸 · 문서 82) — 다른 지점은 예전처럼 데스크가.
 // 양도·환불 승인은 기록만 처리되며 실제 정산/이전은 관장이 오프라인으로 진행.
 // 서류 홀딩(부상·질병 = 병원 서류 · 회사 출장 = 출장 서류 · 2026-11-30): 첨부 서류를 '서류 보기'로 확인 → 승인/반려하면 서류는 바로 삭제(최소 보관).
 //   횟수 제한 없음 · 한 번에 7~30일(DB membership_requests_hold_days_chk) — 일반 홀딩 횟수와 따로 센다.
@@ -21,6 +23,7 @@ import { isManagerRole } from "@/lib/rankLabels";
 import { supabase } from "@/integrations/supabase/client";
 import { holdDocSignedUrl, purgeHoldDoc, isPdfPath } from "@/lib/holdDocs";
 import { TRANSFER_FEE } from "@/data/gymPolicies";
+import { BROJ_ENTRY_BRANCH, BROJ_RUN_TIMES } from "@/lib/brojEntry";
 import { toast } from "sonner";
 
 interface PReq {
@@ -193,7 +196,9 @@ const MembershipRequestsInbox = () => {
     }
     if (approve && r.type === "hold") {
       toast.info(
-        `브로제이에도 홀딩 ${r.hold_days ?? 0}일을 등록해 주세요. 등록하지 않으면 다음 회원 동기화(최대 3시간) 때 만료일이 원래대로 돌아갑니다.`,
+        r.branch_name === BROJ_ENTRY_BRANCH
+          ? `브로제이 홀딩 ${r.hold_days ?? 0}일은 클로드가 넣어요(오늘부터 · 회원 사유 메모). PC 문지기가 켜져 있으면 몇 분 안에, 아니면 다음 회차(${BROJ_RUN_TIMES})에 들어가요.`
+          : `브로제이에도 홀딩 ${r.hold_days ?? 0}일을 등록해 주세요. 등록하지 않으면 다음 회원 동기화(최대 3시간) 때 만료일이 원래대로 돌아갑니다.`,
         { duration: 10000 },
       );
     }
@@ -368,7 +373,7 @@ const MembershipRequestsInbox = () => {
         })}
       </div>
       <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-        홀딩을 승인하면 앱 만료일이 바로 늘어나고, <b className="text-foreground">브로제이에도 같은 일수로 홀딩을 등록</b>해야 연장이 유지됩니다(등록하지 않으면 다음 회원 동기화 때 원래 날짜로 돌아갑니다). 부상·질병 · 출장 홀딩은 일반 홀딩 횟수와 별도(횟수 제한 없음 · 한 번에 7~30일)이며, 승인·반려하면 첨부 서류는 바로 삭제됩니다. 양도·환불 승인은 신청 기록만 처리되며, 실제 정산·명의 이전은 별도로 진행하세요. 수험표는 올리자마자 할인 결제가 열려요. 수험표가 아니면 반려하고(이미 결제했으면 회원님께 연락), 처음 오는 날 원본을 보고 글러브 · 붕대를 드리세요.
+        홀딩을 승인하면 앱 만료일이 바로 늘어나고, <b className="text-foreground">브로제이에도 같은 일수로 홀딩을 등록</b>해야 연장이 유지됩니다(등록하지 않으면 다음 회원 동기화 때 원래 날짜로 돌아갑니다). 선릉역점은 승인하면 클로드가 브로제이에 넣어요(승인한 날부터 · 수강권 + 락커 · 운동복 · 회원 사유는 홀딩 사유 칸에 · 결과는 관리자 「브로제이」 칸). 부상·질병 · 출장 홀딩은 일반 홀딩 횟수와 별도(횟수 제한 없음 · 한 번에 7~30일)이며, 승인·반려하면 첨부 서류는 바로 삭제됩니다. 양도·환불 승인은 신청 기록만 처리되며, 실제 정산·명의 이전은 별도로 진행하세요. 수험표는 올리자마자 할인 결제가 열려요. 수험표가 아니면 반려하고(이미 결제했으면 회원님께 연락), 처음 오는 날 원본을 보고 글러브 · 붕대를 드리세요.
       </p>
 
       {/* 병원 서류 보기 */}

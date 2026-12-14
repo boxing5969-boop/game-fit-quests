@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { brojCounts, brojNextRun, brojRowView, brojRunLine, brojStatusLine, type BrojEntryFull, type BrojOrder, type BrojSettings } from "./brojControl";
+import {
+  brojCounts,
+  brojHoldKind,
+  brojHoldRange,
+  brojHoldView,
+  brojNextRun,
+  brojRowView,
+  brojRunLine,
+  brojStatusLine,
+  type BrojEntryFull,
+  type BrojHold,
+  type BrojHoldEntry,
+  type BrojOrder,
+  type BrojSettings,
+} from "./brojControl";
 
 const entry = (p: Partial<BrojEntryFull>): BrojEntryFull => ({
   status: "done", note: null, attempts: 0, entered_at: "2026-12-08T01:00:00Z", entered_by: "클로드·예약", customer: null,
@@ -74,5 +88,48 @@ describe("brojCounts · 상태 줄 · 실행 기록", () => {
     expect(brojRunLine({ kind: "auto", requested_by: null, started_at: "2026-12-08T02:00:00Z", finished_at: "2026-12-08T02:01:00Z", result: {}, note: null })).toContain("할 일 없음");
     expect(brojRunLine({ kind: "auto", requested_by: null, started_at: "2026-12-08T14:12:00Z", finished_at: "2026-12-08T14:30:00Z", result: { done: 1, kwsa: 2 }, note: null }))
       .toBe("12/8 오후 11:12 자동 · 넣음 1 · 진흥회 2");
+  });
+});
+
+describe("홀딩 승인 → 브로제이 홀딩 (2026-12-15)", () => {
+  const hold = (p: Partial<BrojHold>): BrojHold => ({
+    request_id: "h1", approved_at: "2026-12-14T15:40:00Z", type: "hold", kind: "regular", days: 15, start: "2026-12-15",
+    name: "가나다", tail: "6992", entry: null, ...p,
+  });
+  const he = (p: Partial<BrojHoldEntry>): BrojHoldEntry => ({
+    status: "done", note: null, attempts: 0, entered_at: "2026-12-14T15:45:00Z", entered_by: "클로드·예약", customer: null, app_rental: null, ...p,
+  });
+  it("기간(시작 + 일수 − 1) · 종류", () => {
+    expect(brojHoldRange("2026-12-15", 15)).toBe("12/15~12/29");
+    expect(brojHoldRange("2026-12-04", 14)).toBe("12/4~12/17"); // 12/04 데스크 홀딩과 같은 기간
+    expect(brojHoldRange("2026-12-31", 2)).toBe("12/31~1/1");
+    expect(brojHoldRange(null, 5)).toBe("");
+    expect(brojHoldKind({ type: "hold", kind: "medical" })).toBe("부상·질병 홀딩");
+    expect(brojHoldKind({ type: "hold", kind: "business_trip" })).toBe("출장 홀딩");
+    expect(brojHoldKind({ type: "postpone", kind: "regular" })).toBe("연기 홀딩");
+    expect(brojHoldKind({ type: "hold", kind: null })).toBe("일반 홀딩");
+  });
+  it("상태 · 단추", () => {
+    expect(brojHoldView(hold({}))).toMatchObject({ tone: "wait", actions: ["resolve", "skip"] });
+    const done = brojHoldView(hold({ entry: he({ note: "12/15~12/29", app_rental: { locker_end: "2027-02-14", days: 15 } }) }));
+    expect(done.tone).toBe("ok");
+    expect(done.note).toBe("12/15~12/29 · 앱 락커 ~2027-02-14");
+    expect(brojHoldView(hold({ entry: he({ status: "desk", note: "기간이 조정됨" }) })))
+      .toMatchObject({ tone: "warn", note: "기간이 조정됨", actions: ["retry", "resolve", "skip"] });
+    expect(brojHoldView(hold({ entry: he({ status: "failed", attempts: 1 }) })).label).toContain("1/3");
+    expect(brojHoldView(hold({ entry: he({ status: "failed", attempts: 3 }) })).actions).toContain("retry");
+    expect(brojHoldView(hold({ entry: he({ status: "skipped" }) })).actions).toEqual([]);
+  });
+  it("숫자 · 실행 기록 · 홀딩만 켜져 있어도 꺼짐 아님", () => {
+    const n = brojCounts({
+      orders: [],
+      photos: { wait: 0, withdraw: 0, uploaded: 0 },
+      holds: [hold({}), hold({ entry: he({ status: "desk" }) }), hold({ entry: he({}) })],
+    });
+    expect(n).toMatchObject({ wait: 1, desk: 1 });
+    expect(brojRunLine({ kind: "manual", requested_by: "문지기(결제 직후)", started_at: "2026-12-15T01:00:00Z", finished_at: "2026-12-15T01:05:00Z", result: { holds: 1 }, note: null }))
+      .toBe("12/15 오전 10:00 지금 올리기(문지기(결제 직후)) · 홀딩 1");
+    expect(brojStatusLine(settings({ enabled: false, photo_enabled: false, refund_mode: "off", hold_enabled: true }), false, Date.parse("2026-12-08T02:10:00Z")).text)
+      .not.toContain("꺼져");
   });
 });
