@@ -65,8 +65,9 @@ export interface ManualBookView {
   source: "server" | "offline" | "empty";
 }
 
-/** 서재에 꽂는 책 — 순서대로 (2권 = 「153 수업 진행」, 2026-11-13 대표님 「추천대로」 — 1권과 따로 열고 아홉 장 필독) */
-export const MANUAL_BOOK_IDS = ["book1", "book2"] as const;
+/** 서재에 꽂는 책 — 순서대로 (2권 = 「153 수업 진행」, 2026-11-13 대표님 「추천대로」 — 1권과 따로 열고 아홉 장 필독)
+ *  3권 = 「153 그랜드 슬램 오퍼 교과서」 (2026-12-15 대표님 「메뉴얼탭에」 · 「코치진 모두 · 돈 숫자만 빼고」) — 읽기 전용(readOnly), 글은 DB 에만 */
+export const MANUAL_BOOK_IDS = ["book1", "book2", "book3"] as const;
 export type ManualBookId = (typeof MANUAL_BOOK_IDS)[number];
 
 export const useManualBook = (book: string, enabled = true) =>

@@ -46,6 +46,24 @@ describe("153 매뉴얼 — DB 책 거르기", () => {
     expect(normalizeBook(raw([]))).toBeNull();
     // 필독 장이 하나도 없으면
     expect(normalizeBook(raw([chapter("a", { required: false })]))).toBeNull();
+    // readOnly 가 true 가 아니면(글자 'true' 포함) 그대로 막힌다
+    expect(normalizeBook(raw([chapter("a", { required: false })], { readOnly: "true" }))).toBeNull();
+  });
+
+  it("읽기 전용 책(readOnly) — 필독 장이 없어도 통과하고, 장이 비면 막힌다 (3권 · 2026-12-15)", () => {
+    const b = normalizeBook(
+      raw([chapter("a", { required: false, quiz: [] }), chapter("b", { required: false, quiz: [], today: null })], {
+        id: "book3",
+        no: "3권",
+        readOnly: true,
+      }),
+    );
+    expect(b?.readOnly).toBe(true);
+    expect(b?.chapters.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(b?.chapters.every((c) => !c.required)).toBe(true);
+    expect(normalizeBook(raw([], { id: "book3", readOnly: true }))).toBeNull();
+    // 읽기 전용이 아닌 책에는 readOnly 칸이 생기지 않는다
+    expect(normalizeBook(raw([chapter("a")]))).not.toHaveProperty("readOnly");
   });
 
   it("빈 글 · 숫자는 목록에서 빼고, 표지 이름이 틀리면 기본 표지", () => {

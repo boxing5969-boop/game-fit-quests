@@ -418,7 +418,25 @@ export default function ManualReader({ book, chapter, reads, reviewer, offline, 
             {cur.kind === "end" && (
               <div className="space-y-4 pt-2">
                 <h3 className="text-title font-black text-foreground">{chapter.no} 끝</h3>
-                {book.signature && <p className="text-body font-black text-muted-foreground">{book.signature}</p>}
+                {book.signature && (!book.readOnly || !next) && (
+                  <p className="text-body font-black text-muted-foreground">{book.signature}</p>
+                )}
+                {/* 읽기 전용 책(3권) — 서명이 없으니 끝 쪽에서 바로 다음 장 (2026-12-15) */}
+                {book.readOnly && next && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenChapter(next.id)}
+                    className="flex h-14 w-full items-center justify-between rounded-2xl border border-border bg-card px-4 text-left active:scale-[0.99]"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-label font-bold text-muted-foreground">다음 장</span>
+                      <span className="block truncate text-body font-black text-foreground">
+                        {next.no} · {next.title}
+                      </span>
+                    </span>
+                    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={onClose}

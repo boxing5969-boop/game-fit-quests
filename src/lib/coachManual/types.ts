@@ -74,6 +74,8 @@ export interface ManualBook {
   signature: string | null;
   /** 원고 출처 (사람이 읽는 메모) */
   source: string;
+  /** 읽기 전용 책 — 필독 장 · 확인 문제 · 서명이 없다(3권 「153 그랜드 슬램 오퍼 교과서」 · 2026-12-15). DB data.readOnly = true 일 때만 */
+  readOnly?: boolean;
   chapters: ManualChapter[];
 }
 

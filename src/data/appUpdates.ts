@@ -20,6 +20,18 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261215-manual-book3",
+    date: "2026-12-15",
+    title: "매뉴얼 3권 「그랜드 슬램 오퍼 교과서」가 생겼어요",
+    lines: [
+      "선릉역점 오퍼를 장별로 공부하는 읽기 전용 책이에요 · 서명 없이 필요한 장부터",
+      "처음이면 1장 → 12장(완성본 오퍼) → 14장(상담에서 파는 법) 순서로",
+      "153운영본부 「매뉴얼」 탭 맨 위 서재에서 3권을 눌러요",
+    ],
+    link: { to: "/office?tab=manual&book=book3", label: "3권 열기" },
+    audience: "staff",
+  },
+  {
     id: "20261215-login-guard",
     date: "2026-12-15",
     title: "로그인 보안을 더 단단하게 했어요",

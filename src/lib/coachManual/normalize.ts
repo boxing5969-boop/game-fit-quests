@@ -5,6 +5,7 @@
  *   · 모르는 블록 · 빈 카드 · 정답 자리가 보기 밖인 문제는 버리고
  *   · 장 id · 그림 이름 · 영상 id 가 규칙에 안 맞으면 그 항목을 버린다 (주소에 쓰이는 이름이라)
  *   필독 장이 하나도 없거나 장이 비면 null → 화면은 앱 안 예시(book1Sample)를 쓴다. 테스트 normalize.test.ts
+ *   읽기 전용 책(DB data.readOnly = true · 3권 · 2026-12-15)은 필독 장이 없어도 된다 — 장이 하나라도 있으면 통과
  *
  *   일반 장(프롤로그~9장)은 앱 안 예시와 같은 글이라 DB 에는 {"id":"ch1","from":"app","version":1} 만 둔다(2026-11-11)
  *   → fallback(앱 안 책)의 같은 id 장을 쓰고 판(version) · 필독(required)만 DB 값을 따른다.
@@ -140,9 +141,11 @@ export function normalizeBook(raw: unknown, fallback: ManualBook | null = null):
   const chapters = (Array.isArray(raw.chapters) ? raw.chapters : [])
     .map((c) => normalizeChapter(c, fallback))
     .filter((c): c is ManualChapter => !!c && !seen.has(c.id) && !!seen.add(c.id));
-  if (!chapters.some((c) => c.required)) return null;
+  const readOnly = raw.readOnly === true;
+  if (!chapters.length || (!readOnly && !chapters.some((c) => c.required))) return null;
   const cover = str(raw.cover);
   return {
+    ...(readOnly ? { readOnly: true } : {}),
     id,
     no: str(raw.no) || "1권",
     title: str(raw.title) || "153 매뉴얼",

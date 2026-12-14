@@ -9,6 +9,9 @@
  *   · 서명은 서버 coach_manual_* (함수가 없으면 이 기기에만 — coachManualService)
  *   · 2권 「153 수업 진행」(2026-11-13 대표님 「추천대로」): DB 에 book2 줄이 생기면 맨 위 서재에 1권 · 2권 — 따로 열고 따로 서명(?book=book2,
  *     장 이름 b2_… 이면 2권). 2권 글은 DB 에만(앱 안 예시 없음 — 책 줄이 없으면 서재에 1권만)
+ *   · 3권 「153 그랜드 슬램 오퍼 교과서」(2026-12-15 대표님 「메뉴얼탭에」 · 「코치진 모두 · 돈 숫자만 빼고」): 읽기 전용(book.readOnly) —
+ *     서명 · 확인 문제 · 읽음 현황이 없고, 서재 칸은 '읽기 전용' · 이어 읽기는 이 기기에 마지막으로 연 장(`153manual:<책>:last`).
+ *     ?book=book3 · 장 이름 b3_… 이면 3권. 글은 DB 에만(코치진 판 — 매출 · 환불액 · 급여 숫자는 뺌)
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -17,7 +20,8 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { SegmentedControl } from "@/components/ui/rankingup";
 import { manualImg } from "@/lib/coachManual/types";
-import { bookProgress, chapterState, latestRead, manualDate } from "@/lib/coachManual/progress";
+import { bookProgress, chapterState, latestRead, manualDate, type BookProgress } from "@/lib/coachManual/progress";
+import type { ManualBook } from "@/lib/coachManual/types";
 import { useManualBook, useManualMe, type ManualBookId } from "@/services/coachManualService";
 import ManualReader from "./ManualReader";
 import ManualBoard from "./ManualBoard";
@@ -25,8 +29,26 @@ import ManualFeedback from "./ManualFeedback";
 
 type View = "read" | "board" | "feedback";
 
-/** 2권 장 이름은 b2_ 로 시작 — 주소에 ?book= 이 없어도 ?ch=b2_… 이면 2권 */
-const isBook2Chapter = (id: string | null) => !!id && id.startsWith("b2_");
+/** 2권 · 3권 장 이름은 b2_ · b3_ 로 시작 — 주소에 ?book= 이 없어도 ?ch=b2_… 이면 2권, ?ch=b3_… 이면 3권 */
+const chapterBook = (id: string | null): ManualBookId | null =>
+  id?.startsWith("b2_") ? "book2" : id?.startsWith("b3_") ? "book3" : null;
+
+/** 읽기 전용 책 — 이 기기에서 마지막으로 연 장 (서명이 없어 '이어 읽기'를 여기서) */
+const lastKey = (book: string) => `153manual:${book}:last`;
+function readLast(book: string): string | null {
+  try {
+    return localStorage.getItem(lastKey(book));
+  } catch {
+    return null;
+  }
+}
+function writeLast(book: string, chapter: string) {
+  try {
+    localStorage.setItem(lastKey(book), chapter);
+  } catch {
+    /* 저장이 막힌 곳(사파리 시크릿 등)은 무시 */
+  }
+}
 
 /** 예시 책 · 이 기기 서명일 때 안내 한 줄 */
 function sampleNote(bookSource: "server" | "offline" | "empty" | undefined, offlineSign: boolean): string | null {
@@ -45,16 +67,21 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
   const [params, setParams] = useSearchParams();
   const chId = params.get("ch");
 
-  // 서재 — 1권은 늘, 2권은 DB 에 책 줄이 있을 때만
+  // 서재 — 1권은 늘, 2권 · 3권은 DB 에 책 줄이 있을 때만
   const book1Q = useManualBook("book1");
   const book2Q = useManualBook("book2");
+  const book3Q = useManualBook("book3");
   const book2 = book2Q.data?.source === "server" ? book2Q.data.book : null;
-  const wantBook2 = params.get("book") === "book2" || isBook2Chapter(chId);
-  const bookId: ManualBookId = wantBook2 && book2 ? "book2" : "book1";
+  const book3 = book3Q.data?.source === "server" ? book3Q.data.book : null;
+  const askedBook = chapterBook(chId) ?? params.get("book");
+  const wantBook2 = askedBook === "book2";
+  const wantBook3 = askedBook === "book3";
+  const bookId: ManualBookId = wantBook2 && book2 ? "book2" : wantBook3 && book3 ? "book3" : "book1";
   const me1Q = useManualMe("book1");
   const me2Q = useManualMe("book2", !!book2);
-  const bookQ = bookId === "book2" ? book2Q : book1Q;
-  const meQ = bookId === "book2" ? me2Q : me1Q;
+  const me3Q = useManualMe("book3", !!book3);
+  const bookQ = bookId === "book2" ? book2Q : bookId === "book3" ? book3Q : book1Q;
+  const meQ = bookId === "book2" ? me2Q : bookId === "book3" ? me3Q : me1Q;
   const book = bookQ.data?.book ?? null;
   const me = meQ.data;
   const reads = useMemo(() => me?.reads ?? [], [me]);
@@ -65,15 +92,18 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
   const [showGuide, setShowGuide] = useState(false);
   const progress = useMemo(() => (book ? bookProgress(book, reads) : null), [book, reads]);
 
-  // 서재 칸 — 책마다 내 서명 n/필독
+  // 서재 칸 — 책마다 내 서명 n/필독 (읽기 전용 책은 '읽기 전용')
   const book1 = book1Q.data?.book ?? null;
   const shelf = useMemo(() => {
-    if (!book1 || !book2) return [];
-    return [
-      { id: "book1" as const, book: book1, progress: bookProgress(book1, me1Q.data?.reads ?? []) },
-      { id: "book2" as const, book: book2, progress: bookProgress(book2, me2Q.data?.reads ?? []) },
-    ];
-  }, [book1, book2, me1Q.data, me2Q.data]);
+    const list: Array<{ id: ManualBookId; book: ManualBook; progress: BookProgress }> = [];
+    if (book1) list.push({ id: "book1", book: book1, progress: bookProgress(book1, me1Q.data?.reads ?? []) });
+    if (book2) list.push({ id: "book2", book: book2, progress: bookProgress(book2, me2Q.data?.reads ?? []) });
+    if (book3) list.push({ id: "book3", book: book3, progress: bookProgress(book3, me3Q.data?.reads ?? []) });
+    return list;
+  }, [book1, book2, book3, me1Q.data, me2Q.data, me3Q.data]);
+  // 읽기 전용 책 — 이 기기에서 마지막으로 연 장
+  const [lastOpen, setLastOpen] = useState<string | null>(() => readLast(bookId));
+  useEffect(() => setLastOpen(readLast(bookId)), [bookId]);
   const selectBook = (id: ManualBookId) => {
     if (id === bookId) return;
     setShowGuide(false);
@@ -93,6 +123,10 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
 
   const openChapter = (id: string) => {
     if (!book) return;
+    if (book.readOnly) {
+      writeLast(book.id, id);
+      setLastOpen(id);
+    }
     if (chapterState(book, reads, id, { reviewer }) === "locked") {
       toast.message("앞 장을 먼저 읽고 서명해 주세요");
       return;
@@ -135,18 +169,18 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
       }, { replace: true });
     }
   }, [chapterLocked, setParams]);
-  // 이 책에 없는 장 — 책을 받은 뒤에만 (예시 책으로 미리 지우지 않게 · 2권을 아직 받는 중이면 기다린다)
-  const book2Pending = wantBook2 && book2Q.isLoading;
+  // 이 책에 없는 장 — 책을 받은 뒤에만 (예시 책으로 미리 지우지 않게 · 2권 · 3권을 아직 받는 중이면 기다린다)
+  const bookPending = (wantBook2 && book2Q.isLoading) || (wantBook3 && book3Q.isLoading);
   useEffect(() => {
-    if (book && chId && !chapter && !book2Pending) {
+    if (book && chId && !chapter && !bookPending) {
       setParams((p) => {
         p.delete("ch");
         return p;
       }, { replace: true });
     }
-  }, [book, chId, chapter, book2Pending, setParams]);
+  }, [book, chId, chapter, bookPending, setParams]);
 
-  if (meQ.isLoading || bookQ.isLoading || book2Pending) {
+  if (meQ.isLoading || bookQ.isLoading || bookPending) {
     return (
       <div className="space-y-3" aria-hidden>
         <div className="h-48 animate-pulse rounded-3xl bg-card shadow-elev-1" />
@@ -178,13 +212,17 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
   const next = progress.next;
   const allDone = progress.total > 0 && progress.done === progress.total;
   const note = sampleNote(bookQ.data?.source, !!me?.offline);
+  const readOnly = !!book.readOnly;
+  // 읽기 전용 책 — 마지막으로 연 장부터 (첫 장이면 '처음부터 읽기')
+  const resumeId = readOnly && lastOpen && book.chapters.some((c) => c.id === lastOpen) ? lastOpen : null;
+  const resume = resumeId && resumeId !== book.chapters[0].id ? book.chapters.find((c) => c.id === resumeId) ?? null : null;
 
   return (
     <div className="space-y-4">
-      {/* 서재 — 2권이 생기면 책 고르기 (1권 · 2권 따로 서명) */}
+      {/* 서재 — 2권 · 3권이 생기면 책 고르기 (책마다 따로 서명 · 홀수 권이면 마지막 칸은 한 줄 전체) */}
       {shelf.length > 1 && (
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="책 고르기">
-          {shelf.map((s) => {
+          {shelf.map((s, i) => {
             const on = s.id === bookId;
             return (
               <button
@@ -195,6 +233,7 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
                 className={cn(
                   "flex items-center gap-2.5 rounded-2xl border bg-card p-2.5 text-left active:scale-[0.99]",
                   on ? "border-foreground ring-1 ring-foreground" : "border-border",
+                  shelf.length % 2 === 1 && i === shelf.length - 1 && "col-span-2",
                 )}
               >
                 <img
@@ -206,7 +245,7 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
                   <span className="block text-label font-black text-primary">{s.book.no}</span>
                   <span className="block truncate text-label font-bold text-foreground">{s.book.title}</span>
                   <span className="block text-micro font-bold tabular-nums text-muted-foreground">
-                    서명 {s.progress.done}/{s.progress.total}
+                    {s.book.readOnly ? "읽기 전용" : `서명 ${s.progress.done}/${s.progress.total}`}
                   </span>
                 </span>
               </button>
@@ -222,14 +261,14 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
         size="lg"
         segments={[
           { value: "read", label: "책 읽기" },
-          ...(reviewer ? [{ value: "board" as const, label: "읽음 현황" }] : []),
+          ...(reviewer && !readOnly ? [{ value: "board" as const, label: "읽음 현황" }] : []),
           { value: "feedback", label: "피드백" },
         ]}
       />
 
       {view === "feedback" ? (
         <ManualFeedback reviewer={reviewer} />
-      ) : view === "board" && reviewer ? (
+      ) : view === "board" && reviewer && !readOnly ? (
         <ManualBoard book={book} />
       ) : (
         <>
@@ -242,11 +281,25 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
                 className="h-32 w-24 shrink-0 rounded-xl border border-border object-cover"
               />
               <div className="min-w-0 flex-1">
-                <p className="text-label font-black text-primary">153 매뉴얼 {book.no} · 필독</p>
+                <p className="text-label font-black text-primary">
+                  153 매뉴얼 {book.no} · {readOnly ? "읽기 전용" : "필독"}
+                </p>
                 <h2 className="mt-1 text-heading font-black text-foreground">{book.title}</h2>
                 {book.tagline && <p className="mt-1.5 line-clamp-3 text-label leading-relaxed text-muted-foreground">{book.tagline}</p>}
               </div>
             </div>
+            {readOnly ? (
+              <div className="px-5 pb-5">
+                <button
+                  type="button"
+                  onClick={() => openChapter(resume ? resume.id : book.chapters[0].id)}
+                  className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-foreground text-body font-black text-background active:scale-[0.99]"
+                >
+                  <BookOpen className="h-5 w-5" />
+                  {resume ? `이어 읽기 · ${resume.no}` : "처음부터 읽기"}
+                </button>
+              </div>
+            ) : (
             <div className="px-5 pb-5">
               <div className="flex items-baseline justify-between">
                 <p className="text-label font-bold text-muted-foreground">내 서명</p>
@@ -281,6 +334,7 @@ export default function ManualTab({ reviewerFallback }: { reviewerFallback: bool
                 <p className="mt-2 text-label font-bold text-reward">글이 바뀐 새 판이 {progress.resign}장 있어요 · 다시 서명해 주세요</p>
               )}
             </div>
+            )}
           </div>
 
           {note && (
