@@ -47,6 +47,8 @@ import { KWSA_BRANCH, KWSA_NOT_FOUND_TEXT, KWSA_START_TEXT, KWSA_TITLE, isKwsaPa
 import { NAVER_BRANCH, emptyNaverForm, isNaverPay, validateNaverForm, type NaverForm } from "@/lib/naverPay";
 import { NaverPayFields, useNaverProducts } from "@/components/membership/NaverPayClaimCard";
 import { submitNaverClaim } from "@/services/naverPayService";
+import { useCaptcha } from "@/hooks/useCaptcha";
+import { CAPTCHA_FAIL_TEXT } from "@/lib/errorMessages";
 
 const AGREEMENT_VERSION = "2026-06";
 const toFakeEmail = (id: string) => `${id.toLowerCase().trim()}@153rankup.app`;
@@ -139,6 +141,8 @@ const SignupApply = () => {
   // 진흥회 링크는 결제 단계가 아예 없다 — 어떤 길로도 수강권 결제 화면에 닿지 않게
   const steps = memberMode === "existing" || partnerKwsa ? STEPS_EXISTING : partnerNaver ? STEPS_NAVER : offline ? STEPS_NEW_OFFLINE : STEPS_NEW;
   const lastStep = steps.length;
+  // 🔒 사람 확인(Cloudflare Turnstile) — 로그인 안 한 손님이 계정을 만들 때만 · 사이트 키 없으면 꺼짐 (문서 90)
+  const captcha = useCaptcha(!loggedIn);
 
   // 계정
   const [username, setUsername] = useState("");
@@ -329,6 +333,7 @@ const SignupApply = () => {
           email,
           password,
           options: {
+            captchaToken: await captcha.take(),
             data: {
               name: name.trim(),
               nickname: nickname.trim(),
@@ -340,12 +345,19 @@ const SignupApply = () => {
           },
         });
         if (suErr) {
-          setErr(/registered|already/i.test(suErr.message) ? "이미 사용 중인 아이디입니다." : "가입 처리 중 오류가 발생했습니다. 아이디나 전화번호가 사용 중일 수 있습니다.");
+          setErr(
+            /captcha/i.test(suErr.message)
+              ? CAPTCHA_FAIL_TEXT
+              : /registered|already/i.test(suErr.message)
+                ? "이미 사용 중인 아이디입니다."
+                : "가입 처리 중 오류가 발생했습니다. 아이디나 전화번호가 사용 중일 수 있습니다.",
+          );
           setSubmitting(false);
           return;
         }
         uid = su.user?.id ?? null;
-        if (!su.session) await supabase.auth.signInWithPassword({ email, password });
+        // 토큰은 한 번만 쓴다 — 로그인은 새 토큰으로
+        if (!su.session) await supabase.auth.signInWithPassword({ email, password, options: { captchaToken: await captcha.take() } });
       }
       if (uid) {
         const { error: pErr } = await supabase
@@ -570,7 +582,11 @@ const SignupApply = () => {
         if (r.status === "new") setMemberMode("new");
         return setErr(r.error || "가입을 진행할 수 없어요. 지점 데스크에 문의해 주세요.");
       }
-      const { error: siErr } = await supabase.auth.signInWithPassword({ email: toFakeEmail(id), password });
+      const { error: siErr } = await supabase.auth.signInWithPassword({
+        email: toFakeEmail(id),
+        password,
+        options: { captchaToken: await captcha.take() },
+      });
       if (siErr) {
         toast.success("가입이 완료됐어요. 새 아이디로 로그인해 주세요.");
         navigate("/", { replace: true });
@@ -828,6 +844,10 @@ const SignupApply = () => {
         </div>
       )}
 
+      {/* 🔒 사람 확인 — 마지막 단계에서만 · 보통은 안 보이고 확인이 필요할 때만 체크 칸 (문서 90) */}
+      {captcha.on && step === lastStep && (
+        <div ref={captcha.ref} className={captcha.needsTap ? "mt-3 flex justify-center" : "flex justify-center"} />
+      )}
       {err && <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-label font-medium text-destructive">{err}</p>}
       {registeredPhone && !loggedIn && (
         <button onClick={() => navigate("/", { replace: true })} className="mt-2 w-full rounded-xl border border-border bg-card py-2.5 text-body font-bold text-foreground transition-all active:scale-[0.98]">

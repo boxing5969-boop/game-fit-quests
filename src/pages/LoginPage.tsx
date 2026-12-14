@@ -8,10 +8,11 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import LoginErrorModal, { classifyLoginError } from "@/components/LoginErrorModal";
 import { LOGIN_LOCK_MS, clearLoginFails, loginLockLeftMs, loginLockText, recordLoginFail } from "@/lib/loginGuard";
+import { useCaptcha } from "@/hooks/useCaptcha";
 import { Fingerprint, HeartHandshake } from "lucide-react";
 import { GUARDIAN_SELF_PATH } from "@/lib/guardian";
 import { canUsePasskey, signInWithPasskey } from "@/lib/passkey";
-import { translateAuthError } from "@/lib/errorMessages";
+import { isCaptchaError, translateAuthError } from "@/lib/errorMessages";
 import { peekPostLoginPath } from "@/lib/postLoginRedirect";
 import MyBoxerWordmark from "@/components/brand/MyBoxerWordmark";
 import InstallAppButton from "@/components/install/InstallAppButton";
@@ -209,6 +210,8 @@ const LoginPage = () => {
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [signUpSuccess, setSignUpSuccess] = useState(false);
   const { signIn, signUp } = useAuth();
+  // 🔒 사람 확인(Cloudflare Turnstile) — 사이트 키가 있을 때만 켜진다 · 비밀번호 로그인 · 가입에 토큰 (문서 90)
+  const captcha = useCaptcha();
   const navigate = useNavigate();
   const { data: allBranches } = useBranches();
   // 꺼진 지점(설정 > 지점 관리)은 고를 수 없다 — 2026-10-15 선릉역점만
@@ -280,8 +283,14 @@ const LoginPage = () => {
       }
       setIsLoading(true);
       try {
-        const { error } = await signIn(toFakeEmail(username), password);
+        const { error } = await signIn(toFakeEmail(username), password, await captcha.take());
         if (error) {
+          // 사람 확인이 안 끝났다 — 비밀번호 틀림으로 세지 않고 창도 띄우지 않는다
+          if (isCaptchaError(error)) {
+            setLoginErrorType(null);
+            setError(`${error.message} 계속 안 되면 카카오로 로그인해 주세요.`);
+            return;
+          }
           // classifyLoginError 는 영어 키워드로 타입 판정 — 원문으로 분류 유지
           const errorType = classifyLoginError(error.message);
           // 아이디 · 비밀번호가 틀린 경우만 센다(네트워크 오류 · 승인 대기는 빼고)
@@ -325,7 +334,7 @@ const LoginPage = () => {
     // Proceed with signup
     setIsLoading(true);
     try {
-      const { error } = await signUp(toFakeEmail(username), password, name, nickname, rawPhone, branch, tab === "coach", birthDate);
+      const { error } = await signUp(toFakeEmail(username), password, name, nickname, rawPhone, branch, tab === "coach", birthDate, await captcha.take());
       if (error) { setError(translateAuthError(error)); return; }
       setSignUpSuccess(true);
       toast.success(tab === "coach" ? "가입 완료! 관리자 승인을 기다려주세요" : "가입 완료! 관장님 승인을 기다려주세요 🥊");
@@ -670,6 +679,9 @@ const LoginPage = () => {
             ⚠️ 관장님 가입은 관리자 승인 후 코치 권한이 부여됩니다.
           </div>
         )}
+
+        {/* 🔒 사람 확인(Cloudflare Turnstile) — 보통은 안 보이고 확인이 필요할 때만 체크 칸이 뜬다 · 사이트 키 없으면 비어 있음 (문서 90) */}
+        {captcha.on && <div ref={captcha.ref} className="flex justify-center" style={captcha.needsTap ? undefined : { marginTop: 0 }} />}
 
         {error && (
           <div className="rounded-xl bg-destructive/10 px-4 py-3 text-body text-destructive">{error}</div>

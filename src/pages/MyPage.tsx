@@ -47,6 +47,8 @@ import {
   GrowthReportCard,
   ShadowBoxerCard,
 } from "@/components/engagement";
+import { useCaptcha } from "@/hooks/useCaptcha";
+import { CAPTCHA_FAIL_TEXT, isCaptchaError } from "@/lib/errorMessages";
 
 const MyPage = () => {
   const navigate = useNavigate();
@@ -59,6 +61,8 @@ const MyPage = () => {
   const { data: walletData } = useWallet();
   const { data: myCharacter } = useMemberCharacterAssignment();
   const [showPwChange, setShowPwChange] = useState(false);
+  // 🔒 사람 확인 — 비밀번호 바꾸기 칸을 펼쳤을 때만 · 사이트 키 없으면 꺼짐 (문서 90)
+  const captcha = useCaptcha(showPwChange);
   const [currentPw, setCurrentPw] = useState("");
   const [newPw, setNewPw] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
@@ -149,8 +153,8 @@ const MyPage = () => {
       const { data: userData } = await supabase.auth.getUser();
       const email = userData.user?.email;
       if (!email) throw new Error("이메일을 찾을 수 없습니다");
-      const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password: currentPw });
-      if (signInErr) { setPwError("현재 비밀번호가 올바르지 않습니다"); return; }
+      const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password: currentPw, options: { captchaToken: await captcha.take() } });
+      if (signInErr) { setPwError(isCaptchaError(signInErr) ? CAPTCHA_FAIL_TEXT : "현재 비밀번호가 올바르지 않습니다"); return; }
       const { error: updateErr } = await supabase.auth.updateUser({ password: newPw });
       if (updateErr) throw updateErr;
       toast.success("비밀번호가 변경되었습니다 ✅");
@@ -489,6 +493,7 @@ const MyPage = () => {
                   className="w-full rounded-xl border border-border bg-background px-4 py-3 text-body text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
                 <input type="password" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} placeholder="새 비밀번호 확인"
                   className="w-full rounded-xl border border-border bg-background px-4 py-3 text-body text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none" />
+                {captcha.on && <div ref={captcha.ref} className="flex justify-center" style={captcha.needsTap ? undefined : { marginTop: 0 }} />}
                 {pwError && <p className="text-label text-destructive">{pwError}</p>}
                 <button onClick={handlePasswordChange} disabled={pwLoading}
                   className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground shadow-glow-soft hover:shadow-glow-primary transition-all active:scale-[0.98] disabled:opacity-50">

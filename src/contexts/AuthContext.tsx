@@ -30,8 +30,9 @@ interface AuthContextType {
   loading: boolean;
   refreshProgress: () => Promise<void>;
   refreshProfile: () => Promise<void>;
-  signUp: (email: string, password: string, name: string, nickname: string, phoneNumber: string, branchName: string, isCoach?: boolean, birthDate?: string) => Promise<{ error: Error | null }>;
-  signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
+  signUp: (email: string, password: string, name: string, nickname: string, phoneNumber: string, branchName: string, isCoach?: boolean, birthDate?: string, captchaToken?: string) => Promise<{ error: Error | null }>;
+  /** captchaToken: 사람 확인 토큰(Cloudflare Turnstile · useCaptcha · 문서 90) — 없으면 지금과 같다 */
+  signIn: (email: string, password: string, captchaToken?: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
 }
 
@@ -156,7 +157,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     [uid, queryClient],
   );
 
-  const signUp = async (email: string, password: string, name: string, nickname: string, phoneNumber: string, branchName: string, isCoach?: boolean, birthDate?: string) => {
+  const signUp = async (email: string, password: string, name: string, nickname: string, phoneNumber: string, branchName: string, isCoach?: boolean, birthDate?: string, captchaToken?: string) => {
     // Check phone uniqueness first
     const { data: existing } = await supabase
       .from("profiles")
@@ -173,6 +174,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       options: {
         data: { name, nickname, phone_number: phoneNumber, branch_name: branchName, is_coach_request: isCoach || false, birth_date: birthDate || null },
         emailRedirectTo: window.location.origin,
+        captchaToken,
       },
     });
     if (error) {
@@ -201,8 +203,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return { error: null };
   };
 
-  const signIn = async (email: string, password: string) => {
-    const { error, data } = await supabase.auth.signInWithPassword({ email, password });
+  const signIn = async (email: string, password: string, captchaToken?: string) => {
+    const { error, data } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } });
     
     if (error) {
       return { error: new Error(translateAuthError(error)) };

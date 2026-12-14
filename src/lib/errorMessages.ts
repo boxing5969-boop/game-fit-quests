@@ -15,7 +15,18 @@
  */
 
 /** Supabase Auth / 일반 에러 메시지 매핑 (소문자 키 ↔ 한국어). */
+/** 사람 확인(Cloudflare Turnstile) 토큰이 없거나 끝났을 때 — Supabase 「captcha protection: request disallowed …」 (2026-12-15 · 문서 90) */
+export const CAPTCHA_FAIL_TEXT = "보안 확인(사람 확인)이 아직 끝나지 않았어요. 잠깐 기다렸다가 다시 눌러 주세요.";
+
+/** 사람 확인 때문에 막힌 오류인지(영어 원문 · 한국어로 바꾼 글 모두) */
+export function isCaptchaError(err: unknown): boolean {
+  const m = extractErrorMessage(err);
+  return /captcha/i.test(m) || m.includes(CAPTCHA_FAIL_TEXT);
+}
+
 const AUTH_ERROR_MAP: ReadonlyArray<{ match: string; ko: string }> = [
+  // 사람 확인 토큰이 없거나 끝남 — 비밀번호 틀림과 섞이지 않게 맨 앞 (2026-12-15)
+  { match: "captcha", ko: CAPTCHA_FAIL_TEXT },
   // 계정 삭제를 요청해 잠긴 계정 (설정 › 계정 삭제, 2026-10-19)
   {
     match: "user is banned",
