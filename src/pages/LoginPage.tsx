@@ -7,6 +7,7 @@ import { lovable } from "@/integrations/lovable/index";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import LoginErrorModal, { classifyLoginError } from "@/components/LoginErrorModal";
+import { LOGIN_LOCK_MS, clearLoginFails, loginLockLeftMs, loginLockText, recordLoginFail } from "@/lib/loginGuard";
 import { Fingerprint, HeartHandshake } from "lucide-react";
 import { GUARDIAN_SELF_PATH } from "@/lib/guardian";
 import { canUsePasskey, signInWithPasskey } from "@/lib/passkey";
@@ -270,24 +271,40 @@ const LoginPage = () => {
 
     if (!isSignUp) {
       if (!username.trim()) { setError("아이디를 입력해주세요"); return; }
+      // 🔒 같은 아이디로 비밀번호를 5번 틀리면 이 기기에서 5분 쉬기 (보안 5가지 ② · 문서 90 · lib/loginGuard)
+      const lockLeft = loginLockLeftMs(username);
+      if (lockLeft > 0) {
+        setLoginErrorType(null);
+        setError(loginLockText(lockLeft));
+        return;
+      }
       setIsLoading(true);
       try {
         const { error } = await signIn(toFakeEmail(username), password);
         if (error) {
           // classifyLoginError 는 영어 키워드로 타입 판정 — 원문으로 분류 유지
           const errorType = classifyLoginError(error.message);
+          // 아이디 · 비밀번호가 틀린 경우만 센다(네트워크 오류 · 승인 대기는 빼고)
+          const fail = errorType === "invalid_credentials" ? recordLoginFail(username) : null;
+          if (fail?.locked) {
+            setLoginErrorType(null);
+            setError(loginLockText(LOGIN_LOCK_MS));
+            return;
+          }
           setLoginErrorType(errorType);
           // 회원에게 노출되는 메시지는 한국어로 변환
           // 2026-11-23 보안 점검 ②: 체육관 회원 계정은 이제 「아이디·비밀번호 = 전화번호」로 들어갈 수 없다 →
           //   번호로 로그인하다 막힌 회원에게 「내 기록 찾기」를 알려 준다.
           const phoneLikeId = /^0\d{9,10}$/.test(username.trim().replace(/-/g, ""));
+          const leftNote = fail && fail.left <= 2 ? ` ${fail.left}번 더 틀리면 5분 동안 로그인을 쉬어요.` : "";
           setError(
-            phoneLikeId
+            (phoneLikeId
               ? `${translateAuthError(error)} 체육관에 다니는데 앱이 처음이시면 아래 「체육관에 다니고 계세요? 내 기록 찾기」로 이어받아 주세요.`
-              : translateAuthError(error),
+              : translateAuthError(error)) + leftNote,
           );
           return;
         }
+        clearLoginFails(username);
         navigate(peekPostLoginPath() ?? "/home");
       } finally { setIsLoading(false); }
       return;

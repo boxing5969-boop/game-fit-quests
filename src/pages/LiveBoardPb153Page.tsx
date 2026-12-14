@@ -21,6 +21,7 @@ import { tvNaturalSlot, tvRouteFor, tvSearchFor, tvSlotFrom } from "@/lib/tvRemo
 import { PB_TV_CSS } from "@/components/liveBoard/pb/pbTvStyles";
 import PbCourseBoard from "@/components/liveBoard/pb/PbCourseBoard";
 import PbRecordBoard from "@/components/liveBoard/pb/PbRecordBoard";
+import { pgrstValue, safeDecodeURIComponent } from "@/lib/pgrstFilter";
 
 const BOARD_POLL_MS = 60_000;
 
@@ -42,9 +43,10 @@ const LiveBoardPb153Page = ({ screen }: { screen: "pb1" | "pb2" }) => {
       const { data } = await supabase
         .from("branches")
         .select("name, code")
-        .or(`code.eq.${branchCode},name.eq.${decodeURIComponent(branchCode)}`)
+        // 주소의 지점 코드는 값으로 감싼다 — , ( ) 가 필터 문법을 바꾸지 못하게 (보안 5가지 ① · 문서 90)
+        .or(`code.eq.${pgrstValue(branchCode)},name.eq.${pgrstValue(safeDecodeURIComponent(branchCode))}`)
         .limit(1);
-      setBranchName(data?.[0]?.name || decodeURIComponent(branchCode));
+      setBranchName(data?.[0]?.name || safeDecodeURIComponent(branchCode));
     })();
   }, [branchCode]);
   const branchLabel = (branchName || "153복싱짐").replace(/^153복싱짐\s*/, "") || "153복싱짐";

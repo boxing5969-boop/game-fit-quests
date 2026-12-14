@@ -35,6 +35,7 @@ import LiveBoardSideSlot from "@/components/liveBoard/LiveBoardSideSlot";
 import LaunchEventBoard from "@/components/liveBoard/LaunchEventBoard";
 import { isPilotBranch } from "@/lib/pilotBranches";
 import { STAFF_CHAMPION_LEVEL, honorTitle } from "@/lib/staffDisplay";
+import { pgrstValue, safeDecodeURIComponent } from "@/lib/pgrstFilter";
 import {
   generateMockMember,
   generateMockMembers,
@@ -748,9 +749,10 @@ const LiveBoardPage = () => {
     (async () => {
       const { data } = await supabase
         .from("branches").select("name, code")
-        .or(`code.eq.${branchCode},name.eq.${decodeURIComponent(branchCode)}`)
+        // 주소의 지점 코드는 값으로 감싼다 — , ( ) 가 필터 문법을 바꾸지 못하게 (보안 5가지 ① · 문서 90)
+        .or(`code.eq.${pgrstValue(branchCode)},name.eq.${pgrstValue(safeDecodeURIComponent(branchCode))}`)
         .limit(1);
-      setBranchName(data?.[0]?.name || decodeURIComponent(branchCode));
+      setBranchName(data?.[0]?.name || safeDecodeURIComponent(branchCode));
     })();
   }, [branchCode]);
 

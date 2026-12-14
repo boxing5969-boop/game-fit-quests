@@ -20,6 +20,16 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261215-login-guard",
+    date: "2026-12-15",
+    title: "로그인 보안을 더 단단하게 했어요",
+    lines: [
+      "같은 아이디로 비밀번호를 5번 틀리면 5분 동안 로그인을 쉬어요",
+      "비밀번호가 생각나지 않으면 로그인 화면 아래 「비밀번호 찾기」로",
+      "프로필 · 식단 사진은 사진 파일만 올릴 수 있어요",
+    ],
+  },
+  {
     id: "20261215-broj-hold-auto",
     date: "2026-12-15",
     title: "홀딩을 승인하면 브로제이에도 홀딩이 들어가요",

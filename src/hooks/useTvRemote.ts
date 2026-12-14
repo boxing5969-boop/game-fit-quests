@@ -27,6 +27,7 @@ import {
   type TvScreen,
   type TvSlot,
 } from "@/lib/tvRemote";
+import { pgrstValue, safeDecodeURIComponent } from "@/lib/pgrstFilter";
 
 interface Opts {
   /** 주소의 지점 (s · sunreung …) */
@@ -77,10 +78,11 @@ export function useTvRemote({ rawBranchCode, branchName, slot, showing, holdUnti
       const { data } = await supabase
         .from("branches")
         .select("name, code")
-        .or(`code.eq.${code},name.eq.${decodeURIComponent(code)}`)
+        // 주소의 지점 코드는 값으로 감싼다 — , ( ) 가 필터 문법을 바꾸지 못하게 (보안 5가지 ① · 문서 90)
+        .or(`code.eq.${pgrstValue(code)},name.eq.${pgrstValue(safeDecodeURIComponent(code))}`)
         .limit(1);
       // 못 찾으면 주소 그대로 (다른 TV 화면과 같은 규칙)
-      const n = (data?.[0]?.name as string | undefined) || decodeURIComponent(code);
+      const n = (data?.[0]?.name as string | undefined) || safeDecodeURIComponent(code);
       if (!alive || !n) return;
       nameCache.set(code, n);
       setName(n);
