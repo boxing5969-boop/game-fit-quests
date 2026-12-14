@@ -26,3 +26,22 @@ if (-not $r.due) { exit 0 }
 Add-Content -Path $log -Value ("{0} 새 할 일 {1}건 → 로봇(프로그램)" -f (Get-Date -Format "MM-dd HH:mm:ss"), $r.new) -Encoding UTF8
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 & (Join-Path $here "run-robot.cmd")
+
+# 프로그램이 아직 못 하는 일(홀딩 — 문서 82 5-5)이 남았으면 클로드 로봇을 한 번 띄운다(12/15 대표님 「승인 누르고 문지기가 홀딩」).
+# 클로드 로봇 띄우기는 %USERPROFILE%\.153broj\claude-robot-start.ps1 (예전 PC 문지기의 실행 부분 · robot-prompt.md).
+try {
+  $keyFile = Join-Path $home153 "export-key.txt"
+  $claudeStart = Join-Path $home153 "claude-robot-start.ps1"
+  if ((Test-Path $keyFile) -and (Test-Path $claudeStart)) {
+    $key = [IO.File]::ReadAllText($keyFile).Trim()
+    $pend = Invoke-RestMethod -Method Post -TimeoutSec 20 -Uri "https://whnczhxyjmyywhlfbgsd.supabase.co/rest/v1/rpc/broj_entry_pending" `
+      -Headers @{ apikey = $anon; Authorization = "Bearer $anon" } -ContentType "application/json; charset=utf-8" -Body ('{"p_key":"' + $key + '"}')
+    $holds = @($pend.holds).Where({ $_ -ne $null }).Count
+    if ($holds -gt 0) {
+      Add-Content -Path $log -Value ("{0} 홀딩 {1}건 → 클로드 로봇" -f (Get-Date -Format "MM-dd HH:mm:ss"), $holds) -Encoding UTF8
+      & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $claudeStart
+    }
+  }
+} catch {
+  Add-Content -Path $log -Value ("{0} 홀딩 확인 실패: {1}" -f (Get-Date -Format "MM-dd HH:mm:ss"), $_.Exception.Message) -Encoding UTF8
+}
