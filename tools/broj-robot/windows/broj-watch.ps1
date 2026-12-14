@@ -11,13 +11,17 @@ if (Test-Path $lock) {
   $age = (Get-Date) - (Get-Item $lock).LastWriteTime
   if ($age.TotalMinutes -lt 45) { exit 0 }
 }
-$token = (Get-Content $tokenFile -Raw).Trim()
+# Get-Content 은 글에 덧붙은 속성까지 JSON 으로 보내 FORBIDDEN 이 난다(12/11 PC 문지기) — 그냥 글로 읽는다
+$token = [IO.File]::ReadAllText($tokenFile).Trim()
 $url = "https://whnczhxyjmyywhlfbgsd.supabase.co/rest/v1/rpc/broj_watch_due"
 $anon = "sb_publishable_FeW9OXw5ZzQ4jDGzpo2rvw_GILQCOeX"
 try {
   $r = Invoke-RestMethod -Method Post -Uri $url -Headers @{ apikey = $anon; Authorization = "Bearer $anon" } `
-    -ContentType "application/json" -Body (@{ p_token = $token } | ConvertTo-Json)
-} catch { exit 0 }
+    -ContentType "application/json; charset=utf-8" -Body ('{"p_token":"' + $token + '"}')
+} catch {
+  Add-Content -Path $log -Value ("{0} 확인 실패(프로그램 문지기): {1}" -f (Get-Date -Format "MM-dd HH:mm:ss"), $_.Exception.Message) -Encoding UTF8
+  exit 0
+}
 if (-not $r.due) { exit 0 }
 Add-Content -Path $log -Value ("{0} 새 할 일 {1}건 → 로봇(프로그램)" -f (Get-Date -Format "MM-dd HH:mm:ss"), $r.new) -Encoding UTF8
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
