@@ -48,6 +48,11 @@ export class Db {
   naverMark(id, status, note, customer = null) {
     return this.rpc("naver_broj_mark", { p_id: id, p_status: status, p_note: note, p_customer: customer, p_by: this.by });
   }
+  holdMark(requestId, status, note, customer = null, detail = null) {
+    return this.rpc("broj_hold_mark", {
+      p_request: requestId, p_status: status, p_note: note, p_customer: customer, p_detail: detail, p_by: this.by,
+    });
+  }
   photoUploaded(userId) { return this.rpc("broj_photo_mark_uploaded", { p_user: userId, p_by: this.by }); }
   photoWithdrawDone(userId) { return this.rpc("broj_photo_withdraw_done", { p_user: userId }); }
 

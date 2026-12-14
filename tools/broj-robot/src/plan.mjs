@@ -92,6 +92,9 @@ export function splitPending({ q, kwsa, naver, photos }) {
     naverDesk: nRows.filter((r) => !isEmpty(r.desk)),
     photos: photoRows.filter((p) => p.r_photo_b64),
     withdraws: photoRows.filter((p) => p.r_withdraw === true),
+    // 홀딩(문서 82 5-5) — 앱에서 승인한 홀딩. hold_enabled 가 꺼져 있으면 DB 가 비워 준다
+    holds: (Array.isArray(q?.holds) ? q.holds : []).filter((h) => h && isEmpty(h.desk)),
+    holdDesk: (Array.isArray(q?.holds) ? q.holds : []).filter((h) => h && !isEmpty(h.desk)),
   };
 }
 
@@ -99,14 +102,14 @@ export function isIdle(s) {
   return (
     s.orders.length + s.orderDesk.length + s.cancels.length + s.refunds.length +
     s.kwsa.length + s.kwsaDesk.length + s.naver.length + s.naverDesk.length +
-    s.photos.length + s.withdraws.length
+    s.photos.length + s.withdraws.length + (s.holds?.length ?? 0) + (s.holdDesk?.length ?? 0)
   ) === 0;
 }
 
 /** 크롬 일이 있는가(desk · 취소 알림은 크롬 없이 끝난다) */
 export function needsBrowser(s, { refundMode = "skip" } = {}) {
   return (
-    s.orders.length + s.kwsa.length + s.naver.length + s.photos.length + s.withdraws.length +
+    s.orders.length + s.kwsa.length + s.naver.length + s.photos.length + s.withdraws.length + (s.holds?.length ?? 0) +
     (refundMode === "auto" ? s.refunds.length : 0)
   ) > 0;
 }
@@ -231,6 +234,7 @@ export function summaryText(r) {
   if (r.done.length) parts.push(`넣음 ${r.done.length}건(${r.done.slice(0, 3).join(" · ")}${r.done.length > 3 ? " …" : ""})`);
   if (r.naver.length) parts.push(`네이버 결제 ${r.naver.length}명(${r.naver.slice(0, 3).join(" · ")})`);
   if (r.kwsa.length) parts.push(`진흥회 3개월 ${r.kwsa.length}명`);
+  if (r.holds.length) parts.push(`홀딩 ${r.holds.length}건(${r.holds.slice(0, 3).join(" · ")})`);
   if (r.photos) parts.push(`출입문 사진 ${r.photos}장`);
   if (r.refunds) parts.push(`환불 기록 ${r.refunds}건`);
   if (r.desk.length) parts.push(`데스크 확인 ${r.desk.length}건(${r.desk.slice(0, 3).join(" · ")})`);
@@ -241,7 +245,7 @@ export function summaryText(r) {
 }
 
 export function newResult() {
-  return { done: [], naver: [], kwsa: [], desk: [], failed: [], skipped: 0, photos: 0, refunds: 0, extra: [], locker: false };
+  return { done: [], naver: [], kwsa: [], holds: [], desk: [], failed: [], skipped: 0, photos: 0, refunds: 0, extra: [], locker: false };
 }
 
 /** run_finish 결과 칸 — 0 은 뺀다 */
@@ -253,6 +257,7 @@ export function finishCounts(r) {
     failed: r.failed.length,
     kwsa: r.kwsa.length,
     naver: r.naver.length,
+    holds: r.holds.length,
     photos: r.photos,
     refunds: r.refunds,
   };
@@ -265,8 +270,55 @@ export const FORBIDDEN_BUTTONS = [
   "전체동의", "전체 동의", "광고", "제어센터", "단말기 연동",
 ];
 
-export function isForbiddenButton(label, { allowRefund = false } = {}) {
+export function isForbiddenButton(label, { allowRefund = false, allowHold = false } = {}) {
   const t = String(label ?? "").replace(/\s+/g, " ").trim();
   if (!allowRefund && t.includes("환불")) return true;
+  // 홀딩 단계(문서 82 5-5)의 「홀딩하기」만 예외 — 「홀딩 취소」 · 그 밖의 홀딩 단추는 늘 막는다
+  if (allowHold && t === "홀딩하기") return false;
   return FORBIDDEN_BUTTONS.some((w) => t.includes(w));
+}
+
+// ── 홀딩(문서 82 5-5) ────────────────────────────────────────────
+
+/** YYYY-MM-DD 에 날 더하기 */
+export function addDays(ymd, n) {
+  const d = new Date(`${String(ymd).slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + Number(n));
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * 홀딩 창 1단계 글에서 상품 묶음 읽기 — 「멤버십」 · 「락커」 · 「대여권」 제목 아래
+ * 상품마다 「지금 시작 ~ 지금 끝 … ↳ 시작 ~ 새 끝」 날짜 두 쌍(12/15 시험 화면).
+ */
+export function parseHoldProducts(text) {
+  const lines = String(text ?? "").split(/\n/).map((l) => l.trim()).filter(Boolean);
+  const kinds = { "멤버십": "membership", "락커": "locker", "대여권": "sportswear" };
+  const out = [];
+  let kind = null;
+  for (const l of lines) {
+    if (kinds[l]) { kind = kinds[l]; continue; }
+    const m = /(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})/.exec(l);
+    if (!m || !kind) continue;
+    const last = out[out.length - 1];
+    if (last && last.kind === kind && !last.newEnd) { last.newEnd = m[2]; continue; }
+    out.push({ kind, start: m[1], end: m[2], newEnd: null });
+  }
+  return out;
+}
+
+/** 홀딩 표 줄들(줄마다 innerText)에 같은 시작일 · 같은 일수 줄이 이미 있나(데스크가 먼저 넣었으면 skipped) */
+export function holdAlreadyIn(rows, start, days) {
+  return (rows ?? []).some((r) => {
+    const cells = String(r).split(/[\t\n]+/).map((c) => c.trim());
+    return cells.includes(String(start)) && cells.some((c) => c === String(days) || c === `${days}일`);
+  });
+}
+
+/** 홀딩 기록 한 줄 */
+export function holdNote(h, items, mem) {
+  const names = { membership: "수강권", locker: "락커", sportswear: "운동복" };
+  const what = items.map((k) => names[k] ?? k).join(" · ");
+  const memTxt = mem ? ` · 수강권 끝 ${mem.end}→${mem.newEnd}` : "";
+  return `${h.kind_label} ${h.days}일 · ${h.start}~${h.end} · ${what}${memTxt} · 프로그램`;
 }

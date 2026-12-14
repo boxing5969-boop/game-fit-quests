@@ -3,7 +3,7 @@
 // 「확인:」 주석 = 실제 화면을 아직 못 본 곳 → 월요일 --dry-run 시험에서 맞출 곳(README 「월요일 시험」).
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { amountAfter, isForbiddenButton, keypadKeys, last4, phoneTail8, searchCount } from "./plan.mjs";
+import { addDays, amountAfter, holdAlreadyIn, isForbiddenButton, keypadKeys, last4, parseHoldProducts, phoneTail8, searchCount } from "./plan.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,6 +23,7 @@ export class Broj {
     this.base = cfg.brojBase.replace(/\/$/, "");
     this.dialogSeen = null;
     this.allowRefund = false;
+    this.allowHold = false;
   }
 
   static async open(cfg, log, { headless = cfg.headless } = {}) {
@@ -68,7 +69,7 @@ export class Broj {
 
   /** 누르기 — 금지 단추면 누르지 않고 멈춘다 */
   async press(locator, label, where) {
-    if (isForbiddenButton(label, { allowRefund: this.allowRefund })) {
+    if (isForbiddenButton(label, { allowRefund: this.allowRefund, allowHold: this.allowHold })) {
       throw new BrojError(where, `누르지 않는 단추: ${label}`);
     }
     this.dialogSeen = null;
@@ -356,6 +357,93 @@ export class Broj {
     await this.page.getByText("결제가 완료되었습니다", { exact: false }).waitFor({ timeout: 20000 });
     await this.press(this.button(this.page, "확인"), "확인", where);
     return { paid: true };
+  }
+
+  // ── 홀딩(문서 82 5-5 · 12/15 시험 화면) ─────────────────────────
+
+  /** 고객 줄에 마우스 → 「열기」 → 고객 창. 창 왼쪽에 번호 뒤 4자리가 보이는지 */
+  async openCustomer(found, phone) {
+    const where = "고객 창 열기";
+    await found.row.hover();
+    await sleep(400);
+    const open = this.page.getByText("열기", { exact: true }).first();
+    if (!(await open.isVisible().catch(() => false))) throw new BrojError(where, "줄의 「열기」가 안 보임");
+    await open.click();
+    await sleep(1500);
+    if (!(await this.bodyText()).includes(last4(phone))) throw new BrojError(where, "고객 창 번호가 안 맞음");
+  }
+
+  /** 고객 창 「홀딩·연장·양도」 → 「홀딩」 표 줄들(머리줄 · 빈 표 글 빼고) */
+  async holdRows() {
+    await this.page.getByText(/^홀딩.연장.양도$/).first().click();
+    await sleep(1200);
+    const rows = await this.page.locator("[role=row]").evaluateAll((els) => els.map((e) => e.innerText));
+    return rows.filter((t) => !/홀딩 상품/.test(t) && /\d{4}-\d{2}-\d{2}/.test(t) && !/검색 결과가 없습니다/.test(t));
+  }
+
+  /**
+   * 홀딩 넣기 — 열린 고객 창에서. h = broj_entry_pending holds 한 줄.
+   * dryRun 이면 2단계 사유까지 채우고 마지막 「홀딩하기」만 누르지 않고 닫는다.
+   * 돌려줌: { items, mem }  · 막히면 BrojError(desk 면 err.desk = true)
+   */
+  async hold(h, { dryRun = false } = {}) {
+    const where = "홀딩";
+    const desk = (msg) => Object.assign(new BrojError(where, msg), { desk: true });
+    const before = await this.holdRows();
+    if (holdAlreadyIn(before, h.start, h.days)) return { already: true };
+    this.allowHold = true;
+    try {
+      await this.press(this.page.getByRole("button", { name: "홀딩하기", exact: true }).first(), "홀딩하기", where);
+      await sleep(1000);
+      // 1단계 — 시작(오늘이 기본) · 일간 · 끝 확인
+      const startIn = this.page.getByPlaceholder("시작일").last();
+      const endIn = this.page.getByPlaceholder("만료일").last();
+      if (!(await endIn.isVisible().catch(() => false))) throw new BrojError(where, "홀딩 창이 안 열림");
+      if ((await startIn.inputValue()) !== h.start) await this.pickDate(this.page, startIn, h.start, where);
+      const daysIn = endIn.locator("xpath=following::input[1]");
+      await daysIn.click();
+      await daysIn.fill(String(h.days));
+      await daysIn.press("Tab");
+      await sleep(800);
+      const endNow = await endIn.inputValue();
+      if (endNow !== h.end) throw new BrojError(where, `끝 날짜 ${endNow} ≠ ${h.end}`);
+      // 홀딩 제한 무시 켜기
+      const tog = endIn.locator("xpath=following::input[@type='checkbox'][1]");
+      if (!(await tog.isChecked().catch(() => false))) await tog.check({ force: true });
+      await sleep(800);
+      const modal = this.page.locator("div").filter({ hasText: "홀딩 기간 설정" }).filter({ hasText: "홀딩 상품 선택" }).filter({ has: this.page.getByRole("button", { name: "다음", exact: true }) }).last();
+      const t1 = await modal.innerText();
+      if (/홀딩 가능한 상품이 없|조정됩니다/.test(t1)) throw desk(t1.match(/[^\n]*(홀딩 가능한 상품이 없|조정됩니다)[^\n]*/)?.[0] ?? "홀딩 창 경고");
+      const prods = parseHoldProducts(t1);
+      const mem = prods.find((p) => p.kind === "membership");
+      if (!mem) throw desk("홀딩할 수강권이 없음");
+      if (!mem.newEnd || mem.newEnd !== addDays(mem.end, h.days)) throw desk(`수강권 새 끝 ${mem.newEnd} ≠ ${mem.end} + ${h.days}일`);
+      const items = [...new Set(prods.filter((p) => p.newEnd).map((p) => p.kind))];
+      await this.press(this.page.getByRole("button", { name: "다음", exact: true }).last(), "다음", where);
+      await sleep(900);
+      // 2단계 — 사유 · 담당자 그대로
+      const reason = this.page.getByPlaceholder("사유를 입력해 주세요.").last();
+      if (!(await reason.isVisible().catch(() => false))) throw new BrojError(where, "사유 칸이 안 보임");
+      await reason.fill(String(h.memo ?? "").slice(0, 2000));
+      if (dryRun) {
+        await this.shot("홀딩-사유");
+        return { items, mem, dry: true };
+      }
+      await this.press(this.page.getByRole("button", { name: "홀딩하기", exact: true }).last(), "홀딩하기", where);
+      await sleep(1800);
+      const after = await this.holdRows();
+      if (!holdAlreadyIn(after, h.start, h.days)) throw Object.assign(new BrojError(where, "홀딩 표에 새 줄이 안 보임"), { maybeDone: true });
+      return { items, mem };
+    } finally {
+      this.allowHold = false;
+      // 창이 남아 있으면 닫기(저장 안 된 창)
+      for (let i = 0; i < 2; i += 1) {
+        if (await this.page.getByText("홀딩 기간 설정").or(this.page.getByPlaceholder("사유를 입력해 주세요.")).first().isVisible().catch(() => false)) {
+          await this.page.keyboard.press("Escape").catch(() => {});
+          await sleep(400);
+        }
+      }
+    }
   }
 
   /** 매출내역에 같은 메모가 있나(다시 시도할 때 두 번 넣지 않게) */

@@ -137,3 +137,19 @@ test("누르지 않는 단추", () => {
   for (const b of ["상품구매", "옵션 변경", "결제하기", "계약서 미작성", "변경 완료", "확인"]) assert.equal(isForbiddenButton(b), false, b);
   assert.equal(isForbiddenButton("환불", { allowRefund: true }), false);
 });
+
+import { addDays, parseHoldProducts, holdAlreadyIn, holdNote } from "../src/plan.mjs";
+
+test("홀딩 — 상품 묶음 · 이미 있음 · 단추", () => {
+  const t = "멤버십\n활성\n153복싱짐 프리미엄 무제한 3개월 수강권\n취소\n2026-12-14 ~ 2027-04-13\n홀딩 1회, 15일 남음\n2026-12-14 ~ 2027-04-28\n락커\n개인락커 5개월\n2026-12-20 ~ 2027-05-19\n2026-12-20 ~ 2027-06-03";
+  const p = parseHoldProducts(t);
+  assert.equal(p.length, 2);
+  assert.deepEqual(p[0], { kind: "membership", start: "2026-12-14", end: "2027-04-13", newEnd: "2027-04-28" });
+  assert.equal(addDays(p[0].end, 15), p[0].newEnd);
+  assert.equal(holdAlreadyIn(["1\t153복싱짐 수강권\t멤버십\t2026-12-15\t2026-12-29\t15\t1"], "2026-12-15", 15), true);
+  assert.equal(holdAlreadyIn(["1\t153복싱짐 수강권\t멤버십\t2026-12-15\t2026-12-29\t14\t1"], "2026-12-15", 15), false);
+  assert.equal(isForbiddenButton("홀딩하기", { allowHold: true }), false);
+  assert.equal(isForbiddenButton("홀딩 취소", { allowHold: true }), true);
+  assert.equal(isForbiddenButton("홀딩하기"), true);
+  assert.match(holdNote({ kind_label: "일반 홀딩", days: 15, start: "2026-12-15", end: "2026-12-29" }, ["membership", "locker"], p[0]), /일반 홀딩 15일 · 2026-12-15~2026-12-29 · 수강권 · 락커 · 수강권 끝 2027-04-13→2027-04-28/);
+});

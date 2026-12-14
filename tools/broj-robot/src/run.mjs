@@ -15,13 +15,15 @@ import { Broj, BrojError } from "./broj.mjs";
 import { makeLogger } from "./log.mjs";
 import {
   doneNote, existingCoverage, finishCounts, isIdle, kstDay, last4, maskName, needsBrowser, newResult,
-  splitPending, summaryText, toSaleJob, won,
+  splitPending, summaryText, toSaleJob, won, holdNote,
 } from "./plan.mjs";
 
 const args = process.argv.slice(2);
 // --probe=01012345678 : 대기 건이 없어도 그 번호 고객으로 진흥회 3개월 장바구니까지만 따라가 본다(결제 · 기록 없음)
 const PROBE = (args.find((a) => a.startsWith("--probe=")) ?? "").slice(8).replace(/\D/g, "");
-const DRY = args.includes("--dry-run") || PROBE.length >= 10;
+// --probe-hold=01012345678 : 그 번호 고객으로 홀딩 창 2단계(사유)까지 채워 보고 닫는다(저장 · 기록 없음)
+const PROBE_HOLD = (args.find((a) => a.startsWith("--probe-hold=")) ?? "").slice(13).replace(/\D/g, "");
+const DRY = args.includes("--dry-run") || PROBE.length >= 10 || PROBE_HOLD.length >= 10;
 const SHOW = args.includes("--show");
 const ONLY = (args.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 const want = (k) => ONLY.length === 0 || ONLY.includes(k);
@@ -67,6 +69,7 @@ async function main() {
     }
 
     if (PROBE) return await probe(PROBE);
+    if (PROBE_HOLD) return await probeHold(PROBE_HOLD);
 
     // 2) 할 일 보기
     const [q, kwsa, naver] = await Promise.all([db.entryPending(), db.kwsaPending(), db.naverPending()]);
@@ -75,7 +78,7 @@ async function main() {
     log("할 일:", {
       orders: s.orders.length, orderDesk: s.orderDesk.length, cancels: s.cancels.length, refunds: s.refunds.length,
       kwsa: s.kwsa.length, kwsaDesk: s.kwsaDesk.length, naver: s.naver.length, naverDesk: s.naverDesk.length,
-      photos: s.photos.length, withdraws: s.withdraws.length,
+      photos: s.photos.length, withdraws: s.withdraws.length, holds: s.holds.length, holdDesk: s.holdDesk.length,
     });
     if (isIdle(s)) {
       note = "할 일 없음";
@@ -85,7 +88,7 @@ async function main() {
     // 3) 크롬 없이 먼저 — 취소 알림 · 데스크 확인
     if (!DRY) await deskWork(db, s, res, notifyLines);
 
-    if (!needsBrowser(s, cfg) || !(want("orders") || want("naver") || want("kwsa") || want("refunds") || want("photos"))) {
+    if (!needsBrowser(s, cfg) || !(want("orders") || want("naver") || want("kwsa") || want("holds") || want("refunds") || want("photos"))) {
       if (s.refunds.length && cfg.refundMode !== "auto") notifyLines.push(`브로제이 환불 기록 ${s.refunds.length}건 대기(프로그램 시험 전이라 데스크 · 클로드 로봇 몫)`);
       return 0;
     }
@@ -93,7 +96,7 @@ async function main() {
     // 4) 브라우저(로봇 전용 프로필 · 대표님 평소 크롬과 따로라 화면 잠금이 필요 없다)
     broj = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
     if (!(await broj.isLoggedIn())) {
-      const n = `앱 결제 ${s.orders.length}건 · 네이버 ${s.naver.length}명 · 진흥회 ${s.kwsa.length}명 · 사진 ${s.photos.length}장 · 환불 ${s.refunds.length}건`;
+      const n = `앱 결제 ${s.orders.length}건 · 네이버 ${s.naver.length}명 · 진흥회 ${s.kwsa.length}명 · 홀딩 ${s.holds.length}건 · 사진 ${s.photos.length}장 · 환불 ${s.refunds.length}건`;
       note = "브로제이 로그인 풀림";
       notifyLines.push(`브로제이 로그인이 풀려 있어요 — ${n} 대기 중. 노트북에서 「로그인 준비」(setup-login)를 한 번 해 주세요`);
       return 0;
@@ -104,8 +107,11 @@ async function main() {
     if (want("naver")) for (const r of s.naver) await saleOne(db, broj, toSaleJob("naver", r), res);
     if (want("kwsa")) for (const r of s.kwsa) await saleOne(db, broj, toSaleJob("kwsa", r), res);
 
-    // 5-3) 153OS 명부 맞추기(진흥회 넣은 사람이 있을 때만)
-    if (!DRY && res.kwsa.length > 0) {
+    // 5-5) 홀딩(앱에서 승인한 것)
+    if (want("holds")) for (const h of s.holds) await holdOne(db, broj, h, res);
+
+    // 5-3) 153OS 명부 맞추기(진흥회 넣은 사람 · 홀딩이 있을 때만 — 앱 만료일이 153OS 이용권 끝으로 다시 맞춰지므로)
+    if (!DRY && (res.kwsa.length > 0 || res.holds.length > 0)) {
       const out = await broj.os153Sync().catch((e) => `ERR ${e.message}`);
       log("153OS 명부 맞추기:", out);
       if (out === "LOGIN") notifyLines.push("153OS 로그인이 풀려 있어 명부 맞추기를 못 했어요(가입 링크 문자는 밤 00:05 동기화 뒤 다음 날 아침)");
@@ -151,6 +157,69 @@ async function main() {
   }
 }
 
+/** 홀딩 한 건(문서 82 5-5) — 고객 찾기 → 고객 창 → 홀딩 표에 이미 있나 → 홀딩 창 → 기록 */
+async function holdOne(db, broj, h, res) {
+  const who = maskName(h.member?.name);
+  const mark = (status, note, customer = null, detail = null) =>
+    DRY ? Promise.resolve(log(`[시험] 기록 안 함: hold ${status} ${note}`)) : db.holdMark(h.request_id, status, note, customer, detail);
+  log(`홀딩 ${who}(${last4(h.member?.phone)}) 시작 · ${h.kind_label} ${h.days}일 ${h.start}~${h.end}`);
+  try {
+    const found = await broj.searchCustomer(h.member?.phone);
+    if (found.count === 0) { await mark("desk", "브로제이에 고객이 없음"); res.desk.push(`홀딩 ${who} 브로제이에 고객 없음`); return; }
+    if (found.count !== 1) { await mark("desk", `같은 번호 고객이 ${found.count}명`); res.desk.push(`홀딩 ${who} 같은 번호 ${found.count}명`); return; }
+    const brojName = broj.brojNameFrom(found.rowText, h.member?.name);
+    const customer = `${brojName} · ${last4(h.member?.phone)}`;
+    await broj.openCustomer(found, h.member?.phone);
+    const r = await broj.hold(h, { dryRun: DRY });
+    if (r.already) {
+      await mark("skipped", `홀딩 표에 같은 시작일 ${h.start} · ${h.days}일 줄이 이미 있음`, customer);
+      res.skipped += 1;
+      return;
+    }
+    const note = holdNote(h, r.items, r.mem);
+    if (DRY) { log(`[시험] 홀딩 ${who} 사유까지 맞음 — 저장은 안 함 · ${note}`); return; }
+    await mark("done", note, customer, { items: r.items });
+    res.holds.push(`${who} ${h.kind_label} ${h.days}일 ${h.start.slice(5).replace("-", "/")}~${h.end.slice(5).replace("-", "/")}`);
+  } catch (e) {
+    const msg = String(e.message).slice(0, 160);
+    log(`홀딩 ${who} 막힘: ${msg}`);
+    await broj.shot("막힘-홀딩");
+    if (e.maybeDone) {
+      await mark("done", `확인 필요: ${msg} · ${h.kind_label} ${h.days}일 · 프로그램`);
+      res.holds.push(`${who} (확인 필요)`);
+    } else if (e.desk) {
+      await mark("desk", msg);
+      res.desk.push(`홀딩 ${who} ${msg}`);
+    } else {
+      await mark("failed", msg);
+      res.failed.push(`홀딩 ${who}`);
+    }
+  } finally {
+    // 남은 창을 다 닫고 고객 목록으로
+    await broj.page.goto(`${cfg.brojBase}/customer/customer`, { waitUntil: "domcontentloaded" }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+}
+
+/** 홀딩 화면 시험 — 기존 고객으로 오늘부터 15일 · 사유까지(저장 · 기록 없음) */
+async function probeHold(phone) {
+  const start = kstDay();
+  const h = {
+    request_id: "probe", kind_label: "일반 홀딩", days: 15, start, end: new Date(Date.parse(`${start}T00:00:00Z`) + 14 * 86400000).toISOString().slice(0, 10),
+    member: { name: "", phone }, memo: "화면 시험 · 저장하지 않음",
+  };
+  const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
+  try {
+    if (!(await b.isLoggedIn())) { log("브로제이 로그인 풀림 — npm run login"); return 1; }
+    const res = newResult();
+    await holdOne(null, b, h, res);
+    log("결과:", JSON.stringify(res));
+    return 0;
+  } finally {
+    await b.close();
+  }
+}
+
 /** 화면 시험 — 기존 고객 한 명으로 판매 창 · 상품 · 옵션 · 장바구니 · 결제 창까지(결제 · 등록 · 기록 없음) */
 async function probe(phone) {
   const start = kstDay();
@@ -192,6 +261,11 @@ async function deskWork(db, s, res, notifyLines) {
     const why = r.desk.join(" · ");
     await db.naverMark(r.id, "desk", why);
     res.desk.push(`네이버 ${maskName(r.member?.name)} ${why}`);
+  }
+  for (const h of s.holdDesk) {
+    const why = (h.desk ?? []).join(" · ");
+    await db.holdMark(h.request_id, "desk", why);
+    res.desk.push(`홀딩 ${maskName(h.member?.name)} ${why}`);
   }
   for (const r of s.kwsaDesk) {
     await db.kwsaMark(r.phone, "desk", "성별 없음 — 명단에서 빼고 성별을 골라 다시 넣어 주세요");
