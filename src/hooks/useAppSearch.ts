@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useDmSummary } from "@/hooks/useDm";
 import { useLessonDays } from "@/hooks/useLessonDays";
 import { useMarketOn } from "@/services/marketOn";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { youtubeThumb } from "@/hooks/useLevelVideos";
 import { isManagerRole } from "@/lib/rankLabels";
 import { levelShort, resolveDay } from "@/lib/lessonDays";
@@ -87,6 +88,8 @@ export function useAppSearchEntries(enabled = true) {
   });
   const lessons = useLessonDays(enabled);
   const market = useMarketOn();
+  // 👦 키즈 화면 — 전체 메뉴에서 숨긴 칸은 검색에도 안 나오게 (문서 89 · 2026-12-15 검수)
+  const kidsOn = useKidsMode().on;
 
   const viewer = useMemo(
     () => ({
@@ -95,8 +98,9 @@ export function useAppSearchEntries(enabled = true) {
       dm: dm?.enabled !== false,
       market,
       superAdmin: role === "super_admin",
+      kids: kidsOn,
     }),
-    [role, profile?.diet_program_enabled, dm?.enabled, market],
+    [role, profile?.diet_program_enabled, dm?.enabled, market, kidsOn],
   );
 
   const entries = useMemo<SearchEntry[]>(() => {

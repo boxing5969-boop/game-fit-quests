@@ -312,7 +312,7 @@ const AppRoutes = () => {
   // 보호자 화면 · 보호자만 쓰는 계정 — 하단 탭 · 코치봇 · 회원 안내 창(튜토리얼 · 환영 · 편지 · 연동 권유)을 끈다 (2026-11-23)
   const guardianScreen = pathname.startsWith("/guardian") || isGuardianOnlyProfile(profile);
   // 금고 탈출(/kids/vault) — 수업 중 태블릿 · TV 전체 화면 게임이라 하단 탭 · 코치봇 · 안내 창을 끈다 (2026-12-14 · 문서 89)
-  const kidsVault = pathname === "/kids/vault";
+  const kidsVault = pathname.replace(/\/+$/, "") === "/kids/vault"; // 끝 '/' 가 붙어도 같은 화면
   const memberChrome = !signage && !guardianScreen && !kidsVault;
   // 👦 키즈 모드 — 코치봇(어른용 상담 · 다이어트 주제)은 아이 화면에서 뺀다. 아이 전용 말투는 다음 단계 (문서 89)
   const kids = useKidsMode();
@@ -499,7 +499,8 @@ const AppRoutes = () => {
       {memberChrome && <BottomNav />}
       {/* 👀 회원으로 보기 중 — 아래 띠 (대표님 계정 · 누르면 관리자 화면으로, 2026-10-21) */}
       {user && memberChrome && <ViewAsMemberBar />}
-      {memberChrome && !kids.on && (
+      {/* 로그인한 회원은 profile(생년월일)을 받은 뒤에 — 아이 화면에 코치봇이 잠깐 떴다 사라지지 않게 (2026-12-15 검수) */}
+      {memberChrome && !kids.on && (!user || !!profile) && (
         <Suspense fallback={null}>
           <ChatAssistant />
         </Suspense>

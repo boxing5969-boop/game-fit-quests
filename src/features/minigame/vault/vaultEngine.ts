@@ -104,6 +104,8 @@ export interface VaultState {
   wrongTotal: number;
   hintsTotal: number;
   extensions: number;
+  /** 시간이 다 된 순간까지 넘친 시간(경보 · 벌칙 운동 · 힌트 · 방 소개 중에 다 쓴 몫)을 봐준 합 — 연장 미션 뒤 늘 2분이 온전히 남게 */
+  graceMs: number;
   revealed: number;
   skipped: number;
   elapsedMs: number;
@@ -133,6 +135,7 @@ export function initialVaultState(settings: Partial<VaultSettings> = {}): VaultS
     wrongTotal: 0,
     hintsTotal: 0,
     extensions: 0,
+    graceMs: 0,
     revealed: 0,
     skipped: 0,
     elapsedMs: 0,
@@ -174,7 +177,7 @@ export type VaultAction =
 export const currentLock = (s: VaultState): VaultLock | null => (s.mission ? lockAt(s.mission, s.room) : null);
 export const isFinalRoom = (s: VaultState) => !!s.mission && s.room >= s.mission.rooms.length;
 export const limitMs = (s: VaultState) =>
-  s.settings.minutes > 0 ? s.settings.minutes * 60_000 + s.extensions * OVERTIME_ADD_MS : Infinity;
+  s.settings.minutes > 0 ? s.settings.minutes * 60_000 + s.extensions * OVERTIME_ADD_MS + s.graceMs : Infinity;
 export const remainingMs = (s: VaultState) => limitMs(s) - s.elapsedMs;
 const MISSION_PHASES: ReadonlySet<VaultPhase> = new Set([
   "room-intro",
@@ -213,6 +216,8 @@ function openRoom(s: VaultState, room: number): VaultState {
     input: initialInput(lock),
     strikes: 0,
     hintsOpen: 0,
+    // 흔들림(틀림 표시)은 자물쇠마다 새로 — 남아 있으면 다음 자물쇠가 처음부터 틀린 것처럼 흔들린다
+    shake: 0,
   };
 }
 
@@ -265,23 +270,26 @@ export function vaultReducer(s: VaultState, a: VaultAction): VaultState {
 
     case "wheel": {
       const lock = currentLock(s);
-      if (s.phase !== "solve" || !lock || inputStyleOf(lock) !== "wheel") return s;
+      if (s.phase !== "solve" || s.paused || !lock || inputStyleOf(lock) !== "wheel") return s;
       if (a.index < 0 || a.index >= s.input.length) return s;
+      // 한 칸씩 정수로만 — 이상한 값(null · 0.5)이 들어와도 바퀴에 'NaN' · '0.5' 가 찍히지 않게 (2026-12-15 검수 퍼징)
+      const step = Math.trunc(Number(a.delta));
+      if (!Number.isFinite(step) || step === 0) return s;
       const input = [...s.input];
-      input[a.index] = String((((Number(input[a.index]) || 0) + a.delta) % 10 + 10) % 10);
+      input[a.index] = String((((Number(input[a.index]) || 0) + step) % 10 + 10) % 10);
       return { ...s, input };
     }
 
     case "push": {
       const lock = currentLock(s);
-      if (s.phase !== "solve" || !lock || inputStyleOf(lock) === "wheel") return s;
+      if (s.phase !== "solve" || s.paused || !lock || inputStyleOf(lock) === "wheel") return s;
       if (s.input.length >= lock.answer.length) return s;
       return { ...s, input: [...s.input, a.sym] };
     }
 
     case "pop": {
       const lock = currentLock(s);
-      if (s.phase !== "solve" || !lock || inputStyleOf(lock) === "wheel") return s;
+      if (s.phase !== "solve" || s.paused || !lock || inputStyleOf(lock) === "wheel") return s;
       return { ...s, input: s.input.slice(0, -1) };
     }
 
@@ -293,7 +301,8 @@ export function vaultReducer(s: VaultState, a: VaultAction): VaultState {
 
     case "submit": {
       const lock = currentLock(s);
-      if (s.phase !== "solve" || !lock || !isComplete(lock, s.input)) return s;
+      // 일시정지 중(덮개 밑으로 키보드 Enter 가 새는 경우)에는 받지 않는다
+      if (s.phase !== "solve" || s.paused || !lock || !isComplete(lock, s.input)) return s;
       const t = accrue(s, a.now);
       if (checkAnswer(lock, t.input)) return solved(t);
       const strikes = t.strikes + 1;
@@ -372,7 +381,10 @@ export function vaultReducer(s: VaultState, a: VaultAction): VaultState {
       const t = accrue(s, a.now);
       if (t.phase === "solve" && t.settings.minutes > 0 && remainingMs(t) <= 0) {
         const { pending, cursor } = makePending(t, 0, "overtime");
-        return { ...t, phase: "timeup", resumeTo: "solve", pending, cursor, running: false };
+        // 시계는 벌칙 운동 · 힌트 · 방 소개 중에도 흘러 solve 로 돌아온 순간엔 이미 넘쳐 있을 수 있다 — 넘친 몫은 봐준다.
+        // 그래야 연장 미션이 끝나면 화면 말(「끝내면 2분 더」)대로 늘 2:00 이 남고, 연장이 연달아 나오지 않는다 (2026-12-15 검수)
+        const graceMs = t.graceMs + Math.max(0, -remainingMs(t));
+        return { ...t, graceMs, phase: "timeup", resumeTo: "solve", pending, cursor, running: false };
       }
       return t;
     }
@@ -385,7 +397,7 @@ export function vaultReducer(s: VaultState, a: VaultAction): VaultState {
 
     case "resume":
       if (!s.paused) return s;
-      return { ...s, paused: false, running: s.phase !== "timeup", lastTick: a.now };
+      return { ...s, paused: false, running: inMission(s) && s.phase !== "timeup", lastTick: a.now };
 
     case "water": {
       if (!MISSION_PHASES.has(s.phase)) return s;

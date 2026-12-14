@@ -31,6 +31,7 @@ import AccountDeleteDialog from "@/components/account/AccountDeleteDialog";
 import AppShareCard from "@/components/share/AppShareCard";
 import GuardianLinkCard from "@/components/guardian/GuardianLinkCard";
 import KidsModeRow, { KidsPreviewRow } from "@/components/kids/KidsModeRow";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { SettingsExpandRow, SettingsGroup, SettingsLinkRow, SettingsSwitchRow } from "@/components/settings/SettingsList";
 
 // ── Home widget toggle helpers ──
@@ -80,6 +81,8 @@ const withRo = (word: string): string => {
 const SettingsPage = () => {
   const navigate = useNavigate();
   const { profile, user, role, realRole, viewAsMember, setViewAsMember, refreshProfile, signOut } = useAuth();
+  // 👦 키즈 화면이면 어른용 줄(153 다이어트)을 뺀다 (문서 89 · 2026-12-15 검수) — 훅이라 아래 「profile 없으면 return」보다 위에
+  const kids = useKidsMode();
   const { data: branches } = useBranches();
   // 알림(/settings?guardian=1)으로 오면 「엄마 · 아빠 연결」 칸을 펼쳐 둔다 (카드가 스스로 그 자리로 내려간다)
   const [searchParams] = useSearchParams();
@@ -495,6 +498,8 @@ const SettingsPage = () => {
         <SettingsGroup title="화면 · 알림">
           {/* 👦 키즈 화면 — 만 13세 이하 회원 · ?kids=1 미리 보기 중에만 (문서 89) */}
           <KidsModeRow />
+          {/* 🌱 키즈 화면으로 보기 — 관리자 칸이 없는 코치 · 지점장은 여기에(관리자는 관리자 칸에 하나만 · 2026-12-15 검수) */}
+          {!showAdminGroup && <KidsPreviewRow />}
           <div className="flex min-h-14 items-center gap-3 px-4 py-2.5">
             <span className="min-w-0 flex-1 text-body font-medium text-foreground">화면 모드</span>
             <ThemeToggle variant="segment" className="w-52 shrink-0" />
@@ -694,7 +699,7 @@ const SettingsPage = () => {
           </SettingsExpandRow>
           {isStaff && <SettingsLinkRow label="회원 관리" onClick={() => navigate("/manager")} />}
           <SettingsLinkRow label="가이드" onClick={() => navigate("/guide")} />
-          <SettingsLinkRow label="153 다이어트" onClick={() => navigate("/diet")} />
+          {!kids.on && <SettingsLinkRow label="153 다이어트" onClick={() => navigate("/diet")} />}
           {/* 정적 페이지(public/privacy) — SPA 라우터 밖이라 a 태그로 이동 */}
           <SettingsLinkRow label="개인정보처리방침" href="/privacy" />
           {/* 계정 삭제 — 앱 안에서 바로 요청 (App Store 심사 5.1.1, 2026-10-19). 자세한 안내는 창 안 링크(/account-delete) */}

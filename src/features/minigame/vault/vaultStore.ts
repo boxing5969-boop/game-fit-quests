@@ -3,7 +3,8 @@
  * 코치님 태블릿이면 그 태블릿에, 아이 폰이면 그 폰에 남는다. 다음 단계에서 서버(보호자 화면)로.
  */
 import type { Intensity } from "./vaultExercises";
-import { DEFAULT_SETTINGS, type Stars, type VaultSettings } from "./vaultEngine";
+// 타입만 가져온다 — 키즈 홈(HomePage)이 기록 읽기로 이 파일을 부르므로, 엔진 값을 가져오면 문제 생성 · 엔진 묶음이 홈과 함께 내려간다 (2026-12-15 검수)
+import type { Stars, VaultSettings } from "./vaultEngine";
 import type { VaultLevel } from "./vaultPuzzles";
 
 const HISTORY_KEY = "153vault:v1:history";
@@ -45,7 +46,12 @@ const write = (key: string, value: unknown) => {
 
 export function loadHistory(): VaultRecord[] {
   const list = read<unknown>(HISTORY_KEY, []);
-  return Array.isArray(list) ? (list.filter((r) => r && typeof r === "object" && typeof (r as VaultRecord).ms === "number") as VaultRecord[]) : [];
+  // at · ms 가 숫자가 아닌 기록(깨진 저장)은 버린다 — 날짜 계산이 RangeError 로 키즈 홈 전체를 멈추지 않게
+  return Array.isArray(list)
+    ? (list.filter(
+        (r) => r && typeof r === "object" && Number.isFinite((r as VaultRecord).ms) && Number.isFinite((r as VaultRecord).at),
+      ) as VaultRecord[])
+    : [];
 }
 
 export function saveRecord(r: VaultRecord): VaultRecord[] {
@@ -85,6 +91,6 @@ export function loadSettings(): Partial<VaultSettings> {
 
 /** 미션 번호(seed)는 남기지 않는다 — 다음엔 새 미션 */
 export function saveSettings(s: VaultSettings) {
-  const { level, rooms, minutes, intensity, excluded, rhythm, sound, calm } = { ...DEFAULT_SETTINGS, ...s };
+  const { level, rooms, minutes, intensity, excluded, rhythm, sound, calm } = s;
   write(SETTINGS_KEY, { level, rooms, minutes, intensity, excluded, rhythm, sound, calm });
 }

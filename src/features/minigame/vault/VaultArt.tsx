@@ -273,4 +273,8 @@ export const VAULT_KEYFRAMES = `
 @media (prefers-reduced-motion: reduce) {
   .vault-app *, .vault-app *::before, .vault-app *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+/* 금고 화면은 저마다 env(safe-area-inset-top) 여백을 둔다 — body 의 상태바 여백까지 더하면 아이폰에서 위가 두 배(미니게임과 같은 처리).
+   상태바 가림막은 금고 바탕색으로 — 다크 테마에서도 밝은 화면 · 밝은 theme-color 와 맞아 시계 글자가 보이게 (2026-12-15 검수) */
+body:has(.vault-app) { padding-top: 0; }
+body:has(.vault-app)::before { background: #F4F6F8; }
 `;

@@ -28,6 +28,8 @@ import {
   writeInboxSeen,
 } from "@/lib/inboxReturn";
 import { cn } from "@/lib/utils";
+import { useKidsMode } from "@/hooks/useKidsMode";
+import { kidsHidesMenu } from "@/lib/kids153";
 
 const LONG_BODY = 80;
 
@@ -87,6 +89,8 @@ const NotificationRow = ({
 const NotificationsPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  // 👦 키즈 화면 — 숨긴 곳(커뮤니티 · 수강권 등)으로 가는 알림 링크는 키즈 홈(오늘 스티커)으로. 출석 알림이 커뮤니티로 열리던 것 (문서 89 · 2026-12-15 검수)
+  const kidsOn = useKidsMode().on;
   const uid = user?.id ?? null;
   const { hasNew: updatesNew } = useAppUpdates();
   const list = useMyNotifications();
@@ -140,7 +144,7 @@ const NotificationsPage = () => {
     });
     if (n.link) {
       rememberInboxOpen(); // 뒤로가기 = 다시 알림함 (InboxReturnBridge)
-      navigate(n.link);
+      navigate(kidsOn && kidsHidesMenu(n.link) ? "/home" : n.link);
       return;
     }
     setExpanded((prev) => {

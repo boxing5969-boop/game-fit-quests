@@ -11,17 +11,32 @@
  */
 
 export const KIDS_MAX_AGE = 13;
+/** 이보다 어리게 계산되면 생년 입력 실수로 본다 — 운영 DB 0~3세 8계정(로그인 0) · 실제 아이 회원은 8세부터 (2026-12-15 검수) */
+export const KIDS_MIN_AGE = 5;
 export type KidsPref = "on" | "off";
 
-/** 만 나이(한국 시간) — "YYYY-MM-DD" · "YYYYMMDD" · 이상한 값은 null */
+/**
+ * 만 나이(한국 시간). 가입 칸이 형식을 검사하지 않아 서버(_birth_mmdd)가 읽는 모양을 다 읽는다 (2026-12-15 검수):
+ * "2014-03-05" · "20140305" · "2014.3.5" · "2014/03/05" · "2014 3 5" · 뒤에 시각이 붙은 값 · "140305"(YYMMDD). 못 읽으면 null.
+ */
 export function kidsAgeOf(birth: string | null | undefined, now: number = Date.now()): number | null {
   const raw = (birth ?? "").trim();
-  const m = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(raw);
-  if (!m) return null;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  if (y < 1920 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   const today = new Date(now + 9 * 3_600_000); // KST 날짜
   const ty = today.getUTCFullYear();
+  let y = 0;
+  let mo = 0;
+  let d = 0;
+  const sep = /^(\d{4})[-./\s]+(\d{1,2})[-./\s]+(\d{1,2})\.?(?:[T\s].*)?$/.exec(raw);
+  const compact = /^(\d{4})(\d{2})(\d{2})(?:[T\s].*)?$/.exec(raw);
+  const short = /^(\d{2})(\d{2})(\d{2})$/.exec(raw);
+  if (sep) [y, mo, d] = [Number(sep[1]), Number(sep[2]), Number(sep[3])];
+  else if (compact) [y, mo, d] = [Number(compact[1]), Number(compact[2]), Number(compact[3])];
+  else if (short) {
+    const yy = Number(short[1]);
+    y = yy <= ty % 100 ? 2000 + yy : 1900 + yy;
+    [mo, d] = [Number(short[2]), Number(short[3])];
+  } else return null;
+  if (y < 1920 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
   const tm = today.getUTCMonth() + 1;
   const td = today.getUTCDate();
   let age = ty - y;
@@ -43,7 +58,7 @@ export interface KidsInput {
 
 /** 아이 나이인가(설정 스위치를 보여 줄지) */
 export const kidsEligible = (i: Pick<KidsInput, "age" | "staff" | "guardianOnly">) =>
-  !i.staff && !i.guardianOnly && i.age != null && i.age <= KIDS_MAX_AGE;
+  !i.staff && !i.guardianOnly && i.age != null && i.age >= KIDS_MIN_AGE && i.age <= KIDS_MAX_AGE;
 
 export function kidsModeOn(i: KidsInput): boolean {
   if (i.force) return i.force === "on";
@@ -129,7 +144,21 @@ export const KIDS_HIDDEN_MENU: ReadonlySet<string> = new Set([
   "/inquiries",
   "/membership",
 ]);
-export const kidsHidesMenu = (path: string) => KIDS_HIDDEN_MENU.has(path);
+/** 메뉴 칸은 아니지만 검색 · 다른 화면에서 들어가는 숨길 주소 — 멤버십 상품(결제는 보호자 계정) */
+const KIDS_HIDDEN_EXTRA: readonly string[] = ["/membership-plans"];
+/**
+ * 키즈 화면에서 숨길 주소인가 — 쿼리까지 정해 둔 칸("/missions?…")은 정확히 같을 때만,
+ * 나머지는 그 주소와 아래 주소까지("/messages/…" · "/myboxer/community?received=1" — 검색 · 알림 링크도 같은 답, 2026-12-15 검수)
+ */
+export const kidsHidesMenu = (path: string): boolean => {
+  if (KIDS_HIDDEN_MENU.has(path)) return true;
+  const base = path.split(/[?#]/)[0];
+  for (const h of [...KIDS_HIDDEN_MENU, ...KIDS_HIDDEN_EXTRA]) {
+    if (h.includes("?")) continue;
+    if (base === h || base.startsWith(`${h}/`)) return true;
+  }
+  return false;
+};
 
 // ── 키즈 홈 타일 ─────────────────────────────────────────
 export type KidsTileGlyph = "vault" | "glove" | "bell" | "roadmap" | "avatar" | "handwrap" | "idcard" | "calendar" | "play";
@@ -157,13 +186,15 @@ export interface KidsMission {
   id: KidsMissionId;
   label: string;
   sub: string;
-  /** 자동으로 채워지는 칸(출석 · 금고 탈출) — 손으로 누를 수 없다 */
+  /**
+   * 저절로 채워지는 칸(서버 출석 · 이 폰의 금고 탈출). 안 채워졌으면 손으로도 붙인다 —
+   * 출석 기록이 앱에 안 들어오는 지점(칠금: 다짐매니저) · 체육관 태블릿에서 깬 금고도 스티커를 받게 (2026-12-15 검수)
+   */
   auto: boolean;
-  path?: string;
 }
 export const KIDS_MISSIONS: readonly KidsMission[] = [
-  { id: "checkin", label: "체육관에 와서 운동하기", sub: "출석하면 저절로 붙어요", auto: true },
-  { id: "vault", label: "금고 탈출 한 판", sub: "혼자 해도 OK · 탈출하면 저절로", auto: true, path: "/kids/vault" },
+  { id: "checkin", label: "체육관에 와서 운동하기", sub: "출석하면 저절로 · 안 붙으면 눌러요", auto: true },
+  { id: "vault", label: "금고 탈출 한 판", sub: "탈출하면 저절로 · 수업에서 했으면 눌러요", auto: true },
   { id: "show", label: "오늘 배운 기술 보여 주기", sub: "엄마 · 아빠에게 보여 줬으면 눌러요", auto: false },
 ];
 
@@ -171,8 +202,8 @@ export const KIDS_MISSIONS: readonly KidsMission[] = [
 export const kstDate = (t: number = Date.now()) => new Date(t + 9 * 3_600_000).toISOString().slice(0, 10);
 
 const STICKER_KEY = (uid: string) => `153kids:stickers:${uid}`;
-/** 날짜 → 그날 붙인 손 스티커(show) · 하루 완료 여부 */
-export type StickerBook = Record<string, { show?: boolean; full?: boolean }>;
+/** 날짜 → 그날 손으로 붙인 스티커(show · 저절로 안 붙은 checkin · vault) · 하루 완료 여부 */
+export type StickerBook = Record<string, { show?: boolean; checkin?: boolean; vault?: boolean; full?: boolean }>;
 
 export function readStickers(uid: string): StickerBook {
   try {

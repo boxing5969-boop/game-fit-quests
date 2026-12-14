@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import Icon3D from "../components/Icon3D";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { audio } from "../lib/audio";
 import {
   clockText,
@@ -67,7 +68,8 @@ import { ALARM, Confetti, GOLD, Gwichamon, KeyCardView, MINT, Padlock, VAULT_KEY
 import { setVaultSound, unlockVaultSound, vaultSfx } from "./vaultSfx";
 import { bestMs, loadHistory, loadSettings, saveRecord, saveSettings, type VaultRecord } from "./vaultStore";
 
-const PAGE = "vault-app relative min-h-[100dvh] w-full overflow-x-hidden bg-[#F4F6F8] text-slate-900";
+// overflow-x-clip: hidden 이면 세로가 auto 로 바뀌어 이 칸이 스크롤 상자가 되고 머리줄(시계 · ⋯) · 「미션 시작!」의 sticky 가 풀린다 (2026-12-15 검수)
+const PAGE = "vault-app relative min-h-[100dvh] w-full overflow-x-clip bg-[#F4F6F8] text-slate-900";
 const CARD = "rounded-3xl bg-white shadow-sm ring-1 ring-slate-200";
 const PRIMARY =
   "flex items-center justify-center gap-2 rounded-2xl bg-[#16C79A] font-black text-white shadow-lg shadow-emerald-200 transition-transform active:scale-[0.98] disabled:opacity-40";
@@ -86,6 +88,8 @@ export default function VaultEscapeScreen({ onExit, seed }: { onExit: () => void
   const lock = currentLock(s);
 
   // 🔊 소리 켜기/끄기 · 첫 터치에 소리 길 열기
+  // 공용 소리(복싱 트레이닝과 같이 씀)의 원래 켜짐 — 금고를 나가면 되돌린다 (2026-12-15 검수)
+  const audioWasOn = useRef(audio.isEnabled());
   useEffect(() => setVaultSound(s.settings.sound), [s.settings.sound]);
   useEffect(() => {
     const unlock = () => {
@@ -99,6 +103,9 @@ export default function VaultEscapeScreen({ onExit, seed }: { onExit: () => void
     () => () => {
       audio.stopBgm();
       audio.stopLobby();
+      audio.setEnabled(audioWasOn.current);
+      // 코치님 메뉴 「전체 화면」을 켠 채 나가면 앱 전체가 전체 화면으로 남는다 — 나갈 때 푼다 (2026-12-15 검수)
+      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
     },
     [],
   );
@@ -124,6 +131,8 @@ export default function VaultEscapeScreen({ onExit, seed }: { onExit: () => void
     const prev = prevPhase.current;
     prevPhase.current = s.phase;
     if (prev === s.phase) return;
+    // 물 마시기에서 돌아온 것 — 사이렌 · 철컥 · 딩동을 다시 내지 않는다
+    if (prev === "water") return;
     if (s.phase === "alarm" || s.phase === "timeup") vaultSfx.siren();
     else if (s.phase === "unlocked") {
       vaultSfx.clunk();
@@ -134,7 +143,8 @@ export default function VaultEscapeScreen({ onExit, seed }: { onExit: () => void
       vaultSfx.clunk();
       vaultSfx.creak();
       audio.fanfare();
-      window.setTimeout(() => audio.cheer(), 900);
+      const id = window.setTimeout(() => audio.cheer(), 900);
+      return () => window.clearTimeout(id);
     }
   }, [s.phase]);
 
@@ -171,15 +181,28 @@ export default function VaultEscapeScreen({ onExit, seed }: { onExit: () => void
     const nav = navigator as unknown as { wakeLock?: { request: (t: "screen") => Promise<WL> } };
     let lockRef: WL | null = null;
     let gone = false;
-    nav.wakeLock
-      ?.request("screen")
-      .then((l) => {
-        if (gone) void l.release().catch(() => undefined);
-        else lockRef = l;
-      })
-      .catch(() => undefined);
+    const acquire = () => {
+      if (gone || !nav.wakeLock || document.visibilityState !== "visible") return;
+      nav.wakeLock
+        .request("screen")
+        .then((l) => {
+          if (gone) void l.release().catch(() => undefined);
+          else {
+            void lockRef?.release().catch(() => undefined);
+            lockRef = l;
+          }
+        })
+        .catch(() => undefined);
+    };
+    acquire();
+    // 탭을 바꾸거나 화면을 잠갔다 돌아오면 브라우저가 잠금을 풀어 버린다 — 다시 보일 때 다시 잡는다 (2026-12-15 검수)
+    const onVisible = () => {
+      if (document.visibilityState === "visible") acquire();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       gone = true;
+      document.removeEventListener("visibilitychange", onVisible);
       void lockRef?.release().catch(() => undefined);
     };
   }, [missionOn]);
@@ -213,9 +236,11 @@ export default function VaultEscapeScreen({ onExit, seed }: { onExit: () => void
   // ⌨️ TV · 태블릿 키보드 — 숫자 · 화살표 · Enter · 지우기
   const submit = useCallback(() => dispatch({ type: "submit", now: Date.now() }), []);
   useEffect(() => {
-    if (s.phase !== "solve" || !lock) return;
+    if (s.phase !== "solve" || !lock || s.paused) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
+      // 단추(숫자 바퀴 ▲▼ 등)에 포커스가 있으면 Enter 는 그 단추를 누르는 것 — 리모컨 OK 로 바퀴를 돌리다 바로 제출(오답 · 벌칙)되지 않게 (2026-12-15 검수)
+      if (e.key === "Enter" && e.target instanceof Element && e.target.closest("button, a, [role='button']")) return;
       const map: Record<string, string> = { ArrowUp: "U", ArrowDown: "D", ArrowLeft: "L", ArrowRight: "R" };
       if (e.key === "Enter") submit();
       else if (e.key === "Backspace") dispatch({ type: "pop" });
@@ -227,9 +252,11 @@ export default function VaultEscapeScreen({ onExit, seed }: { onExit: () => void
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [s.phase, lock, submit]);
+  }, [s.phase, s.paused, lock, submit]);
 
   const now = () => Date.now();
+  // 코치님 메뉴 — Esc 로 닫고 뒤 페이지 스크롤을 잠근다 (2026-12-15 검수)
+  useModalDismiss(menuOpen && inMission(s), () => setMenuOpen(false));
   const best = s.mission ? bestMs(history, s.settings.level, s.mission.rooms.length) : null;
 
   // ───────────────────────── 화면 ─────────────────────────
@@ -453,7 +480,7 @@ function SetupPanel({
             <li>2. 문제를 읽어 주면 아이들이 외친 답을 코치님이 넣어요(「열기!」).</li>
             <li>3. 틀리면 경보 → 화면의 벌칙 운동을 다 같이(박자 소리에 맞춰 숫자가 올라가요) → 「다 했어요」 → 힌트가 하나 열려요.</li>
             <li>4. 방을 열 때마다 열쇠 카드를 모아요. 마지막 금고는 열쇠 숫자를 리그 순서대로!</li>
-            <li>5. 막히면 오른쪽 위 ⋯ 에서 물 마시기 · 정답 보기(길게 누르기) · 건너뛰기.</li>
+            <li>5. 막히면 왼쪽 위 ⋯ 에서 물 마시기 · 정답 넣기(길게 누르기) · 건너뛰기.</li>
           </ol>
         )}
       </div>
@@ -500,7 +527,7 @@ function SetupPanel({
         <section className="space-y-2">
           <div className="flex items-end justify-between">
             <h2 className="text-[18px] font-black">벌칙 운동 고르기</h2>
-            <span className="text-[14px] font-bold text-slate-500">눌러서 빼기 · {VAULT_EXERCISES.length - excluded.size}개 사용</span>
+            <span className="text-[14px] font-bold text-slate-500">눌러서 빼기 · {VAULT_EXERCISES.length > excluded.size ? `${VAULT_EXERCISES.length - excluded.size}개 사용` : "다 빼면 스쿼트 · 점핑잭"}</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {VAULT_EXERCISES.map((ex) => {
@@ -585,7 +612,7 @@ function SetupPanel({
       <button
         type="button"
         onClick={onStart}
-        disabled={!isMissionSeed(settings.seed)}
+        disabled={!isMissionSeed(settings.seed) || seedText !== String(settings.seed)}
         className={`${PRIMARY} sticky bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] mt-6 h-[72px] w-full text-[26px]`}
       >
         미션 시작!
@@ -647,6 +674,8 @@ function MissionView({
 }) {
   const mission = s.mission!;
   const lock = currentLock(s)!;
+  // 물 마시기 중이면 돌아갈 단계 — 벌칙 운동 칸을 숨겨 둔 채 살려 둔다(돌아오면 세던 자리부터)
+  const exPhase = s.phase === "water" ? s.resumeTo : s.phase;
   const total = mission.rooms.length;
   const final = isFinalRoom(s);
   const remain = remainingMs(s);
@@ -731,10 +760,11 @@ function MissionView({
           </div>
         )}
 
-        {(s.phase === "exercise" || s.phase === "timeup") && s.pending && (
+        {(exPhase === "exercise" || exPhase === "timeup") && s.pending && (
           <ExercisePanel
-            key={`${s.pending.exId}:${s.done.length}:${s.phase}`}
+            key={`${s.pending.exId}:${s.done.length}:${exPhase}`}
             state={s}
+            hold={s.phase === "water"}
             onDone={() => dispatch({ type: "exerciseDone", now: Date.now() })}
             onSwap={() => dispatch({ type: "swap" })}
           />
@@ -802,12 +832,23 @@ function AlarmOverlay({ calm, final }: { calm: boolean; final: boolean }) {
 
 // ───────────────────────── 벌칙 운동(리듬 세기) ─────────────────────────
 const READY_MS = 3000;
-function ExercisePanel({ state: s, onDone, onSwap }: { state: VaultState; onDone: () => void; onSwap: () => void }) {
+function ExercisePanel({
+  state: s,
+  hold = false,
+  onDone,
+  onSwap,
+}: {
+  state: VaultState;
+  /** 물 마시기 중 — 숨겨 두고 세기를 멈춘다(돌아오면 그 자리부터) */
+  hold?: boolean;
+  onDone: () => void;
+  onSwap: () => void;
+}) {
   const p = s.pending!;
   const ex = exerciseById(p.exId)!;
   const rhythm = s.settings.rhythm && (ex.unit === "sec" || !!ex.beat);
   const [t, setT] = useState(0);
-  const paused = s.paused;
+  const paused = s.paused || hold;
   const lastCue = useRef<string>("");
 
   useEffect(() => {
@@ -859,7 +900,7 @@ function ExercisePanel({ state: s, onDone, onSwap }: { state: VaultState; onDone
   const R = 92;
   const C = 2 * Math.PI * R;
   return (
-    <div className="mx-auto flex max-w-3xl flex-col items-center py-3 text-center">
+    <div className={`mx-auto flex max-w-3xl flex-col items-center py-3 text-center${hold ? " hidden" : ""}`}>
       {s.phase === "timeup" && (
         <p className="mb-2 flex items-center gap-2 text-[20px] font-black text-[#EF4444]">
           <Siren className="h-6 w-6" aria-hidden /> 시간이 다 됐어요! 귀차몬이 도망가려고 해요
@@ -1070,7 +1111,7 @@ function ResultPanel({
         )}
         {(s.revealed > 0 || s.skipped > 0) && (
           <p className="mt-2 text-[14px] font-semibold text-slate-500">
-            코치님 도움 {s.revealed + s.skipped}번(정답 보기 · 건너뛰기)은 최고 기록에 안 들어가요.
+            코치님 도움 {s.revealed + s.skipped}번(정답 넣기 · 건너뛰기)은 최고 기록에 안 들어가요.
           </p>
         )}
         {best != null && !isBest && (

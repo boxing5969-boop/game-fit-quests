@@ -3,7 +3,7 @@
  * 홈 · 전체 메뉴 · 설정이 같은 답을 쓰도록 한 곳에서. 서버를 부르지 않는다(생년월일은 로그인 때 받은 profile).
  */
 import { useCallback, useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { isStaffProfile } from "@/lib/staffDisplay";
 import { isGuardianOnlyProfile } from "@/lib/guardian";
@@ -38,19 +38,34 @@ export interface KidsMode {
   canPreview: boolean;
   /** 「키즈 화면으로 보기」 켜짐(이 기기 · 이 계정) */
   preview: boolean;
-  /** 켜기 · 끄기 — 끌 때는 주소 ?kids=1 미리 보기도 함께 끈다 */
+  /** 켜기 · 끄기 — 주소 ?kids 로 잡아 둔 이번 창 값은 늘 걷는다(?kids=0 이 남아 켜기가 안 먹지 않게 · 끄면 ?kids=1 도 끝) */
   setPreview: (on: boolean) => void;
 }
 
 export function useKidsMode(): KidsMode {
   const { user, profile, role, realRole } = useAuth();
-  const { search } = useLocation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { search } = location;
   const uid = user?.id ?? null;
   const [force, setForce] = useState<KidsPref | null>(() => captureKidsForce(search));
   const [pref, setPrefState] = useState<KidsPref | null>(() => readKidsPref(uid));
   const [previewRaw, setPreviewRaw] = useState<boolean>(() => readKidsPreview(uid));
 
-  useEffect(() => setForce(captureKidsForce(search)), [search]);
+  useEffect(() => {
+    setForce(captureKidsForce(search));
+    // ?kids=1 · 0 은 이번 창에 한 번 기억하고 주소에서 지운다 — 「끄기」 뒤에 전체 메뉴 · 뒤로가기가
+    // 남은 주소를 다시 읽어 키즈 화면이 되살아나지 않게 (2026-12-15 검수)
+    const sp = new URLSearchParams(search);
+    if (!sp.has("kids")) return;
+    sp.delete("kids");
+    const rest = sp.toString();
+    navigate(
+      { pathname: location.pathname, search: rest ? `?${rest}` : "", hash: location.hash },
+      { replace: true, state: location.state },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
   useEffect(() => {
     setPrefState(readKidsPref(uid));
     setPreviewRaw(readKidsPreview(uid));
@@ -93,10 +108,8 @@ export function useKidsMode(): KidsMode {
       if (!uid) return;
       saveKidsPreview(uid, on);
       setPreviewRaw(on);
-      if (!on) {
-        clearKidsForce();
-        setForce(null);
-      }
+      clearKidsForce();
+      setForce(null);
       window.dispatchEvent(new Event(EVENT));
     },
     [uid],

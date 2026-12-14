@@ -26,6 +26,7 @@ import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMemberLicense, useToggleNicknameLike } from "@/hooks/use153King";
 import { useDmPeer } from "@/hooks/useDm";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { useMyCornermanStatus, useRequestCornermanPair, useRespondCornermanPair } from "@/hooks/useCornerman";
 import { LICENSE_STAFF_LABEL, type LicenseLikeReason } from "@/services/king153Service";
 import { honorTitle } from "@/lib/staffDisplay";
@@ -83,9 +84,12 @@ const MemberLicenseSheet = ({ userId, onClose, extraAction, hideMessageButton }:
   const { data, isLoading, isError, error } = useMemberLicense(userId, open);
   const toggle = useToggleNicknameLike();
   const [busy, setBusy] = useState(false);
+  // 👦 키즈 화면(만 13세 이하 회원) — 메시지 · 복싱파트너 신청을 뺀다. 아이가 어른 회원과 바로 대화하거나 짝이 되지 않게 (문서 89 · 2026-12-15 검수)
+  const kids = useKidsMode();
+  const noDm = !!hideMessageButton || kids.on;
   // 메시지 — 같은 지점(본사는 전 지점)·차단 아님 등 서버가 열 수 있다고 할 때만 버튼을 보인다
-  const { data: dm } = useDmPeer(userId, open && !hideMessageButton && !!data && !data.is_me);
-  const showDm = !hideMessageButton && !!data && !data.is_me && !!dm?.can_open;
+  const { data: dm } = useDmPeer(userId, open && !noDm && !!data && !data.is_me);
+  const showDm = !noDm && !!data && !data.is_me && !!dm?.can_open;
   const openDm = () => {
     if (!data || !dm) return;
     onClose();
@@ -123,7 +127,7 @@ const MemberLicenseSheet = ({ userId, onClose, extraAction, hideMessageButton }:
   const sentPending = !!data && !!cm?.pending_sent?.some((p) => p.receiver_user_id === data.user_id);
   const receivedPending = data ? cm?.pending_received?.find((p) => p.requester_user_id === data.user_id) : undefined;
   const showPair =
-    !!data && !data.is_me && data.like_reason !== "target_not_member" && data.like_reason !== "target_staff" && (isMyPartner || !!receivedPending || (sameBranch && !partnersFull));
+    !kids.on && !!data && !data.is_me && data.like_reason !== "target_not_member" && data.like_reason !== "target_staff" && (isMyPartner || !!receivedPending || (sameBranch && !partnersFull));
   const onPair = async () => {
     if (!data) return;
     try {

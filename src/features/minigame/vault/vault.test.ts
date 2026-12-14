@@ -301,6 +301,55 @@ describe("진행(reducer)", () => {
     expect(starsOf({ ...s, phase: "escaped" })).toBe(1);
   });
 
+  it("벌칙 운동 · 힌트 중에 시간이 넘쳐도 연장 미션이 끝나면 2분이 온전히 남는다 · 연장이 연달아 나오지 않음", () => {
+    let s = run(begin({ minutes: 8 }), { type: "enter" });
+    for (let t = 0; t <= 470_000; t += 1000) s = run(s, { type: "tick", now: t }); // 7:50
+    const lock = s.mission!.rooms[0].lock;
+    const wrong = lock.answer.map((d) => String((Number(d) + 1) % 10));
+    wrong.forEach((d, i) => (s = run(s, { type: "wheel", index: i, delta: Number(d) - Number(s.input[i]) })));
+    s = run(s, { type: "submit", now: 470_000 }, { type: "alarmDone" });
+    // 벌칙 3분 — 그동안 시계는 흐른다(빨리 할수록 시간이 남는 규칙 그대로)
+    for (let t = 471_000; t <= 650_000; t += 1000) s = run(s, { type: "tick", now: t });
+    expect(s.phase).toBe("exercise");
+    s = run(s, { type: "exerciseDone", now: 650_000 }, { type: "hintSeen" }, { type: "tick", now: 650_250 });
+    expect(s.phase).toBe("timeup");
+    expect(remainingMs(s)).toBe(0); // 넘친 몫은 봐줬다
+    s = run(s, { type: "exerciseDone", now: 700_000 });
+    expect(s.phase).toBe("solve");
+    expect(remainingMs(s)).toBe(120_000); // 「끝내면 2분 더」 그대로
+    s = run(s, { type: "tick", now: 701_000 });
+    expect(s.phase).toBe("solve"); // 연장이 바로 또 나오지 않는다
+    expect(remainingMs(s)).toBe(119_000);
+  });
+
+  it("일시정지 중엔 키보드로 들어온 답 · 열기를 받지 않는다 · 탈출 뒤 다시 시작해도 시계가 돌지 않는다", () => {
+    let s = run(begin(), { type: "enter" }, { type: "pause", now: 1000 });
+    const before = s.input;
+    s = run(s, { type: "wheel", index: 0, delta: 1 }, { type: "submit", now: 2000 });
+    expect(s.input).toEqual(before);
+    expect(s.phase).toBe("solve");
+    // 마지막 금고까지 열고(일시정지 없이) 탈출 → 멈춤 상태에서 다시 시작
+    let e = begin();
+    for (let i = 0; i < e.mission!.rooms.length; i++) e = run(enterAndAnswer(e, 1000 + i), { type: "next" });
+    e = enterAndAnswer(e, 9000);
+    expect(e.phase).toBe("escaped");
+    e = run({ ...e, paused: true }, { type: "resume", now: 9500 });
+    expect(e.running).toBe(false);
+  });
+
+  it("새 자물쇠는 흔들림 없이 시작", () => {
+    let s = run(begin(), { type: "enter" });
+    const lock = s.mission!.rooms[0].lock;
+    const wrong = lock.answer.map((d) => String((Number(d) + 1) % 10));
+    wrong.forEach((d, i) => (s = run(s, { type: "wheel", index: i, delta: Number(d) - Number(s.input[i]) })));
+    s = run(s, { type: "submit", now: 1000 });
+    expect(s.shake).toBe(1);
+    s = run(s, { type: "skip", now: 2000 }); // alarm 에서는 무시
+    s = run(s, { type: "alarmDone" }, { type: "exerciseDone", now: 3000 }, { type: "hintSeen" }, { type: "skip", now: 4000 }, { type: "next" });
+    expect(s.room).toBe(1);
+    expect(s.shake).toBe(0);
+  });
+
   it("일시정지 · 물 마시기는 시계를 멈춘다 · 정답 보기 · 건너뛰기는 기록에 남는다", () => {
     let s = run(begin(), { type: "enter" }, { type: "tick", now: 10_000 });
     const t0 = s.elapsedMs;

@@ -25,6 +25,7 @@ import CharacterSprite from "@/components/CharacterSprite";
 import { useMemberCharacterAssignment } from "@/hooks/useCharacterData";
 import { ArrowLeft, MapPin, Calendar, ChevronRight, KeyRound, Award, Palette, Banknote, Sparkles, Clock, Receipt, PenLine } from "lucide-react";
 import { isManagerRole } from "@/lib/rankLabels";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { isStaffProfile, staffChampionLine, staffDisplayName } from "@/lib/staffDisplay";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useBadges, useMyBadges, useXpLogs } from "@/hooks/useQuestData";
@@ -50,6 +51,8 @@ import {
 const MyPage = () => {
   const navigate = useNavigate();
   const { user, profile, progress, role, refreshProfile } = useAuth();
+  // 👦 키즈 화면 — 수강권(결제는 보호자 계정) · 설문 줄을 뺀다 (문서 89 · 2026-12-15 검수)
+  const kids = useKidsMode();
   const { data: xpLogs } = useXpLogs(30);
   const { data: allBadges, isLoading: badgesLoading } = useBadges();
   const { data: myBadges } = useMyBadges();
@@ -537,6 +540,7 @@ const MyPage = () => {
               보상(/rewards) + 튜토리얼 다시 시작 유지.
               수강권: 하단 탭에서 빠지면서 (2026-10-10 탭 4개) 내정보가 공식 진입점 — 맨 위 줄. */}
           <div className="rounded-2xl border border-border bg-card shadow-elev-1">
+            {!kids.on && (
             <button onClick={() => navigate("/membership")} className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50">
               <div className="flex items-center gap-3">
                 <span className="text-muted-foreground">🎟️</span>
@@ -544,6 +548,7 @@ const MyPage = () => {
               </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
+            )}
             {/* 응원함 — 누가 어떤 응원을 보냈는지 · 고마워요 153 (2026-10-16) · 내가 보낸 응원 칸 (2026-10-28 회원 제안) */}
             <button onClick={() => setShowCheers(true)} className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50">
               <div className="flex items-center gap-3">
@@ -615,6 +620,7 @@ const MyPage = () => {
                 aria-label="응원 · 153 · 댓글 알림 받기"
               />
             </label>
+            {!kids.on && (
             <button onClick={() => navigate("/survey")} className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50">
               <div className="flex items-center gap-3">
                 <span className="text-muted-foreground">⭐</span>
@@ -622,6 +628,7 @@ const MyPage = () => {
               </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
+            )}
             <button onClick={() => navigate("/feedback")} className="flex w-full items-center justify-between border-b border-border px-4 py-4 active:bg-secondary/50">
               <div className="flex items-center gap-3">
                 <span className="text-muted-foreground">📮</span>

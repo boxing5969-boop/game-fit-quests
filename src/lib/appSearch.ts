@@ -15,6 +15,7 @@
  */
 import type { MenuGlyphName } from "@/components/icons/menuGlyphs";
 import { toGlobalLevel } from "@/lib/rankLabels";
+import { kidsHidesMenu } from "@/lib/kids153";
 
 export type SearchGroup = "feature" | "video" | "lesson";
 
@@ -208,9 +209,13 @@ export interface SearchViewer {
   market?: boolean;
   /** 전체관리자(super_admin) — 안 넘기면 아닌 것으로 */
   superAdmin?: boolean;
+  /** 👦 키즈 화면 — 숨긴 칸(kidsHidesMenu)은 빼고 */
+  kids?: boolean;
 }
 
 export const visibleFor = (e: SearchEntry, v: SearchViewer): boolean =>
+  // 👦 키즈 화면 — 전체 메뉴에서 숨긴 주소는 검색에도 안 나온다 (문서 89 · 2026-12-15 검수)
+  !(v.kids && e.action.kind === "route" && kidsHidesMenu(e.action.to)) &&
   (!e.staffOnly || v.staff) &&
   (!e.superAdminOnly || v.superAdmin === true) &&
   (e.requires !== "diet" || v.diet) &&

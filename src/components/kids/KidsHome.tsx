@@ -1,7 +1,8 @@
 /**
  * 👦 키즈 홈 — 내 카드 바로 아래 「오늘의 미션 스티커」 + 큰 타일 (2026-12-14 · 문서 89).
  * 스티커는 이 기기에 남는다(1차 · DB 변경 없음): 출석은 서버 출석(오늘 왔는지)으로, 금고 탈출은 이 기기 탈출 기록으로 저절로 붙고,
- * 「엄마 · 아빠에게 보여 주기」만 아이가 누른다. 세 개를 다 모은 날은 이번 주 줄에 금별.
+ * 저절로 안 붙었으면 아이가 눌러 붙인다(칠금처럼 출석이 앱에 안 들어오는 지점 · 수업 태블릿에서 깬 금고 — 2026-12-15 검수).
+ * 「엄마 · 아빠에게 보여 주기」는 늘 아이가 누른다. 세 개를 다 모은 날은 이번 주 줄에 금별(하나를 떼면 다시 빈칸).
  */
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -37,24 +38,27 @@ const KidsHome = ({ uid, name, checkedIn, demo = false, onStopPreview }: Props) 
   const today = kstDate();
   const [book, setBook] = useState<StickerBook>(() => (demo ? {} : readStickers(uid)));
   const vaultToday = useMemo(() => todayEscapes(loadHistory()) > 0, []);
+  // 저절로 받은 스티커(서버 출석 · 이 폰 탈출) — 이건 뗄 수 없다
+  const autoDone: Record<KidsMissionId, boolean> = { checkin: checkedIn, vault: vaultToday, show: false };
   const done: Record<KidsMissionId, boolean> = {
-    checkin: checkedIn,
-    vault: vaultToday,
+    checkin: autoDone.checkin || !!book[today]?.checkin,
+    vault: autoDone.vault || !!book[today]?.vault,
     show: !!book[today]?.show,
   };
   const count = KIDS_MISSIONS.filter((m) => done[m.id]).length;
   const allDone = count === KIDS_MISSIONS.length;
 
-  // 세 개 다 모은 날 — 이번 주 줄에 남긴다
+  // 오늘 다 모았는지를 이번 주 줄에 남긴다 — 하나를 떼면 다시 지운다
   useEffect(() => {
-    if (!allDone || book[today]?.full || demo) return;
-    const next = { ...book, [today]: { ...book[today], full: true } };
+    if (demo || allDone === !!book[today]?.full) return;
+    const next = { ...book, [today]: { ...book[today], full: allDone } };
     setBook(next);
     saveStickers(uid, next);
   }, [allDone, book, today, uid, demo]);
 
-  const toggleShow = () => {
-    const next = { ...book, [today]: { ...book[today], show: !book[today]?.show } };
+  const toggle = (id: KidsMissionId) => {
+    const day = book[today] ?? {};
+    const next = { ...book, [today]: { ...day, [id]: !day[id] } };
     setBook(next);
     if (!demo) saveStickers(uid, next);
   };
@@ -101,14 +105,14 @@ const KidsHome = ({ uid, name, checkedIn, demo = false, onStopPreview }: Props) 
         <ul className="mt-3 space-y-2">
           {KIDS_MISSIONS.map((m) => {
             const ok = done[m.id];
-            const onClick = m.auto ? (m.path && !ok ? () => navigate(m.path!) : undefined) : toggleShow;
+            const onClick = autoDone[m.id] ? undefined : () => toggle(m.id);
             return (
               <li key={m.id}>
                 <button
                   type="button"
                   onClick={onClick}
                   disabled={!onClick}
-                  aria-pressed={m.auto ? undefined : ok}
+                  aria-pressed={autoDone[m.id] ? undefined : ok}
                   className={cn(
                     "flex min-h-16 w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-transform",
                     ok ? "bg-reward/10" : "bg-muted/60",
@@ -128,7 +132,6 @@ const KidsHome = ({ uid, name, checkedIn, demo = false, onStopPreview }: Props) 
                     <span className="block text-body font-extrabold text-foreground">{m.label}</span>
                     <span className="block text-label text-muted-foreground">{ok ? "스티커 받았어요!" : m.sub}</span>
                   </span>
-                  {m.path && !ok && <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />}
                 </button>
               </li>
             );
@@ -144,7 +147,7 @@ const KidsHome = ({ uid, name, checkedIn, demo = false, onStopPreview }: Props) 
         {/* 이번 주 */}
         <div className="mt-3 grid grid-cols-7 gap-1.5" aria-label="이번 주 스티커">
           {week.map((d, i) => {
-            const full = !!book[d]?.full || (d === today && allDone);
+            const full = d === today ? allDone : !!book[d]?.full;
             const isToday = d === today;
             return (
               <div key={d} className="flex flex-col items-center gap-1">

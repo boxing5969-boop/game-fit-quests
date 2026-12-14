@@ -845,7 +845,8 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
             hero: () => renderHero(),
             todayAction: () => renderTodayAction(),
             osamiNote: () => (homeWidgets.osamiNote ? <OsamiHomeNote /> : null),
-            rankingPreview: () => renderRankingPreview(),
+            // 키즈 화면은 첫 화면처럼 순위 미리보기를 뺀다 (문서 89 · 2026-12-15 검수)
+            rankingPreview: () => (kids.on ? null : renderRankingPreview()),
             // primary 슬롯에 안 들어가는 ID 들 (HomeMoreSection 안에서 별도 렌더)
             quickAccess: () => null,
             masterTrack: () => null,

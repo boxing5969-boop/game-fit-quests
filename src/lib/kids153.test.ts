@@ -9,6 +9,7 @@ import {
   kidsAgeOf,
   kidsEligible,
   kidsGreeting,
+  kidsHidesMenu,
   kidsModeOn,
   kstDate,
   readKidsPref,
@@ -34,6 +35,27 @@ describe("만 나이", () => {
     expect(kidsAgeOf("1899-01-01", NOW)).toBeNull();
     // 한국 시간 자정 넘어가는 순간(UTC 15:00 = KST 다음 날 0시)
     expect(kidsAgeOf("2013-12-15", Date.parse("2026-12-14T15:00:00Z"))).toBe(13);
+  });
+  it("가입 칸이 형식을 검사하지 않아 들어올 수 있는 모양도 읽는다(서버 _birth_mmdd 와 같은 폭)", () => {
+    expect(kidsAgeOf("2013.12.14", NOW)).toBe(13);
+    expect(kidsAgeOf("2013/12/15", NOW)).toBe(12);
+    expect(kidsAgeOf("2013. 12. 14.", NOW)).toBe(13);
+    expect(kidsAgeOf("2013-1-5", NOW)).toBe(13);
+    expect(kidsAgeOf("2013 1 5", NOW)).toBe(13);
+    expect(kidsAgeOf("2013-12-15T00:00:00", NOW)).toBe(12);
+    expect(kidsAgeOf("20131214 00:00:00", NOW)).toBe(13);
+    expect(kidsAgeOf("131214", NOW)).toBe(13); // YYMMDD — 올해 끝 두 자리 이하면 2000년대
+    expect(kidsAgeOf("991231", NOW)).toBe(26);
+    expect(kidsAgeOf("2013-12", NOW)).toBeNull();
+    expect(kidsAgeOf("13-12-14", NOW)).toBeNull();
+    expect(kidsAgeOf("2013.13.01", NOW)).toBeNull();
+  });
+  it("5세 미만으로 계산되면 생년 입력 실수로 보고 키즈 아님", () => {
+    const base = { staff: false, guardianOnly: false };
+    expect(kidsEligible({ ...base, age: 3 })).toBe(false);
+    expect(kidsEligible({ ...base, age: 4 })).toBe(false);
+    expect(kidsEligible({ ...base, age: 5 })).toBe(true);
+    expect(kidsModeOn({ ...base, age: 2, pref: null, force: null })).toBe(false);
   });
 });
 
@@ -109,6 +131,20 @@ describe("메뉴 · 타일 · 날짜", () => {
     expect(flat).toContain("/kids/vault");
     expect(flat).not.toContain("/messages");
     expect(flat).not.toContain("/diet");
+  });
+  it("숨김은 그 주소와 아래 주소까지(검색 · 알림 링크도) · 쿼리를 정해 둔 칸은 정확히 같을 때만", () => {
+    expect(kidsHidesMenu("/messages")).toBe(true);
+    expect(kidsHidesMenu("/messages/abc")).toBe(true);
+    expect(kidsHidesMenu("/messages/to/u1")).toBe(true);
+    expect(kidsHidesMenu("/myboxer/community?received=1")).toBe(true);
+    expect(kidsHidesMenu("/membership?tab=pt")).toBe(true);
+    expect(kidsHidesMenu("/membership-plans")).toBe(true);
+    expect(kidsHidesMenu("/missions?selfrec=live")).toBe(true);
+    expect(kidsHidesMenu("/missions")).toBe(false);
+    expect(kidsHidesMenu("/missions?timer=1")).toBe(false);
+    expect(kidsHidesMenu("/myboxer")).toBe(false);
+    expect(kidsHidesMenu("/dietary")).toBe(false);
+    for (const t of KIDS_TILES) expect(kidsHidesMenu(t.path)).toBe(false); // 키즈 타일은 하나도 안 가려진다
   });
   it("키즈 타일 9개(넓은 첫 칸 + 2열 8칸) · 금고 탈출이 첫 칸 · 미션 3개", () => {
     expect(KIDS_TILES).toHaveLength(9);

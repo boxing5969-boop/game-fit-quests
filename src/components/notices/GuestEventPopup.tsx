@@ -15,6 +15,7 @@ import { useSearchParams } from "react-router-dom";
 import { CalendarDays, Check, Medal, Trophy } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOnboardingState } from "@/hooks/useOnboardingState";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { leaveApp } from "@/lib/docCache";
 import { GUEST_EVENTS } from "@/data/guestEvents";
@@ -58,12 +59,14 @@ const GuestEventPopup = () => {
   const preview = params.get("eventpop") === "1";
   const userId = user?.id ?? null;
   const branch = profile?.branch_name ?? null;
+  // 👦 키즈 화면(만 13세 이하) — 참가비가 있는 대회 신청(kind 'entry')은 띄우지 않는다. 신청 · 결제는 보호자 몫 (문서 89 · 2026-12-15 검수)
+  const kidsOn = useKidsMode().on;
 
   // 지금 맞는 행사 모두(미리 보기는 끝나지 않은 행사 모두) — 하나씩 차례로 띄운다
-  const events: GuestEvent[] = useMemo(
-    () => (preview ? GUEST_EVENTS.filter((e) => Date.now() < Date.parse(e.showUntil)) : guestEventsFor(branch)),
-    [preview, branch],
-  );
+  const events: GuestEvent[] = useMemo(() => {
+    const list = preview ? GUEST_EVENTS.filter((e) => Date.now() < Date.parse(e.showUntil)) : guestEventsFor(branch);
+    return kidsOn ? list.filter((e) => e.kind !== "entry") : list;
+  }, [preview, branch, kidsOn]);
   const [ev, setEv] = useState<GuestEvent | null>(null);
   const [turn, setTurn] = useState(0);
   const shownRef = useRef(new Set<string>());
