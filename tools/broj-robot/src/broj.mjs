@@ -300,6 +300,24 @@ export class Broj {
     return t;
   }
 
+  /** 결제 창의 펼침 목록 — 이름표(결제채널 · 카드사 · 할부개월) 다음 칸을 눌러 열고 value 를 누른다. 이미 그 값이면 그대로 */
+  async pickFromList(scope, label, value, where) {
+    const tag = scope.getByText(label, { exact: true }).first();
+    if (!(await tag.count())) throw new BrojError(where, `결제 창에 ${label} 칸이 없음`);
+    // 결제채널 이름표 바로 뒤에는 「단일 · 다중」 단추가 있다 — 건너뛴다(12/15 시험)
+    const opener = tag.locator("xpath=following::*[normalize-space(text())!='' and normalize-space(text())!='단일' and normalize-space(text())!='다중'][1]");
+    const now = ((await opener.first().innerText().catch(() => "")) || "").trim();
+    if (now === value) return;
+    await opener.first().click();
+    await sleep(500);
+    const opt = this.page.getByText(value, { exact: true }).last();
+    if (!(await opt.isVisible().catch(() => false))) throw new BrojError(where, `${label} 목록에 ${value} 가 없음`);
+    await opt.click();
+    await sleep(400);
+    const after = ((await opener.first().innerText().catch(() => "")) || "").trim();
+    if (after !== value) throw new BrojError(where, `${label} 이 ${value} 로 안 바뀜(${after})`);
+  }
+
   /** 결제 창 — dryRun 이면 창만 열어 화면을 남기고 닫는다(결제하지 않음) */
   async pay(job, { dryRun = false } = {}) {
     const where = "결제";
@@ -308,35 +326,31 @@ export class Broj {
     await sleep(1000);
     const dlg = this.page.getByRole("dialog").last();
     const scope = (await dlg.count()) ? dlg : this.page;
-    if (dryRun) {
-      await this.shot(`결제창-${job.kind}`);
-      await this.page.keyboard.press("Escape").catch(() => {});
-      return { dry: true };
-    }
     if (job.payDay) {
       await this.press(this.button(scope, "변경"), "변경", where);
       const dateIn = scope.getByLabel(/결제일/).or(scope.locator("input")).first(); // 확인: 결제일 칸
       await this.pickDate(scope, dateIn, job.payDay, where);
     }
     await scope.getByText("단일", { exact: true }).first().click().catch(() => {});
-    const method = scope.getByText(job.method, { exact: true }).first();
-    if (!(await method.count())) throw new BrojError(where, `결제 창에 ${job.method} 칸이 없음`);
-    await method.click();
+    // 결제채널 · 카드사는 select 가 아니라 누르면 펼쳐지는 목록(12/15 시험) — 이름표 다음의 지금 값을 눌러 열고 이름을 누른다
+    await this.pickFromList(scope, "결제채널", job.method, where);
     if (job.method === "카드") {
-      await scope.getByText("일시불", { exact: true }).first().click().catch(() => {});
-      const sel = scope.getByLabel(/카드사/).first();
-      if (await sel.count()) {
-        await sel.selectOption({ label: job.card }).catch(async () => { await sel.click(); await scope.getByText(job.card, { exact: true }).first().click(); });
-      } else {
-        await scope.getByText(job.card, { exact: true }).first().click();
-      }
-      await scope.getByPlaceholder(/승인번호/).or(scope.getByLabel(/승인번호/)).first().fill(String(job.appr ?? ""));
+      await this.pickFromList(scope, "할부개월", "일시불", where).catch(() => {});
+      await this.pickFromList(scope, "카드사", job.card, where);
+      await scope.getByPlaceholder("승인번호 입력").or(scope.getByPlaceholder(/승인번호/)).first().fill(String(job.appr ?? ""));
     } else if (job.method === "계좌이체") {
       const payer = scope.getByPlaceholder(/입금자/).or(scope.getByLabel(/입금자/)).first();
       if (await payer.count()) await payer.fill("생활건강체육진흥회");
     }
     await scope.getByPlaceholder(/메모/).or(scope.getByLabel(/메모/)).or(scope.locator("textarea")).first().fill(job.memo);
-    const total = amountAfter(await scope.innerText(), "총 결제금액");
+    if (dryRun) {
+      const t = amountAfter(await (scope === this.page ? this.bodyText() : scope.innerText()), "총 결제금액");
+      await this.shot(`결제창-${job.kind}`);
+      if (t !== Number(job.total)) throw new BrojError(where, `총 결제금액 ${t} ≠ ${job.total}`);
+      await this.page.keyboard.press("Escape").catch(() => {});
+      return { dry: true };
+    }
+    const total = amountAfter(await (scope === this.page ? this.bodyText() : scope.innerText()), "총 결제금액");
     if (total !== Number(job.total)) throw new BrojError(where, `총 결제금액 ${total} ≠ ${job.total}`);
     await this.press(this.button(scope, "계약서 미작성"), "계약서 미작성", where);
     await this.page.getByText("결제가 완료되었습니다", { exact: false }).waitFor({ timeout: 20000 });
