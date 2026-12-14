@@ -27,7 +27,7 @@ export function keypadKeys(amount) {
   const head = s.replace(/0+$/, "");
   let zeros = s.length - head.length;
   const keys = head.split("");
-  while (zeros >= 3) { keys.push("000"); zeros -= 3; }
+  // 브로제이 할인 숫자판은 1~9 · 00 · 0 · ← (「000」 단추 없음 — 12/15 시험)
   while (zeros >= 2) { keys.push("00"); zeros -= 2; }
   while (zeros >= 1) { keys.push("0"); zeros -= 1; }
   return keys;

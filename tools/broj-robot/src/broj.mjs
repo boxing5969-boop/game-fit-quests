@@ -158,14 +158,42 @@ export class Broj {
     await sleep(800);
     await this.press(this.button(this.page, "상품구매"), "상품구매", where);
     await sleep(1500);
+    await this.closeGuide();
     const text = await this.bodyText();
     if (!text.includes(last4(phone))) throw new BrojError(where, "판매 창 고객 번호가 안 맞음");
   }
 
+  /** 브로제이 「현장판매 Guide Book」 안내 창 — 새 브라우저 프로필에서 판매 창을 처음 열면 상품 카드를 덮는다(12/15 시험). 있으면 「가이드 닫기」 */
+  async closeGuide() {
+    for (let i = 0; i < 3; i += 1) {
+      const close = this.page.getByText("가이드 닫기", { exact: true }).first();
+      if (!(await close.isVisible().catch(() => false))) return;
+      await close.click().catch(() => {});
+      await sleep(500);
+    }
+  }
+
   async addLine(line) {
-    const card = this.page.getByText(line.product, { exact: true }).first();
-    if (!(await card.count())) throw new BrojError("상품 담기", `상품 카드 없음: ${line.product}`);
-    await card.click();
+    await this.closeGuide();
+    // 판매 창 「상품명 입력」으로 좁힌다 — 같은 이름이 판매 창 뒤 고객 목록 줄(멤버십 예정 칸)에도 있어서
+    // 첫 번째 글자를 누르면 가려진 뒤쪽을 눌러 막힌다(12/15 시험). 실제로 눌리는(trial) 카드만 누른다.
+    const search = this.page.getByPlaceholder("상품명 입력").first();
+    if (await search.isVisible().catch(() => false)) {
+      await search.fill(line.product);
+      await sleep(800);
+    }
+    const hits = this.page.getByText(line.product, { exact: true });
+    const n = await hits.count();
+    if (!n) throw new BrojError("상품 담기", `상품 카드 없음: ${line.product}`);
+    let clicked = false;
+    for (let i = n - 1; i >= 0 && !clicked; i -= 1) {
+      const h = hits.nth(i);
+      if (!(await h.isVisible().catch(() => false))) continue;
+      const ok = await h.click({ trial: true, timeout: 1500 }).then(() => true, () => false);
+      if (ok) { await h.click(); clicked = true; }
+    }
+    if (!clicked) throw new BrojError("상품 담기", `상품 카드를 누를 수 없음: ${line.product}`);
+    if (await search.isVisible().catch(() => false)) await search.fill("").catch(() => {});
     await sleep(500);
   }
 
@@ -201,8 +229,10 @@ export class Broj {
     const where = `옵션 변경(${line.product})`;
     await this.press(this.page.getByRole("button", { name: "옵션 변경" }).or(this.page.getByText("옵션 변경", { exact: true })).nth(idx), "옵션 변경", where);
     await sleep(600);
+    // 옵션 변경 창은 role=dialog 가 아니다(12/15 시험) — 「이용일」 · 「변경 완료」 · 「취소」가 다 든 가장 안쪽 칸
     const dlg = this.page.getByRole("dialog").last();
-    const scope = (await dlg.count()) ? dlg : this.page;
+    const box = this.page.locator("div").filter({ hasText: "이용일" }).filter({ hasText: "변경 완료" }).filter({ hasText: "결제담당자" }).last();
+    const scope = (await dlg.count()) ? dlg : (await box.count()) ? box : this.page;
     // 수량 N = N개월(custom 줄 · 확인: 수량 + 단추)
     if (line.custom && Number(line.app_months) > 1) {
       const plus = scope.getByRole("button", { name: "+" }).or(scope.getByText("+", { exact: true })).first();
@@ -220,9 +250,12 @@ export class Broj {
       }
     }
     if (Number(line.discount) > 0) {
-      await scope.getByPlaceholder("금액을 입력해 주세요").click();
-      await sleep(400);
-      const pad = this.page.getByRole("dialog").last();
+      // 할인 칸은 input 이 아니라 「금액을 입력해 주세요」 단추(placeholder 「금액을 입력해 주세요」인 input 은 정가 칸 — 12/15 시험)
+      await scope.getByRole("button", { name: "금액을 입력해 주세요", exact: true }).or(scope.getByText("금액을 입력해 주세요", { exact: true })).last().click();
+      await sleep(600);
+      const padDlg = this.page.getByRole("dialog").last();
+      const padBox = this.page.locator("div").filter({ hasText: "할인 적용" }).filter({ hasText: "최종 결제금액" }).filter({ hasText: "적용하기" }).last();
+      const pad = (await padDlg.count()) ? padDlg : padBox;
       for (const k of keypadKeys(line.discount)) {
         await pad.getByRole("button", { name: k, exact: true }).or(pad.getByText(k, { exact: true })).first().click();
         await sleep(120);
@@ -270,7 +303,8 @@ export class Broj {
   /** 결제 창 — dryRun 이면 창만 열어 화면을 남기고 닫는다(결제하지 않음) */
   async pay(job, { dryRun = false } = {}) {
     const where = "결제";
-    await this.press(this.button(this.page, "결제하기"), "결제하기", where);
+    // 단추 글은 「₩162,000 결제하기」 — 금액이 앞에 붙는다(12/15 시험)
+    await this.press(this.page.getByRole("button", { name: /결제하기$/ }).or(this.page.getByText(/결제하기$/)).last(), "결제하기", where);
     await sleep(1000);
     const dlg = this.page.getByRole("dialog").last();
     const scope = (await dlg.count()) ? dlg : this.page;

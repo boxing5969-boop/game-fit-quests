@@ -16,9 +16,9 @@ test("카드사 이름", () => {
 });
 
 test("할인 키패드 — 지시문 예와 같은 금액", () => {
-  assert.deepEqual(keypadKeys(378000), ["3", "7", "8", "000"]);
-  assert.deepEqual(keypadKeys(18000), ["1", "8", "000"]);
-  assert.deepEqual(keypadKeys(2000), ["2", "000"]);
+  assert.deepEqual(keypadKeys(378000), ["3", "7", "8", "00", "0"]);
+  assert.deepEqual(keypadKeys(18000), ["1", "8", "00", "0"]);
+  assert.deepEqual(keypadKeys(2000), ["2", "00", "0"]);
   assert.deepEqual(keypadKeys(1500), ["1", "5", "00"]);
   assert.deepEqual(keypadKeys(0), []);
 });
