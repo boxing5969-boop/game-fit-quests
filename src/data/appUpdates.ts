@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261214-kids-vault",
+    date: "2026-12-14",
+    title: "키즈 화면과 금고 탈출 게임이 생겼어요",
+    lines: [
+      "만 13세 이하 회원은 홈이 키즈 화면으로 · 오늘의 미션 스티커 · 큰 타일",
+      "금고 탈출: 자물쇠를 풀어 트로피를 되찾아요 · 틀리면 다 같이 벌칙 운동",
+      "복싱 트레이닝 · 전체 메뉴 훈련 도구에서 열어요 · 키즈 화면은 설정에서 끄기",
+    ],
+    link: { to: "/kids/vault", label: "금고 탈출 열기" },
+  },
+  {
     id: "20261212-winback21",
     date: "2026-12-12",
     title: "출석이 적었던 회원에게 21일 건강습관 수강권을 선물해요",
