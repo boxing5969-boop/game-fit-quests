@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   amountAfter, cardName, datesIn, doneNote, existingCoverage, finishCounts, isForbiddenButton, isIdle,
-  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, phoneTail8, searchCount, splitPending,
+  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, phoneDashed, phoneDigits11, phoneTail8, searchCount, splitPending,
   summaryText, toSaleJob,
 } from "../src/plan.mjs";
 
@@ -36,6 +36,14 @@ test("이름 · 번호", () => {
   assert.equal(maskName(""), "회원");
   assert.equal(phoneTail8("01012345678"), "12345678");
   assert.equal(phoneTail8("010-1234-5678"), "12345678");
+  // 12/15 실제 신규 등록 창: 칸 글을 다 골라 11자리를 치면 010-1234-5678 — 프로그램은 11자리를 친다
+  assert.equal(phoneDigits11("010-1234-5678"), "01012345678");
+  assert.equal(phoneDigits11("01012345678"), "01012345678");
+  assert.equal(phoneDigits11("1012345678"), null);
+  assert.equal(phoneDigits11("02-123-4567"), null);
+  assert.equal(phoneDashed("01012345678"), "010-1234-5678");
+  assert.equal(phoneDashed(" 010 1234 5678 "), "010-1234-5678");
+  assert.equal(phoneDashed("0101234567"), null);
 });
 
 test("검색 수 · 금액 읽기", () => {

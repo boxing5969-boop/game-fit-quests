@@ -63,7 +63,19 @@ export function last4(phone) {
   return String(phone ?? "").replace(/\D/g, "").slice(-4);
 }
 
-/** 브로제이 전화번호 칸은 010- 이 이미 있다 → 뒤 8자리만 */
+/** 전화번호 11자리(숫자만) — 010 으로 시작하는 11자리가 아니면 null */
+export function phoneDigits11(phone) {
+  const d = String(phone ?? "").replace(/\D/g, "");
+  return /^010\d{8}$/.test(d) ? d : null;
+}
+
+/** 브로제이 전화번호 칸에 보이는 모양 — 010-1234-5678 (12/15 실제 화면: 칸 글을 다 골라 11자리를 치면 이렇게 바뀐다) */
+export function phoneDashed(phone) {
+  const d = phoneDigits11(phone);
+  return d ? `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}` : null;
+}
+
+/** 브로제이 전화번호 칸은 010- 이 이미 있다 → 뒤 8자리만 (예전 · 클로드 로봇 지시문 방식 — 프로그램은 phoneDigits11 을 쓴다) */
 export function phoneTail8(phone) {
   const d = String(phone ?? "").replace(/\D/g, "");
   return d.startsWith("010") ? d.slice(3) : d.slice(-8);

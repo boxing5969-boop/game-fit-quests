@@ -3,7 +3,7 @@
 // 「확인:」 주석 = 실제 화면을 아직 못 본 곳 → 월요일 --dry-run 시험에서 맞출 곳(README 「월요일 시험」).
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { addDays, amountAfter, holdAlreadyIn, isForbiddenButton, keypadKeys, last4, parseHoldProducts, phoneTail8, searchCount } from "./plan.mjs";
+import { addDays, amountAfter, holdAlreadyIn, isForbiddenButton, keypadKeys, last4, parseHoldProducts, phoneDashed, phoneDigits11, searchCount } from "./plan.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -120,28 +120,83 @@ export class Broj {
     return first || fallback || "";
   }
 
-  async registerCustomer(m, note) {
+  /**
+   * 브로제이 「신규 등록」 창 — role=dialog 가 아니다. 제목 「신규 등록」 · 이름 칸(placeholder 「홍길동」) · 「등록하기」 단추가
+   * 다 든 가장 안쪽 칸. (12/15 14:01 첫 실제 등록에서 「이름」 칸을 못 찾아 진흥회 2명이 failed → 크롬으로 실제 창을 열어 맞춤 · 저장 안 함)
+   */
+  registerForm() {
+    const p = this.page;
+    return p
+      .locator("div")
+      .filter({ has: p.getByText("신규 등록", { exact: true }) })
+      .filter({ has: p.getByPlaceholder("홍길동") })
+      .filter({ has: p.getByRole("button", { name: "등록하기", exact: true }) })
+      .last();
+  }
+
+  /**
+   * 새 고객 등록. dryRun 이면 칸을 다 채우고 맞는지 본 뒤 「등록하기」 대신 Escape(저장 안 함 — 12/15 Escape 로 닫히는 것 확인).
+   * 12/15 실제 창 모양: 이름 = 「홍길동」 칸 · 성별 = role=radio 단추(남성 · 여성, 남성이 기본) · 전화번호 = tel 칸(「010-」이 들어 있음 —
+   * 칸 글을 다 골라 11자리를 치면 010-0000-0000, 회원번호는 뒤 4자리로 저절로) · 생년월일 = 「YYYY-MM-DD」 · 방문경로 = 「선택안함」
+   * 펼침 목록(목록은 body 에 따로 붙고 맨 끝이 「기타」) · 특이사항 = input 「특이사항을 입력해 주세요」(textarea 아님) · 약관 = label 붙은 체크칸.
+   * 뒤 고객 목록에도 남성 · 여성 · 기타 · 선택 안함 글이 많다 → 칸은 모두 이 창 안에서만 찾는다.
+   */
+  async registerCustomer(m, note, { dryRun = false } = {}) {
     const where = "새 고객 등록";
     if (!m.gender) throw new BrojError(where, "성별 없음");
+    const digits = phoneDigits11(m.phone);
+    if (!digits) throw new BrojError(where, "전화번호가 010 11자리가 아님");
     await this.press(this.button(this.page, "고객 추가"), "고객 추가", where);
-    const dlg = this.page.getByRole("dialog").last(); // 확인: 신규 등록 창이 dialog 역할인지
-    const scope = (await dlg.count()) ? dlg : this.page;
-    await scope.getByLabel("이름").or(scope.getByPlaceholder(/이름/)).first().fill(m.name);
-    await scope.getByText(m.gender, { exact: true }).first().click();
-    // 전화번호 칸은 010- 이 이미 있어 뒤 8자리만(11자리를 치면 010-0101-… 로 틀어짐)
-    const tel = scope.getByLabel("전화번호").or(scope.locator("input[type=tel]")).first();
-    await tel.fill(phoneTail8(m.phone));
+    const form = this.registerForm();
+    await form.waitFor({ state: "visible" });
+    // 이름
+    const name = form.getByPlaceholder("홍길동");
+    await name.fill(m.name);
+    if ((await name.inputValue()) !== m.name) throw new BrojError(where, "이름 칸이 안 채워짐");
+    // 성별(남성이 기본이라 여성만 바뀌지만 둘 다 눌러 둔다)
+    const radio = form.getByRole("radio", { name: m.gender, exact: true });
+    await radio.click();
+    const checked = await radio.getAttribute("aria-checked").catch(() => null);
+    if (checked === "false") throw new BrojError(where, `성별 ${m.gender} 이 안 골라짐`);
+    // 전화번호 — 칸 글(「010-」)을 다 골라 11자리를 친다
+    const tel = form.locator('input[type=tel][placeholder="010-"]');
+    await tel.click();
+    await tel.selectText();
+    await tel.pressSequentially(digits, { delay: 40 });
+    const telNow = await tel.inputValue();
+    if (telNow !== phoneDashed(m.phone)) throw new BrojError(where, `전화번호 칸이 ${telNow} — 등록하지 않음`);
     if (m.birth) {
-      await scope.getByLabel("생년월일").or(scope.getByPlaceholder(/생년월일|YYYY/)).first().fill(String(m.birth)).catch(() => {
+      await form.getByPlaceholder("YYYY-MM-DD").fill(String(m.birth)).catch(() => {
         this.log("생년월일 칸을 못 채움(그대로 진행)");
       });
     }
-    await scope.getByText("기타", { exact: true }).first().click(); // 방문경로
-    await scope.getByLabel("특이사항").or(scope.locator("textarea")).first().fill(note);
+    // 방문경로 「기타」 — 이 창의 첫 「선택안함」(방문경로 · 그다음이 운동목적)을 눌러 펼치고, 「건물직원」 · 「기타」가 든 목록에서 「기타」
+    await form.getByText("선택안함", { exact: true }).first().click();
+    const list = this.page
+      .locator("div")
+      .filter({ has: this.page.getByText("건물직원", { exact: true }) })
+      .filter({ has: this.page.getByText("기타", { exact: true }) })
+      .last();
+    await list.getByText("기타", { exact: true }).click();
+    await sleep(300);
+    if (!(await form.getByText("기타", { exact: true }).count())) throw new BrojError(where, "방문경로 「기타」가 안 골라짐");
+    // 특이사항
+    await form.getByPlaceholder("특이사항을 입력해 주세요").fill(note);
     // 가입약관은 [필수] 두 줄만(전체동의 · [선택] 광고성 수신은 누르지 않는다 — 대표님 12/07 방식)
-    await scope.getByText("[필수] 개인정보 수집 및 이용에 동의합니다.", { exact: true }).click();
-    await scope.getByText("[필수] 서비스 이용약관에 동의합니다.", { exact: true }).click();
-    await this.press(this.button(scope, "등록하기"), "등록하기", where);
+    for (const t of ["[필수] 개인정보 수집 및 이용에 동의합니다.", "[필수] 서비스 이용약관에 동의합니다."]) {
+      const cb = form.getByLabel(t, { exact: true });
+      if (!(await cb.isChecked().catch(() => false))) await form.getByText(t, { exact: true }).click();
+      if (!(await cb.isChecked().catch(() => false))) throw new BrojError(where, `약관이 안 골라짐: ${t}`);
+    }
+    if (dryRun) {
+      await this.shot("시험-신규등록-채움");
+      await this.page.keyboard.press("Escape");
+      await sleep(600);
+      if (await form.isVisible().catch(() => false)) throw new BrojError(where, "시험: Escape 로 창이 안 닫힘");
+      this.log(`[시험] 신규 등록 창을 다 채워 봄(${m.gender} · 번호 ${telNow.slice(0, 4)}…${last4(m.phone)}) — 저장 안 하고 닫음`);
+      return null;
+    }
+    await this.press(form.getByRole("button", { name: "등록하기", exact: true }), "등록하기", where);
     await sleep(1500);
     const again = await this.searchCustomer(m.phone);
     if (again.count !== 1) throw new BrojError(where, `등록 뒤 검색 수 ${again.count}`);

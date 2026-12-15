@@ -313,10 +313,9 @@ async function saleOne(db, broj, job, res) {
         return;
       }
       if (DRY) {
-        log(`[시험] 새 고객 — 등록하지 않고 여기서 멈춤: ${who}`);
-        await broj.press(broj.button(broj.page, "고객 추가"), "고객 추가", "시험");
-        await broj.shot("신규등록창");
-        await broj.page.keyboard.press("Escape").catch(() => {});
+        // 시험: 신규 등록 창을 다 채워 보고 저장하지 않고 닫는다(12/15 — 이 창은 실제 등록 전에 시험한 적이 없어 첫 등록이 막혔다)
+        await broj.registerCustomer(job.member, job.customerNote, { dryRun: true });
+        log(`[시험] 새 고객 — 등록 창까지 맞음(저장 안 함): ${who}`);
         return;
       }
       found = await broj.registerCustomer(job.member, job.customerNote);
