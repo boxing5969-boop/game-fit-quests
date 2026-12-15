@@ -281,13 +281,17 @@ async function saleOne(db, broj, job, res) {
   let paid = false;
   try {
     log(`${tag} ${who} 시작 · ${job.lines.map((l) => l.product).join(" / ")} · ${won(job.total)}원`);
-    // 다시 시도면 매출내역에 같은 메모가 있는지 먼저(두 번 넣지 않기)
-    if (job.attempts >= 1 && (await broj.salesHistoryHas(job.member.phone, job.dupMemo))) {
-      await mark("done", `매출내역에 이미 있음(${job.dupMemo}) · 프로그램`);
-      res.skipped += 1;
-      return;
-    }
     let found = await broj.searchCustomer(job.member.phone);
+    // 다시 시도면 매출내역에 같은 메모가 있는지 먼저 본다(두 번 넣지 않기).
+    // 12/15: 브로제이에 그 번호 고객이 아직 없으면(앞 회차가 고객 등록 전에 막힘) 판매도 있을 수 없어서 매출내역은 보지 않는다.
+    if (job.attempts >= 1 && found.count >= 1) {
+      if (await broj.salesHistoryHas(job.member.phone, job.dupMemo)) {
+        await mark("done", `매출내역에 이미 있음(${job.dupMemo}) · 프로그램`);
+        res.skipped += 1;
+        return;
+      }
+      found = await broj.searchCustomer(job.member.phone); // 매출내역 화면으로 옮겨 갔으니 고객 화면을 다시 연다
+    }
     let isNew = false;
     if (found.count >= 2) {
       await mark("desk", `같은 번호 고객이 ${found.count}명`);

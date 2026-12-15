@@ -501,11 +501,25 @@ export class Broj {
     }
   }
 
+  /**
+   * 화면에 보이는 「고객명, 연락처 …」 검색칸 — 숨은 칸은 건너뛴다.
+   * 12/15 15:02 진흥회 2명 failed: /sales/history 의 첫 칸(「고객명, 연락처, 상품명 입력」)이 숨은 칸이라 fill 이 15초 멈춤 → 보이는 칸만 쓴다.
+   */
+  async visibleSearch(where, timeout = 8000) {
+    const box = this.page.locator('input[placeholder*="고객명, 연락처"]:visible').first();
+    try {
+      await box.waitFor({ state: "visible", timeout });
+    } catch {
+      throw new BrojError(where, "보이는 검색칸이 없음(「고객명, 연락처」 칸이 숨어 있음)");
+    }
+    return box;
+  }
+
   /** 매출내역에 같은 메모가 있나(다시 시도할 때 두 번 넣지 않게) */
   async salesHistoryHas(phone, needle) {
     await this.page.goto(`${this.base}/sales/history`, { waitUntil: "domcontentloaded" });
     await sleep(1500);
-    const box = this.page.getByPlaceholder(/고객명, 연락처/).first();
+    const box = await this.visibleSearch("매출내역 확인");
     await box.fill(String(phone));
     await box.press("Enter");
     await sleep(1800);
@@ -519,7 +533,7 @@ export class Broj {
     await sleep(1500);
     await this.page.getByText("주문내역", { exact: true }).first().click();
     await sleep(800);
-    const box = this.page.getByPlaceholder(/고객명, 연락처/).first();
+    const box = await this.visibleSearch(where);
     await box.fill(String(r.phone));
     await box.press("Enter");
     await sleep(1800);
