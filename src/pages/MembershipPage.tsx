@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import MembershipCard from "@/components/MembershipCard";
 import RenewalStoryCard from "@/components/attendance/RenewalStoryCard";
+import RenewalMileageLine from "@/components/membership/RenewalMileageLine";
 import { ptTicketView, rentalUseRows } from "@/lib/gymTicketInfo";
 import MembershipProducts from "@/components/MembershipProducts";
 import FaceEnrollCard from "@/components/face/FaceEnrollCard";
@@ -327,6 +328,8 @@ const MembershipPage = () => {
             <MembershipCard />
             {/* 나의 153 기록 — 수강권이 끝나 갈 때 지금까지 쌓은 출석 (이 화면이 결제 화면이라 버튼은 없다 · 2026-10-21) */}
             <RenewalStoryCard showCta={false} />
+            {/* 수강권 끝나기 3일 안 · 마일리지 1,000점 이상 — 결제 화면에 마일리지가 미리 들어가 있다는 한 줄 (선릉역점 · 문서 91) */}
+            <RenewalMileageLine />
           </>
         ) : (
           <div className="rounded-2xl border border-dashed border-border p-6 text-center">

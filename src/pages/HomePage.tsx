@@ -91,6 +91,7 @@ import HomePullToRefresh from "@/components/home/HomePullToRefresh";
 import { useTodayBirthdays } from "@/services/birthdayService";
 import HandWrapPracticeCard from "@/components/handwrap/HandWrapPracticeCard";
 import TitleMatchInvitePopup from "@/components/titlematch/TitleMatchInvitePopup";
+import RenewalNoticePopup from "@/components/membership/RenewalNoticePopup";
 import StoryRpgEntryCard from "@/components/story-rpg/StoryRpgEntryCard";
 import BoxerLicenseCard from "@/components/license/BoxerLicenseCard";
 import { getMasterLevelDefinition } from "@/data/masterTierData";
@@ -1018,6 +1019,9 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           · 2026-12-08 대회 참가 신청(NO KO NO WIN · 4개 지점 코치 · 회원 모두 · 신청 단추)도 같은 팝업 — 여럿이면 차례로
           · 🧥 플리스 집업 팝업(GoodsPopup)은 2026-12-02 대표님 「폴리스 집업 팝업은 이제 내리자」로 내림 — 홈 안내 카드는 그대로 */}
       <GuestEventPopup />
+
+      {/* 🗓 수강권 끝나기 3일 전 안내 — 선릉역점 · 딱 한 번(운동한 날 먼저 · 없으면 만료일) · 푸시 없음 (2026-12-15 대표님 「적용」 · 문서 91) */}
+      <RenewalNoticePopup />
 
       {/* ⏱ 「운동을 끝낼까요?」 — 보호자가 연결된 회원 · 미성년 회원, 출석 50분 뒤부터 (2026-11-23 대표님) */}
       <WorkoutFinishPrompt />

@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261215-renew-mileage",
+    date: "2026-12-15",
+    title: "수강권을 결제할 때 마일리지가 미리 들어가요",
+    lines: [
+      "쓸 수 있는 만큼 미리 들어가 있어요 · 쓰지 않으려면 「안 쓰기」",
+      "수강권이 끝나기 3일 전쯤 한 번, 모아 두신 마일리지와 연장하는 곳을 알려 드려요",
+    ],
+    link: { to: "/membership", label: "수강권 보기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261215-manual-book3",
     date: "2026-12-15",
     title: "매뉴얼 3권 「그랜드 슬램 오퍼 교과서」가 생겼어요",
