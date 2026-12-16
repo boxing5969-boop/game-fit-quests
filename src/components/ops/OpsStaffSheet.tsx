@@ -27,6 +27,7 @@ import {
 } from "@/lib/opsWork";
 import { useOpsCandidates, useOpsScheduleSave, useOpsStaffSave, type OpsStaffInput } from "@/services/opsService";
 import OpsContractPanel from "./OpsContractPanel";
+import OpsStaffBank from "./OpsStaffBank";
 import { DayRow, OpsButton, OpsChip, OpsLabel, OpsSheet, fmtDay, kstToday, opsInput } from "./OpsParts";
 
 interface Props {
@@ -416,6 +417,9 @@ const OpsStaffSheet = ({ open, onClose, branch, staff, rules, summary, canPay, o
               {isNew ? "근무자 추가" : "저장"}
             </OpsButton>
           </div>
+
+          {/* 계좌번호 — 대표님만(서버가 정함 · 2026-12-16) */}
+          {staff && <OpsStaffBank staffId={staff.id} staffName={staff.name} />}
         </>
       )}
     </OpsSheet>
