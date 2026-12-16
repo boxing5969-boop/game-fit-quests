@@ -94,6 +94,9 @@ describe("앱 현황 — 날짜", () => {
     expect(s({ auto: true, entry: holdEntry({ status: "failed", attempts: 3, entered_at: null }) })).toBe(false);
     expect(s({ auto: true, entry: holdEntry({ status: "desk", entered_at: null }) })).toBe(false);
     expect(s({ auto: false })).toBe(false);
+    // 회원이 고른 기간이 있으면 그 기간(12/16~)
+    expect(holdSpans([req({ status: "approved", processed_at: "2026-12-16T02:07:54Z", days: 7, start: "2026-12-20", end: "2026-12-26" })]).get("u1"))
+      .toEqual([{ start: "2026-12-20", end: "2026-12-26", at: "2026-12-16T02:07:54Z", pending: false }]);
   });
 
   it("지금 상태 한 줄", () => {
@@ -252,6 +255,19 @@ describe("앱 현황 — 신청 줄", () => {
     expect(r.now).toBe("수강권 ~27.3.15(89일 남음) · 홀딩 중 ~12/30 · 운동복 ~27.5.1");
     expect(r.days).toBe(15);
     expect(r.decided).toBe("approved");
+  });
+
+  it("회원이 고른 홀딩 기간(12/16~) — 희망 기간 · 지난 시작일은 승인하면 오늘부터 · 승인 뒤 그 기간", () => {
+    const wish = one(board({ requests: [req({ days: 7, start: "2026-12-20", end: "2026-12-26" })] }));
+    expect(wish.lines).toEqual(["희망 기간 12/20~12/26"]);
+    // 승인이 늦어 시작일이 지남(오늘 12/16)
+    const late = one(board({ requests: [req({ days: 7, start: "2026-12-15", end: "2026-12-21" })] }));
+    expect(late.lines).toEqual(["희망 기간 12/15~12/21", "시작일이 지나 승인하면 오늘부터 7일로 들어가요"]);
+    const done = one(board({
+      requests: [req({ status: "approved", processed_at: "2026-12-16T02:07:54Z", days: 7, start: "2026-12-20", end: "2026-12-26", auto: true, entry: holdEntry() })],
+    }));
+    expect(done.lines).toEqual(["홀딩 12/20~12/26"]);
+    expect(done.now).toBe("수강권 ~12/31(15일 남음) · 홀딩 예정 12/20~");
   });
 
   it("홀딩 자동 입력 전 승인 · 데스크 확인 홀딩", () => {

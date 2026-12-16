@@ -17,6 +17,7 @@ import {
   brojHoldKind,
   brojHoldRange,
   brojHoldView,
+  brojNoteText,
   brojRowView,
   type BrojAction,
   type BrojEntryFull,
@@ -73,6 +74,9 @@ export interface ActRequestRaw {
   type: string;
   kind: string | null;
   days: number | null;
+  /** 홀딩 기간(한국 날짜 · 둘 다 포함) — 회원이 고른 날(승인이 늦으면 승인한 날로 밀림 · 2026-12-16). 옛 신청은 없음 */
+  start?: string | null;
+  end?: string | null;
   /** pending · approved · rejected */
   status: string;
   created_at: string;
@@ -279,16 +283,16 @@ export interface HoldSpan {
 const holdPending = (r: ActRequestRaw): boolean =>
   !!(r.entry || r.auto) && (!r.entry || (r.entry.status === "failed" && (r.entry.attempts | 0) < 3));
 
-/** 승인된 홀딩 기간(회원마다) — 시작 = 승인한 날(브로제이 로봇과 같은 셈) */
+/** 승인된 홀딩 기간(회원마다) — 회원이 고른 기간(2026-12-16), 옛 신청은 승인한 날부터(브로제이 로봇과 같은 셈) */
 export function holdSpans(requests: readonly ActRequestRaw[]): Map<string, HoldSpan[]> {
   const out = new Map<string, HoldSpan[]>();
   for (const r of requests) {
     if (r.status !== "approved" || (r.type !== "hold" && r.type !== "postpone")) continue;
     if (!r.processed_at || !r.days || r.days < 1) continue;
-    const start = kstDay(r.processed_at);
+    const start = r.start ?? kstDay(r.processed_at);
     const list = out.get(r.user_id) ?? [];
     const at = r.entry?.status === "done" && r.entry.entered_at ? r.entry.entered_at : r.processed_at;
-    list.push({ start, end: addDays(start, r.days - 1), at, pending: holdPending(r) });
+    list.push({ start, end: r.end ?? addDays(start, r.days - 1), at, pending: holdPending(r) });
     out.set(r.user_id, list);
   }
   return out;
@@ -325,10 +329,8 @@ interface Ctx {
 }
 
 const short = (s: string | null | undefined) => (s ?? "").replace("153복싱짐 ", "");
-const clean = (s: string | null | undefined) => {
-  const t = (s ?? "").trim();
-  return t ? t : undefined;
-};
+/** 로봇 기록 글 — 사람이 읽을 한 줄(Playwright 시간 초과 → 「브로제이 화면에서 … 못 찾아 멈췄어요」 · brojNoteText) */
+const clean = brojNoteText;
 
 function who(ctx: Ctx, userId: string | null, fallbackName?: string | null, fallbackTail?: string | null) {
   const p = userId ? ctx.people[userId] : undefined;
@@ -525,9 +527,11 @@ export function requestRow(r: ActRequestRaw, ctx: Ctx): ActRow {
   let amount: number | null = null;
   if (isHold) {
     title = `${brojHoldKind({ type: r.type, kind: r.kind })} ${r.days ?? "-"}일`;
-    const start = approved && r.processed_at ? kstDay(r.processed_at) : null;
+    // 회원이 고른 기간(2026-12-16 · 승인이 늦으면 승인할 때 승인한 날로 밀려 저장) — 옛 신청은 승인한 날부터
+    const start = r.start ?? (approved && r.processed_at ? kstDay(r.processed_at) : null);
     const range = brojHoldRange(start, r.days);
-    if (range) lines.push(`홀딩 ${range} (승인한 날부터)`);
+    if (range) lines.push(pending ? `희망 기간 ${range}` : r.start ? `홀딩 ${range}` : `홀딩 ${range} (승인한 날부터)`);
+    if (pending && r.start && r.start < ctx.today && r.days) lines.push(`시작일이 지나 승인하면 오늘부터 ${r.days}일로 들어가요`);
     if (pending) {
       steps.push({ label: "브로제이", state: "wait" });
       if (s.branch && r.branch === s.branch && s.hold_enabled) broj = { label: "승인하면 클로드가 브로제이에도 홀딩을 넣어요", tone: "muted" };

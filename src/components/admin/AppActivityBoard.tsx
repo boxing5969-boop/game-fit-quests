@@ -94,7 +94,8 @@ const AppActivityBoard = () => {
   const board = useQuery({ queryKey: APP_ACTIVITY_KEY, queryFn: loadBoard, staleTime: 30_000 });
   // 진흥회 · 네이버 할 일 수 — 그 카드와 같은 목록 · 같은 셈(rosterTodo · naverTodo · 같은 캐시라 요청이 늘지 않는다)
   const kwsa = useKwsaRoster(canSeeKwsa(role, profile?.branch_name));
-  const kwsaTodo = kwsa.data ? rosterTodo(kwsa.data.rows).total : 0;
+  // 진흥회 용품(MOU) 브로제이 데스크 확인은 빼고 센다 — 그 결제는 아래 「브로제이 확인 필요」 결제 줄로 보인다(두 번 세지 않게 · 12/16)
+  const kwsaTodo = kwsa.data ? (({ total, desk }) => total - desk)(rosterTodo(kwsa.data.rows)) : 0;
   const naver = useNaverClaimsAdmin(role === "super_admin" || role === "admin");
   const naverTodoN = naver.data ? naverTodo(naver.data).total : undefined;
 

@@ -143,10 +143,27 @@ export function brojAt(iso: string | null | undefined): string {
   return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${h < 12 ? "오전" : "오후"} ${h % 12 === 0 ? 12 : h % 12}:${mm}`;
 }
 
-const clean = (s: string | null | undefined) => {
-  const t = (s ?? "").trim();
-  return t ? t : undefined;
-};
+/**
+ * 로봇 기록 글 → 사람이 읽을 한 줄 (2026-12-16 대표님 「클릭했을때 뭔지 모르겠어」 — 노트북 로봇의 Playwright 오류가 그대로 보였다).
+ * 색 글자(ANSI) · 「Call log:」 뒤를 지우고, 「locator.click: Timeout 15000ms exceeded … getByLabel(/결제일/)」 같은 시간 초과는
+ * 「브로제이 화면에서 「결제일」 칸을 못 찾아 멈췄어요(시간 초과)」로. 다른 글은 첫 줄만(200자).
+ */
+export function brojNoteText(s: string | null | undefined): string | undefined {
+  // eslint-disable-next-line no-control-regex
+  const t = (s ?? "").replace(/\u001b\[[0-9;]*m/g, "").trim();
+  if (!t) return undefined;
+  const to = /locator\.\w+: Timeout \d+ms exceeded/.exec(t);
+  if (to) {
+    const label = /getBy(?:Label|Text|Placeholder|Role)\(\s*\/?['"]?([^/'")]+)/.exec(t)?.[1]?.trim();
+    const has = /hasText:\s*['"]([^'"]+)['"]/.exec(t)?.[1]?.trim();
+    const what = label ? `「${label}」 칸` : has ? (/^\d{4}$/.test(has) ? `번호 뒤 ${has} 고객 줄` : `「${has}」 줄`) : "칸";
+    const head = t.slice(0, to.index).replace(/[\s:·]*(?:오류|실패)?[\s:·]*$/, "").trim();
+    return `${head ? `${head} · ` : ""}브로제이 화면에서 ${what}을 못 찾아 멈췄어요(시간 초과)`;
+  }
+  return t.split(/\n\s*Call log:/)[0].split("\n")[0].trim().slice(0, 200) || undefined;
+}
+
+const clean = brojNoteText;
 
 /** 한 결제 줄의 브로제이 상태 · 누를 수 있는 단추 */
 export function brojRowView(o: BrojOrder, refundMode: BrojRefundMode): BrojRowView {

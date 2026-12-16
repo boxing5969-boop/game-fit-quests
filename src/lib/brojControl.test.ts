@@ -5,6 +5,7 @@ import {
   brojHoldRange,
   brojHoldView,
   brojNextRun,
+  brojNoteText,
   brojRowView,
   brojRunLine,
   brojStatusLine,
@@ -131,5 +132,26 @@ describe("홀딩 승인 → 브로제이 홀딩 (2026-12-15)", () => {
       .toBe("12/15 오전 10:00 지금 올리기(문지기(결제 직후)) · 홀딩 1");
     expect(brojStatusLine(settings({ enabled: false, photo_enabled: false, refund_mode: "off", hold_enabled: true }), false, Date.parse("2026-12-08T02:10:00Z")).text)
       .not.toContain("꺼져");
+  });
+});
+
+describe("브로제이 — 로봇 기록 글 읽기 (12/16)", () => {
+  it("Playwright 시간 초과 → 무엇을 못 찾았는지 한 줄", () => {
+    const pay =
+      "오류: locator.click: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel(/결제일/).or(locator('input')).first()\u001b[22m\n\u001b[2m    - locator resolved to <input type=\"text\" autocomplete=\"off\" value";
+    expect(brojNoteText(pay)).toBe("브로제이 화면에서 「결제일」 칸을 못 찾아 멈췄어요(시간 초과)");
+    const hold =
+      "locator.hover: Timeout 15000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('[role=row]:visible').filter({ hasText: '9959' }).first()\u001b[22m\n\u001b[2m    - locator ";
+    expect(brojNoteText(hold)).toBe("브로제이 화면에서 번호 뒤 9959 고객 줄을 못 찾아 멈췄어요(시간 초과)");
+    expect(brojNoteText("실패: 정○○(6958) 오류: locator.click: Timeout 15000ms exceeded.")).toBe(
+      "실패: 정○○(6958) · 브로제이 화면에서 칸을 못 찾아 멈췄어요(시간 초과)",
+    );
+  });
+
+  it("다른 글은 그대로 · 첫 줄만 · 빈 글은 없음", () => {
+    expect(brojNoteText("같은 번호 고객이 2명")).toBe("같은 번호 고객이 2명");
+    expect(brojNoteText("  한 줄\n둘째 줄")).toBe("한 줄");
+    expect(brojNoteText("   ")).toBeUndefined();
+    expect(brojNoteText(null)).toBeUndefined();
   });
 });

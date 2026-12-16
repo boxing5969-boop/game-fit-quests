@@ -104,7 +104,10 @@ describe("창 규칙", () => {
     expect(mouNeedsDesk(mou())).toBe(false);
     expect(mouNeedsDesk(mou({ broj: e("done") }))).toBe(false);
     expect(mouNeedsDesk(mou({ broj: e("desk") }))).toBe(true);
-    expect(mouNeedsDesk(mou({ broj: e("failed") }))).toBe(true);
+    // 실패는 3번째부터 — 그 전에는 로봇이 다시 넣는다(2026-12-16 · 「브로제이」 칸 · 「앱 현황」과 같은 셈)
+    expect(mouNeedsDesk(mou({ broj: e("failed") }))).toBe(false);
+    expect(mouNeedsDesk(mou({ broj: { ...e("failed"), attempts: 2 } }))).toBe(false);
+    expect(mouNeedsDesk(mou({ broj: { ...e("failed"), attempts: 3 } }))).toBe(true);
     expect(mouNeedsDesk(mou({ broj: e("done"), status: "canceled" }))).toBe(true);
   });
   it("할 일 숫자 · 한 줄", () => {

@@ -256,9 +256,16 @@ export const canSend = (r: Pick<KwsaRow, "broj" | "link_status">): boolean => r.
 /** 빼기 — 가입 전 · 용품 결제 전만 */
 export const canRemove = (r: Pick<KwsaRow, "joined" | "mou">): boolean =>
   !r.joined && !r.mou.some((m) => m.status === "paid");
-/** 브로제이 입력이 데스크 손을 기다리는 MOU 결제(데스크 확인 · 실패 · 결제 취소 뒤 환불) */
+/**
+ * 브로제이 입력이 데스크 손을 기다리는 MOU 결제(데스크 확인 · 3번 실패 · 결제 취소 뒤 환불).
+ * 실패는 3번째부터 — 그 전에는 로봇이 다음 회차에 다시 넣는다(「브로제이」 칸 brojCounts · 「앱 현황」과 같은 셈 ·
+ * 2026-12-16 대표님 「진흥회 1 … 클릭했을때 뭔지 모르겠어」 — 2번 실패한 글러브 세트가 할 일로 세였다).
+ */
 export const mouNeedsDesk = (m: KwsaMou): boolean =>
-  !!m.broj && (m.broj.status === "desk" || m.broj.status === "failed" || (m.broj.status === "done" && m.status === "canceled"));
+  !!m.broj &&
+  (m.broj.status === "desk" ||
+    (m.broj.status === "failed" && (m.broj.attempts | 0) >= 3) ||
+    (m.broj.status === "done" && m.status === "canceled"));
 /** 앱 수강권 끝 날짜가 프로그램을 덮는가 */
 export const coversProgram = (membershipEnd: string | null, start: string): boolean =>
   !!membershipEnd && isIsoDay(membershipEnd.slice(0, 10)) && membershipEnd.slice(0, 10) >= addMonths(start, 2);
