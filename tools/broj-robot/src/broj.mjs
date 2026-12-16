@@ -826,8 +826,9 @@ export class Broj {
     await pick.click({ force: true });
     await sleep(700);
     const refundName = { name: "환불", exact: true };
-    // 「상품 결제내역」 칸 = 그 거래번호 글과 「환불」 단추를 함께 담은 가장 안쪽 칸
-    const box = win.locator("div").filter({ hasText: new RegExp(`거래번호\\s*:\\s*${pay}`) }).filter({ has: this.page.getByRole("button", refundName) }).last();
+    // 「상품 결제내역」 칸 = 그 거래번호 글과 「환불」 단추를 함께 담은 가장 안쪽 칸.
+    // 12/17 02:17 노트북 시험: 이 칸은 div 가 아니라 <section>(주문 창 바로 아래) — 태그를 가리지 않고 찾는다
+    const box = win.locator("*").filter({ hasText: new RegExp(`거래번호\\s*[:：]\\s*${pay}`) }).filter({ has: this.page.getByRole("button", refundName) }).last();
     if (!(await box.count())) return { desk: `고른 거래(${pay})의 「상품 결제내역」 칸이 안 보임` };
     // 상품이 모두 체크(전액 환불)인지 — 머리 칸의 브로제이 전체 선택 체크(숨은 ag 기본 체크 칸 말고)
     const heads = await box.locator('.ag-header [col-id="select"] input[type=checkbox]:not(.ag-checkbox-input)').evaluateAll((els) => els.map((e) => e.checked));
