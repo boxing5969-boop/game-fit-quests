@@ -501,8 +501,8 @@ details.set[open]{padding-bottom:14px}
   function openSheet(html, onClose) {
     var tt = document.querySelector(".toast"); if (tt) tt.remove();
     $("sheet-in").innerHTML = '<button type="button" class="x" data-close aria-label="닫기">✕</button><div class="grab"></div>' + html;
-    $("sheet-in").scrollTop = 0;
     $("dim").hidden = false; $("sheet").hidden = false;
+    $("sheet-in").scrollTop = 0; // 보인 뒤에 — 숨긴 상태에서는 안 먹어 앞 창의 스크롤이 남는다
     document.body.classList.add("locked");
     if (!sheetOpen) { try { history.pushState({ sheet: 1 }, ""); } catch (e) { /* 무시 */ } }
     sheetOpen = true;
