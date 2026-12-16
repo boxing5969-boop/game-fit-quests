@@ -3,7 +3,10 @@
 // 「확인:」 주석 = 실제 화면을 아직 못 본 곳 → 월요일 --dry-run 시험에서 맞출 곳(README 「월요일 시험」).
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { addDays, amountAfter, holdAlreadyIn, isForbiddenButton, keypadKeys, last4, parseHoldProducts, phoneDashed, phoneDigits11, searchCount } from "./plan.mjs";
+import {
+  addDays, amountAfter, amountBefore, holdAlreadyIn, isForbiddenButton, isThisMonthKst, keypadKeys, last4, parseHoldProducts, periodFrom, phoneDashed,
+  phoneDigits11, searchCount, wonNumber,
+} from "./plan.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -324,29 +327,124 @@ export class Broj {
     await sleep(300);
   }
 
-  async setOptions(idx, line) {
-    const where = `옵션 변경(${line.product})`;
-    await this.press(this.page.getByRole("button", { name: "옵션 변경" }).or(this.page.getByText("옵션 변경", { exact: true })).nth(idx), "옵션 변경", where);
+  /**
+   * 옵션 변경 창 — role=dialog 가 아니다(12/15 · 12/17 시험). 「변경 완료」 · 「결제담당자」 · 「정가」가 다 든 가장 안쪽 칸.
+   * (예전엔 「이용일」도 조건이라 일반상품(글러브 · 붕대) 옵션 창은 못 잡고 화면 전체를 썼다)
+   */
+  optionBox() {
+    return this.page.locator("div:visible")
+      .filter({ hasText: "변경 완료" })
+      .filter({ hasText: "결제담당자" })
+      .filter({ hasText: "정가" })
+      .last();
+  }
+
+  /**
+   * 장바구니에서 그 상품 줄의 「옵션 변경」 — 상품 이름으로 찾는다(12/17: 장바구니 순서가 담은 순서와 다를 수 있다 —
+   * 멤버십은 하나만 담기고 새로 담으면 바뀌며 맨 뒤로 간다). 같은 상품이 여러 줄이면 nth 번째. 못 찾으면 예전처럼 순서(idx).
+   */
+  async openOptionFor(idx, line, nth, where) {
+    const pick = await this.page.evaluate(({ product, nth: k }) => {
+      const norm = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+      const btns = [...document.querySelectorAll("button")].filter((b) => b.offsetParent && norm(b.innerText) === "옵션 변경");
+      const hits = [];
+      btns.forEach((b, i) => {
+        let el = b.parentElement;
+        for (let d = 0; d < 8 && el; d += 1, el = el.parentElement) {
+          const inside = [...el.querySelectorAll("button")].filter((x) => norm(x.innerText) === "옵션 변경").length;
+          if (inside > 1) break; // 줄 하나를 넘어섰다
+          const lines = String(el.innerText ?? "").split("\n").map(norm);
+          if (lines.includes(norm(product))) { hits.push(i); return; }
+        }
+      });
+      return { total: btns.length, hits, use: hits.length > k ? hits[k] : null };
+    }, { product: line.product, nth });
+    const all = this.page.getByRole("button", { name: "옵션 변경", exact: true });
+    const at = pick.use ?? idx;
+    if (pick.use == null) this.log(`옵션 변경: 「${line.product}」 줄을 이름으로 못 찾아 순서(${idx + 1}번째)로 엶`);
+    await this.press(all.nth(at), "옵션 변경", where);
     await sleep(600);
-    // 옵션 변경 창은 role=dialog 가 아니다(12/15 시험) — 「이용일」 · 「변경 완료」 · 「취소」가 다 든 가장 안쪽 칸
-    const dlg = this.page.getByRole("dialog").last();
-    const box = this.page.locator("div").filter({ hasText: "이용일" }).filter({ hasText: "변경 완료" }).filter({ hasText: "결제담당자" }).last();
-    const scope = (await dlg.count()) ? dlg : (await box.count()) ? box : this.page;
-    // 수량 N = N개월(custom 줄 · 확인: 수량 + 단추)
-    if (line.custom && Number(line.app_months) > 1) {
-      const plus = scope.getByRole("button", { name: "+" }).or(scope.getByText("+", { exact: true })).first();
-      for (let i = 1; i < Number(line.app_months); i += 1) { await plus.click(); await sleep(150); }
+    const box = this.optionBox();
+    try {
+      await box.waitFor({ state: "visible", timeout: 5000 });
+    } catch {
+      throw new BrojError(where, "옵션 변경 창이 안 열림");
     }
+    const head = await box.innerText();
+    if (!String(head).replace(/\s+/g, " ").includes(String(line.product).replace(/\s+/g, " "))) {
+      throw new BrojError(where, `다른 상품의 옵션 창이 열림(${String(head).split("\n").slice(0, 3).join(" ").slice(0, 40)})`);
+    }
+    return box;
+  }
+
+  /** 열린 달력(「오늘」 단추)이 있으면 닫는다 — 옵션 창 제목(상품 이름)을 눌러서(Escape 는 옵션 창까지 닫을 수 있어 쓰지 않는다) */
+  async closeCalendar(box, line) {
+    const today = this.page.locator('button:visible:text-is("오늘")');
+    if (!(await today.count())) return;
+    await box.getByText(line.product, { exact: true }).first().click().catch(() => {});
+    await sleep(300);
+  }
+
+  /**
+   * 개월 수(custom 줄 — 1개월 상품 × N): 수량 칸에 N(12/17 화면: input[aria-label=수량] · +/− 단추는 글이 없는 그림 단추).
+   * 수량을 바꾸면 이용일 끝 · 정가가 저절로 N배 — 정가가 계획(price)과 같은지 본다.
+   */
+  async setQty(box, n, line, where) {
+    const q = box.locator('input[aria-label="수량"]').first();
+    if (!(await q.count())) throw new BrojError(where, "수량 칸이 없음");
+    await q.click();
+    await q.fill(String(n));
+    await q.press("Tab");
+    await sleep(500);
+    const v = Number(String(await q.inputValue()).replace(/\D/g, ""));
+    if (v !== n) throw new BrojError(where, `수량이 ${n} 로 안 바뀜(${v})`);
+    const priceIn = box.locator('input[aria-label="정가"]').first();
+    if (Number(line.price) > 0 && (await priceIn.count())) {
+      const p = wonNumber(await priceIn.inputValue());
+      if (p !== Number(line.price)) throw new BrojError(where, `수량 ${n} 뒤 정가 ${p} ≠ ${line.price}`);
+    }
+  }
+
+  /**
+   * 이용일 — 시작 · 끝 칸(placeholder YYYY-MM-DD)에 직접 쳐서 넣고, 창 머리글 「이용일 X ~ Y」(브로제이가 실제로 받은 값)로 확인.
+   * 12/17 화면: 칸에 치고 Enter 하면 머리글이 바뀌고 끝은 상품 기간만큼 저절로 바뀐다 · 끝 칸도 직접 칠 수 있다(수험생 3+1개월처럼
+   * 앱 끝이 상품 기간과 다를 때). 달력의 ‹ › 는 글 없는 그림 단추라 쳐 넣는 쪽이 달 넘기기보다 확실하다.
+   */
+  async setPeriod(box, line, start, end, where) {
+    const ins = box.locator('input[placeholder="YYYY-MM-DD"]');
+    if ((await ins.count()) < 2) throw new BrojError(where, "이용일 칸이 없음");
+    const typeDate = async (inp, ymd) => {
+      await inp.click();
+      await inp.fill(ymd);
+      await inp.press("Enter");
+      await sleep(600);
+      await this.closeCalendar(box, line);
+    };
+    let p = periodFrom(await box.innerText());
+    if (!p || p.start !== start) {
+      await typeDate(ins.nth(0), start);
+      p = periodFrom(await box.innerText());
+    }
+    if (!p || p.start !== start) throw new BrojError(where, `시작이 ${start} 로 안 바뀜(${p?.start ?? "?"})`);
+    if (end && p.end !== end) {
+      await typeDate(ins.nth(1), end);
+      p = periodFrom(await box.innerText());
+      if (!p || p.end !== end) throw new BrojError(where, `끝나는 날이 ${end} 로 안 바뀜(${p?.end ?? "?"})`);
+    }
+    return p;
+  }
+
+  /**
+   * 장바구니 한 줄의 옵션 — 개월 수 · 이용일 · 할인 · 변경 완료. nth = 같은 상품이 앞에 몇 줄 있었나.
+   * 락커 줄: 락커 번호 · 비밀번호는 비워 둔다(데스크가 정함).
+   */
+  async setOptions(idx, line, nth = 0) {
+    const where = `옵션 변경(${line.product})`;
+    const box = await this.openOptionFor(idx, line, nth, where);
+    const scope = box;
+    if (line.custom && Number(line.app_months) > 1) await this.setQty(box, Number(line.app_months), line, where);
     if (line.start) {
-      const startIn = scope.getByLabel(/시작/).or(scope.locator("input")).first(); // 확인: 이용일 시작 칸
-      await this.pickDate(scope, startIn, String(line.start).slice(0, 10), where);
-      const t = await scope.innerText();
-      if (line.end && !t.replace(/\D/g, "").includes(String(line.end).replace(/\D/g, "").slice(0, 8))) {
-        const endIn = scope.getByLabel(/종료|끝/).first();
-        if (await endIn.count()) await this.pickDate(scope, endIn, String(line.end).slice(0, 10), where);
-        const t2 = await scope.innerText();
-        if (!t2.replace(/\D/g, "").includes(String(line.end).replace(/\D/g, ""))) throw new BrojError(where, `끝나는 날이 ${line.end} 가 아님`);
-      }
+      await this.setPeriod(box, line, String(line.start).slice(0, 10), line.end ? String(line.end).slice(0, 10) : null, where);
     }
     if (Number(line.discount) > 0) {
       // 할인 칸은 input 이 아니라 「금액을 입력해 주세요」 단추(placeholder 「금액을 입력해 주세요」인 input 은 정가 칸 — 12/15 시험)
@@ -367,6 +465,7 @@ export class Broj {
     // 락커 줄: 락커 선택은 하지 않는다(비밀번호 · 번호 비움 — 데스크가 정함)
     await this.press(this.button(scope, "변경 완료"), "변경 완료", where);
     await sleep(500);
+    if (await this.optionBox().isVisible().catch(() => false)) throw new BrojError(where, "「변경 완료」 뒤에도 옵션 창이 열려 있음");
   }
 
   async cartText() {
@@ -402,12 +501,20 @@ export class Broj {
 
   /** 장바구니가 계획과 같은가 — 상품 이름 · 금액 · 결제하기 금액 */
   async checkCart(job) {
+    const where = "장바구니 확인";
     const t = await this.cartText();
+    const flat = t.replace(/\s+/g, " ");
     for (const l of job.lines) {
-      if (!t.includes(l.product)) throw new BrojError("장바구니 확인", `없는 줄: ${l.product}`);
+      if (!flat.includes(String(l.product).replace(/\s+/g, " "))) throw new BrojError(where, `없는 줄: ${l.product}`);
+      // 기간이 있는 줄은 장바구니에도 그 시작 · 끝이 보여야 한다(12/17 — 옵션 창에서 바꾼 날짜가 실제로 들어갔는지)
+      if (l.start && !flat.includes(String(l.start).slice(0, 10))) throw new BrojError(where, `${l.product} 시작 ${l.start} 가 장바구니에 없음`);
+      if (l.end && !flat.includes(String(l.end).slice(0, 10))) throw new BrojError(where, `${l.product} 끝 ${l.end} 가 장바구니에 없음`);
     }
-    const pay = amountAfter(t, "결제하기");
-    if (pay != null && pay !== Number(job.total)) throw new BrojError("장바구니 확인", `결제하기 ${pay} ≠ ${job.total}`);
+    // 장바구니 줄 수 = 계획 줄 수(멤버십은 한 장바구니에 하나만 담긴다 — 두 번째를 담으면 앞의 것이 바뀐다 · 12/17 화면)
+    const n = /장바구니\s*(\d+)/.exec(t);
+    if (n && Number(n[1]) !== job.lines.length) throw new BrojError(where, `장바구니 ${n[1]}줄 ≠ 계획 ${job.lines.length}줄`);
+    const pay = amountBefore(t, "결제하기");
+    if (pay != null && pay !== Number(job.total)) throw new BrojError(where, `결제하기 ${pay} ≠ ${job.total}`);
     return t;
   }
 
@@ -498,13 +605,21 @@ export class Broj {
     await this.pickFromList(scope, "결제채널", job.method, where);
     if (job.method === "카드") {
       await this.pickFromList(scope, "할부개월", "일시불", where).catch(() => {});
-      await this.pickFromList(scope, "카드사", job.card, where);
-      await scope.getByPlaceholder("승인번호 입력").or(scope.getByPlaceholder(/승인번호/)).first().fill(String(job.appr ?? ""));
+      // 카드사: 브로제이 목록 13곳(plan.BROJ_CARD_LIST) 안이면 고른다. 목록 밖 · 빈 코드면 「선택」 그대로 두고 기록에 「카드사 확인」
+      // (12/17: 「직접입력」은 카드사 이름을 새로 만드는 창이 떠서 프로그램은 쓰지 않는다)
+      if (job.card) await this.pickFromList(scope, "카드사", job.card, where);
+      else if (Array.isArray(job.checks)) job.checks.push(`카드사 확인(앱 코드 ${job.cardCode || "없음"} — 브로제이 목록에 없어 비워 둠)`);
+      // 승인번호 칸은 카드 칸(위) · 현금영수증 칸(아래, 꺼져 있음) 두 개 — 켜져 있는 첫 칸
+      const appr = scope.locator('input[placeholder="승인번호 입력"]:enabled').first();
+      await appr.fill(String(job.appr ?? ""));
+      if ((await appr.inputValue()) !== String(job.appr ?? "")) throw new BrojError(where, "승인번호 칸이 안 채워짐");
     } else if (job.method === "계좌이체") {
       const payer = scope.getByPlaceholder(/입금자/).or(scope.getByLabel(/입금자/)).first();
       if (await payer.count()) await payer.fill("생활건강체육진흥회");
     }
-    await scope.getByPlaceholder(/메모/).or(scope.getByLabel(/메모/)).or(scope.locator("textarea")).first().fill(job.memo);
+    const memo = scope.getByPlaceholder("메모를 입력해 주세요").or(scope.getByPlaceholder(/메모/)).first();
+    await memo.fill(job.memo);
+    if ((await memo.inputValue()) !== job.memo) throw new BrojError(where, "메모 칸이 안 채워짐");
     if (dryRun) {
       const t = amountAfter(await (scope === this.page ? this.bodyText() : scope.innerText()), "총 결제금액");
       await this.shot(`결제창-${job.kind}`);
@@ -633,32 +748,78 @@ export class Broj {
   }
 
   // ── 환불 장부 기록(지시문 6) — 실제 카드 취소는 하지 않는다 ─────────────
-  async recordRefund(r) {
-    const where = "환불 기록";
+  /**
+   * 매출내역 주문 창 열기 — 이번 달 「주문내역」에서 번호로 찾고, needle(승인번호 등)이 든 주문 줄 하나에 마우스를 올려
+   * 떠 있는 「열기」를 누른다(12/17 화면: 「열기」는 줄 안이 아니라 마우스를 올린 줄 위에 따로 뜨는 단추 · 창은 dialog 가 아니다).
+   * 돌려줌: { win, grid } 또는 { desk }
+   */
+  async openOrderWindow(phone, needle, where) {
     await this.page.goto(`${this.base}/sales/history`, { waitUntil: "domcontentloaded" });
     await sleep(1500);
     await this.page.getByText("주문내역", { exact: true }).first().click();
     await sleep(800);
     const box = await this.visibleSearch(where);
-    await box.fill(String(r.phone));
+    await box.fill(String(phone));
     await box.press("Enter");
     await sleep(1800);
-    // 확인: 달 바꾸기(sale_day 가 이번 달이 아닐 때) — 지금은 이번 달 화면만 본다
-    const needle = r.appr_num ? `승인번호 ${r.appr_num}` : "마이복서153 앱 결제";
-    const rows = this.page.locator("[role=row], tr").filter({ hasText: needle });
-    if ((await rows.count()) !== 1) return { desk: "브로제이 주문을 하나로 못 찾음" };
-    await rows.first().getByText("열기", { exact: true }).click();
-    await sleep(1200);
-    const win = this.page.getByRole("dialog").last();
-    const deals = win.locator("[role=row], tr");
-    if (await deals.filter({ hasText: "환불" }).count()) return { done: "이미 환불 기록 있음" };
-    const sale = deals.filter({ hasText: "판매" }).filter({ hasText: Number(r.amount).toLocaleString("ko-KR") });
-    if ((await sale.count()) !== 1) return { desk: "판매 거래 줄을 하나로 못 찾음" };
-    await sale.first().locator("input[type=checkbox]").first().check();
+    const rows = this.page.locator(".ag-center-cols-container [role=row]:visible").filter({ hasText: needle });
+    const n = await rows.count();
+    if (n !== 1) return { desk: `브로제이 주문을 하나로 못 찾음(${n}건 · ${needle})` };
+    await rows.first().hover();
+    await sleep(500);
+    const open = this.page.locator('button:visible:text-is("열기")').first();
+    if (!(await open.count())) return { desk: "주문 줄의 「열기」가 안 뜸" };
+    await open.click();
+    await sleep(1500);
+    const win = this.page.locator("div:visible").filter({ hasText: "결제 요약" }).filter({ hasText: "상품목록" }).filter({ hasText: "거래내역" }).last();
+    try {
+      await win.waitFor({ state: "visible", timeout: 6000 });
+    } catch {
+      return { desk: "주문 창이 안 열림" };
+    }
+    // 거래내역 표 = 「선택」 칸(col-id=select)이 있는 표(상품목록 표에는 없다)
+    const grid = win.locator(".ag-root-wrapper").filter({ has: this.page.locator('[col-id="select"]') }).last();
+    if (!(await grid.count())) return { desk: "거래내역 표를 못 찾음" };
+    return { win, grid };
+  }
+
+  /**
+   * 환불 장부 기록(지시문 6) — 실제 카드 취소는 하지 않는다.
+   * probe 면 판매 거래 줄을 고르고 「환불」 단추가 있는 것까지만 보고 닫는다(환불 단추는 누르지 않음 · 12/17 --probe-refund).
+   */
+  async recordRefund(r, { probe = false } = {}) {
+    const where = "환불 기록";
+    const saleDay = String(r.detail?.sale_day ?? r.sale_day ?? r.paid_at ?? "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(saleDay) && !isThisMonthKst(saleDay)) {
+      return { desk: `${saleDay.slice(0, 7)} 결제 — 매출내역 이번 달 화면 밖(달 넘기기는 아직 안 함)` };
+    }
+    const needle = r.appr_num ? `승인번호 ${r.appr_num}` : r.needle ?? "마이복서153 앱 결제";
+    const o = await this.openOrderWindow(r.phone, needle, where);
+    if (o.desk) return o;
+    const { win, grid } = o;
+    const deals = grid.locator(".ag-center-cols-container [role=row]");
+    const texts = await deals.evaluateAll((els) => els.map((e) => ({ i: e.getAttribute("row-index"), t: e.innerText.replace(/\s+/g, " ") })));
+    if (texts.some((x) => / 환불 /.test(` ${x.t} `))) return { done: "이미 환불 기록 있음" };
+    const amt = Number(r.amount).toLocaleString("ko-KR");
+    const sales = texts.filter((x) => / 판매 /.test(` ${x.t} `) && x.t.includes(amt));
+    if (sales.length !== 1) return { desk: `판매 거래 줄을 하나로 못 찾음(${sales.length}줄)` };
+    // 「선택」은 체크칸이 아니라 왼쪽 고정 칸의 동그라미(div[data-selection-control=radio]) — 12/17 화면
+    const pick = grid.locator(`.ag-pinned-left-cols-container [role=row][row-index="${sales[0].i}"] [col-id="select"] [data-selection-control]`).first();
+    if (!(await pick.count())) return { desk: "거래 줄 「선택」 칸을 못 찾음" };
+    await pick.click({ force: true });
+    await sleep(500);
+    const selected = await grid.locator(`[role=row][row-index="${sales[0].i}"]`).evaluateAll((els) =>
+      els.some((e) => /ag-row-selected/.test(e.className) || e.getAttribute("aria-selected") === "true"));
+    if (!selected) return { desk: "판매 거래 줄이 안 골라짐" };
+    const refundBtn = win.locator('button:visible:text-is("환불")').first();
+    if (!(await refundBtn.count())) return { desk: "주문 창에 「환불」 단추가 없음" };
+    if (probe) return { probe: `판매 거래 줄(${sales[0].t.slice(0, 60)}) 고름 · 「환불」 단추 있음 — 누르지 않음` };
     this.allowRefund = true;
     try {
-      await this.press(win.getByRole("button", { name: "환불", exact: true }), "환불", where);
-      const rf = this.page.getByRole("dialog").last();
+      await this.press(refundBtn, "환불", where);
+      await sleep(1000);
+      // 확인: 환불 창은 아직 아무도 못 봤다(12/17) — 「환불」 · 「금액」이 든 맨 위 창으로 보고, 조금이라도 다르면 데스크로
+      const rf = this.page.locator("div:visible").filter({ hasText: "환불" }).filter({ hasText: /금액/ }).last();
       const txt = await rf.innerText();
       if (/승인\s*취소|PG|단말기/.test(txt)) {
         const real = rf.getByLabel(/승인\s*취소|PG|단말기/);
@@ -670,17 +831,18 @@ export class Broj {
           }
         }
       }
-      const amt = amountAfter(txt, "환불 금액");
-      if (amt != null && amt !== Number(r.amount)) {
-        await this.page.keyboard.press("Escape").catch(() => {});
-        return { desk: `환불 금액 ${amt} ≠ ${r.amount}` };
+      // 환불 금액을 못 읽거나 다르면 저장하지 않는다(창 모양이 처음 보는 것이라 읽을 수 있을 때만)
+      const amtNow = amountAfter(txt, "환불 금액") ?? amountAfter(txt, "환불금액");
+      if (amtNow !== Number(r.amount)) {
+        return { desk: amtNow == null ? "환불 창에서 환불 금액을 못 읽음" : `환불 금액 ${amtNow} ≠ ${r.amount}` };
       }
       const memo = rf.getByPlaceholder(/메모/).or(rf.locator("textarea")).first();
       if (await memo.count()) await memo.fill(`앱 결제 취소(마이복서153) · 승인번호 ${r.appr_num ?? "-"} · 클로드 없이 자동 기록`);
       await this.press(rf.getByRole("button", { name: /^환불(하기| 확인)?$/ }).last(), "환불", where); // 확인: 환불 확인 단추 글
       await sleep(1500);
-      const after = await this.page.getByRole("dialog").last().innerText().catch(() => "");
-      if (!after.includes("환불")) return { failed: "환불 줄이 안 보임" };
+      // 주문 창 거래내역에 환불 줄이 생겼는지
+      const after = await deals.evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
+      if (!after.some((t) => / 환불 /.test(` ${t} `))) return { failed: "거래내역에 환불 줄이 안 보임" };
       return { done: `환불 ${Number(r.amount).toLocaleString("ko-KR")}원 기록` };
     } finally {
       this.allowRefund = false;
@@ -704,6 +866,16 @@ export class Broj {
     const after = await this.page.locator("img").evaluateAll((a) => a.map((i) => i.src).join("|"));
     if (before === after) throw new BrojError("사진", "사진이 바뀐 것을 못 봄");
     await this.page.keyboard.press("Escape").catch(() => {});
+  }
+
+  /** 사진 시험(--probe-photo) — 옆 창을 열어 사진 파일 칸 · 「프로필 사진 변경」 단추가 있는지만 본다(올리지 않음 · 12/17 화면) */
+  async photoProbe(found, phone) {
+    await this.openSidePanel(found, phone);
+    const files = await this.page.locator("input[type=file][accept*=image]").count();
+    const btn = await this.page.getByRole("button", { name: "프로필 사진 변경", exact: true }).count();
+    const del = await this.page.getByRole("button", { name: /프로필 사진 (삭제|지우기)/ }).count();
+    if (!files) throw new BrojError("사진 시험", "옆 창에 사진 파일 칸이 없음");
+    return `사진 파일 칸 ${files}개 · 「프로필 사진 변경」 단추 ${btn}개 · 지우기 단추 ${del}개(없으면 지우기 요청은 데스크 알림)`;
   }
 
   /** 프로필 사진 지우기 — 지우는 단추가 안 보이면 false(알림으로 넘김) */

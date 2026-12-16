@@ -1,0 +1,209 @@
+{
+  "_doc": "브로제이 로봇 저장 없는 시험용 실제 주문 모양(12/08~12/16 실제 앱 결제 · 진흥회 · 네이버에서 회원 정보 빼고 상품 줄만). 날짜는 +N = 오늘부터 N일 뒤, -N = N일 전. 결제는 하지 않는다(결제 창 채우고 닫기).",
+  "shapes": [
+    {
+      "key": "mou-set",
+      "what": "일반상품 2줄 · 앞줄 할인 · 카드 · 결제일 어제(이번 달이면 결제창 달력)",
+      "kind": "order",
+      "card": "SAMSUNG",
+      "paid": "-1",
+      "lines": [
+        {
+          "type": "일반상품",
+          "product": "복싱 12온스 글러브",
+          "price": 50000,
+          "discount": 10000,
+          "amount": 40000
+        },
+        {
+          "type": "일반상품",
+          "product": "복싱 붕대",
+          "price": 10000,
+          "discount": 0,
+          "amount": 10000
+        }
+      ]
+    },
+    {
+      "key": "mou-full",
+      "what": "일반상품 2줄 + 운동복 3개월 + 개인락커 3개월(기간 · 락커 번호 비움) · BC카드",
+      "kind": "order",
+      "card": "BC",
+      "paid": "today",
+      "lines": [
+        {
+          "type": "일반상품",
+          "product": "복싱 12온스 글러브",
+          "price": 50000,
+          "discount": 20000,
+          "amount": 30000
+        },
+        {
+          "type": "일반상품",
+          "product": "복싱 붕대",
+          "price": 10000,
+          "discount": 0,
+          "amount": 10000
+        },
+        {
+          "type": "대여권",
+          "product": "운동복 3개월",
+          "price": 30000,
+          "discount": 0,
+          "amount": 30000,
+          "start": "+7",
+          "months": 3
+        },
+        {
+          "type": "락커",
+          "product": "개인락커 3개월",
+          "price": 30000,
+          "discount": 0,
+          "amount": 30000,
+          "start": "+7",
+          "months": 3
+        }
+      ]
+    },
+    {
+      "key": "five-month",
+      "what": "5개월+운동복5개월 서비스(마일리지 할인) + 락커 5개월(시작 다름) + 운동복 1개월 ×5(5달 뒤 시작 · 수량 +) · 현대카드",
+      "kind": "order",
+      "card": "HYUNDAI",
+      "paid": "today",
+      "lines": [
+        {
+          "type": "멤버십",
+          "product": "153복싱짐 프리미엄 무제한 5개월 수강권+운동복5개월 서비스",
+          "price": 790000,
+          "discount": 18000,
+          "amount": 772000,
+          "start": "+6",
+          "months": 5
+        },
+        {
+          "type": "락커",
+          "product": "개인락커 5개월",
+          "price": 50000,
+          "discount": 0,
+          "amount": 50000,
+          "start": "+4",
+          "months": 5
+        },
+        {
+          "type": "대여권",
+          "product": "운동복 1개월",
+          "price": 50000,
+          "discount": 0,
+          "amount": 50000,
+          "start": "+6",
+          "startAfterMonths": 5,
+          "months": 5,
+          "custom": true,
+          "app_months": 5
+        }
+      ]
+    },
+    {
+      "key": "wear-2m-lastmonth",
+      "what": "운동복 1개월 ×2(수량 +) · 할인 2,000 · 지난달 시작 · 결제일 지난달 = 현재 시간 그대로 · 하나카드",
+      "kind": "order",
+      "card": "HANA",
+      "paid": "lastmonth",
+      "lines": [
+        {
+          "type": "대여권",
+          "product": "운동복 1개월",
+          "price": 20000,
+          "discount": 2000,
+          "amount": 18000,
+          "start": "-28",
+          "months": 2,
+          "custom": true,
+          "app_months": 2
+        }
+      ]
+    },
+    {
+      "key": "w3-1m-past",
+      "what": "주3회 1개월 · 지난 시작일(달력 뒤로) · 할인 18,000 · KB국민카드",
+      "kind": "order",
+      "card": "KB",
+      "paid": "today",
+      "lines": [
+        {
+          "type": "멤버십",
+          "product": "153복싱짐 1개월 주3회 기간권",
+          "price": 180000,
+          "discount": 18000,
+          "amount": 162000,
+          "start": "-3",
+          "months": 1
+        }
+      ]
+    },
+    {
+      "key": "exam-3p1",
+      "what": "수험생 주5회 3+1개월 — 프리미엄 무제한 3개월 상품에 끝 날짜를 4개월로 직접 · 신한카드",
+      "kind": "order",
+      "card": "SHINHAN",
+      "paid": "today",
+      "lines": [
+        {
+          "type": "멤버십",
+          "product": "153복싱짐 프리미엄 무제한 3개월 수강권",
+          "price": 540000,
+          "discount": 0,
+          "amount": 540000,
+          "start": "+0",
+          "months": 4,
+          "endManual": true
+        }
+      ]
+    },
+    {
+      "key": "kwsa",
+      "what": "진흥회 3개월 · 계좌이체 · 결제일 현재 시간",
+      "kind": "kwsa",
+      "lines": [
+        {
+          "type": "멤버십",
+          "product": "153복싱짐 프리미엄 무제한 3개월 수강권",
+          "price": 540000,
+          "discount": 378000,
+          "amount": 162000,
+          "start": "+7",
+          "months": 3
+        }
+      ]
+    },
+    {
+      "key": "naver-1m",
+      "what": "네이버 예약 결제 1개월 · 네이버페이 · 결제일 이번 달",
+      "kind": "naver",
+      "paid": "today",
+      "lines": [
+        {
+          "type": "멤버십",
+          "product": "153복싱짐 프리미엄 무제한 1개월 수강권",
+          "price": 220000,
+          "discount": 0,
+          "amount": 220000,
+          "start": "+1",
+          "months": 1
+        }
+      ]
+    }
+  ],
+  "cards": [
+    "KB",
+    "HANA",
+    "WOORI",
+    "SAMSUNG",
+    "HYUNDAI",
+    "SHINHAN",
+    "LOTTE",
+    "BC",
+    "NH"
+  ]
+}

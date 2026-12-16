@@ -1,10 +1,20 @@
 // 브로제이 입력 계획 — 화면을 만지지 않는 순수 함수들(시험 test/plan.test.mjs).
 // 정본 지시문: docs/features/82-예약작업-지시문.md (클로드 예약 작업과 같은 규칙).
 
-/** 앱 결제 카드사 코드 → 브로제이 결제 창 카드사 이름 (없으면 '직접입력') */
+/**
+ * 앱 결제 카드사 코드 → 브로제이 결제 창 카드사 이름.
+ * 12/17 결제 창 카드사 목록(실제 화면 · 13곳 + 직접입력): 신한카드 · KB국민카드 · 삼성카드 · 현대카드 · 롯데카드 · 우리카드 ·
+ * 하나카드 · NH농협카드 · BC카드 · 씨티카드 · 카카오뱅크 · 케이뱅크 · 토스뱅크.
+ */
+export const BROJ_CARD_LIST = [
+  "신한카드", "KB국민카드", "삼성카드", "현대카드", "롯데카드", "우리카드", "하나카드",
+  "NH농협카드", "BC카드", "씨티카드", "카카오뱅크", "케이뱅크", "토스뱅크",
+];
 const CARD_NAMES = {
   KB: "KB국민카드",
+  KOOKMIN: "KB국민카드",
   HANA: "하나카드",
+  KEB: "하나카드",
   WOORI: "우리카드",
   SAMSUNG: "삼성카드",
   HYUNDAI: "현대카드",
@@ -12,11 +22,34 @@ const CARD_NAMES = {
   LOTTE: "롯데카드",
   BC: "BC카드",
   NH: "NH농협카드",
+  NONGHYUP: "NH농협카드",
+  CITI: "씨티카드",
+  KAKAOBANK: "카카오뱅크",
+  KBANK: "케이뱅크",
+  TOSSBANK: "토스뱅크",
 };
 
+/**
+ * 브로제이 목록에 있는 카드사 이름 — 목록에 없거나 코드가 비면 null.
+ * null 이면 카드사 칸은 「선택」 그대로 두고 기록에 「카드사 확인」을 남긴다(12/17: 「직접입력」은 이름을 새로 만드는 창이 떠서 쓰지 않는다).
+ */
 export function cardName(code) {
-  const k = String(code ?? "").trim().toUpperCase();
-  return CARD_NAMES[k] ?? "직접입력";
+  const raw = String(code ?? "").trim();
+  if (!raw) return null;
+  if (BROJ_CARD_LIST.includes(raw)) return raw; // 이미 브로제이 이름(시험 --probe-card=삼성카드)
+  return CARD_NAMES[raw.toUpperCase()] ?? null;
+}
+
+/** 옵션 창 · 장바구니 글에서 「이용일 YYYY-MM-DD ~ YYYY-MM-DD」(첫 번째) — 없으면 null */
+export function periodFrom(text) {
+  const m = /이용일\s*[\n|]*\s*(\d{4}-\d{2}-\d{2})\s*[\n|]*\s*~\s*[\n|]*\s*(\d{4}-\d{2}-\d{2})/.exec(String(text ?? ""));
+  return m ? { start: m[1], end: m[2] } : null;
+}
+
+/** 정가 칸 글(예 「50,000」)을 숫자로 */
+export function wonNumber(text) {
+  const d = String(text ?? "").replace(/[^\d]/g, "");
+  return d ? Number(d) : null;
 }
 
 /** 할인 키패드 누를 순서 — 숫자 뒤 0 은 000 · 00 · 0 단추로 묶는다(예 378000 → 3 7 8 000) */
@@ -189,6 +222,7 @@ export function toSaleJob(kind, row, now = new Date()) {
     ...base,
     method: "카드",
     card: cardName(row.pay?.card),
+    cardCode: row.pay?.card ?? null,
     appr: row.pay?.appr_num ?? null,
     customerNote: `마이복서153 앱 가입 · 앱 결제 ${mmdd(paidDay)}`,
     dupMemo: row.pay?.appr_num ? `승인번호 ${row.pay.appr_num}` : "마이복서153 앱 결제",
@@ -233,6 +267,18 @@ export function amountAfter(text, label) {
   return m ? Number(m[1].replace(/,/g, "")) : null;
 }
 
+/**
+ * 글자 앞의 금액 — 장바구니 단추는 「₩580,000 결제하기」처럼 금액이 앞에 붙는다(12/17: amountAfter 로 읽으면 늘 빈 값이라
+ * 장바구니 합계 확인이 한 번도 안 돌았다).
+ */
+export function amountBefore(text, label) {
+  const s = String(text ?? "");
+  const i = s.lastIndexOf(label);
+  if (i < 0) return null;
+  const m = /([\d,]{1,15})[^\d]*$/.exec(s.slice(0, i));
+  return m ? Number(m[1].replace(/,/g, "")) : null;
+}
+
 /** 「검색 수: N」 */
 export function searchCount(text) {
   const m = /검색\s*수\s*[:：]?\s*(\d+)/.exec(String(text ?? ""));
@@ -244,7 +290,8 @@ export function doneNote(job, { isNew = false } = {}) {
   const lines = job.lines
     .map((l) => `${l.product}${l.start ? ` ${l.start}~${l.end ?? ""}` : ""} ${won(l.amount)}`)
     .join(" / ");
-  const pay = job.method === "카드" ? `${job.card} 승인 ${job.appr ?? "-"}` : job.method;
+  const cardTxt = job.card ?? `카드사 확인(코드 ${job.cardCode || "없음"})`;
+  const pay = job.method === "카드" ? `${cardTxt} 승인 ${job.appr ?? "-"}` : job.method;
   const day = job.payDay ?? `현재 시간(원래 ${job.paidDay ?? "-"})`;
   const checks = job.checks.length ? ` · 확인: ${job.checks.join(" · ")}` : "";
   return `${lines} · 합계 ${won(job.total)}원 · ${pay} · 결제일 ${job.kind === "kwsa" ? "현재 시간" : day} · ${isNew ? "새 고객" : "기존 고객"} · 프로그램${checks}`;

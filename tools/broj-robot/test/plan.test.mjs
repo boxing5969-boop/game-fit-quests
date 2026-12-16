@@ -1,18 +1,37 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  amountAfter, cardName, datesIn, doneNote, existingCoverage, finishCounts, isForbiddenButton, isIdle,
-  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, payDayFor, phoneDashed, phoneDigits11, phoneTail8, searchCount, splitPending,
-  summaryText, toSaleJob,
+  amountAfter, amountBefore, BROJ_CARD_LIST, cardName, datesIn, doneNote, existingCoverage, finishCounts, isForbiddenButton, isIdle,
+  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, payDayFor, phoneDashed, phoneDigits11, phoneTail8, periodFrom, searchCount, splitPending,
+  summaryText, toSaleJob, wonNumber,
 } from "../src/plan.mjs";
 
 const NOW = new Date("2026-12-12T11:00:00Z"); // 한국 12/12 20:00
 
-test("카드사 이름", () => {
+test("카드사 이름 — 브로제이 결제 창 목록 13곳(12/17 화면) 안에서만", () => {
   assert.equal(cardName("KB"), "KB국민카드");
   assert.equal(cardName("woori"), "우리카드");
-  assert.equal(cardName("KAKAO"), "직접입력");
-  assert.equal(cardName(null), "직접입력");
+  assert.equal(cardName("BC"), "BC카드");
+  assert.equal(cardName("NH"), "NH농협카드");
+  assert.equal(cardName("CITI"), "씨티카드");
+  assert.equal(cardName("KAKAOBANK"), "카카오뱅크");
+  assert.equal(cardName("삼성카드"), "삼성카드"); // 이미 브로제이 이름(시험 --probe-card=삼성카드)
+  // 목록 밖 · 빈 코드 = null → 카드사 칸은 「선택」 그대로 + 기록에 「카드사 확인」(「직접입력」 창은 쓰지 않음)
+  assert.equal(cardName("KAKAO"), null);
+  assert.equal(cardName(""), null);
+  assert.equal(cardName(null), null);
+  for (const n of BROJ_CARD_LIST) assert.equal(cardName(n), n);
+});
+
+test("옵션 창 · 장바구니 글에서 이용일 · 정가 읽기(12/17 화면 글)", () => {
+  const box = "락커\n개인락커 3개월\n종목\n운동복 &락카 렌탈\n이용기간\n3개월\n이용일\n2026-12-24 ~ 2027-03-23\n락커룸\n선택하기\n₩30,000\n이용일\n~\n상품의 이용기간에 맞춰 종료일이 자동으로 변경됩니다.";
+  assert.deepEqual(periodFrom(box), { start: "2026-12-24", end: "2027-03-23" });
+  const cart = "이용일 | 2026-12-17 | ~ | 2027-03-16 | 락커룸";
+  assert.deepEqual(periodFrom(cart), { start: "2026-12-17", end: "2027-03-16" });
+  assert.equal(periodFrom("일반상품 복싱 붕대"), null);
+  assert.equal(wonNumber("50,000"), 50000);
+  assert.equal(wonNumber("₩1,580,000"), 1580000);
+  assert.equal(wonNumber(""), null);
 });
 
 test("할인 키패드 — 지시문 예와 같은 금액", () => {
@@ -63,6 +82,10 @@ test("검색 수 · 금액 읽기", () => {
   assert.equal(amountAfter("장바구니 … 결제하기 162,000원", "결제하기"), 162000);
   assert.equal(amountAfter("총 결제금액\n540,000", "총 결제금액"), 540000);
   assert.equal(amountAfter("x", "결제하기"), null);
+  // 장바구니 단추는 금액이 앞(「3 ₩580,000 결제하기」) — 12/17
+  assert.equal(amountBefore("옵션 변경\n3\n₩580,000 결제하기", "결제하기"), 580000);
+  assert.equal(amountBefore("₩162,000 결제하기", "결제하기"), 162000);
+  assert.equal(amountBefore("결제하기", "결제하기"), null);
 });
 
 test("날짜 읽기 · 이미 있는 상품", () => {
@@ -139,6 +162,11 @@ test("기록 한 줄 · 알림 · 회차 결과", () => {
   const n = doneNote(a, { isNew: true });
   assert.match(n, /하나카드 승인 12345678/);
   assert.match(n, /새 고객/);
+  // 목록 밖 카드사 코드 — 카드사 칸은 비우고 기록에 남긴다(12/17)
+  const odd = toSaleJob("order", { ...order, pay: { ...order.pay, card: "JEJU" } }, NOW);
+  assert.equal(odd.card, null);
+  assert.equal(odd.cardCode, "JEJU");
+  assert.match(doneNote(odd), /카드사 확인\(코드 JEJU\) 승인 12345678/);
   const r = newResult();
   assert.equal(summaryText(r), "");
   assert.deepEqual(finishCounts(r), {});

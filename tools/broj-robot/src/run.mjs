@@ -7,18 +7,23 @@
 //   node src/run.mjs --probe=01012345678 --show   대기 건이 없을 때 화면 시험(그 번호 고객 · 장바구니까지 · 결제 없음)
 //   node src/run.mjs --show       브라우저 창을 띄워서
 //   node src/run.mjs --only=orders,naver,kwsa,refunds,photos   그 일만
+//   node src/run.mjs --probe-all=01012345678 [--probe-shapes=mou-full,exam-3p1]   실제 주문 모양 8가지 결제 창까지(저장 없음 · 12/17)
+//   node src/run.mjs --probe-refund=01012345678 [--probe-needle=승인번호 123]   환불 단추 직전까지 · --probe-photo=01012345678 사진 칸까지
 import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig, loadExportKey } from "./config.mjs";
 import { Db } from "./db.mjs";
 import { Broj, BrojError } from "./broj.mjs";
 import { makeLogger } from "./log.mjs";
+import { shapeToJob } from "./shapes.mjs";
 import {
   cardName, doneNote, existingCoverage, finishCounts, isIdle, kstDay, last4, maskName, needsBrowser, newResult,
   splitPending, summaryText, toSaleJob, won, holdNote,
 } from "./plan.mjs";
 
 const args = process.argv.slice(2);
+let cfgCache = null;
+const cfg0 = () => (cfgCache ??= loadConfig());
 // --probe=01012345678 : 대기 건이 없어도 그 번호 고객으로 진흥회 3개월 장바구니까지만 따라가 본다(결제 · 기록 없음)
 const PROBE = (args.find((a) => a.startsWith("--probe=")) ?? "").slice(8).replace(/\D/g, "");
 // --probe-hold=01012345678 : 그 번호 고객으로 홀딩 창 2단계(사유)까지 채워 보고 닫는다(저장 · 기록 없음)
@@ -26,12 +31,24 @@ const PROBE_HOLD = (args.find((a) => a.startsWith("--probe-hold=")) ?? "").slice
 // --probe-day=2026-12-16 : 시험 판매의 결제일을 그날로(달력 시험) · --probe-card=삼성카드 : 카드 칸(카드사 · 승인번호)까지 시험 — 결제 · 기록 없음(12/17)
 const PROBE_DAY = (args.find((a) => a.startsWith("--probe-day=")) ?? "").slice(12);
 const PROBE_CARD = (args.find((a) => a.startsWith("--probe-card=")) ?? "").slice(13);
-const DRY = args.includes("--dry-run") || PROBE.length >= 10 || PROBE_HOLD.length >= 10;
+// --probe-all=01012345678 : 실제 주문 모양 8가지(test/probe-shapes.json)를 그 고객 판매 창에서 결제 창까지 차례로 채워 보고 닫는다(결제 · 등록 · 기록 없음 · 12/17)
+//   --probe-shapes=mou-full,exam-3p1 : 그 모양만 · 번호를 안 주면 robot.json 의 probePhone
+const argVal = (k) => (args.find((a) => a.startsWith(`${k}=`)) ?? "").slice(k.length + 1);
+const PROBE_ALL = (args.includes("--probe-all") ? String(cfg0().probePhone ?? "") : argVal("--probe-all")).replace(/\D/g, "");
+const PROBE_SHAPES = argVal("--probe-shapes").split(",").map((x) => x.trim()).filter(Boolean);
+// --probe-refund=01012345678 : 그 고객의 이번 달 주문 창을 열어 판매 거래 줄을 고르고 「환불」 단추가 있는지까지만(누르지 않음)
+//   --probe-needle=승인번호 12345678 : 주문 줄을 찾는 글(없으면 「클로드 자동 입력」)
+const PROBE_REFUND = argVal("--probe-refund").replace(/\D/g, "");
+const PROBE_NEEDLE = argVal("--probe-needle");
+// --probe-photo=01012345678 : 옆 창 사진 파일 칸까지만(올리지 않음)
+const PROBE_PHOTO = argVal("--probe-photo").replace(/\D/g, "");
+const DRY = args.includes("--dry-run") || PROBE.length >= 10 || PROBE_HOLD.length >= 10 ||
+  PROBE_ALL.length >= 10 || PROBE_REFUND.length >= 10 || PROBE_PHOTO.length >= 10;
 const SHOW = args.includes("--show");
 const ONLY = (args.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 const want = (k) => ONLY.length === 0 || ONLY.includes(k);
 
-const cfg = loadConfig();
+const cfg = cfg0();
 const log = makeLogger(cfg.logDir);
 
 // ── 잠금(PC 문지기와 같은 robot.lock · 45분 지나면 풀림) ───────────────
@@ -79,6 +96,9 @@ async function main() {
 
     if (PROBE) return await probe(PROBE);
     if (PROBE_HOLD) return await probeHold(PROBE_HOLD);
+    if (PROBE_ALL) return await probeAll(PROBE_ALL);
+    if (PROBE_REFUND) return await probeRefund(PROBE_REFUND);
+    if (PROBE_PHOTO) return await probePhoto(PROBE_PHOTO);
 
     // 2) 할 일 보기
     const [q, kwsa, naver] = await Promise.all([db.entryPending(), db.kwsaPending(), db.naverPending()]);
@@ -340,7 +360,7 @@ async function saleOne(db, broj, job, res) {
     const brojName = broj.brojNameFrom(found.rowText, job.member.name);
     await broj.openSale(found, job.member.phone, brojName);
     for (const l of job.lines) await broj.addLine(l);
-    for (let i = 0; i < job.lines.length; i += 1) await broj.setOptions(i, job.lines[i]);
+    await setAllOptions(broj, job);
     await broj.checkCart(job);
     if (DRY) {
       await broj.shot(`장바구니-${job.kind}`);
@@ -385,6 +405,7 @@ async function saleOne(db, broj, job, res) {
 async function refundOne(db, broj, r, res) {
   try {
     const out = await broj.recordRefund(r);
+    if (out.desk || out.failed) log("환불 기록 막힘:", out.desk ?? out.failed);
     if (out.done) { await db.entryMark(r.order_id, "refund_done", out.done); res.refunds += 1; }
     else if (out.desk) { await db.entryMark(r.order_id, "refund_desk", out.desk); res.desk.push(`환불 ${won(r.amount)}원 ${out.desk}`); }
     else { await db.entryMark(r.order_id, "refund_failed", out.failed); res.failed.push(`환불 ${won(r.amount)}원`); }
@@ -392,6 +413,100 @@ async function refundOne(db, broj, r, res) {
     await broj.page.keyboard.press("Escape").catch(() => {});
     await db.entryMark(r.order_id, "refund_failed", String(e.message).slice(0, 200)).catch(() => {});
     res.failed.push(`환불 ${won(r.amount)}원`);
+  } finally {
+    // 주문 창 · 환불 창이 남지 않게(12/17 — 건마다 깨끗한 화면)
+    await broj.resetPage().catch(() => {});
+  }
+}
+
+/** 장바구니 줄마다 옵션 — 같은 상품이 앞에 몇 줄 있었는지(nth)를 같이 넘긴다(12/17: 장바구니에서 이름으로 줄을 찾음) */
+async function setAllOptions(broj, job) {
+  const seen = new Map();
+  for (let i = 0; i < job.lines.length; i += 1) {
+    const l = job.lines[i];
+    const nth = seen.get(l.product) ?? 0;
+    seen.set(l.product, nth + 1);
+    await broj.setOptions(i, l, nth);
+  }
+}
+
+/**
+ * 실제 주문 모양 시험(--probe-all) — 그 번호의 기존 고객 판매 창에서 모양마다: 상품 담기 → 옵션(개월 수 · 이용일 · 할인) →
+ * 장바구니 확인 → 결제 창(결제일 · 결제채널 · 카드사 · 승인번호 · 메모 · 총 결제금액)까지 채우고 닫는다.
+ * 결제 · 고객 등록 · DB 기록 · 알림 없음. 모양마다 깨끗한 화면에서(resetPage).
+ */
+async function probeAll(phone) {
+  const all = JSON.parse(readFileSync(new URL("../test/probe-shapes.json", import.meta.url), "utf8")).shapes;
+  const shapes = PROBE_SHAPES.length ? all.filter((x) => PROBE_SHAPES.includes(x.key)) : all;
+  if (!shapes.length) { log("시험할 모양이 없음:", PROBE_SHAPES.join(",")); return 1; }
+  const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
+  const out = [];
+  try {
+    if (!(await b.isLoggedIn())) { log("브로제이 로그인 풀림 — npm run login"); return 1; }
+    for (const shape of shapes) {
+      const job = shapeToJob(shape, { phone }, new Date());
+      const t0 = Date.now();
+      try {
+        log(`[모양 시험] ${shape.key} — ${shape.what}`);
+        const found = await b.searchCustomer(phone);
+        if (found.count !== 1) throw new BrojError("시험", `검색 수 ${found.count} — 고객이 딱 1명인 번호로`);
+        await b.openSale(found, phone, "");
+        for (const l of job.lines) await b.addLine(l);
+        await setAllOptions(b, job);
+        await b.checkCart(job);
+        await b.pay(job, { dryRun: true });
+        out.push({ key: shape.key, ok: true, sec: Math.round((Date.now() - t0) / 1000), note: job.checks.join(" · ") });
+      } catch (e) {
+        await b.shot(`모양시험-${shape.key}`);
+        out.push({ key: shape.key, ok: false, sec: Math.round((Date.now() - t0) / 1000), note: String(e.message).slice(0, 160) });
+      } finally {
+        await b.closeSale().catch(() => {});
+        await b.resetPage().catch(() => {});
+      }
+    }
+  } finally {
+    await b.close();
+  }
+  for (const r of out) log(`${r.ok ? "✓" : "✗"} ${r.key} (${r.sec}초)${r.note ? ` — ${r.note}` : ""}`);
+  const bad = out.filter((r) => !r.ok).length;
+  log(`모양 시험 끝: ${out.length - bad}/${out.length} 통과 · 결제 · 기록 없음`);
+  return bad ? 1 : 0;
+}
+
+/** 환불 시험(--probe-refund) — 주문 창에서 판매 거래 줄 고르기 · 「환불」 단추 확인까지(누르지 않음) */
+async function probeRefund(phone) {
+  const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
+  try {
+    if (!(await b.isLoggedIn())) { log("브로제이 로그인 풀림 — npm run login"); return 1; }
+    const needle = PROBE_NEEDLE || "클로드 자동 입력";
+    // 금액은 주문 줄에서 읽는다(이번 달 · needle 이 든 주문 하나)
+    const o = await b.openOrderWindow(phone, needle, "환불 시험");
+    if (o.desk) { log("환불 시험 막힘:", o.desk); return 1; }
+    const rows = await o.grid.locator(".ag-center-cols-container [role=row]").evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
+    log("거래내역 줄:", rows.map((t) => t.slice(0, 80)));
+    const sale = rows.find((t) => / 판매 /.test(` ${t} `));
+    const amount = sale ? Number((/ (\d{1,3}(?:,\d{3})+) /.exec(` ${sale} `) ?? [])[1]?.replace(/,/g, "") ?? 0) : 0;
+    await b.resetPage();
+    const r = await b.recordRefund({ phone, needle, amount }, { probe: true });
+    log("환불 시험:", r.probe ?? r.desk ?? r.done ?? r.failed);
+    return r.probe ? 0 : 1;
+  } finally {
+    await b.resetPage().catch(() => {});
+    await b.close();
+  }
+}
+
+/** 사진 시험(--probe-photo) — 옆 창 사진 칸까지(올리지 않음) */
+async function probePhoto(phone) {
+  const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
+  try {
+    if (!(await b.isLoggedIn())) { log("브로제이 로그인 풀림 — npm run login"); return 1; }
+    const found = await b.searchCustomer(phone);
+    if (found.count !== 1) { log("사진 시험: 검색 수", found.count); return 1; }
+    log("사진 시험:", await b.photoProbe(found, phone));
+    return 0;
+  } finally {
+    await b.close();
   }
 }
 
