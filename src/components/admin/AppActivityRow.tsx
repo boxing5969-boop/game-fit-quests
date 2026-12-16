@@ -7,7 +7,7 @@ import { AlertCircle, Check, ChevronRight, Circle, Clock, Minus, type LucideIcon
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { requestMemberPath } from "@/lib/memberRequestLabel";
-import { branchShort, won, type ActButton, type ActRow, type StepState } from "@/lib/appActivity";
+import { branchShort, won, type ActButton, type ActRow, type BrojNowView, type StepState } from "@/lib/appActivity";
 import type { BrojTone } from "@/lib/brojControl";
 
 const TONE_TEXT: Record<BrojTone, string> = {
@@ -59,9 +59,11 @@ interface Props {
   onButton: (row: ActRow, b: ActButton) => void;
   /** 지점이 둘 이상일 때만 지점 이름을 붙인다 */
   showBranch: boolean;
+  /** 2단계 — 브로제이 실제 상태(153OS 스냅숏) 한 줄 · 앱과 다르면 주황 */
+  brojNow?: BrojNowView;
 }
 
-const AppActivityRow = ({ row: r, busy, onButton, showBranch }: Props) => {
+const AppActivityRow = ({ row: r, busy, onButton, showBranch, brojNow }: Props) => {
   const navigate = useNavigate();
   const to = r.userId ? (r.kind === "pay" ? `/manager/member/${r.userId}` : requestMemberPath(r.userId)) : null;
   const body = (
@@ -110,6 +112,12 @@ const AppActivityRow = ({ row: r, busy, onButton, showBranch }: Props) => {
         {r.now && (
           <p className="text-micro text-foreground">
             <span className="font-bold">지금</span> · {r.now}
+          </p>
+        )}
+        {brojNow && (
+          <p className={cn("text-micro", brojNow.warn ? "text-amber-600" : "text-muted-foreground")}>
+            <span className="font-bold">브로제이 지금</span> · {brojNow.line}
+            {brojNow.warn && <span className="block font-bold">다른 곳: {brojNow.warn}</span>}
           </p>
         )}
       </div>

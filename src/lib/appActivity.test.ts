@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  brojMarks,
+  brojNowView,
+  brojStateIds,
   buildActivity,
   holdSpans,
   monthsEnd,
@@ -12,9 +15,11 @@ import {
   todoCount,
   todoLine,
   type ActBoardRaw,
+  type ActBrojState,
   type ActOrderRaw,
   type ActRequestRaw,
   type ActRow,
+  type HoldSpan,
 } from "./appActivity";
 
 const NOW = Date.parse("2026-12-16T08:00:00Z"); // 한국 12/16 17:00
@@ -72,16 +77,23 @@ describe("앱 현황 — 날짜", () => {
     expect(monthsEnd("2026-01-31", 1)).toBe("2026-02-27");
   });
 
-  it("홀딩 기간 = 승인한 날(한국)부터 일수만큼", () => {
+  it("홀딩 기간 = 승인한 날(한국)부터 일수만큼 · 로봇이 넣은 때 · 넣는 중", () => {
     const m = holdSpans([
-      req({ id: "a", user_id: "u2", status: "approved", processed_at: "2026-12-16T02:07:54Z", days: 15 }),
+      req({ id: "a", user_id: "u2", status: "approved", processed_at: "2026-12-16T02:07:54Z", days: 15, auto: true, entry: holdEntry() }),
       req({ id: "b", user_id: "u2", status: "rejected", processed_at: "2026-12-10T02:00:00Z" }),
       req({ id: "c", user_id: "u2", type: "refund", status: "approved", processed_at: "2026-12-10T02:00:00Z" }),
-      // 한국 자정 넘어 승인 — 다음 날부터
-      req({ id: "d", user_id: "u1", status: "approved", processed_at: "2026-12-14T15:57:16Z", days: 7 }),
+      // 한국 자정 넘어 승인 — 다음 날부터 · 로봇이 아직(넣는 중)
+      req({ id: "d", user_id: "u1", status: "approved", processed_at: "2026-12-14T15:57:16Z", days: 7, auto: true }),
     ]);
-    expect(m.get("u2")).toEqual([{ start: "2026-12-16", end: "2026-12-30" }]);
-    expect(m.get("u1")).toEqual([{ start: "2026-12-15", end: "2026-12-21" }]);
+    expect(m.get("u2")).toEqual([{ start: "2026-12-16", end: "2026-12-30", at: "2026-12-16T02:08:00Z", pending: false }]);
+    expect(m.get("u1")).toEqual([{ start: "2026-12-15", end: "2026-12-21", at: "2026-12-14T15:57:16Z", pending: true }]);
+    // 다시 시도 중(3번 전)은 넣는 중 · 데스크 · 3번 실패 · 데스크 몫(자동 아님)은 아님
+    const s = (p: Partial<ActRequestRaw>) =>
+      holdSpans([req({ status: "approved", processed_at: "2026-12-16T02:07:54Z", days: 7, ...p })]).get("u1")?.[0]?.pending;
+    expect(s({ auto: true, entry: holdEntry({ status: "failed", attempts: 1, entered_at: null }) })).toBe(true);
+    expect(s({ auto: true, entry: holdEntry({ status: "failed", attempts: 3, entered_at: null }) })).toBe(false);
+    expect(s({ auto: true, entry: holdEntry({ status: "desk", entered_at: null }) })).toBe(false);
+    expect(s({ auto: false })).toBe(false);
   });
 
   it("지금 상태 한 줄", () => {
@@ -381,5 +393,121 @@ describe("앱 현황 — 고르기 · 숫자", () => {
     // 네이버 카드가 센 수를 주면 그 수를 쓴다
     expect(todoCount(rows, { naver: 3 }).naver).toBe(3);
     expect(todoCount(rows, { naver: 3 }).total).toBe(5);
+  });
+});
+
+describe("앱 현황 — 브로제이 지금(2단계 · 153OS 스냅숏)", () => {
+  const TODAY = "2026-12-16";
+  const p = board({}).people;
+  // 수강권 확인 13:40 · 고객 목록 21:20 (한국)
+  const st = (x: Partial<ActBrojState> = {}): ActBrojState => ({
+    branch: SL, end: "2027-03-15", status: "유효", hold: "ACTIVE", hold_start: null, hold_end: null, last_visit: "2026-12-10",
+    checked_at: "2026-12-16T04:40:00Z", updated_at: "2026-12-16T12:20:00Z", ...x,
+  });
+  const span: HoldSpan = { start: "2026-12-16", end: "2026-12-30", at: "2026-12-16T02:08:00Z", pending: false };
+
+  it("같으면 한 줄만 — 홀딩 기간 · 끝 날짜 · 읽은 때", () => {
+    const v = brojNowView(st({ hold: "HOLDING", hold_start: "2026-12-16", hold_end: "2026-12-30" }), p.u2, [span], TODAY);
+    expect(v).toEqual({ line: "홀딩 중 12/16~12/30 · 끝 27.3.15 (12/16 오후 9:20 확인)", warn: null });
+    expect(brojNowView(st({ hold: null }), p.u2, [], TODAY).line).toBe("유효 · 끝 27.3.15 (12/16 오후 9:20 확인)");
+    expect(brojNowView(st({ hold: null, status: null, end: null }), p.u2, [], TODAY).line).toBe("상태 모름 (12/16 오후 9:20 확인)");
+  });
+
+  it("승인한 홀딩 — 브로제이를 넣은 뒤 읽었는데 홀딩이 아니면 주황 · 넣기 전에 읽었으면 안내만 · 넣는 중", () => {
+    expect(brojNowView(st({ end: "2027-02-28" }), p.u2, [span], TODAY)).toEqual({
+      line: "이용 중 · 끝 27.2.28 (12/16 오후 1:40 확인)",
+      warn: "앱 끝 27.3.15 · 브로제이 끝 27.2.28 · 앱에서 승인한 홀딩이 브로제이에 안 보여요",
+    });
+    // 데스크가 홀딩 대신 끝 날짜만 늘림 — 끝 날짜가 같으면 안내만
+    expect(brojNowView(st(), p.u2, [span], TODAY)).toEqual({
+      line: "이용 중 · 끝 27.3.15 · 홀딩 표시는 없지만 끝 날짜는 앱과 같아요 (12/16 오후 1:40 확인)",
+      warn: null,
+    });
+    expect(brojNowView(st({ checked_at: "2026-12-16T01:40:00Z" }), p.u2, [span], TODAY)).toEqual({
+      line: "이용 중 · 끝 27.3.15 · 홀딩은 다음 확인 때 보여요 (12/16 오전 10:40 확인)",
+      warn: null,
+    });
+    expect(brojNowView(st({ checked_at: null }), p.u2, [span], TODAY).warn).toBeNull();
+    expect(brojNowView(st(), p.u2, [{ ...span, pending: true }], TODAY)).toEqual({
+      line: "이용 중 · 끝 27.3.15 · 홀딩은 브로제이에 넣는 중 (12/16 오후 1:40 확인)",
+      warn: null,
+    });
+    // 끝난 홀딩 · 앞으로의 홀딩은 보지 않는다
+    expect(brojNowView(st(), p.u2, [{ ...span, start: "2026-12-01", end: "2026-12-07" }], TODAY).warn).toBeNull();
+  });
+
+  it("끝 날짜 — 넣는 중 · 다시 읽기 전이면 안내만, 읽은 뒤에도 다르면 주황", () => {
+    const b = st({ end: "2027-01-07" });
+    expect(brojNowView(b, p.u1, [], TODAY)).toEqual({
+      line: "이용 중 · 끝 27.1.7 (12/16 오후 9:20 확인)",
+      warn: "앱 끝 12/31 · 브로제이 끝 27.1.7",
+    });
+    expect(brojNowView(b, p.u1, [], TODAY, { pending: true, lastAt: null })).toEqual({
+      line: "이용 중 · 끝 27.1.7 · 앱 끝 12/31 — 브로제이에 넣으면 맞춰져요 (12/16 오후 9:20 확인)",
+      warn: null,
+    });
+    expect(brojNowView(b, p.u1, [], TODAY, { pending: false, lastAt: "2026-12-16T13:00:00Z" })).toEqual({
+      line: "이용 중 · 끝 27.1.7 · 앱 끝 12/31 — 다음 확인 때 맞춰져요 (12/16 오후 9:20 확인)",
+      warn: null,
+    });
+    expect(brojNowView(b, p.u1, [], TODAY, { pending: false, lastAt: "2026-12-16T02:08:00Z" }).warn).toBe("앱 끝 12/31 · 브로제이 끝 27.1.7");
+    // 앱 끝 날짜를 모르면 맞춰 보지 않는다
+    expect(brojNowView(b, { ...p.u1, membership_end: null }, [], TODAY).warn).toBeNull();
+  });
+
+  it("브로제이에 고객이 없으면 주황", () => {
+    expect(brojNowView({ branch: SL, missing: true }, p.u1, [], TODAY)).toEqual({
+      line: "브로제이에서 이 번호 고객을 못 찾았어요",
+      warn: "브로제이 고객 없음(번호가 다를 수 있어요)",
+    });
+  });
+
+  it("회원마다 넣는 중 · 마지막으로 넣은 때", () => {
+    const raw = board({
+      orders: [
+        order({ id: "p1" }), // u1 · 자동 입력 뒤 결제 · 아직 안 넣음 → 넣는 중
+        order({ id: "p2", user_id: "u2", entry: entry() }),
+        order({ id: "p3", user_id: "u3", status: "sent", paid_at: null }), // 결제 안 됨 — 안 셈
+      ],
+      requests: [
+        req({ id: "h2", user_id: "u2", status: "approved", processed_at: "2026-12-16T02:07:54Z", auto: true, entry: holdEntry() }),
+        req({ id: "f1", user_id: "u2", type: "refund", status: "approved", processed_at: "2026-12-16T05:00:00Z" }), // 환불은 안 셈
+      ],
+      naver: [
+        {
+          id: "n1", user_id: "u4", branch: SL, booker: "박", tail: "1111", product: "1개월", days: 30, amount: 100000, paid_on: "2026-12-12",
+          status: "matched", created_at: "2026-12-12T01:00:00Z", resolved_at: "2026-12-12T02:00:00Z",
+          membership_start: "2026-12-12", membership_end: "2027-01-11", broj_status: "done", broj_note: null, broj_entered_at: "2026-12-12T03:00:00Z",
+        },
+        {
+          id: "n2", user_id: "u5", branch: SL, booker: "최", tail: "2222", product: "1개월", days: 30, amount: 100000, paid_on: "2026-12-15",
+          status: "matched", created_at: "2026-12-15T01:00:00Z", resolved_at: "2026-12-15T02:00:00Z",
+          membership_start: "2026-12-15", membership_end: "2027-01-14", broj_status: null, broj_note: null, broj_entered_at: null,
+        },
+      ],
+    });
+    const m = brojMarks(raw, buildActivity(raw, NOW));
+    expect(m.get("u1")).toEqual({ pending: true, lastAt: "2026-12-10T03:00:00Z" });
+    expect(m.get("u2")).toEqual({ pending: false, lastAt: "2026-12-16T02:08:00Z" });
+    expect(m.get("u3")).toBeUndefined();
+    expect(m.get("u4")).toEqual({ pending: false, lastAt: "2026-12-12T03:00:00Z" });
+    // 확인했지만 아직 브로제이에 안 넣은 네이버 결제 — 넣는 중 · 확인한 때
+    expect(m.get("u5")).toEqual({ pending: true, lastAt: "2026-12-15T02:00:00Z" });
+  });
+
+  it("물어볼 회원 — 자동 입력 지점의 보이는 줄 · 최근 것부터 · 한 번씩", () => {
+    const raw = board({
+      orders: [
+        order({ id: "p1" }),
+        order({ id: "p2", user_id: "u2", paid_at: "2026-11-20T03:00:00Z" }),
+        order({ id: "p3", user_id: "u3", status: "sent", paid_at: null }),
+        order({ id: "p4", user_id: "u4", branch: "153복싱짐 칠금점" }),
+      ],
+      requests: [req({ id: "h1", user_id: "u1", created_at: "2026-12-16T05:00:00Z" })],
+    });
+    const rows = buildActivity(raw, NOW);
+    expect(brojStateIds(rows, SL)).toEqual(["u1", "u2"]);
+    expect(brojStateIds(rows, SL, 1)).toEqual(["u1"]);
+    expect(brojStateIds(rows, null)).toEqual([]);
   });
 });

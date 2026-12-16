@@ -266,10 +266,18 @@ export function shortDay(ymd: string | null | undefined, today: string): string 
 
 // ── 회원 지금 상태 ───────────────────────────────────────────────────
 
-interface HoldSpan {
+export interface HoldSpan {
   start: string;
   end: string;
+  /** 브로제이에 들어가 있어야 하는 때 — 로봇이 넣은 시각(아직이면 승인 시각) */
+  at: string;
+  /** 로봇이 아직 넣는 중(기다림 · 다시 시도 중) — 브로제이에 없어도 이상한 게 아니다 */
+  pending: boolean;
 }
+
+/** 로봇 홀딩이 아직 브로제이에 안 들어감 — 기다림 · 다시 시도 중(3번 전). 데스크 · 넣지 않음 · 끝은 아님 */
+const holdPending = (r: ActRequestRaw): boolean =>
+  !!(r.entry || r.auto) && (!r.entry || (r.entry.status === "failed" && (r.entry.attempts | 0) < 3));
 
 /** 승인된 홀딩 기간(회원마다) — 시작 = 승인한 날(브로제이 로봇과 같은 셈) */
 export function holdSpans(requests: readonly ActRequestRaw[]): Map<string, HoldSpan[]> {
@@ -279,14 +287,15 @@ export function holdSpans(requests: readonly ActRequestRaw[]): Map<string, HoldS
     if (!r.processed_at || !r.days || r.days < 1) continue;
     const start = kstDay(r.processed_at);
     const list = out.get(r.user_id) ?? [];
-    list.push({ start, end: addDays(start, r.days - 1) });
+    const at = r.entry?.status === "done" && r.entry.entered_at ? r.entry.entered_at : r.processed_at;
+    list.push({ start, end: addDays(start, r.days - 1), at, pending: holdPending(r) });
     out.set(r.user_id, list);
   }
   return out;
 }
 
 /** "수강권 ~12/31(15일 남음) · 홀딩 중 ~12/30 · 락카 ~3/22" — 알 수 있는 것만 */
-export function nowLine(p: ActPerson | null | undefined, spans: readonly HoldSpan[], today: string): string | null {
+export function nowLine(p: ActPerson | null | undefined, spans: readonly Pick<HoldSpan, "start" | "end">[], today: string): string | null {
   const parts: string[] = [];
   const end = p?.membership_end?.slice(0, 10) ?? null;
   if (end) {
@@ -920,6 +929,143 @@ export function todoLine(c: ActTodoCount): string {
   ]
     .filter(Boolean)
     .join(" · ");
+}
+
+// ── 2단계: 브로제이 실제 상태 (153OS 스냅숏 · Edge os-crm broj_state · 2026-12-16 대표님 「진행하자」) ──
+
+/** os-crm broj_state 가 돌려주는 회원 한 명 — 번호 없음 */
+export interface ActBrojState {
+  branch: string;
+  /** 브로제이(153OS 스냅숏)에 그 번호 고객이 없음 */
+  missing?: boolean;
+  end?: string | null;
+  status?: string | null;
+  /** ACTIVE · HOLDING · SOON_ACTIVE · SOON_INACTIVE · INACTIVE · UNREGISTERED */
+  hold?: string | null;
+  hold_start?: string | null;
+  hold_end?: string | null;
+  last_visit?: string | null;
+  /** 홀딩 상태를 브로제이에서 확인한 시각(153OS 수강권 확인) */
+  checked_at?: string | null;
+  updated_at?: string | null;
+}
+
+/** 브로제이 수강권 상태 이름 */
+export const BROJ_HOLD_STATUS: Record<string, string> = {
+  ACTIVE: "이용 중",
+  HOLDING: "홀딩 중",
+  SOON_ACTIVE: "시작 전",
+  SOON_INACTIVE: "곧 끝남",
+  INACTIVE: "끝남",
+  UNREGISTERED: "수강권 없음",
+};
+
+export interface BrojNowView {
+  line: string;
+  /** 앱과 다른 곳 — 있으면 주황 */
+  warn: string | null;
+}
+
+/** 회원마다 — 브로제이에 넣는 중인 일이 있나 · 브로제이에 마지막으로 들어갔어야 하는 때 */
+export interface BrojMark {
+  /** 로봇이 아직 넣는 중(줄의 브로제이 단계가 「진행 중」) — 날짜가 달라도 이상한 게 아니다 */
+  pending: boolean;
+  /** 로봇이 넣은 시각(데스크 몫이면 앱에서 바뀐 시각) 중 가장 늦은 것 — 브로제이를 이 뒤에 읽어야 날짜를 맞춰 볼 수 있다 */
+  lastAt: string | null;
+}
+
+const later = (a: string | null, b: string | null | undefined): string | null =>
+  !b ? a : !a || Date.parse(b) > Date.parse(a) ? b : a;
+
+/** 앱 현황 줄 · 자료로 회원마다 BrojMark — 수강권 끝 날짜를 바꾸는 것만(결제 · 홀딩 · 연기 · 진흥회 · 네이버) */
+export function brojMarks(
+  raw: Pick<ActBoardRaw, "orders" | "requests" | "kwsa" | "naver">,
+  rows: readonly ActRow[],
+): Map<string, BrojMark> {
+  const out = new Map<string, BrojMark>();
+  const get = (uid: string): BrojMark => {
+    const m = out.get(uid) ?? { pending: false, lastAt: null };
+    out.set(uid, m);
+    return m;
+  };
+  const bump = (uid: string | null | undefined, at: string | null | undefined) => {
+    if (uid && at) get(uid).lastAt = later(get(uid).lastAt, at);
+  };
+  for (const r of rows) if (!r.hidden && r.userId && brojStepOf(r) === "now") get(r.userId).pending = true;
+  for (const o of raw.orders) {
+    if (o.status !== "paid" && o.status !== "canceled" && o.status !== "refunded") continue;
+    const e = o.entry;
+    bump(o.user_id, e?.status === "done" && e.entered_at ? e.entered_at : o.paid_at ?? o.created_at);
+    bump(o.user_id, e?.cancel_noticed_at);
+    bump(o.user_id, e?.refund_done_at);
+  }
+  for (const r of raw.requests) {
+    if (r.status !== "approved" || !r.processed_at || (r.type !== "hold" && r.type !== "postpone")) continue;
+    bump(r.user_id, r.entry?.status === "done" && r.entry.entered_at ? r.entry.entered_at : r.processed_at);
+  }
+  for (const k of raw.kwsa) bump(k.user_id, k.broj_entered_at);
+  for (const n of raw.naver) bump(n.user_id, n.broj_entered_at ?? (n.status === "matched" ? n.resolved_at : null));
+  return out;
+}
+
+/**
+ * 「브로제이 지금」 한 줄 — "홀딩 중 12/16~12/30 · 끝 27.3.15 (12/16 오후 9:20 확인)".
+ * 브로제이 스냅숏은 두 때에 읽는다: 끝 날짜 = updated_at(고객 목록 · 자주) · 홀딩 상태 = checked_at(수강권 확인 · 하루 한 번쯤).
+ * 앱과 다르면 warn — 그 때 브로제이를 다시 읽은 뒤에도 다를 때만(넣는 중 · 다시 읽기 전이면 한 줄 안내만):
+ *   ① 앱 수강권 끝 ≠ 브로제이 끝 ② 오늘 걸친 승인 홀딩이 있는데 브로제이가 홀딩 중이 아님 ③ 브로제이에 고객이 없음.
+ */
+export function brojNowView(
+  st: ActBrojState,
+  p: ActPerson | null | undefined,
+  spans: readonly HoldSpan[],
+  today: string,
+  mark?: BrojMark,
+): BrojNowView {
+  if (st.missing) return { line: "브로제이에서 이 번호 고객을 못 찾았어요", warn: "브로제이 고객 없음(번호가 다를 수 있어요)" };
+  const read = st.updated_at ?? st.checked_at ?? null;
+  const checked = st.checked_at ?? null;
+  const parts: string[] = [];
+  if (st.hold === "HOLDING" && st.hold_start && st.hold_end) {
+    parts.push(`홀딩 중 ${shortDay(st.hold_start, today)}~${shortDay(st.hold_end, today)}`);
+  } else {
+    parts.push(BROJ_HOLD_STATUS[st.hold ?? ""] ?? (st.status?.trim() || "상태 모름"));
+  }
+  if (st.end) parts.push(`끝 ${shortDay(st.end, today)}`);
+  const warns: string[] = [];
+  const appEnd = p?.membership_end?.slice(0, 10) ?? null;
+  const bEnd = st.end?.slice(0, 10) ?? null;
+  if (appEnd && bEnd && appEnd !== bEnd) {
+    const a = `앱 끝 ${shortDay(appEnd, today)}`;
+    if (mark?.pending) parts.push(`${a} — 브로제이에 넣으면 맞춰져요`);
+    else if (mark?.lastAt && (!read || Date.parse(read) <= Date.parse(mark.lastAt))) parts.push(`${a} — 다음 확인 때 맞춰져요`);
+    else warns.push(`${a} · 브로제이 끝 ${shortDay(bEnd, today)}`);
+  }
+  const cur = spans.find((s) => s.start <= today && today <= s.end);
+  const holdIssue = !!cur && st.hold !== "HOLDING";
+  if (cur && holdIssue) {
+    if (cur.pending) parts.push("홀딩은 브로제이에 넣는 중");
+    else if (!checked || Date.parse(checked) <= Date.parse(cur.at)) parts.push("홀딩은 다음 확인 때 보여요");
+    // 데스크가 홀딩 대신 끝 날짜만 늘린 경우 — 회원이 받을 것(끝 날짜)은 같다
+    else if (appEnd && appEnd === bEnd) parts.push("홀딩 표시는 없지만 끝 날짜는 앱과 같아요");
+    else warns.push("앱에서 승인한 홀딩이 브로제이에 안 보여요");
+  }
+  // 홀딩이 걸리면 홀딩을 읽은 때, 아니면 끝 날짜를 읽은 때
+  const when = holdIssue ? checked ?? read : read;
+  return { line: `${parts.join(" · ")}${when ? ` (${brojAt(when)} 확인)` : ""}`, warn: warns.length ? warns.join(" · ") : null };
+}
+
+/** 브로제이 실제 상태를 물어볼 회원 — 자동 입력 지점의 보이는 줄 · 최근 것부터 · 300명까지 */
+export function brojStateIds(rows: readonly ActRow[], branch: string | null | undefined, max = 300): string[] {
+  if (!branch) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (r.hidden || !r.userId || r.branch !== branch || seen.has(r.userId)) continue;
+    seen.add(r.userId);
+    out.push(r.userId);
+    if (out.length >= max) break;
+  }
+  return out;
 }
 
 export { won };

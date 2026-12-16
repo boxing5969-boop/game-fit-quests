@@ -1,6 +1,6 @@
 /**
  * 📇 153운영본부 「CRM」 — 서버 부르기 (2026-11-27 대표님 「다음가자」 · 관장님 앱 ② · docs/features/69)
- *   Edge Function os-crm — action members(회원 목록 · 할 일) · card(회원 카드) · customers(고객). 읽기만.
+ *   Edge Function os-crm — action members(회원 목록 · 할 일) · card(회원 카드) · customers(고객) · broj_state(앱 현황 · 본사만). 읽기만.
  *   범위(누가 어느 지점)는 서버 crm_scope 가 정한다 — 화면은 고른 지점만 넘긴다(본사는 켠 지점 중에서).
  *   예시(?demo=1)면 서버를 부르지 않고 lib/crm153 의 지어낸 자료.
  */
@@ -18,6 +18,7 @@ import {
   type CrmCustomers,
   type CrmMembers,
 } from "@/lib/crm153";
+import type { ActBrojState } from "@/lib/appActivity";
 import { isCrmDemo } from "./crmOn";
 
 export const CRM_KEY = ["crm"] as const;
@@ -28,6 +29,21 @@ async function callCrm(body: Record<string, unknown>): Promise<unknown> {
   const d = data as { ok?: boolean; code?: string; data?: unknown } | null;
   if (!d || d.ok !== true) throw new Error(CRM_ERROR[d?.code ?? ""] ?? "CRM 자료를 읽지 못했어요");
   return d.data;
+}
+
+/**
+ * 관리자 「앱 현황」 칸 — 회원마다 브로제이 실제 상태(153OS 스냅숏 · 본사만 · 2026-12-16 문서 75).
+ *   앱 회원 id 를 보내면 서버가 번호를 찾아 153OS 에서 읽는다(답에 번호 없음). 300명까지.
+ */
+export async function loadBrojStates(ids: readonly string[]): Promise<Record<string, ActBrojState>> {
+  try {
+    const d = (await callCrm({ action: "broj_state", ids })) as { states?: Record<string, ActBrojState> } | null;
+    return d?.states ?? {};
+  } catch (e) {
+    // 본사(crm_scope admin)가 아닌 관리자 — 「관장님 · 지점장님 · 본사만」 대신 이 칸에 맞는 말
+    if ((e as Error).message === CRM_ERROR.FORBIDDEN) throw new Error("브로제이 실제 상태는 본사 계정에서만 보여요");
+    throw e;
+  }
 }
 
 const demoSearch = (q: string): CrmMembers => {

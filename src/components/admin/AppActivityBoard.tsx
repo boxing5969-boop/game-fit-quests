@@ -7,6 +7,8 @@
  *   · 숫자 칸(결제 · 홀딩 · 환불·양도 · 진흥회 — 누르면 그 탭) · 브로제이 반영 막대
  *   · 기간 · 지점 · 찾기 · 탭 → 사람 줄(AppActivityRow)
  *   데이터는 DB app_activity_board() 한 번(관리자만). 글 · 숫자는 lib/appActivity.ts.
+ *   2단계(같은 날 「진행하자」): 줄마다 「브로제이 지금」 — Edge os-crm broj_state(153OS 스냅숏 · 본사만 · 번호 없이) 한 번.
+ *     앱과 다르면 주황 · 브로제이 반영 칸에 「다른 회원 N명」 · 「다른 회원만」.
  */
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +21,12 @@ import { cn } from "@/lib/utils";
 import { APP_PAY_PERIODS, type AppPayPeriod } from "@/lib/appPayReport";
 import {
   ACT_TABS,
+  brojMarks,
+  brojNowView,
+  brojStateIds,
   buildActivity,
+  holdSpans,
+  kstTodayOf,
   scopeRows,
   sumActivity,
   tabCounts,
@@ -31,7 +38,9 @@ import {
   type ActButton,
   type ActRow,
   type ActTab,
+  type BrojNowView,
 } from "@/lib/appActivity";
+import { loadBrojStates } from "@/services/crmService";
 import { KWSA_ROSTER_KEY, useKwsaRoster } from "@/services/kwsaRosterService";
 import { NAVER_KEY, useNaverClaimsAdmin } from "@/services/naverPayService";
 import { naverTodo } from "@/lib/naverPay";
@@ -76,6 +85,8 @@ const AppActivityBoard = () => {
   const [tab, setTab] = useState<ActTab>("all");
   const [q, setQ] = useState("");
   const [showHidden, setShowHidden] = useState(false);
+  // 2단계 — 브로제이 실제 상태와 다른 회원만 보기
+  const [onlyWarn, setOnlyWarn] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   // 승인 카드는 열 때 한 번 읽는다 — 새로고침하면 다시 그려 새 신청도 받게(key)
   const [inboxKey, setInboxKey] = useState(0);
@@ -94,7 +105,35 @@ const AppActivityBoard = () => {
   const scoped = useMemo(() => scopeRows(rows, { period, branch: b, q }), [rows, period, b, q]);
   const sums = useMemo(() => sumActivity(scoped), [scoped]);
   const counts = useMemo(() => tabCounts(scoped), [scoped]);
-  const list = useMemo(() => tabRows(scoped, tab, showHidden), [scoped, tab, showHidden]);
+  // 2단계 — 브로제이 실제 상태(153OS 스냅숏 · os-crm broj_state · 본사만): 자동 입력 지점의 보이는 줄 회원만
+  const stateIds = useMemo(() => brojStateIds(rows, board.data?.settings?.branch), [rows, board.data]);
+  const brojStates = useQuery({
+    queryKey: ["admin-app-activity-broj", stateIds.join(",")],
+    queryFn: () => loadBrojStates(stateIds),
+    enabled: stateIds.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const brojNow = useMemo(() => {
+    const m = new Map<string, BrojNowView>();
+    if (!board.data || !brojStates.data) return m;
+    const spans = holdSpans(board.data.requests ?? []);
+    const marks = brojMarks(board.data, rows);
+    const today = kstTodayOf(Date.now());
+    for (const [uid, st] of Object.entries(brojStates.data)) {
+      m.set(uid, brojNowView(st, board.data.people?.[uid], spans.get(uid) ?? [], today, marks.get(uid)));
+    }
+    return m;
+  }, [board.data, brojStates.data, rows]);
+  // 다른 회원 — 지금 기간 · 지점 · 찾기 안에서 센다(「다른 회원만」을 누르면 보이는 줄과 같은 수)
+  const warnIds = useMemo(
+    () => new Set(scoped.filter((r) => !!r.userId && !!brojNow.get(r.userId)?.warn).map((r) => r.userId as string)),
+    [scoped, brojNow],
+  );
+  const list = useMemo(
+    () => tabRows(scoped, tab, showHidden).filter((r) => !onlyWarn || (!!r.userId && warnIds.has(r.userId))),
+    [scoped, tab, showHidden, onlyWarn, warnIds],
+  );
   const todo = useMemo(() => todoCount(rows, { kwsa: kwsaTodo, naver: naverTodoN }), [rows, kwsaTodo, naverTodoN]);
   const brojTodoRows = useMemo(() => rows.filter((r) => r.todo === "broj" || r.todo === "refund"), [rows]);
 
@@ -104,6 +143,7 @@ const AppActivityBoard = () => {
     void qc.invalidateQueries({ queryKey: ["admin-broj-control"] });
     void qc.invalidateQueries({ queryKey: NAVER_KEY });
     void qc.invalidateQueries({ queryKey: KWSA_ROSTER_KEY });
+    void qc.invalidateQueries({ queryKey: ["admin-app-activity-broj"] });
   };
 
   const onButton = async (r: ActRow, btn: ActButton) => {
@@ -181,7 +221,8 @@ const AppActivityBoard = () => {
           <p className="px-1 text-label font-bold text-destructive">브로제이 확인 필요 {brojTodoRows.length}</p>
           <ul className="space-y-2">
             {brojTodoRows.map((r) => (
-              <AppActivityRow key={`todo-${r.key}`} row={r} busy={busy} onButton={onButton} showBranch={branches.length > 1} />
+              <AppActivityRow key={`todo-${r.key}`} row={r} busy={busy} onButton={onButton} showBranch={branches.length > 1}
+                brojNow={r.userId ? brojNow.get(r.userId) : undefined} />
             ))}
           </ul>
         </div>
@@ -221,6 +262,29 @@ const AppActivityBoard = () => {
                 <div className="h-full rounded-full bg-primary transition-[width] duration-700" style={{ width: `${donePct}%` }} />
               </div>
               <p className="mt-1 text-micro text-muted-foreground">자동 입력 뒤 결제 · 홀딩 · 진흥회 · 네이버 결제 중 브로제이에 들어간 것 (그 전 것은 데스크가 넣음)</p>
+              {/* 2단계 — 브로제이 실제 상태(153OS) 대조 */}
+              {stateIds.length > 0 && (
+                <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2 text-micro">
+                  <span className={cn("min-w-0", warnIds.size > 0 ? "font-bold text-amber-600" : "text-muted-foreground")}>
+                    {brojStates.isLoading
+                      ? "브로제이 실제 상태 불러오는 중..."
+                      : brojStates.error
+                        ? `브로제이 실제 상태를 못 받았어요 · ${(brojStates.error as Error).message}`
+                        : warnIds.size > 0
+                          ? `브로제이 실제 상태와 다른 회원 ${warnIds.size}명 · ${brojNow.size}명 맞춰 봄`
+                          : `브로제이 실제 상태 ${brojNow.size}명 맞춰 봄 · 모두 같아요`}
+                  </span>
+                  {(warnIds.size > 0 || onlyWarn) && (
+                    <button
+                      type="button"
+                      onClick={() => setOnlyWarn((v) => !v)}
+                      className="shrink-0 rounded-full bg-secondary px-3 py-1.5 font-bold text-secondary-foreground active:scale-95"
+                    >
+                      {onlyWarn ? "모두 보기" : "다른 회원만"}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -286,16 +350,33 @@ const AppActivityBoard = () => {
             </label>
           )}
 
+          {onlyWarn && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-micro">
+              <span className="min-w-0 font-bold text-amber-600">브로제이와 다른 회원 {warnIds.size}명의 줄만 보는 중</span>
+              <button type="button" onClick={() => setOnlyWarn(false)} className="shrink-0 font-bold text-foreground underline">
+                모두 보기
+              </button>
+            </div>
+          )}
+
           {board.isLoading ? (
             <p className="py-8 text-center text-label text-muted-foreground">불러오는 중...</p>
           ) : list.length === 0 ? (
             <p className="py-8 text-center text-label text-muted-foreground">
-              맞는 줄이 없어요 · {period !== "all" ? "기간을 「전체」로 바꿔 보세요" : q ? "찾는 말을 지워 보세요" : "새 결제 · 신청이 오면 여기에 쌓여요"}
+              맞는 줄이 없어요 ·{" "}
+              {onlyWarn
+                ? "이 탭에는 브로제이와 다른 회원 줄이 없어요"
+                : period !== "all"
+                  ? "기간을 「전체」로 바꿔 보세요"
+                  : q
+                    ? "찾는 말을 지워 보세요"
+                    : "새 결제 · 신청이 오면 여기에 쌓여요"}
             </p>
           ) : (
             <ul className="space-y-2">
               {list.map((r) => (
-                <AppActivityRow key={r.key} row={r} busy={busy} onButton={onButton} showBranch={branches.length > 1} />
+                <AppActivityRow key={r.key} row={r} busy={busy} onButton={onButton} showBranch={branches.length > 1}
+                  brojNow={r.userId ? brojNow.get(r.userId) : undefined} />
               ))}
             </ul>
           )}
