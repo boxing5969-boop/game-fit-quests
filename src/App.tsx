@@ -14,6 +14,8 @@ import NewScreenScrollTop from "@/components/NewScreenScrollTop";
 import InboxReturnBridge from "@/components/notifications/InboxReturnBridge";
 import LoginPage from "@/pages/LoginPage";
 import AndroidAppGate from "@/components/install/AndroidAppGate";
+// 📨 첫 화면 이용 동의(필수 개인정보 · 선택 광고 수신) — 홈 대신 한 번 (문서 93) · 작아서 바로 묶는다(홈 조각을 기다리는 줄이 길어지지 않게)
+import ConsentGate from "@/components/consent/ConsentGate";
 import NotFound from "@/pages/NotFound";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { isManagerRole } from "@/lib/rankLabels";
@@ -49,6 +51,7 @@ const ChatAssistant = lazy(() =>
   import("@/components/ChatAssistant").catch(() => ({ default: () => null })),
 );
 const HomePage = lazyWithRetry(() => import("@/pages/HomePage"));
+
 // QR 수동 출석 — 라이브보드 QR 을 앱에서 찍어 출석 행을 바로 만든다 (2026-09-22, 브로제이 지연 보조).
 const QrCheckinPage = lazyWithRetry(() => import("@/pages/QrCheckinPage"));
 const MissionsPage = lazyWithRetry(() => import("@/pages/MissionsPage"));
@@ -375,9 +378,9 @@ const AppRoutes = () => {
         <Route path="/select-branch" element={<ProtectedRoute><SelectBranchPage /></ProtectedRoute>} />
         <Route path="/waiting-approval" element={<ProtectedRoute><WaitingApprovalPage /></ProtectedRoute>} />
         <Route path="/onboarding" element={<ProtectedRoute><OnboardingPage /></ProtectedRoute>} />
-        <Route path="/home" element={<ProtectedRoute><HomePage /></ProtectedRoute>} />
+        <Route path="/home" element={<ProtectedRoute><ConsentGate><HomePage /></ConsentGate></ProtectedRoute>} />
         {/* MY복서 — 예전 홈 화면(라이센스 카드·오늘의 할 일·순위). 첫 화면은 전체 메뉴만 (2026-09-29 대표님) */}
-        <Route path="/myboxer" element={<ProtectedRoute><HomePage view="myboxer" /></ProtectedRoute>} />
+        <Route path="/myboxer" element={<ProtectedRoute><ConsentGate><HomePage view="myboxer" /></ConsentGate></ProtectedRoute>} />
         {/* 안드로이드 폰이 앱 밖 브라우저로 QR 을 열면 먼저 구글 플레이 안내 (2026-10-20 대표님: 구글 스토어 출시) */}
         <Route path="/qr-checkin" element={<AndroidAppGate><ProtectedRoute><QrCheckinPage /></ProtectedRoute></AndroidAppGate>} />
         <Route path="/missions" element={<ProtectedRoute><MissionsPage /></ProtectedRoute>} />
