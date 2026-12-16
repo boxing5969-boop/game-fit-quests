@@ -195,7 +195,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [72 닉네임(앱 카드 · 체육관 TV 이름) 바꾸기 — 내정보 이름 ✏️ · 계정 · 정보 줄 · /mypage?nick=1 · 서버 규칙(12자 · 욕설 · 운영진처럼 보이는 말)](docs/features/72-닉네임-바꾸기.md) — `src/lib/nicknameRules.ts`
 - [73 사업자 가계부 — 사업자마다 통장 · 카드 내역 · 비용(지출 − 돌려받음) · 급여는 일한 달 · 자동 분류 · 통장 엑셀 올리기(같은 거래 한 번) · 순이익 연결(운영본부 비용을 가계부가 채움) · 153OS 월별 손익 자동 맞춤 · 대표님 · 회계매니저만](docs/features/73-사업자-가계부.md) — `src/lib/bizLedger.ts` · `src/components/ops/biz/` · Edge `biz-os-sync`
 - [74 수험생 할인 — 수험표 올리고 바로 할인 결제(가입 중에도) · 가격표 월 값 · 총 혜택 · 한 사람 한 번 · 결제 지킴 트리거 · 선릉역점 12/31까지](docs/features/74-수험생-할인.md) — `src/lib/examPromo.ts` · `src/components/membership/ExamPromoCard.tsx`
-- [75 앱 결제 모아 보기 — 관리자 대시보드 「앱 결제」 칸 · 누가 언제 무엇을 얼마에 · 결제 대기 숨김 · DB 변경 없음](docs/features/75-앱-결제-모아-보기.md) — `src/lib/appPayReport.ts` · `src/components/admin/AppPayReportPanel.tsx`
+- [75 앱 현황(예전 앱 결제) — 관리자 「앱 현황」 · 결제 · 홀딩 · 환불 → 승인 → 브로제이 한 화면 · 그 자리 승인](docs/features/75-앱-결제-모아-보기.md) — `src/lib/appActivity.ts` · `src/components/admin/AppActivityBoard.tsx`
 - [76 회원관리 · 설정 간단하게 — 「오늘」 카드 하나 · 할 일 · 바로가기 칸 · 회원 줄 한 줄 · 설정 한 줄 칸 4묶음 · 운영 보드 열기 고침](docs/features/76-회원관리-설정-간단하게.md) — `src/pages/BranchManagerHome.tsx` · `src/components/settings/SettingsList.tsx`
 - [77 마음 지도 — 성향 검사 2부(관계 스타일 안정 · 불안 · 회피 · 혼란 · 운동 동기 · 힘들 때 반응 · 에니어그램 · 48문항) · 회원 + 코치 · 지도 카드 · 맞춤 피드백에 반영](docs/features/77-마음-지도.md) — `supabase/functions/_shared/mindPlus.ts` · `src/components/mind/`
 - [78 캐릭터 1단계 — 성장하는 캐릭터(핸드랩 → 글러브 → 리그 스트랩 → 오라 · 불꽃 · 그날 한마디) · TV 입장 캐릭터 크게 + 사진 작게(아이 회원 사진 없이) · 운동 끝 인증 카드 · 코치 칭찬 선물(칭호 6개 · 하루 5번)](docs/features/78-캐릭터-1단계.md) — `src/lib/characterGrowth.ts` · `src/lib/coachGift.ts` · `src/components/character/`

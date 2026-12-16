@@ -71,7 +71,8 @@ const hasDocToPurge = (r: PReq) => isDocHold(r) || isExam(r);
 const DOC_KINDS = ["medical", "business_trip"];
 const todayKst = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 
-const MembershipRequestsInbox = () => {
+/** onDone — 승인 · 반려가 끝나면 부른다(관리자 「앱 현황」 칸이 목록을 새로 받는다 · 2026-12-16) */
+const MembershipRequestsInbox = ({ onDone }: { onDone?: () => void } = {}) => {
   const { role } = useAuth();
   const isStaff = isManagerRole(role);
   const navigate = useNavigate();
@@ -204,6 +205,7 @@ const MembershipRequestsInbox = () => {
     }
     setReqs((p) => p.filter((x) => x.id !== r.id));
     setBusy(null);
+    onDone?.();
   };
 
   const typeChip = (r: PReq) => {

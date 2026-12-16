@@ -4,7 +4,7 @@
  *   · 데이터: payment_orders(+ payment_order_items) — RLS 「staff orders select」가 admin · super_admin 에게 전 지점을 읽게 한다(DB 변경 없음).
  *   · 이름 · 전화: profiles(user_id) — 회원 상세(/manager/member/:id)로 바로 간다.
  *   · 결제 대기(sent)는 기본으로 숨긴다(결제선생 링크만 만든 것 · 대부분 결제 안 함). 예전 모의 시험 주문(TEST-…)은 뺀다.
- *   숫자 · 글은 여기 한 곳 — 화면은 components/admin/AppPayReportPanel.tsx.
+ *   숫자 · 글은 여기 한 곳 — 2026-12-16 부터 화면은 「앱 현황」 칸(components/admin/AppActivityBoard.tsx · lib/appActivity.ts)이 이 기간 · 글 함수를 쓴다.
  */
 import type { BrojEntryLite } from "./brojEntry";
 

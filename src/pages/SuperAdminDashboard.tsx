@@ -12,7 +12,7 @@ import RegistrationReportPanel from "@/components/RegistrationReportPanel";
 import GoodsOrdersPanel from "@/components/admin/GoodsOrdersPanel";
 import MarketOrdersPanel from "@/components/admin/MarketOrdersPanel";
 import FaceKioskKeysPanel from "@/components/admin/FaceKioskKeysPanel";
-import AppPayReportPanel from "@/components/admin/AppPayReportPanel";
+import AppActivityBoard from "@/components/admin/AppActivityBoard";
 import BrojControlPanel from "@/components/admin/BrojControlPanel";
 import { formatRankShort } from "@/lib/rankLabels";
 import { fetchAllRows, inChunks } from "@/lib/supabasePaging";
@@ -124,8 +124,9 @@ const SuperAdminDashboard = () => {
     { key: "at_risk", label: "위험 회원", icon: <AlertTriangle className="h-4 w-4" /> },
     { key: "transfers", label: "이전 승인", icon: <ArrowRightLeft className="h-4 w-4" /> },
     { key: "broadcast", label: "공지", icon: <Bell className="h-4 w-4" /> },
-    // 앱 결제 — 마이복서153에서 결제한 회원 · 결제 시각 · 상품 · 금액 (2026-12-02 대표님 「결제한 회원정보와 언제 결제했는지 … 관리자가」)
-    { key: "app_pays", label: "앱 결제", icon: <CreditCard className="h-4 w-4" /> },
+    // 앱 현황 — 앱 결제 · 홀딩 · 환불 · 양도 · 수험표 · 진흥회 · 네이버 결제 → 승인 → 브로제이 반영까지 한 화면 + 그 자리에서 승인
+    //   (2026-12-02 「앱 결제」 칸 → 2026-12-16 대표님 「브로제이까지 완료된 사람들 … 대시보드 … 승인도 할수있게」 · 키 app_pays 그대로 · 문서 75)
+    { key: "app_pays", label: "앱 현황", icon: <CreditCard className="h-4 w-4" /> },
     // 브로제이 연동 컨트롤 — 켜기 · 지난 결제 · 환불 기록 · 하루 두 번 07:12 · 23:12 (2026-12-08 대표님 「마이복서 153에서 통제하고 컨트롤」 · 13:21 「하루에 두번만」 · 문서 82)
     { key: "broj", label: "브로제이", icon: <Repeat2 className="h-4 w-4" /> },
     // 굿즈 사전예약 신청 — 플리스 집업 (2026-11-12 대표님 「마이복서에 올려서 판매신청받고」)
@@ -220,7 +221,7 @@ const SuperAdminDashboard = () => {
       {tab === "transfers" && <TransferApprovalCenter />}
       {tab === "broadcast" && <BroadcastNotification />}
       {tab === "registrations" && role === "super_admin" && <RegistrationReportPanel />}
-      {tab === "app_pays" && <AppPayReportPanel />}
+      {tab === "app_pays" && <AppActivityBoard />}
       {tab === "broj" && <BrojControlPanel />}
       {tab === "goods" && <GoodsOrdersPanel />}
       {tab === "market" && <MarketOrdersPanel />}
