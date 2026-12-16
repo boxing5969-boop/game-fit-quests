@@ -88,7 +88,8 @@ const AppActivityBoard = () => {
   const naverTodoN = naver.data ? naverTodo(naver.data).total : undefined;
 
   const rows = useMemo(() => (board.data ? buildActivity(board.data, Date.now()) : []), [board.data]);
-  const branches = useMemo(() => [...new Set(rows.map((r) => r.branch).filter(Boolean))].sort(), [rows]);
+  // 지점 고르기 · 줄의 지점 이름은 보이는 줄 기준(결제 안 된 옛 시험 링크 하나 때문에 지점 칸이 생기지 않게)
+  const branches = useMemo(() => [...new Set(rows.filter((r) => !r.hidden).map((r) => r.branch).filter(Boolean))].sort(), [rows]);
   const b = branches.includes(branch) ? branch : "all";
   const scoped = useMemo(() => scopeRows(rows, { period, branch: b, q }), [rows, period, b, q]);
   const sums = useMemo(() => sumActivity(scoped), [scoped]);
