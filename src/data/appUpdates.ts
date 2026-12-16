@@ -20,6 +20,19 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261216-boxraw-coach",
+    date: "2026-12-16",
+    title: "복스로우 코치 지원을 운영본부에서 열어요",
+    lines: [
+      "153운영본부 첫 화면 「복스로우 코치 지원」에서 옷을 골라 보내요",
+      "내 지점 전용 페이지가 바로 열려요 · 다음 지원 때도 같은 칸이에요",
+      "지점장님 · 대표님은 같은 칸 「현황판」에서 받은 목록을 봐요",
+    ],
+    link: { to: "/office", label: "운영본부 열기" },
+    audience: "staff",
+    branches: ["153복싱짐 선릉역점", "153복싱짐 역삼점"],
+  },
+  {
     id: "20261215-renew-mileage",
     date: "2026-12-15",
     title: "수강권을 결제할 때 마일리지가 미리 들어가요",

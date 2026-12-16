@@ -212,7 +212,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [89 키즈 모드 · 금고 탈출(/kids/vault)](docs/features/89-키즈-금고탈출.md) — `src/lib/kids153.ts` · `src/features/minigame/vault/`
 - [90 보안 5가지 · 출시 전 체크리스트](docs/features/90-보안-5가지.md) — `src/lib/loginGuard.ts` · `src/lib/pgrstFilter.ts`
 - [91 수강권 만료 3일 전 안내 — 홈 창 딱 한 번(운동한 날 먼저 · 없으면 만료일) · 수강권 탭 마일리지 한 줄 · 수강권 결제 마일리지 미리 넣기 · 선릉역점](docs/features/91-수강권-만료-3일-전-안내.md) — `src/lib/renewalNotice.ts` · `src/components/membership/RenewalNoticePopup.tsx`
-- [92 복스로우 코치 지원 — 로그인 없는 코치 주문 /boxraw · 현황판 ?admin=1 · 「복스로우 담아줘」](docs/features/92-복스로우-코치-지원.md) — `public/boxraw/index.html` · Edge `boxraw-shop`
+- [92 복스로우 코치 지원 — /boxraw 코치 주문 · 현황판 · 운영본부 칸 · 새 회차 · 「복스로우 담아줘」](docs/features/92-복스로우-코치-지원.md) — `public/boxraw/index.html` · `OpsBoxrawEntry`
 
 ### Supabase 연결
 

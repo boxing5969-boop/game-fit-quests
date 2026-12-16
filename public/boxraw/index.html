@@ -54,6 +54,14 @@ a{color:inherit}
 .brand{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:900;letter-spacing:.08em}
 .brand i{font-style:normal;color:var(--ink3);font-weight:600;letter-spacing:0}
 .top button{height:38px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);font-size:14px;font-weight:800}
+.top-l{display:flex;align-items:center;gap:4px;min-width:0}
+.back{display:inline-flex;align-items:center;height:38px;padding:0 10px 0 0;font-size:14px;font-weight:800;color:var(--ink2);text-decoration:none;white-space:nowrap}
+.checks{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.field .checks label{display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:12px;font-size:15px;font-weight:800;cursor:pointer}
+.field .checks input{flex:none;width:18px;height:18px;margin:0;padding:0;border:0;border-radius:4px;accent-color:#111417}
+.rsel{display:flex;align-items:center;gap:8px;margin-top:12px}
+.rsel label{flex:none;font-size:14px;font-weight:900}
+.rsel select{flex:1;min-width:0;height:44px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:#fff;font-size:16px}
 
 /* 첫 장면 */
 .hero{margin:14px 16px 0;padding:22px 20px 20px;border-radius:22px;background:#111417;color:#fff;position:relative;overflow:hidden}
@@ -291,7 +299,10 @@ details.set[open]{padding-bottom:14px}
 <body>
 <div class="page">
   <header class="top">
-    <div class="brand">153 <i>×</i> BOXRAW</div>
+    <div class="top-l">
+      <a class="back" id="back-app" href="/office" hidden aria-label="153운영본부로 돌아가기">&lsaquo; 운영본부</a>
+      <div class="brand">153 <i>×</i> BOXRAW</div>
+    </div>
     <button type="button" id="top-load" hidden>내 목록 불러오기</button>
   </header>
 
@@ -358,6 +369,10 @@ details.set[open]{padding-bottom:14px}
         <p class="small-link">로그인한 뒤 이 링크를 다시 열어 주세요. 같은 브라우저에서는 다음부터 바로 열려요.</p>
       </div>
       <div id="adm-body" hidden>
+        <div class="rsel" id="adm-rsel" hidden>
+          <label for="adm-round">회차</label>
+          <select id="adm-round"></select>
+        </div>
         <div class="big">
           <small id="adm-title">회차</small>
           <b class="num" id="adm-sum">0원 <span>/ 250만 원</span></b>
@@ -393,6 +408,20 @@ details.set[open]{padding-bottom:14px}
             <select id="s-open"><option value="true">받는 중</option><option value="false">닫음</option></select></div>
           <button type="button" class="btn" id="s-save">저장</button>
           <p class="msg info" id="s-msg" hidden></p>
+        </details>
+        <details class="set" id="adm-new" hidden>
+          <summary>새 회차 열기 · 다음 협찬 때</summary>
+          <p class="lead" style="margin:0">새 회차를 열면 지금 회차는 닫혀요. 받은 목록은 그대로 남고 위 「회차」에서 다시 볼 수 있어요. 코치님 지점 링크는 바뀌지 않아요. 지점 단톡방에 「공지 복사」만 다시 보내면 돼요.</p>
+          <div class="field"><label for="n-title">회차 이름</label><input id="n-title" maxlength="60"></div>
+          <div class="edit two" style="border:0;padding:0;margin:0">
+            <div class="field"><label for="n-per">1인 지원(원)</label><input id="n-per" inputmode="numeric"></div>
+            <div class="field"><label for="n-cap">전체 한도(원)</label><input id="n-cap" inputmode="numeric"></div>
+          </div>
+          <div class="field"><label for="n-basis">금액 기준</label>
+            <select id="n-basis"><option value="sale">할인가(장바구니 값)</option><option value="base">정가</option></select></div>
+          <div class="field"><label>받는 지점</label><div class="checks" id="n-branches"></div></div>
+          <button type="button" class="btn" id="n-save">새 회차 열기</button>
+          <p class="msg info" id="n-msg" hidden></p>
         </details>
       </div>
     </section>
@@ -433,6 +462,7 @@ details.set[open]{padding-bottom:14px}
   var MAX_ITEMS = 15;
   var PAGE = 40;
   var IS_ADMIN = /[?&]admin=1(?:&|$)/.test(location.search);
+  var FROM_APP = /[?&]from=app(?:&|$)/.test(location.search);
   LINK_KEY = URL_KEY || (IS_ADMIN ? "" : String(lsGetRaw(LINK_STORE) || ""));
   function linkUrl(key) { return LINK + "?b=" + encodeURIComponent(key); }
 
@@ -1079,7 +1109,9 @@ details.set[open]{padding-bottom:14px}
     lb.hidden = !!S.branch;
     lb.innerHTML = S.link === "bad"
       ? "<b>링크가 바뀌었어요.</b> 지점에서 새 링크를 받아 열어 주세요. 제품 구경은 지금도 할 수 있어요."
-      : "<b>지점 전용 링크로 열어 주세요.</b> 보내기와 내 목록은 지점장님(대표님)이 보내 준 링크에서만 돼요. 제품 구경은 지금도 할 수 있어요.";
+      : S.link === "out"
+        ? "<b>이번 회차에는 " + esc(shortBranch(S.linkBranch) || "우리 지점") + " 지원이 없어요.</b> 다음 지원 때 같은 링크로 다시 열어 주세요. 제품 구경은 지금도 할 수 있어요."
+        : "<b>지점 전용 링크로 열어 주세요.</b> 보내기와 내 목록은 지점장님(대표님)이 보내 준 링크에서만 돼요. 제품 구경은 지금도 할 수 있어요.";
     $("shop-sync").textContent = S.synced ? "재고 " + timeText(S.synced) + " 기준" : "";
   }
   function startCoach() {
@@ -1087,7 +1119,7 @@ details.set[open]{padding-bottom:14px}
     rpc("boxraw_info", { p_round: null, p_key: LINK_KEY || null }).then(function (info) {
       if (!info || !info.ok) { $("loading").textContent = "지금 받는 회차가 없어요."; return; }
       S.round = info.round; S.ready = info.ready || []; S.synced = info.synced_at;
-      S.branch = info.branch || null; S.link = info.link || "none";
+      S.branch = info.branch || null; S.link = info.link || "none"; S.linkBranch = info.link_branch || null;
       if (S.link === "ok") lsSet(LINK_STORE, LINK_KEY);
       else if (S.link === "bad" && !URL_KEY) { lsDel(LINK_STORE); LINK_KEY = ""; S.link = "none"; }
       paintRound();
@@ -1106,18 +1138,99 @@ details.set[open]{padding-bottom:14px}
   }
 
   // ═════════ 현황판 (?admin=1) ═════════
-  var A = { data: null, open: {} };
+  var A = { data: null, open: {}, round: null, rounds: [] };
+  var KNOWN_BRANCHES = ["153복싱짐 선릉역점", "153복싱짐 역삼점", "153복싱짐 잠실점", "153복싱짐 칠금점"];
   var ST_LABEL = { "new": "새로", carted: "담김", soldout: "품절" };
   var ST_NEXT = { "new": "carted", carted: "soldout", soldout: "new" };
   var RQ_LABEL = { submitted: "담기 전", carted: "다 담김", ordered: "주문 끝", canceled: "취소" };
   function startAdmin() {
     $("admin").hidden = false;
     document.title = "복스로우 코치 지원 현황 · 153";
-    loadAdmin();
+    loadAdmin().then(loadRounds);
   }
+  // 회차 고르기 — 대표님 · 관리자는 모든 회차, 지점장은 우리 지점이 든 회차만(서버 boxraw_admin_rounds) · 둘 이상일 때만 보인다
+  function loadRounds() {
+    if (!A.data) return Promise.resolve();
+    return rpc("boxraw_admin_rounds", {}, true).then(function (res) {
+      A.rounds = res && res.ok && res.rounds ? res.rounds : [];
+      paintRounds();
+    }).catch(function () { A.rounds = []; paintRounds(); });
+  }
+  function isCurrentRound() {
+    return !A.round || !A.rounds.length || A.round === A.rounds[0].slug;
+  }
+  function paintRounds() {
+    var sel = $("adm-round");
+    $("adm-rsel").hidden = A.rounds.length < 2;
+    sel.innerHTML = A.rounds.map(function (r) {
+      return '<option value="' + esc(r.slug) + '">' + esc(r.title) + (r.is_open ? " · 받는 중" : "") + "</option>";
+    }).join("");
+    if (A.data) sel.value = A.data.round.slug;
+    paintNewRound();
+  }
+  function paintNewRound() {
+    var d = A.data;
+    var show = !!(d && d.scope && d.scope.all) && isCurrentRound();
+    $("adm-new").hidden = !show;
+    if (!show || $("adm-new").open) return;
+    var r = d.round;
+    var k = new Date(Date.now() + 9 * 3600 * 1000);
+    var ym = k.getUTCFullYear() + "-" + String(k.getUTCMonth() + 1).padStart(2, "0");
+    var n = A.rounds.filter(function (x) { return x.slug === ym || x.slug.indexOf(ym + "-") === 0; }).length;
+    $("n-title").value = k.getUTCFullYear() + "년 " + (k.getUTCMonth() + 1) + "월 " + (n ? (n + 1) + "차 " : "") + "코치 지원";
+    $("n-per").value = r.per_coach; $("n-cap").value = r.total_cap; $("n-basis").value = r.price_basis;
+    var list = KNOWN_BRANCHES.slice();
+    (r.branches || []).forEach(function (b) { if (list.indexOf(b) < 0) list.push(b); });
+    $("n-branches").innerHTML = list.map(function (b) {
+      return '<label><input type="checkbox" value="' + esc(b) + '"' + ((r.branches || []).indexOf(b) >= 0 ? " checked" : "") + ">" + esc(shortBranch(b)) + "</label>";
+    }).join("");
+    var btn = $("n-save"); btn.removeAttribute("data-sure"); btn.textContent = "새 회차 열기"; btn.disabled = false;
+    $("n-msg").hidden = true;
+  }
+  $("adm-round").addEventListener("change", function () {
+    var v = this.value;
+    A.round = A.rounds.length && v === A.rounds[0].slug ? null : v;
+    A.open = {};
+    loadAdmin().then(paintNewRound);
+  });
+  $("n-save").addEventListener("click", function () {
+    var btn = this, m = $("n-msg");
+    var branches = Array.prototype.slice.call(document.querySelectorAll("#n-branches input:checked")).map(function (x) { return x.value; });
+    var title = $("n-title").value.trim();
+    var per = Number(digits($("n-per").value)), cap = Number(digits($("n-cap").value));
+    m.hidden = false; m.className = "msg err";
+    if (!title) { m.textContent = "회차 이름을 넣어 주세요."; return; }
+    if (!per || !cap) { m.textContent = "1인 지원과 전체 한도를 넣어 주세요."; return; }
+    if (!branches.length) { m.textContent = "받는 지점을 하나 이상 골라 주세요."; return; }
+    if (!btn.hasAttribute("data-sure")) {
+      btn.setAttribute("data-sure", "1");
+      btn.textContent = "한 번 더 누르면 새 회차가 열려요";
+      m.className = "msg info"; m.textContent = title + " · 1인 " + manwon(per) + " · 한도 " + manwon(cap) + " · " + branches.map(shortBranch).join(", ") + ". 지금 회차(" + A.data.round.title + ")는 닫혀요.";
+      return;
+    }
+    btn.disabled = true;
+    m.className = "msg info"; m.textContent = "여는 중이에요.";
+    rpc("boxraw_admin_round_new", { p_title: title, p_per_coach: per, p_total_cap: cap, p_branches: branches, p_price_basis: $("n-basis").value }, true).then(function (res) {
+      if (!res || !res.ok) {
+        btn.disabled = false; btn.removeAttribute("data-sure"); btn.textContent = "새 회차 열기";
+        m.className = "msg err";
+        m.textContent = res && res.code === "FORBIDDEN" ? "대표님 · 관리자만 새 회차를 열 수 있어요." : res && res.code === "BAD_BRANCH" ? "지점 이름을 확인해 주세요." : "값을 확인해 주세요.";
+        return;
+      }
+      $("adm-new").open = false;
+      A.round = null; A.open = {};
+      toast("새 회차를 열었어요. 지점 링크는 그대로예요");
+      return loadAdmin().then(loadRounds).then(function () {
+        var lb = $("adm-links"); if (lb && !lb.hidden) lb.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }).catch(function () {
+      btn.disabled = false; btn.removeAttribute("data-sure"); btn.textContent = "새 회차 열기";
+      m.className = "msg err"; m.textContent = "열지 못했어요. 새로고침해 주세요.";
+    });
+  });
   function loadAdmin() {
     $("adm-msg").textContent = "불러오는 중이에요.";
-    return rpc("boxraw_admin_list", { p_round: null }, true).then(function (res) {
+    return rpc("boxraw_admin_list", { p_round: A.round || null }, true).then(function (res) {
       if (!res || !res.ok) { $("adm-msg").textContent = "회차를 찾지 못했어요."; return; }
       A.data = res;
       $("adm-login").hidden = true;
@@ -1175,7 +1288,7 @@ details.set[open]{padding-bottom:14px}
     $("s-title").value = r.title; $("s-per").value = r.per_coach; $("s-cap").value = r.total_cap; $("s-basis").value = r.price_basis;
     $("s-note").value = r.note || ""; $("s-open").value = String(!!r.is_open);
     $("s-close").value = cl ? new Date(cl.getTime() - cl.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-    $("adm-set").hidden = !(d.scope && d.scope.all);
+    $("adm-set").hidden = !(d.scope && d.scope.all) || !isCurrentRound();
   }
   function reqHtml(q) {
     var open = !!A.open[q.id];
@@ -1253,12 +1366,16 @@ details.set[open]{padding-bottom:14px}
       }).catch(function () { toast("지우지 못했어요"); });
     }
   });
+  function hasPhotoRows(branch) {
+    return ((A.data && A.data.requests) || []).some(function (q) { return q.branch === branch && !q.has_pin && q.source === "admin"; });
+  }
   function noticeText(branch, key) {
     var r = A.data ? A.data.round : S.round;
     var amt = r ? manwon(r.per_coach) : "20만 원";
     var b = shortBranch(branch);
     return "[153 × 복스로우 코치 지원 · " + b + "]\n코치님 한 분에 " + amt + "어치 복스로우 옷을 지원해요.\n아래 링크에서 고르고 보내 주세요. 장바구니 담기와 주문은 대표님이 한 번에 해요.\n" +
-      amt + "을 넘기면 넘은 금액만 입금하면 돼요.\n" + linkUrl(key) + "\n\n장바구니 사진을 이미 보내 주신 분은 링크 위쪽 노란 칸에서 본인 목록을 눌러 가져가 주세요. 품절된 옷만 바꾸면 돼요.\n" +
+      amt + "을 넘기면 넘은 금액만 입금하면 돼요.\n" + linkUrl(key) + "\n\n" +
+      (hasPhotoRows(branch) ? "장바구니 사진을 이미 보내 주신 분은 링크 위쪽 노란 칸에서 본인 목록을 눌러 가져가 주세요. 품절된 옷만 바꾸면 돼요.\n" : "") +
       "※ " + b + " 코치님 전용 링크예요. 다른 지점에는 보내지 말아 주세요.\n※ 복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요. 재고가 묶여요.";
   }
   $("adm-links-list").addEventListener("click", function (e) {
@@ -1305,6 +1422,12 @@ details.set[open]{padding-bottom:14px}
     }).catch(function () { m.className = "msg err"; m.textContent = "저장하지 못했어요."; });
   });
 
+  if (FROM_APP) {
+    $("back-app").hidden = false;
+    $("back-app").addEventListener("click", function (e) {
+      if (history.length > 1 && !sheetOpen) { e.preventDefault(); history.back(); }
+    });
+  }
   if (IS_ADMIN) { $("coach").hidden = true; startAdmin(); } else { startCoach(); }
 })();
 </script>

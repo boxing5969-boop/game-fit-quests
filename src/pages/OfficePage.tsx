@@ -42,6 +42,10 @@
  *   · 탭 줄 바로 아래 띠(OpsCleanEntry) — 오늘 내 차례가 남은 코치님은 어느 탭에서나, 대표님 · 지점 관리자는 근무 · 일정 탭에서
  *   · 누르면 전체 화면 한 장 · /office?clean=<시간대|1>(&cd=날짜) 로 바로 열기 · 예시 ?cleandemo=coach|manager
  *   · 무엇을 보여 줄지는 서버 ops_clean_day 가 정한다(함수가 없는 DB면 아무것도 안 그림)
+ *
+ *   「복스로우 코치 지원」 (2026-12-16 대표님 「앞으로 복스로우 코치님들 협찬할때마다 이링크로 할수있도록 … 코치진들만 보이는 메뉴 하나 만들자. 운영본부 탭에」 · docs/features/92):
+ *   · 첫 탭(들어오면 처음 보이는 탭)의 탭 줄 아래 한 장(OpsBoxrawEntry) — 「옷 고르기」 = 내 지점 전용 코치 페이지 · 「현황판」 = 대표님 · 관리자 · 그 지점 지점장
+ *   · 무엇을 보여 줄지는 서버 boxraw_staff_entry 가 정한다(지금 회차에 없는 지점은 칸이 없다) · 예시 ?boxrawdemo=coach|manager|hq
  */
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -60,6 +64,7 @@ import { OpsPtBookDemo } from "@/components/ops/OpsPtBook";
 import { OpsPtRecordDemo } from "@/components/ops/OpsPtRecord";
 import OpsPlanTab from "@/components/ops/OpsPlanTab";
 import { OpsCleanEntry } from "@/components/ops/OpsClean";
+import { OpsBoxrawEntry } from "@/components/ops/OpsBoxrawEntry";
 import OpsSalesTab from "@/components/ops/OpsSalesTab";
 import { useOpsMe } from "@/services/opsService";
 import { useOpsSalesScope } from "@/services/opsSalesService";
@@ -321,6 +326,8 @@ const OfficePage = () => {
         )}
         {/* 오늘 청소 — 내 차례가 남은 코치님은 어느 탭에서나 · 관리자는 근무 · 일정 탭에서 (볼 것이 없으면 안 그린다, 2026-11-16) */}
         <OpsCleanEntry enabled={staff || hasWork} tab={tab} />
+        {/* 복스로우 코치 지원 — 코치진만 · 첫 탭에서 (볼 것이 없으면 안 그린다, 2026-12-16) */}
+        {tab === tabs[0]?.v && <OpsBoxrawEntry enabled={staff || hasWork} />}
         {!hasOffice && tab === "strategy" && (
           <p className="px-1 text-label text-muted-foreground">사무실 · 회의는 아직 우리 지점에 열리지 않았어요</p>
         )}
