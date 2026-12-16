@@ -750,7 +750,9 @@ export class Broj {
   // ── 환불 장부 기록(지시문 6) — 실제 카드 취소는 하지 않는다 ─────────────
   /**
    * 매출내역 주문 창 열기 — 이번 달 「주문내역」에서 번호로 찾고, needle(승인번호 등)이 든 주문 줄 하나에 마우스를 올려
-   * 떠 있는 「열기」를 누른다(12/17 화면: 「열기」는 줄 안이 아니라 마우스를 올린 줄 위에 따로 뜨는 단추 · 창은 dialog 가 아니다).
+   * 떠 있는 「열기」를 누른다. 창은 dialog 가 아니다.
+   * 12/17 노트북 시험에서 「열기」가 안 뜬다고 멈춤 → 실제 화면: 「열기」는 마우스를 올린 줄의 No. 칸 위에 뜨는
+   * <button><div/><span>열기</span></button> 이라 글자가 단추 바로 안에 없어 button:text-is 로는 안 잡혔다 → 단추 이름(role)으로 찾는다.
    * 돌려줌: { win, grid } 또는 { desk }
    */
   async openOrderWindow(phone, needle, where) {
@@ -765,10 +767,19 @@ export class Broj {
     const rows = this.page.locator(".ag-center-cols-container [role=row]:visible").filter({ hasText: needle });
     const n = await rows.count();
     if (n !== 1) return { desk: `브로제이 주문을 하나로 못 찾음(${n}건 · ${needle})` };
-    await rows.first().hover();
-    await sleep(500);
-    const open = this.page.locator('button:visible:text-is("열기")').first();
-    if (!(await open.count())) return { desk: "주문 줄의 「열기」가 안 뜸" };
+    const ri = await rows.first().getAttribute("row-index");
+    const openName = { name: "열기", exact: true };
+    // 마우스를 올린 그 줄(가운데 · 왼쪽 고정 칸 어느 쪽이든 같은 row-index) 안의 「열기」를 먼저 — 없으면 화면에 하나뿐인 「열기」
+    const inRow = this.page.locator(`[role=row][row-index="${ri}"]`).getByRole("button", openName).filter({ visible: true }).first();
+    const anywhere = this.page.getByRole("button", openName).filter({ visible: true });
+    let open = null;
+    for (const target of [rows.first(), this.page.locator(`.ag-pinned-left-cols-container [role=row][row-index="${ri}"]`).first()]) {
+      if (!(await target.count())) continue;
+      await target.hover().catch(() => {});
+      if (await inRow.waitFor({ state: "visible", timeout: 2500 }).then(() => true, () => false)) { open = inRow; break; }
+      if ((await anywhere.count()) === 1) { open = anywhere.first(); break; }
+    }
+    if (!open) return { desk: "주문 줄의 「열기」가 안 뜸" };
     await open.click();
     await sleep(1500);
     const win = this.page.locator("div:visible").filter({ hasText: "결제 요약" }).filter({ hasText: "상품목록" }).filter({ hasText: "거래내역" }).last();
@@ -777,10 +788,12 @@ export class Broj {
     } catch {
       return { desk: "주문 창이 안 열림" };
     }
-    // 거래내역 표 = 「선택」 칸(col-id=select)이 있는 표(상품목록 표에는 없다)
-    const grid = win.locator(".ag-root-wrapper").filter({ has: this.page.locator('[col-id="select"]') }).last();
-    if (!(await grid.count())) return { desk: "거래내역 표를 못 찾음" };
-    return { win, grid };
+    // 거래내역 표 = 「선택」 칸이 동그라미(radio)인 표. 그 아래 「상품 결제내역」 표에도 「선택」 칸(네모 체크)이 있어
+    // col-id=select 만으로는 두 표가 잡힌다(12/17 실제 화면) → 동그라미로 가른다
+    const grid = win.locator(".ag-root-wrapper").filter({ has: this.page.locator('[col-id="select"] [data-selection-control="radio"]') });
+    const gn = await grid.count();
+    if (gn !== 1) return { desk: `거래내역 표를 하나로 못 찾음(${gn}개)` };
+    return { win, grid: grid.first() };
   }
 
   /**
@@ -803,17 +816,28 @@ export class Broj {
     const amt = Number(r.amount).toLocaleString("ko-KR");
     const sales = texts.filter((x) => / 판매 /.test(` ${x.t} `) && x.t.includes(amt));
     if (sales.length !== 1) return { desk: `판매 거래 줄을 하나로 못 찾음(${sales.length}줄)` };
-    // 「선택」은 체크칸이 아니라 왼쪽 고정 칸의 동그라미(div[data-selection-control=radio]) — 12/17 화면
+    const pay = (/PAY-\d+/.exec(sales[0].t) ?? [])[0];
+    if (!pay) return { desk: "판매 거래 줄의 거래번호(PAY-…)를 못 읽음" };
+    // 「선택」은 체크칸이 아니라 왼쪽 고정 칸의 동그라미(div[data-selection-control=radio]) — 12/17 화면.
+    // 브로제이는 고른 줄에 ag-row-selected 를 붙이지 않는다(첫 거래가 처음부터 골라져 있어도 class 그대로) →
+    // 고르면 아래에 뜨는 「[거래번호 : PAY-…]」 + 「상품 결제내역」 칸이 그 거래로 바뀌는 것으로 확인한다
     const pick = grid.locator(`.ag-pinned-left-cols-container [role=row][row-index="${sales[0].i}"] [col-id="select"] [data-selection-control]`).first();
     if (!(await pick.count())) return { desk: "거래 줄 「선택」 칸을 못 찾음" };
     await pick.click({ force: true });
-    await sleep(500);
-    const selected = await grid.locator(`[role=row][row-index="${sales[0].i}"]`).evaluateAll((els) =>
-      els.some((e) => /ag-row-selected/.test(e.className) || e.getAttribute("aria-selected") === "true"));
-    if (!selected) return { desk: "판매 거래 줄이 안 골라짐" };
-    const refundBtn = win.locator('button:visible:text-is("환불")').first();
-    if (!(await refundBtn.count())) return { desk: "주문 창에 「환불」 단추가 없음" };
-    if (probe) return { probe: `판매 거래 줄(${sales[0].t.slice(0, 60)}) 고름 · 「환불」 단추 있음 — 누르지 않음` };
+    await sleep(700);
+    const refundName = { name: "환불", exact: true };
+    // 「상품 결제내역」 칸 = 그 거래번호 글과 「환불」 단추를 함께 담은 가장 안쪽 칸
+    const box = win.locator("div").filter({ hasText: new RegExp(`거래번호\\s*:\\s*${pay}`) }).filter({ has: this.page.getByRole("button", refundName) }).last();
+    if (!(await box.count())) return { desk: `고른 거래(${pay})의 「상품 결제내역」 칸이 안 보임` };
+    // 상품이 모두 체크(전액 환불)인지 — 머리 칸의 브로제이 전체 선택 체크(숨은 ag 기본 체크 칸 말고)
+    const heads = await box.locator('.ag-header [col-id="select"] input[type=checkbox]:not(.ag-checkbox-input)').evaluateAll((els) => els.map((e) => e.checked));
+    if (!heads.length || !heads.every(Boolean)) return { desk: "상품 결제내역 상품이 모두 체크돼 있지 않음(부분 환불은 데스크)" };
+    const refundBtns = box.getByRole("button", refundName).filter({ visible: true });
+    const rn = await refundBtns.count();
+    if (rn !== 1) return { desk: `「환불」 단추를 하나로 못 찾음(${rn}개)` };
+    const refundBtn = refundBtns.first();
+    if (!(await refundBtn.isEnabled())) return { desk: "「환불」 단추가 꺼져 있음" };
+    if (probe) return { probe: `판매 거래 ${pay}(${amt}원) 고름 · 상품 모두 체크 · 「환불」 단추 있음 — 누르지 않음` };
     this.allowRefund = true;
     try {
       await this.press(refundBtn, "환불", where);
