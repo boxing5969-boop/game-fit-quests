@@ -214,6 +214,11 @@ a{color:inherit}
 .field input,.field select,.field textarea{width:100%;height:50px;margin-top:6px;padding:0 14px;border:1px solid var(--line2);border-radius:14px;background:#fff;font-size:16px}
 .field textarea{height:80px;padding:10px 14px;resize:vertical}
 .field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--ink);outline-offset:-1px}
+.fixed{display:flex;align-items:center;height:50px;margin-top:6px;padding:0 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);font-size:16px;font-weight:800}
+.linkrow{padding:12px 0;border-bottom:1px solid var(--line)}
+.linkrow:last-child{border-bottom:0}
+.linkrow b{display:block;font-size:16px;font-weight:900}
+.linkrow code{display:block;margin-top:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--ink2);word-break:break-all}
 .seg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:6px}
 .seg button{height:48px;border:1px solid var(--line2);border-radius:14px;background:#fff;font-size:15px;font-weight:900}
 .seg button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -306,6 +311,7 @@ details.set[open]{padding-bottom:14px}
 
     <p class="warnbox"><b>복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요.</b> 누르는 순간 재고가 묶여서 다른 코치님이 같은 사이즈를 못 사요.</p>
     <p class="notebox" id="round-note" hidden></p>
+    <p class="warnbox" id="link-box" hidden></p>
     <p class="warnbox" id="closed-box" hidden><b>지금은 받는 기간이 아니에요.</b> 보낸 목록은 그대로 볼 수 있어요.</p>
 
     <section class="mine" id="mine" hidden>
@@ -364,11 +370,10 @@ details.set[open]{padding-bottom:14px}
           <div class="warn"><b class="num" id="k-sold">0</b><small>품절 · 다시 고름</small></div>
         </div>
         <div class="box" id="adm-next"></div>
+        <div class="box" id="adm-links"><h3>지점 전용 링크</h3><p>코치님은 자기 지점 링크로만 들어와요. 다른 지점 목록은 보이지 않아요.</p><div id="adm-links-list"></div></div>
         <div class="box"><h3>지점별</h3><div id="adm-branches"></div></div>
         <div class="box" id="adm-overbox"><h3>차액 입금할 분</h3><p>1인 지원 금액을 넘긴 만큼이에요(품절 뺀 값).</p><div id="adm-over"></div></div>
         <div class="btns">
-          <button type="button" class="dark" id="adm-copy-link">코치 링크 복사</button>
-          <button type="button" id="adm-copy-notice">공지 문구 복사</button>
           <button type="button" id="adm-copy-new">담을 상품 복사</button>
           <button type="button" id="adm-reload">새로고침</button>
         </div>
@@ -421,9 +426,15 @@ details.set[open]{padding-bottom:14px}
   var UTM = "utm_source=inst&utm_medium=153boxing";
   var LINK = "https://myboxer153.com/boxraw";
   var ME_KEY = "153boxraw:me";
+  // 지점 전용 링크 키(?b=) — 서버가 키로 지점을 정한다. 한 번 연 휴대폰은 키를 기억한다(다음엔 그냥 /boxraw 로 열어도 그 지점).
+  var LINK_STORE = "153boxraw:link";
+  var URL_KEY = (function () { try { return (new URLSearchParams(location.search).get("b") || "").trim().toLowerCase(); } catch (e) { return ""; } })();
+  var LINK_KEY = "";
   var MAX_ITEMS = 15;
   var PAGE = 40;
   var IS_ADMIN = /[?&]admin=1(?:&|$)/.test(location.search);
+  LINK_KEY = URL_KEY || (IS_ADMIN ? "" : String(lsGetRaw(LINK_STORE) || ""));
+  function linkUrl(key) { return LINK + "?b=" + encodeURIComponent(key); }
 
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -434,6 +445,7 @@ details.set[open]{padding-bottom:14px}
   function img(uuid) { return uuid ? IMG + uuid + ".485x730.webp" : ""; }
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장 안 되는 브라우저 — 이번 화면에서만 */ } }
+  function lsGetRaw(k) { try { var v = JSON.parse(localStorage.getItem(k) || "null"); return typeof v === "string" ? v : ""; } catch (e) { return ""; } }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } }
   function imgTag(uuid, alt, cls) {
     var u = img(uuid);
@@ -528,7 +540,7 @@ details.set[open]{padding-bottom:14px}
 
   // ── 상태 ──
   var S = {
-    round: null, ready: [], synced: null,
+    round: null, ready: [], synced: null, branch: null, link: "none",
     rows: [], byCode: {}, bases: [], baseByCode: {},
     me: lsGet(ME_KEY) || null,  // {branch, name, pin}
     req: null,                  // 서버에 보낸 내 신청
@@ -699,7 +711,7 @@ details.set[open]{padding-bottom:14px}
   var STATUS_TEXT = { submitted: "보냈어요 · 대표님이 담기 전", carted: "복스로우 장바구니에 다 담겼어요", ordered: "주문까지 끝났어요", canceled: "취소됐어요" };
   function renderMine() {
     var r = S.req;
-    $("top-load").hidden = IS_ADMIN || !!r;
+    $("top-load").hidden = IS_ADMIN || !!r || !S.branch;
     if (!r) { $("mine").hidden = true; return; }
     var sold = r.items.filter(function (x) { return x.state === "soldout"; }).length;
     $("mine").hidden = false;
@@ -713,7 +725,7 @@ details.set[open]{padding-bottom:14px}
   function soldN(x) { return x.items.filter(function (i) { return i.state === "soldout"; }).length; }
   function renderReady() {
     var list = (S.ready || []).filter(function (x) { return !(S.req && S.req.id === x.id); });
-    $("ready").hidden = !list.length || !roundOpen();
+    $("ready").hidden = !list.length || !roundOpen() || !S.branch;
     // 품절이 있는 목록(다시 골라야 하는 분) 먼저 · 나머지는 「더 보기」
     list = list.slice().sort(function (a, c) { return (soldN(c) > 0) - (soldN(a) > 0); });
     var need = list.filter(function (x) { return soldN(x) > 0; }).length;
@@ -812,11 +824,9 @@ details.set[open]{padding-bottom:14px}
     return '<span class="st local">새로 고름 · 아직 안 보냄</span>';
   }
   function identityHtml() {
-    var me = S.me || {}, br = (S.round && S.round.branches) || [];
+    var me = S.me && S.me.branch === S.branch ? S.me : {};
     var fixed = !!S.req;
-    return '<div class="field"><label>지점</label><div class="seg" id="f-branch">' + br.map(function (b) {
-        return '<button type="button" data-branch="' + esc(b) + '" aria-pressed="' + (me.branch === b) + '"' + (fixed && me.branch !== b ? " disabled" : "") + ">" + esc(shortBranch(b)) + "</button>";
-      }).join("") + "</div></div>" +
+    return '<div class="field"><label>지점</label><div class="fixed">' + esc(shortBranch(S.branch)) + "</div></div>" +
       '<div class="field"><label for="f-name">이름</label><input id="f-name" maxlength="20" autocomplete="name" value="' + esc(me.name || "") + '"' + (fixed ? " readonly" : "") + ' placeholder="예: 김성윤"></div>' +
       '<div class="field"><label for="f-pin">휴대폰 뒤 4자리 <small>· 다시 들어와 고칠 때 써요</small></label><input id="f-pin" inputmode="numeric" maxlength="4" autocomplete="off" value="' + esc(me.pin || "") + '"' + (fixed ? " readonly" : "") + ' placeholder="0000"></div>';
   }
@@ -847,7 +857,9 @@ details.set[open]{padding-bottom:14px}
         html += '<p class="msg info">' + esc(S.round && S.round.note ? S.round.note : "넘은 금액 입금 방법은 대표님이 따로 알려 드려요.") + "</p>";
       }
     }
-    if (!ro && roundOpen()) {
+    if (!S.branch) {
+      html += '<p class="msg info">보내기와 내 목록은 지점 전용 링크에서만 돼요. 지점장님(대표님)이 보내 준 링크로 열어 주세요. 여기서 고른 목록은 이 휴대폰에 남아 있어요.</p>';
+    } else if (!ro && roundOpen()) {
       html += identityHtml();
       html += '<button type="button" class="btn" id="send"' + (S.picks.length ? "" : " disabled") + ">" + (S.req ? (S.dirty ? "바뀐 목록 다시 보내기" : "이대로 다시 보내기") : "보내기") + "</button>";
       html += '<p class="small-link">같은 지점 · 이름 · 번호로 다시 보내면 목록이 바뀌어요.</p>';
@@ -859,11 +871,10 @@ details.set[open]{padding-bottom:14px}
     openSheet('<div id="lst">' + html + "</div>");
   }
   function readIdentity() {
-    var on = document.querySelector('#f-branch [aria-pressed="true"]');
-    return { branch: on ? on.getAttribute("data-branch") : "", name: ($("f-name") ? $("f-name").value : "").replace(/\s+/g, " ").trim(), pin: digits($("f-pin") ? $("f-pin").value : "") };
+    return { branch: S.branch || "", name: ($("f-name") ? $("f-name").value : "").replace(/\s+/g, " ").trim(), pin: digits($("f-pin") ? $("f-pin").value : "") };
   }
   function idError(me) {
-    if (!me.branch) return "지점을 골라 주세요.";
+    if (!me.branch) return "지점 전용 링크로 열어야 보낼 수 있어요.";
     if (me.name.length < 2) return "이름을 넣어 주세요(2자 이상).";
     if (me.pin.length !== 4) return "휴대폰 뒤 4자리를 넣어 주세요.";
     return "";
@@ -880,6 +891,7 @@ details.set[open]{padding-bottom:14px}
     FULL: "받을 수 있는 목록이 다 찼어요. 지점장님께 말씀해 주세요.",
     RETRY: "같은 순간에 같은 이름으로 보낸 목록이 있어요. 다시 한 번 눌러 주세요.",
     TAKEN: "다른 분이 먼저 이 목록을 가져갔어요. 지점장님께 말씀해 주세요.",
+    BAD_LINK: "링크가 바뀌었어요. 지점에서 새 링크를 받아 열어 주세요.",
     NAME_TAKEN: "이 지점에 같은 이름으로 보낸 목록이 이미 있어요. 위 「내 목록 불러오기」로 그 목록을 열어 주세요.",
     NOT_FOUND: "목록을 찾지 못했어요. 지점 · 이름 · 번호를 확인해 주세요."
   };
@@ -902,7 +914,7 @@ details.set[open]{padding-bottom:14px}
     var items = liveItems().map(function (x) { return { code: x.code, size: x.size }; });
     if (!items.length) { openList({ err: 1, text: "보낼 옷이 없어요. 품절은 빼고 보내요." }); return; }
     var btn = $("send"); if (btn) { btn.disabled = true; btn.textContent = "보내는 중이에요"; }
-    rpc("boxraw_submit", { p_round: S.round.slug, p_branch: me.branch, p_name: me.name, p_pin: me.pin, p_items: items }).then(function (res) {
+    rpc("boxraw_submit", { p_round: S.round.slug, p_key: LINK_KEY, p_name: me.name, p_pin: me.pin, p_items: items }).then(function (res) {
       if (res && res.ok) {
         setMe({ branch: res.request.branch, name: res.request.name, pin: me.pin });
         applyReq(res.request);
@@ -922,7 +934,7 @@ details.set[open]{padding-bottom:14px}
   }
   // 대표님이 같은 이름으로 넣어 둔 목록 — 가져와서 지금 고른 것과 합친다(보내지는 않는다)
   function claimThenMerge(id, me) {
-    return rpc("boxraw_claim", { p_round: S.round.slug, p_id: id, p_name: me.name, p_pin: me.pin }).then(function (res) {
+    return rpc("boxraw_claim", { p_round: S.round.slug, p_key: LINK_KEY, p_id: id, p_name: me.name, p_pin: me.pin }).then(function (res) {
       if (!res || !res.ok) { openList({ err: 1, text: ERR[res && res.code] || "목록을 가져오지 못했어요." }); return; }
       var mine = S.picks.filter(function (x) { return !x.state; });
       setMe({ branch: res.request.branch, name: res.request.name, pin: me.pin });
@@ -958,7 +970,7 @@ details.set[open]{padding-bottom:14px}
     if (name.length < 2) return msg("이름을 넣어 주세요(2자 이상).");
     if (pin.length !== 4) return msg("휴대폰 뒤 4자리를 넣어 주세요.");
     $("c-go").disabled = true; $("c-go").textContent = "가져오는 중이에요";
-    rpc("boxraw_claim", { p_round: S.round.slug, p_id: id, p_name: name, p_pin: pin }).then(function (res) {
+    rpc("boxraw_claim", { p_round: S.round.slug, p_key: LINK_KEY, p_id: id, p_name: name, p_pin: pin }).then(function (res) {
       if (!res || !res.ok) { $("c-go").disabled = false; $("c-go").textContent = "내 목록으로 가져오기"; return msg(ERR[res && res.code] || "가져오지 못했어요."); }
       var mine = S.req ? [] : S.picks.filter(function (x) { return !x.state; });
       setMe({ branch: res.request.branch, name: res.request.name, pin: pin });
@@ -975,12 +987,12 @@ details.set[open]{padding-bottom:14px}
   // ── 내 목록 불러오기 (다른 휴대폰 · 다시 들어올 때) ──
   function openLoad(note) {
     var html = '<h3>내 목록 불러오기</h3><p class="sub">보낼 때 넣은 지점 · 이름 · 휴대폰 뒤 4자리를 넣어 주세요.</p>' +
-      (note ? '<p class="msg err">' + esc(note) + "</p>" : "") + identityHtml().replace(/ readonly/g, "").replace(/ disabled/g, "") +
+      (note ? '<p class="msg err">' + esc(note) + "</p>" : "") + identityHtml().replace(/ readonly/g, "") +
       '<button type="button" class="btn" id="load-go">불러오기</button>';
     openSheet(html);
   }
   function loadMine(me, quiet) {
-    return rpc("boxraw_mine", { p_round: S.round.slug, p_branch: me.branch, p_name: me.name, p_pin: me.pin }).then(function (res) {
+    return rpc("boxraw_mine", { p_round: S.round.slug, p_key: LINK_KEY, p_name: me.name, p_pin: me.pin }).then(function (res) {
       if (res && res.ok) {
         setMe({ branch: res.request.branch, name: res.request.name, pin: me.pin });
         var d = lsGet(draftKey());
@@ -992,7 +1004,7 @@ details.set[open]{padding-bottom:14px}
       }
       if (res && res.code === "CLAIMABLE") {
         if (quiet) return false;
-        return rpc("boxraw_claim", { p_round: S.round.slug, p_id: res.id, p_name: me.name, p_pin: me.pin }).then(function (c) {
+        return rpc("boxraw_claim", { p_round: S.round.slug, p_key: LINK_KEY, p_id: res.id, p_name: me.name, p_pin: me.pin }).then(function (c) {
           if (!c || !c.ok) { openLoad(ERR[c && c.code] || "불러오지 못했어요."); return false; }
           setMe({ branch: c.request.branch, name: c.request.name, pin: me.pin });
           applyReq(c.request); renderAll();
@@ -1024,10 +1036,6 @@ details.set[open]{padding-bottom:14px}
         return;
       }
       S.picks.splice(i, 1); S.dirty = true; saveDraft(); renderAll(); openList(); return;
-    }
-    if (t.hasAttribute("data-branch")) {
-      var seg = t.parentNode; Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute("aria-pressed", String(b === t)); });
-      return;
     }
     if (t.id === "send") { send(); return; }
     if (t.hasAttribute("data-ready")) { openReady(t.getAttribute("data-ready")); return; }
@@ -1061,24 +1069,33 @@ details.set[open]{padding-bottom:14px}
     $("h-pill").textContent = r.title;
     $("h-amt").textContent = manwon(r.per_coach);
     $("h-over").textContent = manwon(r.per_coach) + "을 넘기면 넘은 만큼만 입금하면 돼요.";
-    var when = ["1인 " + manwon(r.per_coach), (r.price_basis === "base" ? "정가" : "할인가") + " 기준", r.branches.map(shortBranch).join(" · ")];
+    var when = ["1인 " + manwon(r.per_coach), (r.price_basis === "base" ? "정가" : "할인가") + " 기준"];
+    if (S.branch) when.push(shortBranch(S.branch) + " 코치님");
     if (r.closes_at) { var d = new Date(r.closes_at); when.push((d.getMonth() + 1) + "월 " + d.getDate() + "일까지"); }
     $("h-when").innerHTML = when.map(function (w) { return "<span>" + esc(w) + "</span>"; }).join("");
     $("round-note").hidden = !r.note; $("round-note").textContent = r.note || "";
     $("closed-box").hidden = r.is_open;
+    var lb = $("link-box");
+    lb.hidden = !!S.branch;
+    lb.innerHTML = S.link === "bad"
+      ? "<b>링크가 바뀌었어요.</b> 지점에서 새 링크를 받아 열어 주세요. 제품 구경은 지금도 할 수 있어요."
+      : "<b>지점 전용 링크로 열어 주세요.</b> 보내기와 내 목록은 지점장님(대표님)이 보내 준 링크에서만 돼요. 제품 구경은 지금도 할 수 있어요.";
     $("shop-sync").textContent = S.synced ? "재고 " + timeText(S.synced) + " 기준" : "";
   }
   function startCoach() {
     $("coach").hidden = false;
-    rpc("boxraw_info", { p_round: null }).then(function (info) {
+    rpc("boxraw_info", { p_round: null, p_key: LINK_KEY || null }).then(function (info) {
       if (!info || !info.ok) { $("loading").textContent = "지금 받는 회차가 없어요."; return; }
       S.round = info.round; S.ready = info.ready || []; S.synced = info.synced_at;
+      S.branch = info.branch || null; S.link = info.link || "none";
+      if (S.link === "ok") lsSet(LINK_STORE, LINK_KEY);
+      else if (S.link === "bad" && !URL_KEY) { lsDel(LINK_STORE); LINK_KEY = ""; S.link = "none"; }
       paintRound();
       var d = lsGet(draftKey());
       if (d && d.picks && d.picks.length) { S.picks = d.picks; S.dirty = !!d.dirty; }
       renderAll();
       var me = S.me;
-      var mineP = me && me.branch && me.name && me.pin ? loadMine(me, true).catch(function () { return false; }) : Promise.resolve(false);
+      var mineP = S.branch && me && me.branch === S.branch && me.name && me.pin ? loadMine(me, true).catch(function () { return false; }) : Promise.resolve(false);
       var catP = rpc("boxraw_catalog", {}).then(function (rows) {
         buildCatalog(rows || []);
         $("loading").hidden = true;
@@ -1147,6 +1164,12 @@ details.set[open]{padding-bottom:14px}
     }).join("") + (overs.length ? '<div class="rowline"><span>합계</span><b class="num w">' + esc(won(overs.reduce(function (a, q) { return a + q.over; }, 0))) + "</b></div>" : "");
 
     $("adm-list").innerHTML = reqs.map(reqHtml).join("") || '<p class="lead">아직 받은 목록이 없어요.</p>';
+    var links = d.links || [];
+    $("adm-links").hidden = !links.length;
+    $("adm-links-list").innerHTML = links.map(function (l) {
+      return '<div class="linkrow" data-branch-link="' + esc(l.branch) + '" data-key="' + esc(l.key) + '"><b>' + esc(shortBranch(l.branch)) + " 코치님 전용</b><code>" + esc(linkUrl(l.key)) + "</code>" +
+        '<div class="btns"><button type="button" class="dark" data-copy="link">링크 복사</button><button type="button" data-copy="notice">공지 복사</button><button type="button" data-copy="reset">링크 바꾸기</button></div></div>';
+    }).join("");
 
     var cl = r.closes_at ? new Date(r.closes_at) : null;
     $("s-title").value = r.title; $("s-per").value = r.per_coach; $("s-cap").value = r.total_cap; $("s-basis").value = r.price_basis;
@@ -1230,14 +1253,29 @@ details.set[open]{padding-bottom:14px}
       }).catch(function () { toast("지우지 못했어요"); });
     }
   });
-  function noticeText() {
+  function noticeText(branch, key) {
     var r = A.data ? A.data.round : S.round;
     var amt = r ? manwon(r.per_coach) : "20만 원";
-    return "[153 × 복스로우 코치 지원]\n코치님 한 분에 " + amt + "어치 복스로우 옷을 지원해요.\n아래 링크에서 고르고 보내 주세요. 장바구니 담기와 주문은 대표님이 한 번에 해요.\n" +
-      amt + "을 넘기면 넘은 금액만 입금하면 돼요.\n" + LINK + "\n※ 복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요. 재고가 묶여요.";
+    var b = shortBranch(branch);
+    return "[153 × 복스로우 코치 지원 · " + b + "]\n코치님 한 분에 " + amt + "어치 복스로우 옷을 지원해요.\n아래 링크에서 고르고 보내 주세요. 장바구니 담기와 주문은 대표님이 한 번에 해요.\n" +
+      amt + "을 넘기면 넘은 금액만 입금하면 돼요.\n" + linkUrl(key) + "\n\n장바구니 사진을 이미 보내 주신 분은 링크 위쪽 노란 칸에서 본인 목록을 눌러 가져가 주세요. 품절된 옷만 바꾸면 돼요.\n" +
+      "※ " + b + " 코치님 전용 링크예요. 다른 지점에는 보내지 말아 주세요.\n※ 복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요. 재고가 묶여요.";
   }
-  $("adm-copy-link").addEventListener("click", function () { copyText(LINK, "코치 링크를 복사했어요"); });
-  $("adm-copy-notice").addEventListener("click", function () { copyText(noticeText(), "공지 문구를 복사했어요. 단톡방에 붙여 넣으면 돼요."); });
+  $("adm-links-list").addEventListener("click", function (e) {
+    var t = e.target.closest("button[data-copy]"); if (!t) return;
+    var row = t.closest("[data-branch-link]"), branch = row.getAttribute("data-branch-link"), key = row.getAttribute("data-key");
+    var what = t.getAttribute("data-copy");
+    if (what === "link") { copyText(linkUrl(key), shortBranch(branch) + " 링크를 복사했어요"); return; }
+    if (what === "notice") { copyText(noticeText(branch, key), shortBranch(branch) + " 공지를 복사했어요. 그 지점 단톡방에 붙여 넣으면 돼요."); return; }
+    if (what === "reset") {
+      if (!t.hasAttribute("data-sure")) { t.setAttribute("data-sure", "1"); t.textContent = "한 번 더 누르면 옛 링크가 막혀요"; return; }
+      t.disabled = true;
+      rpc("boxraw_admin_link_reset", { p_branch: branch }, true).then(function (res) {
+        toast(res && res.ok ? shortBranch(branch) + " 새 링크를 만들었어요. 옛 링크는 이제 안 열려요." : "바꾸지 못했어요");
+        loadAdmin();
+      }).catch(function () { toast("바꾸지 못했어요"); loadAdmin(); });
+    }
+  });
   $("adm-copy-new").addEventListener("click", function () {
     var lines = [];
     (A.data && A.data.requests || []).forEach(function (q) {
