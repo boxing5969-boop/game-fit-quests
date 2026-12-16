@@ -14,6 +14,7 @@ const st = vi.hoisted(() => ({
   balance: 8100,
   totalMinutes: 23 * 60 + 10,
   attended: true,
+  kids: false,
 }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => st.auth }));
 vi.mock("@/hooks/useMileage", () => ({
@@ -26,6 +27,7 @@ vi.mock("@/hooks/useWorkoutTime", () => ({
   useMyWorkoutToday: () => ({ data: { checked_in: st.attended }, isPlaceholderData: false }),
 }));
 vi.mock("@/hooks/useRenewalMinPrice", () => ({ useRenewalMinPrice: () => ({ data: 162000, isLoading: false }) }));
+vi.mock("@/hooks/useKidsMode", () => ({ useKidsMode: () => ({ on: st.kids }) }));
 
 const show = () =>
   render(
@@ -51,8 +53,9 @@ beforeEach(() => {
   st.balance = 8100;
   st.totalMinutes = 23 * 60 + 10;
   st.attended = true;
+  st.kids = false;
   window.localStorage.clear();
-  Object.assign(RENEWAL_POPUP_TIMING, { firstCheckMs: 5, waitMs: 10, waitTries: 40 });
+  Object.assign(RENEWAL_POPUP_TIMING, { firstCheckMs: 5, waitMs: 10, waitTries: 40, slowWaitMs: 15 });
 });
 afterEach(() => {
   Object.assign(RENEWAL_POPUP_TIMING, saved);
@@ -138,5 +141,41 @@ describe("수강권 끝나기 3일 전 안내 창 (문서 91 · 캔버스 시안
     show();
     await settle();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // 2026-12-16 검수
+  it("키즈 화면에서는 뜨지 않는다 (수강권 · 결제는 보호자 몫)", async () => {
+    st.kids = true;
+    const v = show();
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    v.unmount();
+  });
+
+  it("다른 창이 오래 떠 있어도 포기하지 않고, 그 창이 닫히면 뜬다", async () => {
+    Object.assign(RENEWAL_POPUP_TIMING, { firstCheckMs: 5, waitMs: 5, waitTries: 2, slowWaitMs: 10 });
+    const other = document.createElement("div");
+    other.setAttribute("role", "dialog");
+    document.body.appendChild(other);
+    const v = show();
+    for (let i = 0; i < 4; i += 1) await settle(); // waitTries 를 넘겨도
+    expect(screen.queryByText("수강권 안내")).toBeNull();
+    other.remove();
+    await settle();
+    expect(await screen.findByText("수강권 안내")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("이미 연장하셨다면 이 안내는 넘겨 주세요.");
+    v.unmount();
+  });
+
+  it("뜨자마자 바깥을 건드려도 닫히지 않는다 (0.5초 뒤부터는 닫힌다)", async () => {
+    const v = show();
+    const d = await screen.findByRole("dialog");
+    fireEvent.click(d.parentElement!);
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    vi.setSystemTime(new Date(Date.now() + 600));
+    fireEvent.click(screen.getByRole("dialog").parentElement!);
+    await settle();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    v.unmount();
   });
 });
