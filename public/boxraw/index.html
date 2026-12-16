@@ -347,6 +347,10 @@ details.set[open]{padding-bottom:14px}
     <section class="adm">
       <h1>복스로우 코치 지원 현황</h1>
       <p class="lead" id="adm-msg">불러오는 중이에요.</p>
+      <div id="adm-login" hidden>
+        <a class="btn" href="/login">마이복서153 로그인하기</a>
+        <p class="small-link">로그인한 뒤 이 링크를 다시 열어 주세요. 같은 브라우저에서는 다음부터 바로 열려요.</p>
+      </div>
       <div id="adm-body" hidden>
         <div class="big">
           <small id="adm-title">회차</small>
@@ -1099,12 +1103,14 @@ details.set[open]{padding-bottom:14px}
     return rpc("boxraw_admin_list", { p_round: null }, true).then(function (res) {
       if (!res || !res.ok) { $("adm-msg").textContent = "회차를 찾지 못했어요."; return; }
       A.data = res;
+      $("adm-login").hidden = true;
       $("adm-msg").textContent = res.scope && res.scope.all ? "대표님 · 관리자는 모든 지점을 봐요. 상품 오른쪽 단추를 누르면 새로 → 담김 → 품절 순서로 바뀌어요." : shortBranch(res.scope.branch) + " 목록만 보여요.";
       $("adm-body").hidden = false;
       paintAdmin();
     }).catch(function (e) {
       $("adm-body").hidden = true;
-      $("adm-msg").textContent = !session() ? "마이복서153에 대표님 · 관리자 · 지점장 계정으로 로그인한 휴대폰(같은 브라우저)에서 이 주소를 열어 주세요."
+      $("adm-login").hidden = !!session();
+      $("adm-msg").textContent = !session() ? "대표님 · 관리자 · 지점장 계정으로 마이복서153에 로그인한 브라우저에서 열려요. 이 브라우저는 아직 로그인 전이에요."
         : e && e.status === 403 || /볼 수 있어요|42501/.test(String(e && e.message)) ? "대표님 · 관리자 · 지점장만 볼 수 있어요." : "불러오지 못했어요. 새로고침해 주세요.";
     });
   }
