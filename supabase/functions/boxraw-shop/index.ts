@@ -4,10 +4,13 @@
 //                                 로그인 없음 · 품절 · 얼마 안 남음(2개 이하) · 남은 수량(살 수 있는 사이즈 · 12/16 23:31부터).
 //   POST {"a":"sync"}             사이트맵 상품을 6시간 넘게 안 본 것부터 30개씩 새로 받기 · 남으면 스스로 이어 부름(최대 20번 · 받은 쪽은 바로 202).
 //                                 x-auto-key = internal_sync_config.auto_sync_key — 크론 boxraw-shop-sync(매일 05:43 KST) · 클로드가 SQL 로 부름.
-//   verify_jwt = false. DB 쓰기는 이 함수의 service role 만(boxraw_products · boxraw_meta).
+//   POST {"a":"paypic", round, key, name, pin, image}  코치(관장님) 차액 이체 사진 — 이름 · 번호를 boxraw_mine 으로 확인한 뒤
+//                                 비공개 저장소 boxraw-pay 에 올리고 boxraw_pay_proof_put(기록 · 대표님 알림). 사진은 data:image/(jpeg|png|webp) · 4MB 까지.
+//   POST {"a":"paypic_url", id}   현황판 「사진 보기」 — 사용자 토큰(Authorization)으로 boxraw_pay_proof_path(대표님 · 관리자만) → 10분 서명 주소.
+//   verify_jwt = false. DB 쓰기는 이 함수의 service role 만(boxraw_products · boxraw_meta · 이체 사진).
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { baseOf, CODE_RE, firstCodeByBase, parseProductPage, type ProductRow, publicSizes, SITE, sitemapCodes } from "./logic.ts";
+import { baseOf, CODE_RE, firstCodeByBase, imageBytes, parseProductPage, type ProductRow, publicSizes, SITE, sitemapCodes } from "./logic.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -82,6 +85,45 @@ async function stock(app: any, code: string) {
   }
 }
 
+const PAY_BUCKET = "boxraw-pay";
+
+async function payPic(app: any, body: any) {
+  const img = imageBytes(String(body?.image ?? ""));
+  if (!img) return json({ ok: false, code: "BAD_IMAGE" }, 400);
+  const { data: mine, error } = await app.rpc("boxraw_mine", {
+    p_round: String(body?.round ?? ""),
+    p_key: String(body?.key ?? ""),
+    p_name: String(body?.name ?? ""),
+    p_pin: String(body?.pin ?? ""),
+  });
+  if (error) return json({ ok: false, code: "CHECK_FAILED" }, 500);
+  if (!mine?.ok || !mine?.request?.id) return json({ ok: false, code: mine?.code ?? "NOT_FOUND" });
+  const id = String(mine.request.id);
+  const round = String(body?.round ?? "");
+  const path = `${round}/${id}/${Date.now()}.${img.ext}`;
+  const up = await app.storage.from(PAY_BUCKET).upload(path, img.bytes, { contentType: img.type, upsert: false });
+  if (up.error) return json({ ok: false, code: "UPLOAD_FAILED", msg: String(up.error.message ?? "").slice(0, 120) }, 500);
+  const { data: put, error: perr } = await app.rpc("boxraw_pay_proof_put", { p_id: id, p_path: path });
+  if (perr || !put?.ok) {
+    await app.storage.from(PAY_BUCKET).remove([path]).catch(() => null);
+    return json({ ok: false, code: put?.code ?? "SAVE_FAILED" }, 500);
+  }
+  if (put.old_path) await app.storage.from(PAY_BUCKET).remove([String(put.old_path)]).catch(() => null);
+  return json({ ok: true, request: put.request });
+}
+
+async function payPicUrl(req: Request, app: any, body: any, supabaseUrl: string) {
+  const auth = req.headers.get("authorization") || "";
+  const anon = Deno.env.get("SUPABASE_ANON_KEY") || "";
+  if (!/^Bearer\s+\S+/.test(auth) || !anon) return json({ ok: false, code: "LOGIN" }, 401);
+  const user = createClient(supabaseUrl, anon, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
+  const { data, error } = await user.rpc("boxraw_pay_proof_path", { p_id: String(body?.id ?? "") });
+  if (error || !data?.ok || !data?.path) return json({ ok: false, code: data?.code ?? "FORBIDDEN" }, 403);
+  const s = await app.storage.from(PAY_BUCKET).createSignedUrl(String(data.path), 600);
+  if (s.error || !s.data?.signedUrl) return json({ ok: false, code: "SIGN_FAILED" }, 500);
+  return json({ ok: true, url: s.data.signedUrl });
+}
+
 async function syncBatch(app: any) {
   const sm = await fetchText(`${SITE}/sitemap.xml`, 15000);
   if (sm.status !== 200) throw new Error("sitemap " + sm.status);
@@ -144,10 +186,14 @@ Deno.serve(async (req) => {
   }
   if (req.method !== "POST") return json({ ok: false, code: "BAD_METHOD" }, 405);
 
+  const body = await req.json().catch(() => ({}));
+  // 코치 이체 사진 · 현황판 사진 보기 — 동기화 열쇠 없이(각자 이름 · 번호 / 로그인으로 확인)
+  if (body?.a === "paypic") return await payPic(app, body);
+  if (body?.a === "paypic_url") return await payPicUrl(req, app, body, SUPABASE_URL);
+
   const key = req.headers.get("x-auto-key") || "";
   const { data: cfg } = await app.from("internal_sync_config").select("value").eq("key", "auto_sync_key").maybeSingle();
   if (!key || !cfg?.value || key !== cfg.value) return json({ error: "forbidden" }, 403);
-  const body = await req.json().catch(() => ({}));
   if (body?.a !== "sync") return json({ ok: false, code: "BAD_ACTION" }, 400);
   const depth = Math.max(0, Math.min(SYNC_MAX_DEPTH, Number(body?.depth ?? 0) || 0));
 

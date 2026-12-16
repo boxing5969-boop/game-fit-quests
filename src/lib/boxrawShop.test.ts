@@ -4,6 +4,7 @@ import {
   firstCodeByBase,
   parseProductPage,
   publicSizes,
+  imageBytes,
   representative,
   sitemapCodes,
 } from "../../supabase/functions/boxraw-shop/logic";
@@ -121,5 +122,18 @@ describe("복스로우 상품 페이지 읽기", () => {
       { s: "L", ok: true, low: false, q: 3 },
       { s: "3XL", ok: false, low: false, p: 169000, bp: 169000 },
     ]);
+  });
+
+  it("이체 사진 — jpeg · png 만 머리까지 맞으면 · 겉 이름만 바꾼 글자는 막는다", () => {
+    const b64 = (bytes: number[]) => Buffer.from(Uint8Array.from(bytes)).toString("base64");
+    const pad = (head: number[]) => head.concat(Array(200).fill(0));
+    expect(imageBytes("data:image/jpeg;base64," + b64(pad([0xff, 0xd8, 0xff]))))?.toMatchObject({ type: "image/jpeg", ext: "jpg" });
+    expect(imageBytes("data:image/png;base64," + b64(pad([0x89, 0x50, 0x4e, 0x47]))))?.toMatchObject({ ext: "png" });
+    // 이름은 jpeg 인데 내용은 png
+    expect(imageBytes("data:image/jpeg;base64," + b64(pad([0x89, 0x50, 0x4e, 0x47])))).toBeNull();
+    // 너무 작음 · 모양 틀림 · 다른 종류
+    expect(imageBytes("data:image/jpeg;base64," + b64([0xff, 0xd8]))).toBeNull();
+    expect(imageBytes("data:image/gif;base64," + b64(pad([0x47, 0x49, 0x46])))).toBeNull();
+    expect(imageBytes("hello")).toBeNull();
   });
 });

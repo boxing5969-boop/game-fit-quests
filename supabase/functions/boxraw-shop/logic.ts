@@ -158,3 +158,27 @@ export function publicSizes(sizes: SizeRow[] | unknown, price?: number, basePric
     return o;
   });
 }
+
+/** 코치 차액 이체 사진(data URL) → 파일 — jpeg · png · webp · 4MB 까지 · 파일 머리까지 맞아야 한다(12/16 23:57) */
+export const PAY_MAX_BYTES = 4 * 1024 * 1024;
+export function imageBytes(dataUrl: string): { type: string; ext: string; bytes: Uint8Array } | null {
+  const m = String(dataUrl || "").match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!m) return null;
+  let bin: string;
+  try {
+    bin = atob(m[2]);
+  } catch {
+    return null;
+  }
+  if (bin.length < 100 || bin.length > PAY_MAX_BYTES) return null;
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  // 겉모양이 아니라 파일 머리로 한 번 더 — jpeg FF D8 · png 89 50 4E 47 · webp RIFF....WEBP
+  const jpg = bytes[0] === 0xff && bytes[1] === 0xd8;
+  const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  const webp = bin.slice(0, 4) === "RIFF" && bin.slice(8, 12) === "WEBP";
+  if (m[1] === "image/jpeg" && jpg) return { type: m[1], ext: "jpg", bytes };
+  if (m[1] === "image/png" && png) return { type: m[1], ext: "png", bytes };
+  if (m[1] === "image/webp" && webp) return { type: m[1], ext: "webp", bytes };
+  return null;
+}

@@ -230,6 +230,22 @@ a{color:inherit}
 .opt small.q{color:var(--ink3)}
 .opt small.q.low{color:var(--warn);font-weight:900}
 .ready button small.bud{margin-top:2px;color:#6A5321;font-weight:800}
+/* 이체 사진 · 담을 수량 · 현황판 사진 (12/17 00:03) */
+.proof{margin-top:12px;padding-top:12px;border-top:1px dashed #E8B48F}
+.proof p{margin:0;font-size:14px;font-weight:700;color:#6E3410;line-height:1.5}
+.proof p.ok{color:var(--mint);font-weight:900}
+.proof label.up{display:inline-flex;align-items:center;justify-content:center;margin-top:10px;height:44px;padding:0 16px;border-radius:12px;background:var(--warn);color:#fff;font-size:15px;font-weight:900;cursor:pointer}
+.proof label.up input{display:none}
+.qty{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--bg)}
+.qty span{font-size:14px;font-weight:800;color:var(--ink2)}
+.qty span b{color:var(--ink)}
+.qty .st2{display:flex;align-items:center;gap:6px}
+.qty .st2 button{width:40px;height:40px;border:1px solid var(--line2);border-radius:12px;background:#fff;font-size:20px;font-weight:900}
+.qty .st2 output{min-width:28px;text-align:center;font-size:18px;font-weight:900}
+.hintbox{margin:10px 16px 0;padding:12px 14px;border-radius:14px;background:var(--goldSoft);color:#4A3305;font-size:14px;font-weight:700;line-height:1.55;border:1px solid #EBD9A8}
+.paid{margin-top:6px;font-size:13px;font-weight:800;color:var(--mint)}
+.paid.none{color:var(--warn)}
+.proof-img{display:block;width:100%;max-height:70vh;object-fit:contain;margin-top:10px;border-radius:12px;background:var(--sunk)}
 .sum .over b{color:var(--warn)}
 .sum .left b{color:var(--mint)}
 .field{margin-top:14px}
@@ -345,6 +361,8 @@ details.set[open]{padding-bottom:14px}
       <div class="row"><h3 id="mine-title">보낸 목록</h3><button type="button" class="link" id="mine-open">목록 보기</button></div>
       <p id="mine-text"></p>
     </section>
+
+    <p class="hintbox" id="named-hint" hidden>사진으로 보낸 목록이 있는 분은 맨 위 「내 목록 불러오기」에 이름과 휴대폰 뒤 4자리를 넣어 주세요. 대표님이 이름으로 넣어 뒀어요. 다른 분 목록은 보이지 않아요.</p>
 
     <section class="ready" id="ready" hidden>
       <h3 id="ready-title">사진으로 보낸 목록이 여기 있어요</h3>
@@ -623,11 +641,59 @@ details.set[open]{padding-bottom:14px}
   // 남은 수량 — 복스로우 사이트 수량(매일 새벽 · 제품 창을 열면 다시 확인)
   function sizeInfo(code, size) { var r = S.byCode[code]; return r ? (r.s || []).filter(function (z) { return z.s === size; })[0] || null : null; }
   function payDigits(acc) { var m = String(acc || "").match(/[0-9][0-9 -]{6,}[0-9]/); return m ? m[0].replace(/\s+/g, "") : String(acc || ""); }
+  function proofHtml() {
+    if (!S.req || S.dirty) return '<div class="proof"><p>목록을 보낸 뒤에 이체 완료 사진을 올릴 수 있어요.</p></div>';
+    var pd = S.req.paid;
+    return '<div class="proof">' +
+      (pd ? '<p class="ok">' + (pd.confirmed ? "대표님이 이체를 확인했어요" : "이체 사진을 대표님께 보냈어요") + " · " + esc(timeText(pd.at)) + "</p>"
+          : "<p>이체를 마쳤으면 이체 완료 화면을 캡처해서 올려 주세요. 대표님께 바로 가요.</p>") +
+      '<label class="up"><input type="file" accept="image/*" id="proof-file">' + (pd ? "사진 다시 올리기" : "이체 완료 사진 올리기") + "</label></div>";
+  }
   function payBoxHtml(over) {
-    if (!S.payAccount) return '<p class="msg info">' + esc(S.round && S.round.note ? S.round.note : "넘은 금액 이체 방법은 대표님이 따로 알려 드려요.") + "</p>";
     return '<div class="paybox"><b>넘은 금액 ' + esc(won(over)) + "만 이체해 주세요</b>" +
-      '<p class="acc">' + esc(S.payAccount) + "</p>" +
-      '<button type="button" data-copy-acc="1">계좌번호 복사</button></div>';
+      (S.payAccount ? '<p class="acc">' + esc(S.payAccount) + '</p><button type="button" data-copy-acc="1">계좌번호 복사</button>'
+                    : '<p class="acc" style="font-size:14px;font-weight:700">' + esc(S.round && S.round.note ? S.round.note : "이체할 계좌는 대표님이 따로 알려 드려요.") + "</p>") +
+      proofHtml() + "</div>";
+  }
+  // 사진을 휴대폰에서 줄여서(긴 변 1600 · jpeg) 보낸다 — 캡처는 보통 1~3MB → 200~500KB
+  function shrinkImage(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !/^image\//.test(file.type || "image/")) { reject(new Error("not image")); return; }
+      var fr = new FileReader();
+      fr.onerror = function () { reject(new Error("read")); };
+      fr.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error("decode")); };
+        img.onload = function () {
+          var w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, 1600 / Math.max(w, h));
+          var c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+          var g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+          var q = 0.85, out = c.toDataURL("image/jpeg", q);
+          while (out.length > 3800000 && q > 0.4) { q -= 0.15; out = c.toDataURL("image/jpeg", q); }
+          resolve(out);
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+  function sendProof(file) {
+    var me = S.me && S.req && S.me.branch === S.req.branch ? S.me : null;
+    if (!S.req || !me || !me.pin) { toast("「내 목록 불러오기」로 내 목록을 연 뒤에 올려 주세요"); return; }
+    toast("사진을 보내는 중이에요");
+    shrinkImage(file).then(function (dataUrl) {
+      return fetch(FN, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ a: "paypic", round: S.round.slug, key: LINK_KEY, name: S.req.name, pin: me.pin, image: dataUrl }) })
+        .then(function (r) { return r.json().catch(function () { return null; }); });
+    }).then(function (res) {
+      if (res && res.ok && res.request) {
+        applyReq(res.request); renderAll();
+        openList({ ok: 1, text: "이체 사진을 대표님께 보냈어요. 확인되면 여기서 「확인했어요」로 바뀌어요." });
+        return;
+      }
+      toast(res && res.code === "BAD_IMAGE" ? "사진 파일만 올릴 수 있어요" : res && res.code === "PIN_MISMATCH" ? "번호가 달라요. 「내 목록 불러오기」로 다시 열어 주세요" : "사진을 보내지 못했어요. 잠시 뒤 다시 해 주세요.");
+    }).catch(function () { toast("사진을 보내지 못했어요. 사진 파일인지 확인해 주세요."); });
   }
   function liveItems() { return S.picks.filter(function (x) { return x.state !== "soldout"; }); }
   function pickSum() { return liveItems().reduce(function (a, x) { return a + itemAmount(x); }, 0); }
@@ -782,9 +848,15 @@ details.set[open]{padding-bottom:14px}
     $("mine-text").textContent = t;
   }
   var readyAll = false;
-  function soldN(x) { return x.items.filter(function (i) { return i.state === "soldout"; }).length; }
+  // 노란 칸 줄 — 상품 목록 없이(12/17 「본인이 주문한것만」) · 옛 모양(items 있음)도 받는다
+  function soldN(x) { return x.soldout != null ? Number(x.soldout) || 0 : (x.items || []).filter(function (i) { return i.state === "soldout"; }).length; }
+  function cntN(x) { return x.count != null ? Number(x.count) || 0 : (x.items || []).length; }
   function renderReady() {
-    var list = (S.ready || []).filter(function (x) { return !(S.req && S.req.id === x.id); });
+    var all = (S.ready || []).filter(function (x) { return !(S.req && S.req.id === x.id); });
+    // 남의 목록은 보이지 않게 — 노란 칸은 관장님 지점 묶음만, 1인 목록은 「내 목록 불러오기」 안내 한 줄
+    var list = all.filter(isBundle);
+    var named = (Number(S.readyNamed) || 0) + (all.length - list.length);
+    $("named-hint").hidden = !named || !!S.req || !roundOpen() || !S.branch;
     $("ready").hidden = !list.length || !roundOpen() || !S.branch;
     // 품절이 있는 목록(다시 골라야 하는 분) 먼저 · 나머지는 「더 보기」
     list = list.slice().sort(function (a, c) { return (soldN(c) > 0) - (soldN(a) > 0); });
@@ -796,11 +868,10 @@ details.set[open]{padding-bottom:14px}
     var cut = readyAll ? list.length : Math.max(need, 3);
     var rest = list.length - cut;
     $("ready-list").innerHTML = list.slice(0, cut).map(function (x) {
-      var sold = x.items.filter(function (i) { return i.state === "soldout"; }).length;
-      var first = x.items[0] || {};
-      return '<button type="button" data-ready="' + esc(x.id) + '">' + imgTag(first.image, "") +
+      var sold = soldN(x);
+      return '<button type="button" data-ready="' + esc(x.id) + '">' + imgTag("", "") +
         "<span><b>" + esc(shortBranch(x.branch)) + " · " + esc(x.name) + "</b>" +
-        "<small>" + esc(first.name || "") + (x.items.length > 1 ? " 외 " + (x.items.length - 1) + "개" : "") + "</small>" +
+        "<small>" + cntN(x) + "개" + (x.total != null ? " · 합계 " + esc(won(x.total)) : "") + "</small>" +
         (isBundle(x) ? '<small class="bud">관장님이 관리하는 지점 묶음' + (x.fixed_budget != null ? " · 지원 " + esc(manwon(x.fixed_budget)) : "") + "</small>" : "") +
         (sold ? "<em>품절 " + sold + "개 · " + (isBundle(x) ? "빼고 다시 골라요" : "다시 골라 주세요") + "</em>" : "") + "</span>" +
         '<span class="go">›</span></button>';
@@ -814,7 +885,7 @@ details.set[open]{padding-bottom:14px}
     var x = null;
     for (var i = 0; i < S.bases.length; i += 1) if (S.bases[i].b === b) { x = S.bases[i]; break; }
     if (!x) return;
-    PD = { base: x, code: code || x.colors[0].c, size: null };
+    PD = { base: x, code: code || x.colors[0].c, size: null, n: 1 };
     openSheet('<div id="pd"></div>', function () { PD = null; renderAll(); });
     paintProduct();
     checkStock(PD.code);
@@ -844,9 +915,17 @@ details.set[open]{padding-bottom:14px}
           esc(z.s) + (diff ? "<small>" + esc(won(z.p)) + "</small>" : "") +
           (z.ok && z.q != null ? '<small class="q' + (z.q <= 2 ? " low" : "") + '">' + z.q + "개</small>" : z.ok && z.low ? '<i class="dot" aria-label="얼마 안 남음"></i>' : "") + "</button>";
       }).join("") + "</div>" +
+      (PD.size ? (function () {
+        var z = sizes.filter(function (q) { return q.s === PD.size; })[0] || {};
+        var room = Math.max(1, MAX_ITEMS - S.picks.length);
+        var max = Math.min(room, z.q != null ? Math.max(z.q, 1) : 10);
+        if (PD.n > max) PD.n = max;
+        return '<div class="qty"><span>' + esc(PD.size) + (z.q != null ? " · 남은 <b>" + z.q + "개</b>" : "") + "</span>" +
+          '<span class="st2"><button type="button" data-qty="-1" aria-label="하나 빼기">−</button><output>' + (PD.n || 1) + '</output><button type="button" data-qty="1" aria-label="하나 더"' + ((PD.n || 1) >= max ? " disabled" : "") + ">+</button></span></div>";
+      })() : "") +
       '<p class="stock" id="pd-stock">' + esc(stockMsg || "") + "</p>" +
       '<button type="button" class="btn" id="pd-add"' + (!PD.size || full || locked() || !roundOpen() ? " disabled" : "") + ">" +
-        (locked() ? "주문이 끝난 목록이에요" : !roundOpen() ? "받는 기간이 아니에요" : full ? "한 번에 " + MAX_ITEMS + "개까지예요" : PD.size ? "내 목록에 담기 · " + esc(PD.size) : "사이즈를 골라 주세요") + "</button>" +
+        (locked() ? "주문이 끝난 목록이에요" : !roundOpen() ? "받는 기간이 아니에요" : full ? "한 번에 " + MAX_ITEMS + "개까지예요" : PD.size ? "내 목록에 담기 · " + esc(PD.size) + ((PD.n || 1) > 1 ? " × " + PD.n : "") : "사이즈를 골라 주세요") + "</button>" +
       '<a class="small-link" href="' + SITE + esc(r.c) + "?" + UTM + '" target="_blank" rel="noopener">사이즈표 · 사진 더 보기 (복스로우) ↗</a>';
     $("pd").innerHTML = html;
   }
@@ -874,12 +953,13 @@ details.set[open]{padding-bottom:14px}
     if (!PD || !PD.size) return;
     var x = PD.base, r = S.byCode[PD.code], pr = sizePrice(r, PD.size);
     if (S.picks.length >= MAX_ITEMS) { toast("한 번에 " + MAX_ITEMS + "개까지예요"); return; }
-    S.picks.push({ code: r.c, size: PD.size, name: x.n, color: r.co, price: pr.p, bp: pr.bp, image: r.i, state: null });
+    var n = Math.max(1, Math.min(PD.n || 1, MAX_ITEMS - S.picks.length));
+    for (var k = 0; k < n; k += 1) S.picks.push({ code: r.c, size: PD.size, name: x.n, color: r.co, price: pr.p, bp: pr.bp, image: r.i, state: null });
     S.dirty = true;
     saveDraft();
     closeSheet();
     var left = budget() - pickSum();
-    toast("담았어요 · " + (!hasBudget() ? "합계 " + won(pickSum()) : left >= 0 ? won(left) + " 남았어요" : won(-left) + " 넘었어요"));
+    toast("담았어요" + (n > 1 ? " " + n + "개" : "") + " · " + (!hasBudget() ? "합계 " + won(pickSum()) : left >= 0 ? won(left) + " 남았어요" : won(-left) + " 넘었어요"));
   }
 
   // ── 내 목록 창 ──
@@ -1030,11 +1110,7 @@ details.set[open]{padding-bottom:14px}
       (fb != null ? '<div class="sum"><div><span>지원 (지점 묶음)</span><b class="num">' + esc(won(fb)) + '</b></div><div><span>지금 합계</span><b class="num">' + esc(won(tot)) + "</b></div>" +
         (tot > fb ? '<div class="total over"><span>이체할 차액</span><b class="num">' + esc(won(tot - fb)) + "</b></div>"
                   : '<div class="total left"><span>남은 금액</span><b class="num">' + esc(won(fb - tot)) + "</b></div>") + "</div>" : "") +
-      '<div class="items">' + x.items.map(function (it) {
-        return '<div class="it' + (it.state === "soldout" ? " sold" : "") + '"><div class="th">' + imgTag(it.image, "") + "</div>" +
-          '<div class="bd"><b>' + esc(it.name) + "</b><small>" + esc(it.color) + " · " + esc(it.size) + "</small>" +
-          '<div class="p num">' + esc(won(it.price)) + "</div>" + stTag(it) + "</div></div>";
-      }).join("") + "</div>" +
+      '<p class="msg info">상품 ' + cntN(x) + "개" + (soldN(x) ? " · 품절 " + soldN(x) + "개" : "") + " · 상품 목록은 이름과 번호를 넣고 연 뒤에 보여요.</p>" +
       '<div class="field"><label for="c-name">' + (bundle ? "관장님 이름" : "내 이름") + '</label><input id="c-name" maxlength="20" autocomplete="name" value="' + esc(me.branch === x.branch ? me.name || "" : "") + '" placeholder="예: 김성윤"></div>' +
       '<div class="field"><label for="c-pin">휴대폰 뒤 4자리 <small>· 다시 들어와 고칠 때 써요</small></label><input id="c-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></div>' +
       '<div id="c-msg"></div>' +
@@ -1096,6 +1172,10 @@ details.set[open]{padding-bottom:14px}
   }
 
   // ── 이벤트 ──
+  document.addEventListener("change", function (e) {
+    var t = e.target;
+    if (t && t.id === "proof-file" && t.files && t.files[0]) { sendProof(t.files[0]); t.value = ""; }
+  });
   document.addEventListener("click", function (e) {
     var t = e.target.closest("button,a");
     if (!t) return;
@@ -1103,8 +1183,9 @@ details.set[open]{padding-bottom:14px}
     if (t.hasAttribute("data-g")) { S.f.g = t.getAttribute("data-g"); S.shown = PAGE; renderChips(); renderGrid(); return; }
     if (t.hasAttribute("data-fit")) { S.f.fit = !S.f.fit; S.shown = PAGE; renderChips(); renderGrid(); return; }
     if (t.hasAttribute("data-t")) { S.f.t = t.getAttribute("data-t"); S.shown = PAGE; renderChips(); renderGrid(); return; }
-    if (t.hasAttribute("data-color") && PD) { PD.code = t.getAttribute("data-color"); PD.size = null; paintProduct(); checkStock(PD.code); return; }
-    if (t.hasAttribute("data-size") && PD) { PD.size = t.getAttribute("data-size"); paintProduct($("pd-stock") ? $("pd-stock").textContent : ""); return; }
+    if (t.hasAttribute("data-color") && PD) { PD.code = t.getAttribute("data-color"); PD.size = null; PD.n = 1; paintProduct(); checkStock(PD.code); return; }
+    if (t.hasAttribute("data-size") && PD) { PD.size = t.getAttribute("data-size"); PD.n = 1; paintProduct($("pd-stock") ? $("pd-stock").textContent : ""); return; }
+    if (t.hasAttribute("data-qty") && PD) { PD.n = Math.max(1, (PD.n || 1) + Number(t.getAttribute("data-qty"))); paintProduct($("pd-stock") ? $("pd-stock").textContent : ""); return; }
     if (t.id === "pd-add") { addPick(); return; }
     if (t.hasAttribute("data-rm")) {
       var i = Number(t.getAttribute("data-rm")), it = S.picks[i];
@@ -1184,6 +1265,7 @@ details.set[open]{padding-bottom:14px}
       S.round = info.round; S.ready = info.ready || []; S.synced = info.synced_at;
       S.branch = info.branch || null; S.link = info.link || "none"; S.linkBranch = info.link_branch || null;
       S.payAccount = info.pay_account || null;
+      S.readyNamed = Number(info.ready_named) || 0;
       if (S.link === "ok") lsSet(LINK_STORE, LINK_KEY);
       else if (S.link === "bad" && !URL_KEY) { lsDel(LINK_STORE); LINK_KEY = ""; S.link = "none"; }
       paintRound();
@@ -1328,7 +1410,11 @@ details.set[open]{padding-bottom:14px}
     var next = [];
     if (newN > 0) next.push("<b>새로 담을 상품 " + newN + "개</b> · 클로드에게 「복스로우 담아줘」라고 하면 장바구니에 담고 품절은 여기에 표시해요.");
     if (t.soldout > 0) next.push("<b>품절 " + t.soldout + "개</b> · 코치님이 링크에서 다른 옷으로 바꿔 보내면 돼요.");
-    if (unclaimed > 0) next.push("<b>사진으로 받은 목록 " + unclaimed + "개</b>는 아직 코치님이 가져가지 않았어요. 링크 위쪽 노란 칸에서 자기 목록을 눌러 가져가요.");
+    var proofs = reqs.filter(function (q) { return q.paid && !q.paid.confirmed; }).length;
+    if (proofs > 0) next.push("<b>이체 사진 " + proofs + "장</b> · 줄의 「이체 사진 보기」로 보고 「확인했어요」를 눌러 주세요.");
+    var unnamed = reqs.filter(function (q) { return !q.has_pin && q.fixed_budget == null && q.coaches > 0 && /^사진/.test(q.name); }).length;
+    if (unnamed > 0) next.push("<b>이름이 「사진 …」인 목록 " + unnamed + "개</b> · 고치기에서 코치님 이름으로 바꿔 주세요. 코치님은 링크의 「내 목록 불러오기」에 그 이름과 휴대폰 뒤 4자리를 넣으면 자기 목록만 열려요(다른 분 목록은 안 보여요).");
+    else if (unclaimed > 0) next.push("<b>사진으로 받은 목록 " + unclaimed + "개</b>는 아직 열지 않았어요. 코치님은 「내 목록 불러오기」에 이름과 휴대폰 뒤 4자리, 관장님은 노란 칸의 지점 묶음으로 열어요.");
     if (!next.length) next.push("지금은 할 일이 없어요. 코치님들이 보내면 여기 쌓여요.");
     $("adm-next").innerHTML = "<h3>다음 할 일</h3>" + next.map(function (x) { return "<p>" + x + "</p>"; }).join("");
 
@@ -1339,7 +1425,7 @@ details.set[open]{padding-bottom:14px}
     var overs = reqs.filter(function (q) { return q.over > 0; });
     $("adm-overbox").hidden = !overs.length;
     $("adm-over").innerHTML = overs.map(function (q) {
-      return '<div class="rowline"><span>' + esc(shortBranch(q.branch) + " · " + q.name) + '</span><b class="num w">' + esc(won(q.over)) + "</b></div>";
+      return '<div class="rowline"><span>' + esc(shortBranch(q.branch) + " · " + q.name) + " · " + (q.paid ? (q.paid.confirmed ? "확인함" : "사진 옴") : "사진 아직") + '</span><b class="num w">' + esc(won(q.over)) + "</b></div>";
     }).join("") + (overs.length ? '<div class="rowline"><span>합계</span><b class="num w">' + esc(won(overs.reduce(function (a, q) { return a + q.over; }, 0))) + "</b></div>" : "");
 
     $("adm-list").innerHTML = reqs.map(reqHtml).join("") || '<p class="lead">아직 받은 목록이 없어요.</p>';
@@ -1372,7 +1458,11 @@ details.set[open]{padding-bottom:14px}
       '<div class="req-f"><span>합계 <b class="num">' + esc(won(basisSum)) + "</b>" + (q.fixed_budget != null || q.coaches > 0 ? " · 지원 " + esc(won(q.budget)) : "") + "</span>" +
         (q.over > 0 ? '<span class="w">차액 ' + esc(won(q.over)) + "</span>" : q.fixed_budget != null || q.coaches > 0 ? "<span>남은 " + esc(won(Math.max(q.budget - basisSum, 0))) + "</span>" : "") + "</div>" +
       (q.memo ? '<p class="memo">메모 · ' + esc(q.memo) + "</p>" : "") +
+      (q.paid ? '<p class="paid">이체 사진 ' + (q.paid.confirmed ? "확인함" : "왔어요") + " · " + esc(timeText(q.paid.at)) + (q.paid.amount ? " · 차액 " + esc(won(q.paid.amount)) : "") + "</p>"
+        : q.over > 0 ? '<p class="paid none">이체 사진 아직</p>' : "") +
       '<div class="btns"><button type="button" data-edit="1">' + (open ? "닫기" : "고치기") + "</button>" +
+        (q.paid && A.data.scope && A.data.scope.all ? '<button type="button" class="dark" data-proof="1">이체 사진 보기</button>' +
+          '<button type="button" data-pay-ok="' + (q.paid.confirmed ? "0" : "1") + '">' + (q.paid.confirmed ? "확인 취소" : "확인했어요") + "</button>" : "") +
         (q.status === "carted" ? '<button type="button" data-status="ordered">주문 끝</button>' : "") + "</div>" +
       (open ?
         '<div class="edit">' +
@@ -1389,6 +1479,33 @@ details.set[open]{padding-bottom:14px}
         "</div>" : "") +
     "</div>";
   }
+  // 이체 사진 — Edge 가 대표님 로그인을 확인하고 10분짜리 주소를 준다(저장소는 비공개)
+  function openProof(id) {
+    var q = (A.data.requests || []).filter(function (x) { return x.id === id; })[0] || {};
+    var s = session();
+    openSheet('<h3>' + esc(shortBranch(q.branch) + " · " + q.name) + '</h3><p class="sub">이체 사진 · ' + esc(q.paid ? timeText(q.paid.at) : "") +
+      (q.paid && q.paid.amount ? " · 차액 " + esc(won(q.paid.amount)) : "") + '</p><div id="proof-box"><p class="msg info">사진을 불러오는 중이에요.</p></div>');
+    fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (s ? s.access_token : "") },
+      body: JSON.stringify({ a: "paypic_url", id: id }) })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (res) {
+        var box = $("proof-box"); if (!box) return;
+        if (!res || !res.ok || !res.url) { box.innerHTML = '<p class="msg err">사진을 열지 못했어요. 대표님 · 관리자 계정으로 로그인했는지 확인해 주세요.</p>'; return; }
+        box.innerHTML = '<img class="proof-img" alt="이체 사진" src="' + esc(res.url) + '">' +
+          '<button type="button" class="btn" data-pay-ok-sheet="' + (q.paid && q.paid.confirmed ? "0" : "1") + '" data-id="' + esc(id) + '">' + (q.paid && q.paid.confirmed ? "확인 취소" : "확인했어요") + "</button>" +
+          '<a class="small-link" href="' + esc(res.url) + '" target="_blank" rel="noopener">크게 보기 ↗</a>';
+      }).catch(function () { var box = $("proof-box"); if (box) box.innerHTML = '<p class="msg err">사진을 열지 못했어요.</p>'; });
+  }
+  function payConfirm(id, ok) {
+    return rpc("boxraw_admin_pay_confirm", { p_id: id, p_ok: ok }, true).then(function (res) {
+      toast(res && res.ok ? (ok ? "이체를 확인했어요" : "확인을 취소했어요") : "바꾸지 못했어요");
+      return loadAdmin();
+    }).catch(function () { toast("바꾸지 못했어요"); });
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest && e.target.closest("button[data-pay-ok-sheet]"); if (!t) return;
+    payConfirm(t.getAttribute("data-id"), t.getAttribute("data-pay-ok-sheet") === "1").then(function () { closeSheet(); });
+  });
   function upd(id, args) {
     args.p_id = id;
     return rpc("boxraw_admin_update", args, true).then(function (res) {
@@ -1410,6 +1527,8 @@ details.set[open]{padding-bottom:14px}
       return;
     }
     if (t.hasAttribute("data-edit")) { A.open[id] = !A.open[id]; paintAdmin(); return; }
+    if (t.hasAttribute("data-proof")) { openProof(id); return; }
+    if (t.hasAttribute("data-pay-ok")) { payConfirm(id, t.getAttribute("data-pay-ok") === "1"); return; }
     if (t.hasAttribute("data-status")) {
       if (!t.hasAttribute("data-sure")) { t.setAttribute("data-sure", "1"); t.textContent = "한 번 더 누르면 주문 끝"; return; }
       upd(id, { p_status: t.getAttribute("data-status") }); return;
@@ -1450,12 +1569,13 @@ details.set[open]{padding-bottom:14px}
       return "[153 × 복스로우 코치 지원 · " + b + "]\n" + b + "은 관장님이 지점 몫 " + bAmt + " 안에서 복스로우 옷을 골라 보내요.\n" +
         (bundle.has_pin ? "관장님은 아래 링크에서 「내 목록 불러오기」로 지점 묶음을 열어 주세요.\n" : "관장님은 아래 링크 위쪽 노란 칸의 「지점 묶음」을 눌러 열어 주세요.\n") +
         "장바구니처럼 품절은 빼고, 「+ 옷 더 담기」로 고르고, 다시 보내면 돼요. 금액은 저절로 계산돼요.\n" +
-        bAmt + "을 넘기면 넘은 금액만 이체하면 돼요. 계좌는 링크 안 「내 목록」에 나와요.\n" + linkUrl(key) + "\n\n" +
+        bAmt + "을 넘기면 넘은 금액만 이체하면 돼요. 계좌는 링크 안 「내 목록」에 나와요. 이체했으면 「내 목록」에서 이체 완료 화면을 캡처해 올려 주세요.\n" + linkUrl(key) + "\n\n" +
         "※ " + b + " 전용 링크예요. 다른 지점에는 보내지 말아 주세요.\n※ 복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요. 재고가 묶여요.";
     }
     return "[153 × 복스로우 코치 지원 · " + b + "]\n코치님 한 분에 " + amt + "어치 복스로우 옷을 지원해요.\n아래 링크에서 고르고 보내 주세요. 장바구니 담기와 주문은 대표님이 한 번에 해요.\n" +
       amt + "을 넘기면 넘은 금액만 입금하면 돼요.\n" + linkUrl(key) + "\n\n" +
-      (hasPhotoRows(branch) ? "장바구니 사진을 이미 보내 주신 분은 링크 위쪽 노란 칸에서 본인 목록을 눌러 가져가 주세요. 품절된 옷만 바꾸면 돼요.\n" : "") +
+      (hasPhotoRows(branch) ? "장바구니 사진을 이미 보내 주신 분은 링크 맨 위 「내 목록 불러오기」에 이름과 휴대폰 뒤 4자리를 넣어 주세요. 내 목록만 열려요. 품절된 옷만 바꾸면 돼요.\n" : "") +
+      "넘은 금액을 이체했으면 「내 목록」에서 이체 완료 화면을 캡처해 올려 주세요.\n" +
       "※ " + b + " 코치님 전용 링크예요. 다른 지점에는 보내지 말아 주세요.\n※ 복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요. 재고가 묶여요.";
   }
   $("adm-links-list").addEventListener("click", function (e) {
