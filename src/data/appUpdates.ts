@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261217-ad-consent",
+    date: "2026-12-17",
+    title: "광고 수신을 앱 알림 · 문자 · 카카오톡 따로 골라요",
+    lines: [
+      "처음 한 번 이용 동의 화면이 떠요 · 광고 수신은 고르지 않아도 돼요",
+      "설정 「광고 수신」에서 언제든 켜고 끌 수 있어요",
+      "바꿀 때마다 알림함에 처리 결과가 남아요",
+    ],
+    link: { to: "/settings?focus=ad-consent", label: "광고 수신 설정" },
+  },
+  {
     id: "20261216-boxraw-coach",
     date: "2026-12-16",
     title: "복스로우 코치 지원을 운영본부에서 열어요",

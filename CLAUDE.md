@@ -211,8 +211,9 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [88 21일 건강습관 선물](docs/features/88-21일-건강습관-선물.md) — `src/components/admin/WinbackCard.tsx` · Edge `winback`
 - [89 키즈 모드 · 금고 탈출(/kids/vault)](docs/features/89-키즈-금고탈출.md) — `src/lib/kids153.ts` · `src/features/minigame/vault/`
 - [90 보안 5가지 · 출시 전 체크리스트](docs/features/90-보안-5가지.md) — `src/lib/loginGuard.ts` · `src/lib/pgrstFilter.ts`
-- [91 수강권 만료 3일 전 안내 — 홈 창 딱 한 번(운동한 날 먼저 · 없으면 만료일) · 수강권 탭 마일리지 한 줄 · 수강권 결제 마일리지 미리 넣기 · 선릉역점](docs/features/91-수강권-만료-3일-전-안내.md) — `src/lib/renewalNotice.ts` · `src/components/membership/RenewalNoticePopup.tsx`
+- [91 수강권 만료 3일 전 안내 — 홈 창 한 번 · 수강권 탭 마일리지 한 줄 · 결제 마일리지 미리 넣기 · 선릉](docs/features/91-수강권-만료-3일-전-안내.md) — `src/lib/renewalNotice.ts`
 - [92 복스로우 코치 지원 — /boxraw 코치 주문 · 현황판 · 운영본부 칸 · 새 회차 · 「복스로우 담아줘」](docs/features/92-복스로우-코치-지원.md) — `public/boxraw/index.html` · `OpsBoxrawEntry`
+- [93 이용 동의 · 광고 수신 동의 — 첫 화면 한 번 · 설정 「광고 수신」 · 153OS 가 앱 답을 따름](docs/features/93-이용-동의-광고-수신.md) — `src/lib/marketingConsent.ts`
 
 ### Supabase 연결
 

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { openLevelGuide } from "@/lib/levelGuide";
 import { useOnboardingState } from "@/hooks/useOnboardingState";
 import DietSettingsSection from "@/components/diet/DietSettingsSection";
+import AdConsentSettings from "@/components/consent/AdConsentSettings";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -87,6 +88,8 @@ const SettingsPage = () => {
   // 알림(/settings?guardian=1)으로 오면 「엄마 · 아빠 연결」 칸을 펼쳐 둔다 (카드가 스스로 그 자리로 내려간다)
   const [searchParams] = useSearchParams();
   const guardianLink = searchParams.get("guardian") === "1";
+  // 광고 수신 동의 처리 결과 알림(/settings?focus=ad-consent)으로 오면 「광고 수신」 칸을 펼쳐 둔다 (문서 93)
+  const adConsentLink = searchParams.get("focus") === "ad-consent";
   const { resetOnboarding } = useOnboardingState();
   const qc = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false); // 계정 삭제 확인 창
@@ -509,6 +512,10 @@ const SettingsPage = () => {
           </SettingsExpandRow>
           <SettingsExpandRow label="휴대폰 알림" embed>
             <PushOptInCard variant="settings" />
+          </SettingsExpandRow>
+          {/* 📨 광고 수신 — 앱 알림 · 문자 · 카카오톡 따로 (회원만 · 아니면 칸이 숨는다 · 문서 93) */}
+          <SettingsExpandRow label="광고 수신" embed defaultOpen={adConsentLink}>
+            <AdConsentSettings />
           </SettingsExpandRow>
           <SettingsExpandRow label="홈 화면 표시">
             <div className="space-y-4">
