@@ -7,10 +7,22 @@
 //   POST {"a":"paypic", round, key, name, pin, image}  코치(관장님) 차액 이체 사진 — 이름 · 번호를 boxraw_mine 으로 확인한 뒤
 //                                 비공개 저장소 boxraw-pay 에 올리고 boxraw_pay_proof_put(기록 · 대표님 알림). 사진은 data:image/(jpeg|png|webp) · 4MB 까지.
 //   POST {"a":"paypic_url", id}   현황판 「사진 보기」 — 사용자 토큰(Authorization)으로 boxraw_pay_proof_path(대표님 · 관리자만) → 10분 서명 주소.
-//   verify_jwt = false. DB 쓰기는 이 함수의 service role 만(boxraw_products · boxraw_meta · 이체 사진).
+//   POST {"a":"watch"}            품절 감시(12/17 대표님 「동의한사람은 니가 추천한대로 자동으로 바꾸고 만약 동의를 안한코치는 후보를 보내
+//                                 코치가 눌러 확정하게하자」) — x-auto-key · 크론 boxraw-shop-watch(매시 21 · 51분 · bg 로 바로 202).
+//                                 ① 열린 회차 목록의 옷(boxraw_watch_codes) 재고를 사이트에서 새로(10분 안에 본 건 그대로)
+//                                 ② boxraw_watch_run(false) — 후보 코드 · 인기순이 묵은 섹션 → 섹션 인기순(/catalog/<섹션> 한 쪽 24개 · 6쪽까지)
+//                                    → boxraw_pop_set → 미리 보기 한 번 더 → 후보 재고도 새로
+//                                 ③ boxraw_watch_run(true) — 동의 = 1순위 후보로 바꿈 · 미동의 = 품절 + 후보 3개 · 다시 들어오면 원래대로
+//                                 ④ boxraw_notices_claim(08~21시만) — 앱 알림은 DB 가 바로(번호가 같은 계정) · 문자는 여기서 153OS
+//                                    scheduled_messages(그 지점 153OS 회원 기록이 있는 번호만 · 없으면 'no_os_member') → boxraw_notice_done
+//                                 결과는 boxraw_meta 'watch' · 실패는 'watch_error'.
+//   verify_jwt = false. DB 쓰기는 이 함수의 service role 만(boxraw_products · boxraw_meta · 이체 사진 · 알림 결과).
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { baseOf, CODE_RE, firstCodeByBase, imageBytes, parseProductPage, type ProductRow, publicSizes, SITE, sitemapCodes } from "./logic.ts";
+import {
+  baseOf, catalogCodes, CODE_RE, firstCodeByBase, imageBytes, parseProductPage, phoneForms, type ProductRow, publicSizes, SECTION_RE, SITE,
+  sitemapCodes,
+} from "./logic.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -171,6 +183,160 @@ async function syncBatch(app: any) {
   return { processed: batch.length, ok, fail, remaining: todo.length - batch.length, total: first.size, gone: gone.length };
 }
 
+// ── 품절 감시 (12/17) ──
+const WATCH_FRESH_MS = 10 * 60 * 1000;
+const POP_MAX_PAGES = 6;
+const POP_PAGE = 24;
+
+/** 코드들의 재고를 사이트에서 새로 — 상품(base)마다 한 번 · 10분 안에 본 건 그대로 · 404 면 그 상품 숨김 · 색상만 없어지면 그 색상 숨김 */
+async function refreshCodes(app: any, codes: string[]) {
+  const want = [...new Set((codes ?? []).map(String).filter((c) => CODE_RE.test(c)))];
+  if (!want.length) return { asked: 0, fetched: 0, fail: 0, gone: 0 };
+  const { data: rows } = await app.from("boxraw_products").select("code, base, checked_at").in("code", want);
+  const known = new Map<string, any>((rows ?? []).map((r: any) => [String(r.code), r]));
+  const now = Date.now();
+  const byBase = new Map<string, string[]>();
+  for (const c of want) {
+    const r = known.get(c);
+    if (r && now - Date.parse(r.checked_at) < WATCH_FRESH_MS) continue;
+    const b = baseOf(c);
+    byBase.set(b, [...(byBase.get(b) ?? []), c]);
+  }
+  const jobs = [...byBase.entries()];
+  let fetched = 0, fail = 0, gone = 0;
+  for (let i = 0; i < jobs.length; i += 4) {
+    await Promise.all(jobs.slice(i, i + 4).map(async ([b, cs]) => {
+      try {
+        const r = await fetchText(`${SITE}/product/${cs[0]}`, 10000);
+        const nowIso = new Date().toISOString();
+        if (r.status === 404) {
+          await app.from("boxraw_products").update({ active: false, checked_at: nowIso }).eq("base", b);
+          gone += 1;
+          return;
+        }
+        const parsed = r.status === 200 ? parseProductPage(r.text) : null;
+        if (!parsed || !parsed.length) {
+          fail += 1;
+          return;
+        }
+        await upsertRows(app, parsed, nowIso);
+        fetched += 1;
+        const have = new Set(parsed.map((x) => x.code));
+        const lost = cs.filter((c) => !have.has(c));
+        if (lost.length) {
+          await app.from("boxraw_products").update({ active: false, checked_at: nowIso }).in("code", lost);
+          gone += lost.length;
+        }
+      } catch {
+        fail += 1;
+      }
+    }));
+  }
+  return { asked: want.length, fetched, fail, gone };
+}
+
+/** 섹션 인기순 — 카탈로그 첫 화면(기본 정렬 = 인기순)을 쪽마다 받아 순서대로 */
+async function refreshPop(app: any, section: string) {
+  if (!SECTION_RE.test(section)) return 0;
+  const all: string[] = [];
+  let pages = 1;
+  for (let page = 1; page <= Math.min(pages, POP_MAX_PAGES); page += 1) {
+    const r = await fetchText(`${SITE}/catalog/${section}${page > 1 ? `?page=${page}` : ""}`, 15000);
+    if (r.status !== 200) break;
+    const got = catalogCodes(r.text);
+    if (!got || !got.codes.length) break;
+    for (const c of got.codes) if (!all.includes(c)) all.push(c);
+    if (page === 1 && got.total) pages = Math.ceil(got.total / POP_PAGE);
+  }
+  if (!all.length) return 0;
+  const { data, error } = await app.rpc("boxraw_pop_set", { p_section: section, p_codes: all });
+  if (error) throw new Error("pop_set: " + error.message);
+  return Number(data) || 0;
+}
+
+/** 알림 보내기 — 앱 알림은 claim 이 이미 넣었다 · 문자는 그 지점 153OS 회원(번호)에게 */
+async function sendNotices(app: any) {
+  const { data: claim, error } = await app.rpc("boxraw_notices_claim", { p_limit: 30 });
+  if (error) throw new Error("claim: " + error.message);
+  const items: any[] = Array.isArray(claim?.items) ? claim.items : [];
+  if (!items.length) return { quiet: !!claim?.quiet, sent: 0, sms: 0, app: 0, no_os: 0 };
+  const OS_URL = Deno.env.get("OS_SUPABASE_URL") || "https://tbxdrfowanyksgdicryl.supabase.co";
+  const OS_KEY = Deno.env.get("OS_SERVICE_KEY") || "";
+  const os = OS_KEY ? createClient(OS_URL, OS_KEY, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+  const branchId = new Map<string, string>();
+  if (os) {
+    const { data: brs } = await os.from("branches").select("id, name");
+    for (const b of brs ?? []) branchId.set(String(b.name), String(b.id));
+  }
+  let sms = 0, appN = 0, noOs = 0;
+  for (const it of items) {
+    const parts: string[] = [];
+    if (Number(it.app) > 0) { parts.push("app"); appN += 1; }
+    let msgId: string | null = null;
+    const forms = phoneForms(String(it.phone ?? ""));
+    const bid = branchId.get(String(it.branch ?? ""));
+    if (it.sms && forms.length) {
+      if (!os || !bid) {
+        parts.push("no_os");
+        noOs += 1;
+      } else {
+        const { data: mem } = await os.from("members").select("id").eq("branch_id", bid).is("deleted_at", null).in("phone", forms).limit(1);
+        const mid = mem?.[0]?.id ? String(mem[0].id) : null;
+        if (!mid) {
+          parts.push("no_os_member");
+          noOs += 1;
+        } else {
+          const { data: msg, error: merr } = await os.from("scheduled_messages").insert({
+            branch_id: bid,
+            name: "복스로우 코치 지원 · 품절 안내",
+            content: String(it.sms),
+            channel: "sms",
+            target_type: "member",
+            target_member_id: mid,
+            scheduled_at: new Date().toISOString(),
+            status: "pending",
+          }).select("id").single();
+          if (merr || !msg?.id) parts.push("sms_failed");
+          else {
+            msgId = String(msg.id);
+            parts.push("sms");
+            sms += 1;
+          }
+        }
+      }
+    }
+    await app.rpc("boxraw_notice_done", { p_id: it.id, p_sms_msg_id: msgId, p_result: parts.join("+") || "none" });
+  }
+  return { quiet: false, sent: items.length, sms, app: appN, no_os: noOs };
+}
+
+async function watchRun(app: any) {
+  const t0 = Date.now();
+  const { data: codes, error: cerr } = await app.rpc("boxraw_watch_codes");
+  if (cerr) throw new Error("codes: " + cerr.message);
+  const listed = await refreshCodes(app, Array.isArray(codes) ? codes : []);
+  let dry = await app.rpc("boxraw_watch_run", { p_apply: false });
+  if (dry.error) throw new Error("dry: " + dry.error.message);
+  const secs: string[] = Array.isArray(dry.data?.sections) ? dry.data.sections.map(String) : [];
+  const pop: Record<string, number> = {};
+  for (const sec of secs.slice(0, 4)) {
+    try {
+      pop[sec] = await refreshPop(app, sec);
+    } catch {
+      pop[sec] = -1;
+    }
+  }
+  if (secs.length) {
+    dry = await app.rpc("boxraw_watch_run", { p_apply: false });
+    if (dry.error) throw new Error("dry2: " + dry.error.message);
+  }
+  const cands = await refreshCodes(app, Array.isArray(dry.data?.check) ? dry.data.check : []);
+  const { data: applied, error: aerr } = await app.rpc("boxraw_watch_run", { p_apply: true });
+  if (aerr) throw new Error("apply: " + aerr.message);
+  const notices = await sendNotices(app);
+  return { listed, pop, cands, applied, notices, ms: Date.now() - t0 };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -194,6 +360,24 @@ Deno.serve(async (req) => {
   const key = req.headers.get("x-auto-key") || "";
   const { data: cfg } = await app.from("internal_sync_config").select("value").eq("key", "auto_sync_key").maybeSingle();
   if (!key || !cfg?.value || key !== cfg.value) return json({ error: "forbidden" }, 403);
+  const er0 = (globalThis as any).EdgeRuntime;
+  if (body?.a === "watch") {
+    const save = async (k: string, v: unknown) => {
+      const at = new Date().toISOString();
+      await app.from("boxraw_meta").upsert({ key: k, value: { ...(v as any), at, source: body?.source ?? null }, updated_at: at });
+    };
+    const go = () => watchRun(app).then(async (res) => { await save("watch", res); return res; });
+    if (body?.bg && er0?.waitUntil) {
+      er0.waitUntil(go().catch((e: unknown) => save("watch_error", { msg: String((e as Error)?.message ?? e).slice(0, 200) })));
+      return json({ ok: true, started: true }, 202);
+    }
+    try {
+      return json({ ok: true, ...(await go()) });
+    } catch (e) {
+      await save("watch_error", { msg: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => null);
+      return json({ ok: false, code: "WATCH_FAILED", msg: String((e as Error)?.message ?? e).slice(0, 200) }, 502);
+    }
+  }
   if (body?.a !== "sync") return json({ ok: false, code: "BAD_ACTION" }, 400);
   const depth = Math.max(0, Math.min(SYNC_MAX_DEPTH, Number(body?.depth ?? 0) || 0));
 

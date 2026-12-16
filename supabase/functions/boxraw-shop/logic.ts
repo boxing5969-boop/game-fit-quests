@@ -46,6 +46,41 @@ export function sitemapCodes(xml: string): string[] {
   return out;
 }
 
+/** 카탈로그 한 쪽(/catalog/<섹션>?page=N) → 그 쪽에 나온 순서대로 색상 코드(겹침 없이) · 섹션 전체 수(catalogItemsMeta.count).
+ *  첫 화면 기본 정렬 = 인기순(12/17 대표님 「비슷한 종류 인기많은 제품중에 골라줘」 · 대체 후보 순서에 쓴다) · 한 쪽 24개.
+ *  __NEXT_DATA__ props.initialState.catalog.catalogItems[].offers[0].url 을 읽는다 · 빈 쪽은 codes [] · 모양이 다르면 null */
+export function catalogCodes(html: string): { codes: string[]; total: number | null } | null {
+  const m = String(html || "").match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return null;
+  let d: any;
+  try {
+    d = JSON.parse(m[1]);
+  } catch {
+    return null;
+  }
+  const items = d?.props?.initialState?.catalog?.catalogItems;
+  if (!Array.isArray(items)) return null;
+  const out: string[] = [];
+  for (const it of items) {
+    const offers = Array.isArray(it?.offers) ? it.offers : [];
+    const code = String(offers[0]?.url ?? "").replace(/^\/product\//, "").replace(/[?#].*$/, "");
+    if (CODE_RE.test(code) && !out.includes(code)) out.push(code);
+  }
+  const t = Number(d?.props?.initialState?.catalog?.catalogItemsMeta?.count);
+  return { codes: out, total: Number.isInteger(t) && t >= 0 ? t : null };
+}
+
+/** 섹션 코드 — 주소에 그대로 넣으니 글자를 좁힌다 */
+export const SECTION_RE = /^[a-z0-9][a-z0-9-]{1,60}$/;
+
+/** 153OS 회원 번호 찾기 — 숫자만 · 하이픈 두 모양(01012345678 → 010-1234-5678) */
+export function phoneForms(digits: string): string[] {
+  const d = String(digits || "").replace(/\D/g, "");
+  if (!/^01[0-9]{8,9}$/.test(d)) return [];
+  const mid = d.length === 11 ? d.slice(3, 7) : d.slice(3, 6);
+  return [d, `${d.slice(0, 3)}-${mid}-${d.slice(-4)}`];
+}
+
 /** 상품(base)마다 주소 하나 — 한 색상 페이지에 그 상품의 모든 색상이 들어 있어 상품마다 한 번만 받으면 된다 */
 export function firstCodeByBase(codes: string[]): Map<string, string> {
   const m = new Map<string, string>();

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   baseOf,
+  catalogCodes,
   firstCodeByBase,
+  phoneForms,
   parseProductPage,
   publicSizes,
   imageBytes,
@@ -135,5 +137,32 @@ describe("복스로우 상품 페이지 읽기", () => {
     expect(imageBytes("data:image/jpeg;base64," + b64([0xff, 0xd8]))).toBeNull();
     expect(imageBytes("data:image/gif;base64," + b64(pad([0x47, 0x49, 0x46])))).toBeNull();
     expect(imageBytes("hello")).toBeNull();
+  });
+});
+
+describe("품절 감시 도우미 (12/17)", () => {
+  const page = (items: unknown[], count: number) =>
+    `<html><script id="__NEXT_DATA__" type="application/json">${JSON.stringify({
+      props: { initialState: { catalog: { catalogItems: items, catalogItemsMeta: { count, page: 1, per_page: 24 } } } },
+    })}</script></html>`;
+  const card = (code: string) => ({ name: "x", offers: [{ url: `/product/${code}` }, { url: `/product/${code}` }] });
+
+  it("카탈로그 한 쪽 → 나온 순서대로 색상 코드 · 섹션 전체 수", () => {
+    const got = catalogCodes(page([card("1ea59v86e"), card("1ea59v89e"), card("1ea59v86e"), card("bad"), { offers: [] }], 119));
+    expect(got).toEqual({ codes: ["1ea59v86e", "1ea59v89e"], total: 119 });
+  });
+
+  it("빈 쪽은 [] · 모양이 다르면 null", () => {
+    expect(catalogCodes(page([], 24))).toEqual({ codes: [], total: 24 });
+    expect(catalogCodes("<html>no data</html>")).toBeNull();
+    expect(catalogCodes('<script id="__NEXT_DATA__">{broken</script>')).toBeNull();
+    expect(catalogCodes('<script id="__NEXT_DATA__">{"props":{}}</script>')).toBeNull();
+  });
+
+  it("153OS 회원 번호 찾기 — 숫자 · 하이픈 두 모양 · 휴대폰만", () => {
+    expect(phoneForms("01012345678")).toEqual(["01012345678", "010-1234-5678"]);
+    expect(phoneForms("010-123-4567")).toEqual(["0101234567", "010-123-4567"]);
+    expect(phoneForms("0212345678")).toEqual([]);
+    expect(phoneForms("")).toEqual([]);
   });
 });
