@@ -44,6 +44,16 @@ export function isThisMonthKst(day, now = new Date()) {
   return String(day).slice(0, 7) === kstDay(now).slice(0, 7);
 }
 
+/**
+ * 결제창에서 고를 결제일 — null 이면 결제창 「현재 시간」 그대로.
+ * 오늘 결제는 null(12/17: 당일 결제인데도 결제일을 바꾸려다 결제일 단계에서 막혔다) · 이번 달 지난 날만 달력에서 고른다 · 지난달은 null.
+ */
+export function payDayFor(paidDay, now = new Date()) {
+  if (!paidDay || !isThisMonthKst(paidDay, now)) return null;
+  const d = String(paidDay).slice(0, 10);
+  return d === kstDay(now) ? null : d;
+}
+
 export function mmdd(day) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day ?? ""));
   return m ? `${m[2]}/${m[3]}` : "";
@@ -159,7 +169,7 @@ export function toSaleJob(kind, row, now = new Date()) {
     member: row.member ?? {},
     lines: Array.isArray(row.lines) ? row.lines : [],
     total: Number(row.pay?.total ?? 0),
-    payDay: isThisMonthKst(paidDay, now) ? String(paidDay).slice(0, 10) : null,
+    payDay: payDayFor(paidDay, now),
     paidDay,
     memo: `${row.memo} · 클로드 없이 자동 입력`,
     attempts: Number(row.attempts ?? 0),

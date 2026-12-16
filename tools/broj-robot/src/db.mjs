@@ -29,6 +29,8 @@ export class Db {
   }
 
   runBegin() { return this.rpc("broj_run_begin"); }
+  /** 실행 방식 program · program_claude · claude (12/17 — 앱 「브로제이」 칸 옵션) */
+  robotMode() { return this.rpc("broj_robot_mode"); }
   runFinish(runId, result, note) {
     return this.rpc("broj_run_finish", { p_run: runId, p_result: result, p_note: note ?? null });
   }

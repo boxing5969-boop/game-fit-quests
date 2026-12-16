@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   amountAfter, cardName, datesIn, doneNote, existingCoverage, finishCounts, isForbiddenButton, isIdle,
-  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, phoneDashed, phoneDigits11, phoneTail8, searchCount, splitPending,
+  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, payDayFor, phoneDashed, phoneDigits11, phoneTail8, searchCount, splitPending,
   summaryText, toSaleJob,
 } from "../src/plan.mjs";
 
@@ -29,6 +29,16 @@ test("이번 달 결제일만 날짜를 바꾼다", () => {
   assert.equal(isThisMonthKst(null, NOW), false);
   // 한국 1일 새벽(UTC 전날)
   assert.equal(isThisMonthKst("2027-01-01", new Date("2026-12-31T16:30:00Z")), true);
+});
+
+test("결제일 — 오늘 결제는 그대로 · 이번 달 지난 날만 달력(12/17)", () => {
+  assert.equal(payDayFor("2026-12-12", NOW), null); // 오늘(한국 12/12) — 결제창 「현재 시간」 그대로
+  assert.equal(payDayFor("2026-12-11", NOW), "2026-12-11");
+  assert.equal(payDayFor("2026-11-30", NOW), null); // 지난달 — 「현재 시간」
+  assert.equal(payDayFor(null, NOW), null);
+  const morning = new Date("2026-12-16T22:12:00Z"); // 한국 12/17 07:12 — 어젯밤 결제는 어제 날짜로
+  assert.equal(payDayFor("2026-12-16", morning), "2026-12-16");
+  assert.equal(payDayFor("2026-12-17", morning), null);
 });
 
 test("이름 · 번호", () => {
@@ -106,6 +116,7 @@ test("판매 한 건 모양 — 앱 결제 · 네이버 · 진흥회", () => {
   assert.match(a.customerNote, /앱 결제 12\/10/);
   const old = toSaleJob("order", { ...order, paid_day: "2026-11-18" }, NOW);
   assert.equal(old.payDay, null); // 지난달은 「현재 시간」
+  assert.equal(toSaleJob("order", { ...order, paid_day: "2026-12-12" }, NOW).payDay, null); // 오늘 결제도 「현재 시간」(12/17)
 
   const n = toSaleJob("naver", { ...order, id: "n1", pay: { total: 198000, method: "네이버페이" } }, NOW);
   assert.equal(n.method, "네이버페이");

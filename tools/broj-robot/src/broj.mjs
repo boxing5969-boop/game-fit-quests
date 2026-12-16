@@ -247,6 +247,14 @@ export class Broj {
     await this.closeGuide();
     const text = await this.bodyText();
     if (!text.includes(last4(phone))) throw new BrojError(where, "판매 창 고객 번호가 안 맞음");
+    // 남은 장바구니가 있으면 비우고 시작(12/17: 막힌 건의 장바구니가 남으면 다음 시도의 금액 확인이 어긋난다)
+    const left = /장바구니\s*(\d+)/.exec(text);
+    if (left && Number(left[1]) > 0) {
+      this.log(`장바구니에 남은 ${left[1]}줄 비움`);
+      await this.clearCart();
+      const again = /장바구니\s*(\d+)/.exec(await this.bodyText());
+      if (again && Number(again[1]) > 0) throw new BrojError(where, `장바구니가 안 비워짐(${again[1]}줄)`);
+    }
   }
 
   /** 브로제이 「현장판매 Guide Book」 안내 창 — 새 브라우저 프로필에서 판매 창을 처음 열면 상품 카드를 덮는다(12/15 시험). 있으면 「가이드 닫기」 */
@@ -296,6 +304,11 @@ export class Broj {
       if (v.replace(/\D/g, "").includes(ymd.replace(/\D/g, ""))) return;
     }
     const cal = this.page.locator("[class*=calendar], [class*=Calendar], [class*=picker], [class*=Picker]").last();
+    // 12/17: 클래스 이름으로 못 찾으면 글자(「2026년 12월」 머리글 · 요일 「토」)로 찾은 달력에서 누른다
+    if (!(await cal.count()) || !/(\d{4})\s*[년.\-/]\s*(\d{1,2})/.test(await cal.innerText().catch(() => ""))) {
+      await this.clickCalendarDay(ymd, where);
+      return;
+    }
     for (let i = 0; i < 30; i += 1) {
       const head = await cal.innerText().catch(() => "");
       const m = /(\d{4})\s*[년.\-/]\s*(\d{1,2})/.exec(head);
@@ -370,9 +383,21 @@ export class Broj {
   }
 
   async closeSale() {
+    // 결제 창에서 막혔으면 「뒤로가기」로 장바구니 화면부터(12/17: 결제 창에는 「전체삭제」가 없어 판매 창이 그대로 남았다)
+    const back = this.page.locator(':text-is("뒤로가기"):visible').first();
+    if (await back.count()) {
+      await back.click().catch(() => {});
+      await sleep(700);
+    }
     await this.clearCart();
     await this.page.keyboard.press("Escape").catch(() => {});
     await sleep(300);
+  }
+
+  /** 고객 목록을 새로 연다 — 건마다 깨끗한 화면에서 시작(12/17: 앞 건이 막힌 뒤 남은 판매 창이 다음 홀딩까지 막았다) */
+  async resetPage() {
+    await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" }).catch(() => {});
+    await sleep(1500);
   }
 
   /** 장바구니가 계획과 같은가 — 상품 이름 · 금액 · 결제하기 금액 */
@@ -404,6 +429,60 @@ export class Broj {
     if (after !== value) throw new BrojError(where, `${label} 이 ${value} 로 안 바뀜(${after})`);
   }
 
+  /** 지금 열린 달력 — 「2026년 12월」 머리글과 요일 「토」가 함께 든 가장 안쪽 칸(12/17 결제일 달력 화면으로 확인) */
+  calendar() {
+    return this.page.locator("div:visible")
+      .filter({ hasText: /\d{4}\s*년\s*\d{1,2}\s*월/ })
+      .filter({ has: this.page.getByText("토", { exact: true }) })
+      .last();
+  }
+
+  /**
+   * 열린 달력에서 그날 누르기. 달은 넘기지 않는다 — 머리글이 다른 달이면 데스크로(err.desk).
+   * 앞뒤 달 날짜도 같이 보여서(앞 달 29 · 30 / 다음 달 1 · 2) 14일까지는 첫째 칸, 15일부터는 마지막 칸이 이번 달이다.
+   */
+  async clickCalendarDay(ymd, where) {
+    const [y, mo, d] = ymd.split("-").map(Number);
+    const cal = this.calendar();
+    try {
+      await cal.waitFor({ state: "visible", timeout: 5000 });
+    } catch {
+      throw new BrojError(where, "달력이 안 열림");
+    }
+    const head = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(await cal.innerText());
+    if (!head || Number(head[1]) !== y || Number(head[2]) !== mo) {
+      throw Object.assign(new BrojError(where, `달력이 ${head ? `${head[1]}년 ${head[2]}월` : "?"}이라 ${ymd} 는 데스크에서`), { desk: true });
+    }
+    const cells = cal.getByText(String(d), { exact: true });
+    if (!(await cells.count())) throw new BrojError(where, `달력에 ${d}일이 없음`);
+    await (d <= 14 ? cells.first() : cells.last()).click();
+    await sleep(700);
+  }
+
+  /**
+   * 결제창 결제일 — 「현재 시간」 옆 「변경」 → 달력에서 그날.
+   * 12/17: 결제일은 입력칸이 아니라 달력이 뜬다. 예전 코드는 입력칸을 찾다가 화면 맨 위 고객 검색칸을 잡아 15초 멈췄다.
+   */
+  async setPayDay(ymd, where) {
+    const label = this.page.locator(':text-is("결제일"):visible').last();
+    if (!(await label.count())) throw new BrojError(where, "결제창에 결제일 칸이 없음");
+    await this.press(this.button(this.page, "변경"), "변경", where);
+    await sleep(600);
+    await this.clickCalendarDay(ymd, where);
+    // 날짜를 누른 뒤: 「현재 시간」 글이 사라지고 결제일 · 결제채널 칸에 그날(「2026-12-16」)이 보이는지.
+    // 12/17 시험: 날짜를 고르면 「변경」 단추가 ↻(되돌리기)로 바뀐다 — 「변경」 글로 칸을 찾으면 안 된다.
+    const [y, mo, d] = ymd.split("-").map(Number);
+    const box = label.locator("xpath=ancestor::*[contains(normalize-space(.), '결제채널')][1]");
+    // 날짜는 입력칸 값(value)이라 화면 글(innerText)에 안 나온다(12/17 시험) — 칸 값까지 같이 본다
+    const vals = await box.locator("input").evaluateAll((els) => els.map((e) => e.value || "")).catch(() => []);
+    const t = `${((await box.innerText().catch(() => "")) || "").replace(/\s+/g, " ")} ${vals.join(" ")}`;
+    const digits = t.replace(/\D/g, "");
+    const ymd8 = `${y}${String(mo).padStart(2, "0")}${String(d).padStart(2, "0")}`;
+    const stillNow = await this.page.locator(':text-is("현재 시간"):visible').count();
+    const ok = !stillNow && (digits.includes(ymd8) || new RegExp(`${mo}\\s*[월./-]\\s*0?${d}(?!\\d)`).test(t));
+    if (!ok) throw new BrojError(where, `결제일이 ${ymd} 로 안 바뀜(${t.slice(0, 40)})`);
+  }
+
   /** 결제 창 — dryRun 이면 창만 열어 화면을 남기고 닫는다(결제하지 않음) */
   async pay(job, { dryRun = false } = {}) {
     const where = "결제";
@@ -412,11 +491,8 @@ export class Broj {
     await sleep(1000);
     const dlg = this.page.getByRole("dialog").last();
     const scope = (await dlg.count()) ? dlg : this.page;
-    if (job.payDay) {
-      await this.press(this.button(scope, "변경"), "변경", where);
-      const dateIn = scope.getByLabel(/결제일/).or(scope.locator("input")).first(); // 확인: 결제일 칸
-      await this.pickDate(scope, dateIn, job.payDay, where);
-    }
+    // 결제일: 오늘 결제는 「현재 시간」 그대로(payDay 없음) · 이번 달 지난 날만 달력에서 고른다(12/17 · plan.payDayFor)
+    if (job.payDay) await this.setPayDay(job.payDay, where);
     await scope.getByText("단일", { exact: true }).first().click().catch(() => {});
     // 결제채널 · 카드사는 select 가 아니라 누르면 펼쳐지는 목록(12/15 시험) — 이름표 다음의 지금 값을 눌러 열고 이름을 누른다
     await this.pickFromList(scope, "결제채널", job.method, where);

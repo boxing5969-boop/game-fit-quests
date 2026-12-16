@@ -14,7 +14,7 @@ import { Db } from "./db.mjs";
 import { Broj, BrojError } from "./broj.mjs";
 import { makeLogger } from "./log.mjs";
 import {
-  doneNote, existingCoverage, finishCounts, isIdle, kstDay, last4, maskName, needsBrowser, newResult,
+  cardName, doneNote, existingCoverage, finishCounts, isIdle, kstDay, last4, maskName, needsBrowser, newResult,
   splitPending, summaryText, toSaleJob, won, holdNote,
 } from "./plan.mjs";
 
@@ -23,6 +23,9 @@ const args = process.argv.slice(2);
 const PROBE = (args.find((a) => a.startsWith("--probe=")) ?? "").slice(8).replace(/\D/g, "");
 // --probe-hold=01012345678 : 그 번호 고객으로 홀딩 창 2단계(사유)까지 채워 보고 닫는다(저장 · 기록 없음)
 const PROBE_HOLD = (args.find((a) => a.startsWith("--probe-hold=")) ?? "").slice(13).replace(/\D/g, "");
+// --probe-day=2026-12-16 : 시험 판매의 결제일을 그날로(달력 시험) · --probe-card=삼성카드 : 카드 칸(카드사 · 승인번호)까지 시험 — 결제 · 기록 없음(12/17)
+const PROBE_DAY = (args.find((a) => a.startsWith("--probe-day=")) ?? "").slice(12);
+const PROBE_CARD = (args.find((a) => a.startsWith("--probe-card=")) ?? "").slice(13);
 const DRY = args.includes("--dry-run") || PROBE.length >= 10 || PROBE_HOLD.length >= 10;
 const SHOW = args.includes("--show");
 const ONLY = (args.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
@@ -59,6 +62,12 @@ async function main() {
   try {
     // 1) 차례 확인 — 시험(--dry-run)은 회차를 잡지 않는다
     if (!DRY) {
+      // 실행 방식이 「클로드 크롬만」(처음 방식)이면 프로그램은 쉰다 — 문지기가 클로드 로봇을 깨운다(12/17 옵션)
+      const mode = await db.robotMode().catch(() => "program");
+      if (mode === "claude") {
+        log("실행 방식이 「클로드 크롬만」이라 프로그램은 이번 회차를 쉼");
+        return 0;
+      }
       const b = await db.runBegin();
       if (!b?.go) {
         log("차례 아님:", b?.why ?? "?");
@@ -231,6 +240,9 @@ async function probe(phone) {
     product: "153복싱짐 프리미엄 무제한 3개월 수강권", list_price: 540000, discount: 378000, amount: 162000,
     memo: "화면 시험", customer_note: "화면 시험", attempts: 0,
   });
+  if (/^\d{4}-\d{2}-\d{2}$/.test(PROBE_DAY)) job.payDay = PROBE_DAY;
+  if (PROBE_CARD) Object.assign(job, { method: "카드", card: /[가-힣]/.test(PROBE_CARD) ? PROBE_CARD : cardName(PROBE_CARD), appr: "00000000" });
+  log("시험 결제창:", job.method, job.card ?? "", job.payDay ? `결제일 ${job.payDay}` : "결제일 그대로");
   const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
   try {
     if (!(await b.isLoggedIn())) { log("브로제이 로그인 풀림 — npm run login"); return 1; }
@@ -361,9 +373,12 @@ async function saleOne(db, broj, job, res) {
       return;
     }
     await broj.closeSale().catch(() => {});
-    const desk = /칸이 없음|성별 없음/.test(where);
+    const desk = Boolean(e?.desk) || /칸이 없음|성별 없음/.test(where);
     await mark(desk ? "desk" : "failed", where.slice(0, 200)).catch(() => {});
     (desk ? res.desk : res.failed).push(`${who} ${where.slice(0, 40)}`);
+  } finally {
+    // 건마다 깨끗한 화면에서(12/17: 막힌 결제의 판매 창이 남아 바로 다음 홀딩까지 막혔다)
+    await broj.resetPage().catch(() => {});
   }
 }
 
