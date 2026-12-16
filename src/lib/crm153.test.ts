@@ -14,7 +14,7 @@ import {
   visitText,
   visitWeeks,
 } from "./crm153";
-import { cleanQuery, last4, tokenSub } from "../../supabase/functions/os-crm/logic.ts";
+import { brojIds, brojPhones, cleanQuery, last4, tokenSub } from "../../supabase/functions/os-crm/logic.ts";
 
 describe("153OS CRM — 서버 답 읽기", () => {
   it("회원 목록 — 모르는 상태 · 할 일 표시는 버리고, 숫자가 없으면 0", () => {
@@ -140,5 +140,28 @@ describe("os-crm 계산", () => {
     expect(tokenSub(`x.${btoa(JSON.stringify({ role: "anon" }))}.y`)).toBeNull();
     expect(last4("010-1234-5678")).toBe("5678");
     expect(last4(null)).toBeNull();
+  });
+});
+
+describe("os-crm broj_state — 회원 id · 번호 (관리자 「앱 현황」 · 2026-12-16)", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  const B = "22222222-2222-4222-8222-222222222222";
+  it("id 목록 — UUID 만 · 겹침 빼고 · 300명까지 · 없으면 null", () => {
+    expect(brojIds([A, A.toUpperCase(), "x", null, B])).toEqual([A, B]);
+    expect(brojIds([])).toBeNull();
+    expect(brojIds("nope")).toBeNull();
+    expect(brojIds([A, B], 1)).toEqual([A]);
+  });
+  it("번호 — 볼 수 있는 지점만 · 합쳐지지 않은 프로필 먼저 · 숫자만 · 10자리 미만 빼기", () => {
+    const m = brojPhones(
+      [
+        { user_id: A, phone_number: "010-9999-0000", branch_name: "153복싱짐 선릉역점", merged_into: B },
+        { user_id: A, phone_number: "010-1234-5678", branch_name: "153복싱짐 선릉역점", merged_into: null },
+        { user_id: B, phone_number: "010-2222-3333", branch_name: "153복싱짐 칠금점", merged_into: null },
+        { user_id: "33333333-3333-4333-8333-333333333333", phone_number: "1234", branch_name: "153복싱짐 선릉역점", merged_into: null },
+      ],
+      ["153복싱짐 선릉역점"],
+    );
+    expect([...m.entries()]).toEqual([[A, { phone: "01012345678", branch: "153복싱짐 선릉역점" }]]);
   });
 });

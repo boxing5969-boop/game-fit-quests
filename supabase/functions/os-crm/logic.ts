@@ -30,3 +30,40 @@ export function last4(p: unknown): string | null {
   const d = String(p ?? "").replace(/\D/g, "");
   return d ? d.slice(-4) : null;
 }
+
+// ── broj_state (2026-12-16 · 관리자 「앱 현황」 칸 · 문서 75) — 회원마다 브로제이 실제 상태(153OS member_snapshots) ──
+
+/** 한 번에 물어볼 수 있는 회원 수 */
+export const BROJ_STATE_MAX = 300;
+
+/** 화면이 보낸 회원 id 목록 — UUID 만 · 겹침 빼고 · 300명까지(넘으면 앞에서 300) · 하나도 없으면 null */
+export function brojIds(raw: unknown, max = BROJ_STATE_MAX): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out = [...new Set(raw.map((x) => String(x ?? "").trim().toLowerCase()).filter((x) => UUID.test(x)))].slice(0, max);
+  return out.length ? out : null;
+}
+
+export interface BrojProfileRow {
+  user_id: string;
+  phone_number: string | null;
+  branch_name: string | null;
+  merged_into: string | null;
+}
+
+/**
+ * 회원 id → 번호(숫자만) · 지점 — 볼 수 있는 지점(crm_scope.branches)의 회원만.
+ * 같은 id 의 프로필이 둘이면 합쳐지지 않은(merged_into 없는) 쪽. 번호가 10자리보다 짧으면 뺀다.
+ */
+export function brojPhones(rows: readonly BrojProfileRow[], branches: readonly string[]): Map<string, { phone: string; branch: string }> {
+  const allowed = new Set(branches);
+  const sorted = [...rows].sort((a, b) => Number(!!a.merged_into) - Number(!!b.merged_into));
+  const out = new Map<string, { phone: string; branch: string }>();
+  for (const r of sorted) {
+    if (out.has(r.user_id)) continue;
+    const phone = String(r.phone_number ?? "").replace(/\D/g, "");
+    const branch = String(r.branch_name ?? "");
+    if (phone.length < 10 || !allowed.has(branch)) continue;
+    out.set(r.user_id, { phone, branch });
+  }
+  return out;
+}
