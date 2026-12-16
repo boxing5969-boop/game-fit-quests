@@ -120,3 +120,7 @@ verify_jwt = false
 # 다시 시작 21일 건강습관 수강권 — 크론이 x-auto-key 로 부른다. 사람 요청은 회원 토큰으로 DB 함수를 불러 역할을 DB 가 본다 (2026-12-12 · 문서 88)
 [functions.winback]
 verify_jwt = false
+
+# 153 × 복스로우 코치 지원 — 로그인 없는 코치 주문 페이지(public/boxraw)가 재고를 묻고(GET · 공개 상품 정보만), 크론이 x-auto-key 로 동기화를 부른다 (2026-12-16 · 문서 92)
+[functions.boxraw-shop]
+verify_jwt = false

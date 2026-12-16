@@ -1,0 +1,1266 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>153 × 복스로우 코치 지원 · 옷 고르기</title>
+<meta name="description" content="153복싱짐 코치님 한 분에 20만 원어치 복스로우 옷을 지원해요. 여기서 고르고 보내면 담기와 주문은 대표님이 한 번에 해요.">
+<meta name="robots" content="noindex">
+<link rel="canonical" href="https://myboxer153.com/boxraw">
+<meta name="theme-color" content="#F6F6F4">
+<!-- 링크 미리보기 (카카오톡 · 문자). 그림을 바꾸면 ?v= 를 올리고 카카오 공유 디버거에서 '초기화'. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="마이복서153">
+<meta property="og:title" content="153 × 복스로우 코치 지원 · 1인 20만 원">
+<meta property="og:description" content="여기서 고르고 보내면 끝이에요. 담기와 주문은 대표님이 한 번에 해요.">
+<meta property="og:url" content="https://myboxer153.com/boxraw">
+<meta property="og:image" content="https://myboxer153.com/boxraw/og.jpg?v=1">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/myboxer-icon.svg">
+<link rel="icon" type="image/png" href="/myboxer-icon.png">
+<link rel="apple-touch-icon" href="/myboxer-icon.png">
+<link rel="preconnect" href="https://whnczhxyjmyywhlfbgsd.supabase.co" crossorigin>
+<link rel="preconnect" href="https://mon.kr.boxraw.com">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+/* 153 안내 페이지 공통 라이트 테마(대회 신청 페이지와 같은 바탕). 기기가 다크여도 바꾸지 않는다.
+   민트는 작은 강조에만 · 큰 단추는 검정 · 넘은 금액은 주황(빨강 아님). 글씨 13px 아래 없음 · 입력칸 16px(아이폰 확대 방지). */
+:root{
+  --bg:#F6F6F4; --panel:#FFFFFF; --sunk:#EFEFEC; --line:#E2E3E0; --line2:#CDCFCB;
+  --ink:#111417; --ink2:#535C63; --ink3:#6B747A;
+  --mint:#07784F; --mintFill:#10B981; --mintSoft:#E6F4EE; --warn:#B4531A; --warnSoft:#FBEFE6; --gold:#9A6B12; --goldSoft:#FBF3DF;
+  --sans:"Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --barH:0px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.6;
+  -webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word}
+body.locked{overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+[hidden]{display:none!important}
+.page{max-width:560px;margin:0 auto;background:var(--panel);min-height:100vh;padding-bottom:calc(var(--barH) + 28px)}
+.num{font-variant-numeric:tabular-nums}
+
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  height:52px;padding:0 12px 0 16px;background:rgba(255,255,255,.93);backdrop-filter:saturate(1.4) blur(10px);
+  -webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:900;letter-spacing:.08em}
+.brand i{font-style:normal;color:var(--ink3);font-weight:600;letter-spacing:0}
+.top button{height:38px;padding:0 12px;border:1px solid var(--line2);border-radius:12px;background:var(--panel);font-size:14px;font-weight:800}
+
+/* 첫 장면 */
+.hero{margin:14px 16px 0;padding:22px 20px 20px;border-radius:22px;background:#111417;color:#fff;position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-70px;top:-70px;width:210px;height:210px;border-radius:50%;
+  background:radial-gradient(circle,rgba(16,185,129,.42),rgba(16,185,129,0) 70%)}
+.hero .pill{position:relative;display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;
+  background:var(--mintFill);color:#05140E;font-size:13px;font-weight:900}
+.hero h1{position:relative;margin:14px 0 0;font-size:27px;line-height:1.28;font-weight:900;letter-spacing:-.02em}
+.hero h1 b{color:#6EE7B7}
+.hero p{position:relative;margin:10px 0 0;font-size:15px;color:#C9D1D5}
+.hero .when{position:relative;display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.hero .when span{display:inline-flex;align-items:center;height:30px;padding:0 11px;border-radius:10px;background:rgba(255,255,255,.1);font-size:14px;font-weight:800}
+
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 16px 0}
+.steps div{padding:12px 10px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.steps b{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--ink);color:#fff;font-size:13px;font-weight:900}
+.steps span{display:block;margin-top:8px;font-size:14px;font-weight:800;line-height:1.35}
+.steps small{display:block;margin-top:2px;font-size:13px;color:var(--ink3);line-height:1.4}
+
+.warnbox{margin:12px 16px 0;padding:12px 14px;border-radius:14px;background:var(--warnSoft);color:#6E3410;font-size:14px;font-weight:600;line-height:1.55}
+.warnbox b{color:var(--warn)}
+.notebox{margin:10px 16px 0;padding:12px 14px;border-radius:14px;background:var(--mintSoft);color:#08402B;font-size:14px;font-weight:600;line-height:1.55}
+
+/* 내 상태 띠 */
+.mine{margin:14px 16px 0;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel)}
+.mine .row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mine h3{margin:0;font-size:16px;font-weight:900}
+.mine p{margin:6px 0 0;font-size:14px;color:var(--ink2)}
+.mine .link{border:0;background:none;padding:6px 0;font-size:14px;font-weight:800;color:var(--mint);text-decoration:underline;text-underline-offset:3px}
+
+/* 미리 넣어 둔 목록 */
+.ready{margin:14px 16px 0;padding:16px;border-radius:18px;background:var(--goldSoft);border:1px solid #EBD9A8}
+.ready h3{margin:0;font-size:16px;font-weight:900;color:#4A3305}
+.ready p{margin:6px 0 0;font-size:14px;color:#6A5321;line-height:1.5}
+.ready .list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.ready button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1px solid #E6CF92;border-radius:14px;background:#fff;text-align:left}
+.ready button img,.ready button .ph{flex:0 0 40px;width:40px;height:52px;border-radius:8px;object-fit:cover;background:var(--sunk)}
+.ready button b{display:block;font-size:15px;font-weight:900}
+.ready button small{display:block;font-size:13px;color:var(--ink2);line-height:1.4}
+.ready button em{font-style:normal;display:inline-block;margin-top:3px;padding:1px 7px;border-radius:6px;background:var(--warnSoft);color:var(--warn);font-size:13px;font-weight:800}
+.ready button .go{margin-left:auto;font-size:20px;color:var(--ink3)}
+
+/* 고르기 */
+.shop{margin-top:22px;border-top:8px solid var(--bg);padding-top:18px}
+.shop-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 16px}
+.shop-head h2{margin:0;font-size:21px;font-weight:900;letter-spacing:-.02em}
+.shop-head small{font-size:13px;color:var(--ink3)}
+.search{position:relative;margin:12px 16px 0}
+.search input{width:100%;height:46px;padding:0 40px 0 14px;border:1px solid var(--line2);border-radius:14px;background:var(--panel);font-size:16px}
+.search input:focus{outline:2px solid var(--ink);outline-offset:-1px}
+.search button{position:absolute;right:6px;top:7px;width:32px;height:32px;border:0;border-radius:10px;background:var(--sunk);font-size:16px;color:var(--ink2)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 16px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;height:34px;padding:0 13px;border:1px solid var(--line2);border-radius:999px;background:var(--panel);font-size:14px;font-weight:800;color:var(--ink2);white-space:nowrap}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip.fit[aria-pressed="true"]{background:var(--mint);border-color:var(--mint)}
+.tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 16px 0}
+.tools small{font-size:13px;color:var(--ink3)}
+.tools select{height:36px;padding:0 8px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);font-size:14px;font-weight:700}
+
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 10px;padding:12px 16px 0}
+.card{display:block;width:100%;padding:0;border:0;background:none;text-align:left}
+.card .img{position:relative;aspect-ratio:2/3;border-radius:14px;overflow:hidden;background:var(--sunk)}
+.card .img img{width:100%;height:100%;object-fit:cover;display:block}
+.card .img .tag{position:absolute;left:8px;top:8px;padding:2px 7px;border-radius:7px;background:#111417;color:#fff;font-size:13px;font-weight:900}
+.card .img .tag.sold{background:rgba(17,20,23,.72)}
+.card .img .have{position:absolute;right:8px;top:8px;display:flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:var(--mintFill);color:#05140E;font-size:13px;font-weight:900}
+.card .img .cols{position:absolute;left:8px;bottom:8px;padding:2px 7px;border-radius:7px;background:rgba(255,255,255,.9);font-size:13px;font-weight:800;color:var(--ink2)}
+.card .nm{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:8px;font-size:14px;font-weight:800;line-height:1.4}
+.card .co{display:block;margin-top:2px;font-size:13px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .pr{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-top:4px}
+.card .pr b{font-size:16px;font-weight:900}
+.card .pr s{font-size:13px;color:var(--ink3)}
+.card .pr em{font-style:normal;font-size:13px;font-weight:900;color:var(--mint)}
+.card.out{opacity:.55}
+.ph{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:13px;font-weight:800;color:var(--ink3);text-align:center;padding:8px}
+.more{display:block;width:calc(100% - 32px);height:48px;margin:18px 16px 0;border:1px solid var(--line2);border-radius:14px;background:var(--panel);font-size:15px;font-weight:800}
+.empty{margin:30px 16px;text-align:center;color:var(--ink3);font-size:15px}
+.loading{margin:30px 16px;text-align:center;color:var(--ink3);font-size:15px}
+
+/* 아래 띠: 20만 원 게이지 */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:flex;justify-content:center;pointer-events:none}
+.bar-in{pointer-events:auto;width:100%;max-width:560px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(17,20,23,.07)}
+.bar-row{display:flex;align-items:center;gap:12px}
+.bar-txt{flex:1 1 auto;min-width:0}
+.bar-txt small{display:block;font-size:13px;color:var(--ink3);font-weight:700}
+.bar-txt b{display:block;font-size:19px;font-weight:900;letter-spacing:-.01em}
+.bar-btn{flex:0 0 auto;height:48px;padding:0 16px;border:0;border-radius:14px;background:var(--ink);color:#fff;font-size:15px;font-weight:900}
+.bar-btn[disabled]{background:var(--line2);cursor:default}
+.gauge{position:relative;height:8px;margin-top:8px;border-radius:5px;background:var(--sunk);overflow:hidden}
+.gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--mintFill);transition:width .25s}
+.gauge.over i{background:var(--warn)}
+.bar-msg{margin-top:6px;font-size:13px;font-weight:800;color:var(--ink2)}
+.bar-msg.over{color:var(--warn)}
+.bar-msg.ok{color:var(--mint)}
+
+/* 시트 */
+.dim{position:fixed;inset:0;z-index:40;background:rgba(17,20,23,.45)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:41;display:flex;justify-content:center;pointer-events:none}
+.sheet-in{pointer-events:auto;width:100%;max-width:560px;max-height:92vh;overflow:auto;overscroll-behavior:contain;background:#fff;border-radius:22px 22px 0 0;
+  padding:8px 18px calc(18px + env(safe-area-inset-bottom));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+.grab{width:42px;height:5px;margin:4px auto 8px;border-radius:3px;background:var(--line2)}
+.sheet h3{margin:4px 0 0;font-size:20px;font-weight:900;letter-spacing:-.02em;line-height:1.35}
+.sheet .sub{margin:6px 0 0;font-size:14px;color:var(--ink2)}
+.x{position:sticky;top:0;float:right;width:36px;height:36px;margin:-2px -6px 0 0;border:0;border-radius:12px;background:var(--sunk);font-size:18px;font-weight:700;z-index:2}
+
+.pd-img{position:relative;height:44vh;max-height:440px;aspect-ratio:2/3;margin:10px auto 0;border-radius:16px;background:var(--sunk);overflow:hidden}
+.pd-img img{width:100%;height:100%;object-fit:cover;display:block}
+.pd-price{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:8px}
+.pd-price b{font-size:24px;font-weight:900}
+.pd-price s{font-size:15px;color:var(--ink3)}
+.pd-price em{font-style:normal;font-size:15px;font-weight:900;color:var(--mint)}
+.lbl{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:16px 0 8px;font-size:14px;font-weight:900}
+.lbl small{font-size:13px;font-weight:600;color:var(--ink3)}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{min-width:56px;height:44px;padding:0 13px;border:1px solid var(--line2);border-radius:12px;background:#fff;font-size:15px;font-weight:800;position:relative}
+.opt[aria-pressed="true"]{border:2px solid var(--ink);padding:0 12px}
+.opt[disabled]{color:var(--ink3);background:var(--sunk);border-color:var(--line);text-decoration:line-through;cursor:default}
+.opt .dot{position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.opt small{display:block;font-size:13px;font-weight:700;color:var(--ink3);line-height:1.1}
+.copt{display:flex;align-items:center;gap:8px;height:auto;min-height:44px;padding:5px 12px 5px 5px}
+.copt img,.copt .ph{width:30px;height:40px;border-radius:7px;object-fit:cover;background:var(--sunk);font-size:13px}
+.copt[aria-pressed="true"]{padding:4px 11px 4px 4px}
+.copt.out{opacity:.5}
+.stock{min-height:20px;margin-top:8px;font-size:13px;color:var(--ink3)}
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:54px;margin-top:16px;border:0;border-radius:16px;background:var(--ink);color:#fff;font-size:17px;font-weight:900}
+.btn[disabled]{background:var(--line2);cursor:default}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line2)}
+.btn.mint{background:var(--mint)}
+.small-link{display:block;margin-top:12px;text-align:center;font-size:14px;color:var(--ink3)}
+
+/* 내 목록 */
+.items{margin-top:12px;border-top:1px solid var(--line)}
+.it{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.it .th{flex:0 0 56px;width:56px;height:74px;border-radius:10px;overflow:hidden;background:var(--sunk)}
+.it .th img{width:100%;height:100%;object-fit:cover;display:block}
+.it .bd{flex:1 1 auto;min-width:0}
+.it .bd b{display:block;font-size:15px;font-weight:800;line-height:1.35}
+.it .bd small{display:block;margin-top:2px;font-size:13px;color:var(--ink2)}
+.it .bd .p{margin-top:4px;font-size:15px;font-weight:900}
+.it .rm{flex:0 0 auto;align-self:flex-start;height:34px;padding:0 10px;border:1px solid var(--line2);border-radius:10px;background:#fff;font-size:13px;font-weight:800;color:var(--ink2)}
+.it.sold .bd b,.it.sold .bd .p{color:var(--ink3);text-decoration:line-through}
+.st{display:inline-block;margin-top:4px;padding:1px 7px;border-radius:6px;font-size:13px;font-weight:800;background:var(--sunk);color:var(--ink2)}
+.st.carted{background:var(--mintSoft);color:var(--mint)}
+.st.soldout{background:var(--warnSoft);color:var(--warn)}
+.st.local{background:#EEF0F3;color:#3B4650}
+.sum{margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--bg)}
+.sum div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:15px}
+.sum div span{color:var(--ink2)}
+.sum div b{font-weight:900}
+.sum .total{margin-top:4px;padding-top:8px;border-top:1px solid var(--line);font-size:17px}
+.sum .over b{color:var(--warn)}
+.sum .left b{color:var(--mint)}
+.field{margin-top:14px}
+.field label{display:block;font-size:14px;font-weight:900}
+.field label small{font-weight:600;color:var(--ink3)}
+.field input,.field select,.field textarea{width:100%;height:50px;margin-top:6px;padding:0 14px;border:1px solid var(--line2);border-radius:14px;background:#fff;font-size:16px}
+.field textarea{height:80px;padding:10px 14px;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{outline:2px solid var(--ink);outline-offset:-1px}
+.seg{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:6px}
+.seg button{height:48px;border:1px solid var(--line2);border-radius:14px;background:#fff;font-size:15px;font-weight:900}
+.seg button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.msg{margin-top:12px;padding:12px 14px;border-radius:14px;font-size:14px;font-weight:700;line-height:1.5}
+.msg.err{background:var(--warnSoft);color:#6E3410}
+.msg.ok{background:var(--mintSoft);color:#08402B}
+.msg.info{background:var(--bg);color:var(--ink2)}
+
+.toast{position:fixed;left:50%;bottom:calc(var(--barH) + 16px);z-index:60;transform:translateX(-50%);max-width:calc(100% - 32px);padding:11px 16px;border-radius:14px;background:#111417;color:#fff;font-size:14px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.18);animation:up .2s ease-out}
+
+/* 현황판 (?admin=1) */
+.adm{padding:14px 16px 0}
+.adm h1{margin:0;font-size:24px;font-weight:900;letter-spacing:-.02em}
+.adm .lead{margin:6px 0 0;font-size:14px;color:var(--ink2)}
+.big{margin-top:14px;padding:18px 16px;border-radius:18px;background:#111417;color:#fff}
+.big small{display:block;font-size:13px;color:#AEB8BE;font-weight:700}
+.big b{display:block;margin-top:2px;font-size:30px;font-weight:900;letter-spacing:-.02em}
+.big b span{font-size:16px;color:#AEB8BE;font-weight:800}
+.big .gauge{background:rgba(255,255,255,.14);height:10px;margin-top:12px}
+.big p{margin:10px 0 0;font-size:14px;color:#D7DEE2}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.kpis div{padding:10px 8px;border:1px solid var(--line);border-radius:14px;text-align:center}
+.kpis b{display:block;font-size:20px;font-weight:900}
+.kpis small{font-size:13px;color:var(--ink3);font-weight:700}
+.kpis .warn b{color:var(--warn)}
+.kpis .mint b{color:var(--mint)}
+.box{margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:16px}
+.box h3{margin:0;font-size:16px;font-weight:900}
+.box p{margin:6px 0 0;font-size:14px;color:var(--ink2)}
+.rowline{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.rowline:last-child{border-bottom:0}
+.rowline span{color:var(--ink2)}
+.rowline b{font-weight:900}
+.rowline .w{color:var(--warn)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.btns button{height:42px;padding:0 13px;border:1px solid var(--line2);border-radius:12px;background:#fff;font-size:14px;font-weight:800}
+.btns button.dark{background:var(--ink);border-color:var(--ink);color:#fff}
+.req{margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:16px}
+.req-h{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.req-h b{font-size:17px;font-weight:900}
+.req-h small{display:block;margin-top:2px;font-size:13px;color:var(--ink3)}
+.badge{flex:0 0 auto;padding:3px 9px;border-radius:8px;font-size:13px;font-weight:900;background:var(--sunk);color:var(--ink2)}
+.badge.carted{background:var(--mintSoft);color:var(--mint)}
+.badge.ordered{background:#111417;color:#fff}
+.badge.submitted{background:var(--goldSoft);color:var(--gold)}
+.ai{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.ai:last-child{border-bottom:0}
+.ai .th{flex:0 0 38px;width:38px;height:50px;border-radius:8px;overflow:hidden;background:var(--sunk)}
+.ai .th img{width:100%;height:100%;object-fit:cover}
+.ai .bd{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.4}
+.ai .bd b{display:block;font-weight:800}
+.ai .bd small{color:var(--ink2);font-size:13px}
+.ai button{flex:0 0 auto;height:34px;min-width:58px;padding:0 9px;border:1px solid var(--line2);border-radius:10px;background:#fff;font-size:13px;font-weight:900}
+.ai button.carted{background:var(--mintSoft);border-color:#BFE3D2;color:var(--mint)}
+.ai button.soldout{background:var(--warnSoft);border-color:#F0CDB4;color:var(--warn)}
+.req-f{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:var(--ink2)}
+.req-f b{color:var(--ink)}
+.req-f .w{color:var(--warn);font-weight:900}
+.edit{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line2)}
+.edit .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.edit .field{margin-top:8px}
+.edit .field input,.edit .field select{height:44px;font-size:16px}
+.memo{margin-top:6px;font-size:13px;color:var(--ink3)}
+details.set{margin-top:14px;border:1px solid var(--line);border-radius:16px;padding:0 14px}
+details.set summary{padding:14px 0;font-size:16px;font-weight:900;cursor:pointer;list-style:none}
+details.set summary::-webkit-details-marker{display:none}
+details.set[open]{padding-bottom:14px}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div class="brand">153 <i>×</i> BOXRAW</div>
+    <button type="button" id="top-load" hidden>내 목록 불러오기</button>
+  </header>
+
+  <main id="coach">
+    <section class="hero">
+      <span class="pill" id="h-pill">코치 지원</span>
+      <h1>코치님 한 분에 <b id="h-amt">20만 원</b>,<br>복스로우 옷을 골라 주세요</h1>
+      <p>여기서 고르고 보내면 끝이에요. 장바구니 담기와 주문은 대표님이 한 번에 해요. <span id="h-over">20만 원을 넘기면 넘은 만큼만 입금하면 돼요.</span></p>
+      <div class="when" id="h-when"></div>
+    </section>
+
+    <div class="steps" aria-label="순서">
+      <div><b>1</b><span>옷 고르기</span><small>사이즈까지</small></div>
+      <div><b>2</b><span>이름 넣고 보내기</span><small>번호는 휴대폰 뒤 4자리</small></div>
+      <div><b>3</b><span>대표님이 주문</span><small>품절이면 알려 드려요</small></div>
+    </div>
+
+    <p class="warnbox"><b>복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요.</b> 누르는 순간 재고가 묶여서 다른 코치님이 같은 사이즈를 못 사요.</p>
+    <p class="notebox" id="round-note" hidden></p>
+    <p class="warnbox" id="closed-box" hidden><b>지금은 받는 기간이 아니에요.</b> 보낸 목록은 그대로 볼 수 있어요.</p>
+
+    <section class="mine" id="mine" hidden>
+      <div class="row"><h3 id="mine-title">보낸 목록</h3><button type="button" class="link" id="mine-open">목록 보기</button></div>
+      <p id="mine-text"></p>
+    </section>
+
+    <section class="ready" id="ready" hidden>
+      <h3>사진으로 보낸 목록이 여기 있어요</h3>
+      <p>대표님이 장바구니 사진을 보고 미리 넣어 뒀어요. 내 목록을 눌러 이름과 번호를 넣으면 이어서 고칠 수 있어요.</p>
+      <div class="list" id="ready-list"></div>
+    </section>
+
+    <section class="shop" aria-labelledby="shop-title">
+      <div class="shop-head"><h2 id="shop-title">복스로우 제품</h2><small id="shop-sync"></small></div>
+      <div class="search">
+        <input type="search" id="q" placeholder="제품 이름 · 색상 찾기" autocomplete="off" enterkeyhint="search" aria-label="제품 찾기">
+        <button type="button" id="q-clear" aria-label="지우기" hidden>✕</button>
+      </div>
+      <div class="chips" id="chips-g" role="group" aria-label="구분"></div>
+      <div class="chips" id="chips-t" role="group" aria-label="종류"></div>
+      <div class="tools">
+        <small id="count"></small>
+        <select id="sort" aria-label="정렬">
+          <option value="new">새 제품 순</option>
+          <option value="low">낮은 가격 순</option>
+          <option value="high">높은 가격 순</option>
+          <option value="disc">할인 많은 순</option>
+        </select>
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="loading" id="loading">제품을 불러오는 중이에요.</p>
+      <p class="empty" id="empty" hidden>찾는 제품이 없어요. 다른 말로 찾아 보세요.</p>
+      <button type="button" class="more" id="more" hidden>더 보기</button>
+    </section>
+  </main>
+
+  <main id="admin" hidden>
+    <section class="adm">
+      <h1>복스로우 코치 지원 현황</h1>
+      <p class="lead" id="adm-msg">불러오는 중이에요.</p>
+      <div id="adm-body" hidden>
+        <div class="big">
+          <small id="adm-title">회차</small>
+          <b class="num" id="adm-sum">0원 <span>/ 250만 원</span></b>
+          <div class="gauge" id="adm-gauge"><i style="width:0"></i></div>
+          <p id="adm-left"></p>
+        </div>
+        <div class="kpis">
+          <div class="mint"><b class="num" id="k-carted">0</b><small>장바구니 담김</small></div>
+          <div><b class="num" id="k-new">0</b><small>새로 담을 것</small></div>
+          <div class="warn"><b class="num" id="k-sold">0</b><small>품절 · 다시 고름</small></div>
+        </div>
+        <div class="box" id="adm-next"></div>
+        <div class="box"><h3>지점별</h3><div id="adm-branches"></div></div>
+        <div class="box" id="adm-overbox"><h3>차액 입금할 분</h3><p>1인 지원 금액을 넘긴 만큼이에요(품절 뺀 값).</p><div id="adm-over"></div></div>
+        <div class="btns">
+          <button type="button" class="dark" id="adm-copy-link">코치 링크 복사</button>
+          <button type="button" id="adm-copy-notice">공지 문구 복사</button>
+          <button type="button" id="adm-copy-new">담을 상품 복사</button>
+          <button type="button" id="adm-reload">새로고침</button>
+        </div>
+        <div id="adm-list"></div>
+        <details class="set" id="adm-set">
+          <summary>회차 설정 · 열기 / 닫기</summary>
+          <div class="field"><label for="s-title">회차 이름</label><input id="s-title" maxlength="60"></div>
+          <div class="edit two" style="border:0;padding:0;margin:0">
+            <div class="field"><label for="s-per">1인 지원(원)</label><input id="s-per" inputmode="numeric"></div>
+            <div class="field"><label for="s-cap">전체 한도(원)</label><input id="s-cap" inputmode="numeric"></div>
+          </div>
+          <div class="field"><label for="s-basis">금액 기준</label>
+            <select id="s-basis"><option value="sale">할인가(장바구니 값)</option><option value="base">정가</option></select></div>
+          <div class="field"><label for="s-close">마감 <small>(비우면 마감 없음)</small></label><input id="s-close" type="datetime-local"></div>
+          <div class="field"><label for="s-note">안내 글 <small>(차액 입금 계좌 등 · 코치 페이지 위에 보여요)</small></label><textarea id="s-note" maxlength="300"></textarea></div>
+          <div class="field"><label for="s-open">받기</label>
+            <select id="s-open"><option value="true">받는 중</option><option value="false">닫음</option></select></div>
+          <button type="button" class="btn" id="s-save">저장</button>
+          <p class="msg info" id="s-msg" hidden></p>
+        </details>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="bar" id="bar" hidden>
+  <div class="bar-in">
+    <div class="bar-row">
+      <div class="bar-txt"><small id="bar-cnt">내 목록 0개</small><b class="num" id="bar-sum">0원</b></div>
+      <button type="button" class="bar-btn" id="bar-btn">목록 보기</button>
+    </div>
+    <div class="gauge" id="bar-gauge"><i style="width:0"></i></div>
+    <div class="bar-msg" id="bar-msg">20만 원까지 골라 주세요</div>
+  </div>
+</div>
+
+<div class="dim" id="dim" hidden></div>
+<div class="sheet" id="sheet" hidden><div class="sheet-in" id="sheet-in" role="dialog" aria-modal="true"></div></div>
+
+<script>
+(function () {
+  "use strict";
+  var SB_URL = "https://whnczhxyjmyywhlfbgsd.supabase.co";
+  var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndobmN6aHh5am15eXdobGZiZ3NkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5MTAwMzUsImV4cCI6MjA5NjQ4NjAzNX0.42jrDXxjpKdb4oKIDYb_QlIJLlN7rk0hoDXibfOaQ-M";
+  var AUTH_KEY = "sb-whnczhxyjmyywhlfbgsd-auth-token";
+  var FN = SB_URL + "/functions/v1/boxraw-shop";
+  var IMG = "https://mon.kr.boxraw.com/catalog/product/";
+  var SITE = "https://kr.boxraw.com/product/";
+  var LINK = "https://myboxer153.com/boxraw";
+  var ME_KEY = "153boxraw:me";
+  var MAX_ITEMS = 15;
+  var PAGE = 40;
+  var IS_ADMIN = /[?&]admin=1(?:&|$)/.test(location.search);
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function won(n) { return (Math.round(Number(n) || 0)).toLocaleString("ko-KR") + "원"; }
+  function manwon(n) { n = Number(n) || 0; return n % 10000 === 0 ? (n / 10000).toLocaleString("ko-KR") + "만 원" : won(n); }
+  function shortBranch(b) { return String(b || "").replace(/^153복싱짐\s*/, ""); }
+  function digits(s) { return String(s || "").replace(/[^0-9]/g, ""); }
+  function img(uuid) { return uuid ? IMG + uuid + ".485x730.webp" : ""; }
+  function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 저장 안 되는 브라우저 — 이번 화면에서만 */ } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* 무시 */ } }
+  function imgTag(uuid, alt, cls) {
+    var u = img(uuid);
+    if (!u) return '<div class="ph">' + esc(alt || "") + "</div>";
+    return '<img src="' + u + '" alt="' + esc(alt || "") + '" loading="lazy" decoding="async" referrerpolicy="no-referrer"' + (cls ? ' class="' + cls + '"' : "") +
+      ' onerror="this.outerHTML=\'<div class=&quot;ph&quot;>사진 없음</div>\'">';
+  }
+  function timeText(iso) {
+    if (!iso) return "";
+    var d = new Date(iso), now = new Date();
+    var hm = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    if (d.toDateString() === now.toDateString()) return "오늘 " + hm;
+    return (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + hm;
+  }
+
+  // 같은 주소의 마이복서153 로그인(현황판에만 쓴다)
+  function session() {
+    try {
+      var raw = localStorage.getItem(AUTH_KEY);
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      var cur = s && (s.access_token ? s : s.currentSession);
+      var exp = cur && (cur.expires_at || s.expiresAt);
+      if (!cur || !cur.access_token || !exp || exp * 1000 < Date.now() + 60000) return null;
+      return cur;
+    } catch (e) { return null; }
+  }
+  function rpc(fn, args, withAuth) {
+    var s = withAuth ? session() : null;
+    return fetch(SB_URL + "/rest/v1/rpc/" + fn, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + (s ? s.access_token : SB_KEY) },
+      body: JSON.stringify(args || {})
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (body) {
+        if (!res.ok) { var e = new Error((body && body.message) || ("HTTP " + res.status)); e.status = res.status; e.code = body && body.code; throw e; }
+        return body;
+      });
+    });
+  }
+
+  var toastTimer = null;
+  function toast(t) {
+    var old = document.querySelector(".toast");
+    if (old) old.remove();
+    var el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = t;
+    document.body.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.remove(); }, 2600);
+  }
+  function copyText(t, okMsg) {
+    var done = function () { toast(okMsg || "복사했어요"); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(done, function () { fallbackCopy(t); done(); });
+    } else { fallbackCopy(t); done(); }
+  }
+  function fallbackCopy(t) {
+    var ta = document.createElement("textarea");
+    ta.value = t; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch (e) { /* 무시 */ }
+    ta.remove();
+  }
+
+  // ── 시트(아래에서 올라오는 창) · 뒤로가기 = 닫기 ──
+  var sheetOpen = false, sheetOnClose = null;
+  function openSheet(html, onClose) {
+    var tt = document.querySelector(".toast"); if (tt) tt.remove();
+    $("sheet-in").innerHTML = '<button type="button" class="x" data-close aria-label="닫기">✕</button><div class="grab"></div>' + html;
+    $("sheet-in").scrollTop = 0;
+    $("dim").hidden = false; $("sheet").hidden = false;
+    document.body.classList.add("locked");
+    if (!sheetOpen) { try { history.pushState({ sheet: 1 }, ""); } catch (e) { /* 무시 */ } }
+    sheetOpen = true;
+    sheetOnClose = onClose || null;
+  }
+  function closeSheet(fromPop) {
+    if (!sheetOpen) return;
+    sheetOpen = false;
+    $("dim").hidden = true; $("sheet").hidden = true;
+    $("sheet-in").innerHTML = "";
+    document.body.classList.remove("locked");
+    var cb = sheetOnClose; sheetOnClose = null;
+    if (!fromPop) { try { history.back(); } catch (e) { /* 무시 */ } }
+    if (cb) cb();
+  }
+  window.addEventListener("popstate", function () { if (sheetOpen) closeSheet(true); });
+  $("dim").addEventListener("click", function () { closeSheet(); });
+  $("sheet-in").addEventListener("click", function (e) { if (e.target.closest("[data-close]")) closeSheet(); });
+
+  // ── 상태 ──
+  var S = {
+    round: null, ready: [], synced: null,
+    rows: [], byCode: {}, bases: [], baseByCode: {},
+    me: lsGet(ME_KEY) || null,  // {branch, name, pin}
+    req: null,                  // 서버에 보낸 내 신청
+    picks: [],                  // 내 목록 [{code,size,name,color,price,bp,image,state}]
+    dirty: false,
+    f: { g: "all", t: "all", q: "", sort: "new", fit: false },
+    shown: PAGE
+  };
+  function draftKey() { return "153boxraw:" + (S.round ? S.round.slug : "x") + ":draft"; }
+  function saveDraft() { lsSet(draftKey(), { picks: S.picks, dirty: S.dirty, at: Date.now() }); }
+
+  var G_LABEL = { Men: "남성", Women: "여성", Equipment: "용품" };
+  var TYPES = [["all", "전체"], ["tee", "티셔츠 · 탑"], ["long", "롱슬리브"], ["hoodie", "후디 · 스웻"], ["shorts", "쇼츠"], ["pants", "팬츠 · 레깅스"], ["jacket", "재킷"], ["gear", "용품"]];
+  function typeOf(name, cat, g) {
+    var n = String(name || ""), c = String(cat || "");
+    if (/쇼츠|반바지/.test(n)) return "shorts";
+    if (/롱슬리브/.test(n)) return "long";
+    if (/재킷|자켓|아노락|코치 재킷|베스트/.test(n) || /재킷/.test(c)) return "jacket";
+    if (/조거|팬츠|레깅스|타이츠/.test(n) || /조거|레깅스/.test(c)) return "pants";
+    if (/후디|후드|스웻셔츠|크루넥|집업|맨투맨/.test(n)) return "hoodie";
+    if (g === "Equipment" || /모자|양말|복싱화|사우나|캡|비니|가방|백팩|글러브|핸드랩|타월|타올|보틀/.test(n + " " + c)) return "gear";
+    return "tee";
+  }
+  function basis() { return S.round && S.round.price_basis === "base" ? "base" : "sale"; }
+  function itemAmount(it) { return basis() === "base" ? (it.bp || it.price) : it.price; }
+  function perCoach() { return S.round ? Number(S.round.per_coach) || 0 : 200000; }
+  function coaches() { return S.req ? Number(S.req.coaches) : 1; }
+  function budget() { return perCoach() * Math.max(coaches(), 0); }
+  function liveItems() { return S.picks.filter(function (x) { return x.state !== "soldout"; }); }
+  function pickSum() { return liveItems().reduce(function (a, x) { return a + itemAmount(x); }, 0); }
+  function roundOpen() { return !!(S.round && S.round.is_open); }
+  function locked() { return !!(S.req && S.req.status === "ordered"); }
+
+  // ── 상품 묶기 ──
+  function buildCatalog(rows) {
+    S.rows = rows || [];
+    S.byCode = {};
+    var map = {}, order = [];
+    S.rows.forEach(function (r) {
+      S.byCode[r.c] = r;
+      if (!map[r.b]) { map[r.b] = { b: r.b, n: r.n, g: r.g, cat: r.cat, type: typeOf(r.n, r.cat, r.g), colors: [] }; order.push(r.b); }
+      map[r.b].colors.push(r);
+    });
+    S.bases = order.map(function (b) {
+      var x = map[b];
+      x.colors.sort(function (a, c) { return (anyOk(c) - anyOk(a)) || (a.c < c.c ? -1 : 1); });
+      refreshBase(x);
+      return x;
+    });
+    S.baseByCode = {};
+    S.bases.forEach(function (x) { x.colors.forEach(function (r) { S.baseByCode[r.c] = x; }); });
+    // 같은 제품이 남성 · 여성에 함께 올라와 있다(재고 같음 · 사진만 다름) → '전체'에서는 하나만
+    var seen = {};
+    S.bases.slice().sort(function (a, c) { return gOrder(a.g) - gOrder(c.g); }).forEach(function (x) {
+      var key = x.n + "|" + x.colors.map(function (r) { return r.co + ":" + r.p; }).sort().join(",");
+      x.dupe = !!seen[key];
+      seen[key] = true;
+    });
+  }
+  function gOrder(g) { return g === "Men" ? 0 : g === "Women" ? 1 : 2; }
+  function anyOk(r) { return (r.s || []).some(function (z) { return z.ok; }) ? 1 : 0; }
+  function refreshBase(x) {
+    x.ok = x.colors.some(function (r) { return anyOk(r); });
+    x.minP = Math.min.apply(null, x.colors.map(function (r) { return r.p; }));
+    x.minBp = Math.min.apply(null, x.colors.map(function (r) { return Math.max(r.bp, r.p); }));
+    x.disc = Math.max.apply(null, x.colors.map(function (r) { return r.bp > r.p ? (r.bp - r.p) / r.bp : 0; }));
+  }
+  function sizePrice(r, size) {
+    var z = (r.s || []).filter(function (q) { return q.s === size; })[0];
+    var p = z && z.p != null ? z.p : r.p;
+    return { p: p, bp: Math.max(p, z && z.bp != null ? z.bp : r.bp) };
+  }
+
+  // ── 목록(카드) ──
+  function chipsHtml(list, cur, attr) {
+    return list.map(function (c) {
+      return '<button type="button" class="chip" data-' + attr + '="' + c[0] + '" aria-pressed="' + (c[0] === cur) + '">' + esc(c[1]) + "</button>";
+    }).join("");
+  }
+  function renderChips() {
+    var g = [["all", "전체"], ["Men", "남성"], ["Women", "여성"], ["Equipment", "용품"]];
+    var left = budget() - pickSum();
+    var html = chipsHtml(g, S.f.g, "g");
+    if (S.picks.length && left > 0 && coaches() > 0) {
+      html += '<button type="button" class="chip fit" data-fit="1" aria-pressed="' + S.f.fit + '">남은 ' + esc(won(left)) + " 안에서</button>";
+    } else if (S.f.fit) { S.f.fit = false; }
+    $("chips-g").innerHTML = html;
+    $("chips-t").innerHTML = chipsHtml(TYPES, S.f.t, "t");
+  }
+  function filtered() {
+    var q = S.f.q.trim().toLowerCase().replace(/\s+/g, " ");
+    var left = budget() - pickSum();
+    var list = S.bases.filter(function (x) {
+      if (!x.ok) return false;
+      if (S.f.g === "all" ? x.dupe : x.g !== S.f.g) return false;
+      if (S.f.t !== "all" && x.type !== S.f.t) return false;
+      if (S.f.fit && (basis() === "base" ? x.minBp : x.minP) > left) return false;
+      if (q) {
+        var hay = (x.n + " " + x.colors.map(function (r) { return r.co; }).join(" ") + " " + (x.cat || "")).toLowerCase();
+        var parts = q.split(" ");
+        for (var i = 0; i < parts.length; i += 1) if (hay.indexOf(parts[i]) < 0) return false;
+      }
+      return true;
+    });
+    var s = S.f.sort;
+    list.sort(function (a, c) {
+      if (s === "low") return a.minP - c.minP;
+      if (s === "high") return c.minP - a.minP;
+      if (s === "disc") return c.disc - a.disc || a.minP - c.minP;
+      return ((a.type === "gear") - (c.type === "gear")) || (parseInt(c.b, 36) - parseInt(a.b, 36)); // 옷 먼저 · 코드가 클수록 새 제품
+    });
+    return list;
+  }
+  function haveCount(x) {
+    var codes = {}; x.colors.forEach(function (r) { codes[r.c] = 1; });
+    return S.picks.filter(function (p) { return codes[p.code] && p.state !== "soldout"; }).length;
+  }
+  function cardHtml(x) {
+    var r = x.colors[0];
+    var disc = r.bp > r.p ? Math.round((r.bp - r.p) / r.bp * 100) : 0;
+    var multiPrice = x.colors.some(function (c) { return c.p !== r.p; });
+    var have = haveCount(x);
+    return '<button type="button" class="card" data-base="' + esc(x.b) + '">' +
+      '<div class="img">' + imgTag(r.i, x.n) +
+        (disc >= 5 ? '<span class="tag">' + disc + "%</span>" : "") +
+        (have ? '<span class="have">' + have + "</span>" : "") +
+        (x.colors.length > 1 ? '<span class="cols">' + x.colors.length + "색</span>" : "") +
+      "</div>" +
+      '<span class="nm">' + esc(x.n) + "</span>" +
+      '<span class="co">' + esc(x.colors.map(function (c) { return c.co; }).join(" · ")) + "</span>" +
+      '<span class="pr"><b class="num">' + esc(won(multiPrice ? x.minP : r.p)) + (multiPrice ? "부터" : "") + "</b>" +
+        (r.bp > r.p && !multiPrice ? '<s class="num">' + esc(won(r.bp)) + "</s>" : "") + "</span>" +
+      "</button>";
+  }
+  function renderGrid() {
+    if (!S.bases.length) return;
+    var list = filtered();
+    var hiddenDupe = S.f.g === "all";
+    $("count").textContent = list.length + "개" + (hiddenDupe ? " · 남녀 같은 제품은 하나로" : "");
+    $("grid").innerHTML = list.slice(0, S.shown).map(cardHtml).join("");
+    $("empty").hidden = list.length > 0;
+    $("more").hidden = list.length <= S.shown;
+    $("more").textContent = "더 보기 (" + (list.length - S.shown) + "개 더)";
+  }
+
+  // ── 아래 띠 · 내 상태 ──
+  function renderBar() {
+    var n = liveItems().length, sum = pickSum(), b = budget();
+    $("bar").hidden = IS_ADMIN || (!S.picks.length && !S.req);
+    document.documentElement.style.setProperty("--barH", $("bar").hidden ? "0px" : "128px");
+    $("bar-cnt").textContent = "내 목록 " + n + "개" + (S.dirty ? " · 아직 안 보냄" : S.req ? " · 보냄" : "");
+    $("bar-sum").textContent = won(sum);
+    var gauge = $("bar-gauge"), msg = $("bar-msg");
+    if (coaches() === 0) {
+      gauge.className = "gauge"; gauge.firstChild.style.width = "100%";
+      msg.className = "bar-msg"; msg.textContent = "여러 분 몫을 묶은 목록이라 1인 금액 계산은 하지 않아요";
+    } else {
+      var pct = b > 0 ? Math.min(100, sum / b * 100) : 0;
+      gauge.className = "gauge" + (sum > b ? " over" : "");
+      gauge.firstChild.style.width = pct + "%";
+      if (!n) { msg.className = "bar-msg"; msg.textContent = manwon(b) + "까지 골라 주세요"; }
+      else if (sum > b) { msg.className = "bar-msg over"; msg.textContent = won(sum - b) + " 넘었어요 · 넘은 만큼만 입금"; }
+      else if (sum === b) { msg.className = "bar-msg ok"; msg.textContent = "딱 맞아요"; }
+      else { msg.className = "bar-msg"; msg.textContent = won(b - sum) + " 더 고를 수 있어요"; }
+    }
+    $("bar-btn").textContent = S.dirty ? "보내기" : "목록 보기";
+  }
+  var STATUS_TEXT = { submitted: "보냈어요 · 대표님이 담기 전", carted: "복스로우 장바구니에 다 담겼어요", ordered: "주문까지 끝났어요", canceled: "취소됐어요" };
+  function renderMine() {
+    var r = S.req;
+    $("top-load").hidden = IS_ADMIN || !!r;
+    if (!r) { $("mine").hidden = true; return; }
+    var sold = r.items.filter(function (x) { return x.state === "soldout"; }).length;
+    $("mine").hidden = false;
+    $("mine-title").textContent = shortBranch(r.branch) + " · " + r.name + " 님 목록";
+    var t = STATUS_TEXT[r.status] || "";
+    if (sold) t += " · 품절 " + sold + "개는 다른 걸로 골라 주세요";
+    if (S.dirty) t += " · 바뀐 목록을 아직 안 보냈어요";
+    $("mine-text").textContent = t;
+  }
+  var readyAll = false;
+  function soldN(x) { return x.items.filter(function (i) { return i.state === "soldout"; }).length; }
+  function renderReady() {
+    var list = (S.ready || []).filter(function (x) { return !(S.req && S.req.id === x.id); });
+    $("ready").hidden = !list.length || !roundOpen();
+    // 품절이 있는 목록(다시 골라야 하는 분) 먼저 · 나머지는 「더 보기」
+    list = list.slice().sort(function (a, c) { return (soldN(c) > 0) - (soldN(a) > 0); });
+    var need = list.filter(function (x) { return soldN(x) > 0; }).length;
+    var cut = readyAll ? list.length : Math.max(need, 3);
+    var rest = list.length - cut;
+    $("ready-list").innerHTML = list.slice(0, cut).map(function (x) {
+      var sold = x.items.filter(function (i) { return i.state === "soldout"; }).length;
+      var first = x.items[0] || {};
+      return '<button type="button" data-ready="' + esc(x.id) + '">' + imgTag(first.image, "") +
+        "<span><b>" + esc(shortBranch(x.branch)) + " · " + esc(x.name) + "</b>" +
+        "<small>" + esc(first.name || "") + (x.items.length > 1 ? " 외 " + (x.items.length - 1) + "개" : "") + "</small>" +
+        (sold ? "<em>품절 " + sold + "개 · 다시 골라 주세요</em>" : "") + "</span>" +
+        '<span class="go">›</span></button>';
+    }).join("") + (rest > 0 ? '<button type="button" id="ready-more" style="justify-content:center;font-weight:800">다른 목록 ' + rest + "개 더 보기</button>" : "");
+  }
+  function renderAll() { renderChips(); renderGrid(); renderBar(); renderMine(); renderReady(); }
+
+  // ── 제품 창 ──
+  var PD = null; // {base, code, size}
+  function openProduct(b, code) {
+    var x = null;
+    for (var i = 0; i < S.bases.length; i += 1) if (S.bases[i].b === b) { x = S.bases[i]; break; }
+    if (!x) return;
+    PD = { base: x, code: code || x.colors[0].c, size: null };
+    openSheet('<div id="pd"></div>', function () { PD = null; renderAll(); });
+    paintProduct();
+    checkStock(PD.code);
+  }
+  function paintProduct(stockMsg) {
+    if (!PD) return;
+    var x = PD.base, r = S.byCode[PD.code] || x.colors[0];
+    var price = PD.size ? sizePrice(r, PD.size) : { p: r.p, bp: r.bp };
+    var disc = price.bp > price.p ? Math.round((price.bp - price.p) / price.bp * 100) : 0;
+    var sizes = r.s || [];
+    if (PD.size && !sizes.some(function (z) { return z.s === PD.size && z.ok; })) PD.size = null;
+    var full = S.picks.length >= MAX_ITEMS;
+    var html =
+      '<h3>' + esc(x.n) + "</h3>" +
+      '<p class="sub">' + esc(G_LABEL[x.g] || x.g || "") + (x.cat ? " · " + esc(x.cat) : "") + "</p>" +
+      '<div class="pd-img">' + imgTag(r.i, x.n) + "</div>" +
+      '<div class="pd-price"><b class="num">' + esc(won(price.p)) + "</b>" + (disc ? '<s class="num">' + esc(won(price.bp)) + "</s><em>" + disc + "% 할인</em>" : "") + "</div>" +
+      '<div class="lbl">색상 <small>' + esc(r.co) + "</small></div>" +
+      '<div class="opts">' + x.colors.map(function (c) {
+        return '<button type="button" class="opt copt' + (anyOk(c) ? "" : " out") + '" data-color="' + esc(c.c) + '" aria-pressed="' + (c.c === r.c) + '">' +
+          imgTag(c.i, "") + "<span>" + esc(c.co) + "</span></button>";
+      }).join("") + "</div>" +
+      '<div class="lbl">사이즈 <small>줄 그은 건 품절 · 주황 점은 얼마 안 남음</small></div>' +
+      '<div class="opts">' + sizes.map(function (z) {
+        var diff = z.p != null && z.p !== r.p;
+        return '<button type="button" class="opt" data-size="' + esc(z.s) + '" aria-pressed="' + (z.s === PD.size) + '"' + (z.ok ? "" : " disabled") + ">" +
+          esc(z.s) + (diff ? "<small>" + esc(won(z.p)) + "</small>" : "") + (z.ok && z.low ? '<i class="dot" aria-label="얼마 안 남음"></i>' : "") + "</button>";
+      }).join("") + "</div>" +
+      '<p class="stock" id="pd-stock">' + esc(stockMsg || "") + "</p>" +
+      '<button type="button" class="btn" id="pd-add"' + (!PD.size || full || locked() || !roundOpen() ? " disabled" : "") + ">" +
+        (locked() ? "주문이 끝난 목록이에요" : !roundOpen() ? "받는 기간이 아니에요" : full ? "한 번에 " + MAX_ITEMS + "개까지예요" : PD.size ? "내 목록에 담기 · " + esc(PD.size) : "사이즈를 골라 주세요") + "</button>" +
+      '<a class="small-link" href="' + SITE + esc(r.c) + '" target="_blank" rel="noopener">사이즈표 · 사진 더 보기 (복스로우) ↗</a>';
+    $("pd").innerHTML = html;
+  }
+  var stockSeq = 0;
+  function checkStock(code) {
+    var seq = ++stockSeq;
+    var el = $("pd-stock");
+    if (el) el.textContent = "재고 확인 중이에요";
+    fetch(FN + "?a=stock&code=" + encodeURIComponent(code)).then(function (res) { return res.json(); }).then(function (j) {
+      if (seq !== stockSeq || !PD) return;
+      if (j && j.ok && j.item) {
+        var r = S.byCode[code];
+        if (r) {
+          r.s = j.item.s || r.s; r.p = j.item.p || r.p; r.bp = j.item.bp || r.bp;
+          if (j.item.active === false) r.s = (r.s || []).map(function (z) { return { s: z.s, ok: false, low: false }; });
+          refreshBase(PD.base);
+        }
+        paintProduct(j.item.active === false ? "복스로우에서 내려간 제품이에요" : "재고는 " + timeText(j.item.t) + " 기준이에요");
+      } else { paintProduct("재고를 다시 보지 못했어요. 목록 기준으로 보여요."); }
+    }).catch(function () {
+      if (seq === stockSeq && PD) paintProduct("재고를 다시 보지 못했어요. 목록 기준으로 보여요.");
+    });
+  }
+  function addPick() {
+    if (!PD || !PD.size) return;
+    var x = PD.base, r = S.byCode[PD.code], pr = sizePrice(r, PD.size);
+    if (S.picks.length >= MAX_ITEMS) { toast("한 번에 " + MAX_ITEMS + "개까지예요"); return; }
+    S.picks.push({ code: r.c, size: PD.size, name: x.n, color: r.co, price: pr.p, bp: pr.bp, image: r.i, state: null });
+    S.dirty = true;
+    saveDraft();
+    closeSheet();
+    var left = budget() - pickSum();
+    toast("담았어요 · " + (coaches() === 0 ? "합계 " + won(pickSum()) : left >= 0 ? won(left) + " 남았어요" : won(-left) + " 넘었어요"));
+  }
+
+  // ── 내 목록 창 ──
+  function stTag(it) {
+    if (it.state === "carted") return '<span class="st carted">장바구니에 담김</span>';
+    if (it.state === "soldout") return '<span class="st soldout">품절 · 다른 걸로 골라 주세요</span>';
+    if (it.state === "new") return '<span class="st">보냄 · 담기 전</span>';
+    return '<span class="st local">새로 고름 · 아직 안 보냄</span>';
+  }
+  function identityHtml() {
+    var me = S.me || {}, br = (S.round && S.round.branches) || [];
+    var fixed = !!S.req;
+    return '<div class="field"><label>지점</label><div class="seg" id="f-branch">' + br.map(function (b) {
+        return '<button type="button" data-branch="' + esc(b) + '" aria-pressed="' + (me.branch === b) + '"' + (fixed && me.branch !== b ? " disabled" : "") + ">" + esc(shortBranch(b)) + "</button>";
+      }).join("") + "</div></div>" +
+      '<div class="field"><label for="f-name">이름</label><input id="f-name" maxlength="20" autocomplete="name" value="' + esc(me.name || "") + '"' + (fixed ? " readonly" : "") + ' placeholder="예: 김성윤"></div>' +
+      '<div class="field"><label for="f-pin">휴대폰 뒤 4자리 <small>· 다시 들어와 고칠 때 써요</small></label><input id="f-pin" inputmode="numeric" maxlength="4" autocomplete="off" value="' + esc(me.pin || "") + '"' + (fixed ? " readonly" : "") + ' placeholder="0000"></div>';
+  }
+  function openList(note) {
+    var b = budget(), sum = pickSum(), ro = locked();
+    var html = '<h3>내 목록</h3><p class="sub">' +
+      (S.req ? esc(shortBranch(S.req.branch) + " · " + S.req.name + " 님 · " + (STATUS_TEXT[S.req.status] || "")) : "보내기 전에 한 번 더 봐 주세요") + "</p>";
+    if (note) html += '<p class="msg ' + (note.err ? "err" : note.ok ? "ok" : "info") + '">' + esc(note.text) + "</p>";
+    if (!S.picks.length) {
+      html += '<p class="msg info">아직 고른 옷이 없어요. 제품을 눌러 사이즈를 고르고 담아 주세요.</p>';
+    } else {
+      html += '<div class="items">' + S.picks.map(function (it, i) {
+        return '<div class="it' + (it.state === "soldout" ? " sold" : "") + '"><div class="th">' + imgTag(it.image, "") + "</div>" +
+          '<div class="bd"><b>' + esc(it.name) + "</b><small>" + esc(it.color) + " · " + esc(it.size) + "</small>" +
+          '<div class="p num">' + esc(won(itemAmount(it))) + "</div>" + stTag(it) + "</div>" +
+          (ro ? "" : '<button type="button" class="rm" data-rm="' + i + '">빼기</button>') + "</div>";
+      }).join("") + "</div>";
+      html += '<div class="sum"><div><span>합계 (' + liveItems().length + '개' + (basis() === "base" ? " · 정가" : "") + ')</span><b class="num">' + esc(won(sum)) + "</b></div>";
+      if (coaches() > 0) {
+        html += "<div><span>지원" + (coaches() > 1 ? " (" + coaches() + "명 몫)" : "") + '</span><b class="num">' + esc(won(b)) + "</b></div>";
+        html += sum > b ? '<div class="total over"><span>입금할 차액</span><b class="num">' + esc(won(sum - b)) + "</b></div>"
+          : '<div class="total left"><span>남은 금액</span><b class="num">' + esc(won(b - sum)) + "</b></div>";
+      } else {
+        html += '<div class="total"><span>여러 분 묶음 목록</span><b>1인 계산 없음</b></div>';
+      }
+      html += "</div>";
+      if (sum > b && coaches() > 0) {
+        html += '<p class="msg info">' + esc(S.round && S.round.note ? S.round.note : "넘은 금액 입금 방법은 대표님이 따로 알려 드려요.") + "</p>";
+      }
+    }
+    if (!ro && roundOpen()) {
+      html += identityHtml();
+      html += '<button type="button" class="btn" id="send"' + (S.picks.length ? "" : " disabled") + ">" + (S.req ? (S.dirty ? "바뀐 목록 다시 보내기" : "이대로 다시 보내기") : "보내기") + "</button>";
+      html += '<p class="small-link">같은 지점 · 이름 · 번호로 다시 보내면 목록이 바뀌어요.</p>';
+    } else if (ro) {
+      html += '<p class="msg info">주문이 끝난 목록이라 바꿀 수 없어요. 바꿔야 하면 지점장님께 말씀해 주세요.</p>';
+    } else {
+      html += '<p class="msg info">지금은 받는 기간이 아니에요.</p>';
+    }
+    openSheet('<div id="lst">' + html + "</div>");
+  }
+  function readIdentity() {
+    var on = document.querySelector('#f-branch [aria-pressed="true"]');
+    return { branch: on ? on.getAttribute("data-branch") : "", name: ($("f-name") ? $("f-name").value : "").replace(/\s+/g, " ").trim(), pin: digits($("f-pin") ? $("f-pin").value : "") };
+  }
+  function idError(me) {
+    if (!me.branch) return "지점을 골라 주세요.";
+    if (me.name.length < 2) return "이름을 넣어 주세요(2자 이상).";
+    if (me.pin.length !== 4) return "휴대폰 뒤 4자리를 넣어 주세요.";
+    return "";
+  }
+  var ERR = {
+    CLOSED: "받는 기간이 끝났어요.",
+    BAD_BRANCH: "이번 회차에 없는 지점이에요.",
+    BAD_NAME: "이름을 2자에서 20자로 넣어 주세요.",
+    BAD_PIN: "휴대폰 뒤 4자리를 숫자로 넣어 주세요.",
+    NO_ITEMS: "고른 옷이 없어요.",
+    TOO_MANY: "한 번에 " + MAX_ITEMS + "개까지예요.",
+    PIN_MISMATCH: "이 이름으로 보낸 목록이 있는데 번호가 달라요. 처음 보낼 때 넣은 휴대폰 뒤 4자리를 넣어 주세요.",
+    ORDERED: "주문이 끝난 목록이라 바꿀 수 없어요. 바꿔야 하면 지점장님께 말씀해 주세요.",
+    FULL: "받을 수 있는 목록이 다 찼어요. 지점장님께 말씀해 주세요.",
+    RETRY: "같은 순간에 같은 이름으로 보낸 목록이 있어요. 다시 한 번 눌러 주세요.",
+    TAKEN: "다른 분이 먼저 이 목록을 가져갔어요. 지점장님께 말씀해 주세요.",
+    NAME_TAKEN: "이 지점에 같은 이름으로 보낸 목록이 이미 있어요. 위 「내 목록 불러오기」로 그 목록을 열어 주세요.",
+    NOT_FOUND: "목록을 찾지 못했어요. 지점 · 이름 · 번호를 확인해 주세요."
+  };
+  function setMe(me) { S.me = me; lsSet(ME_KEY, me); }
+  function applyReq(req, keepLocal) {
+    S.req = req;
+    if (!keepLocal) {
+      S.picks = (req.items || []).map(function (x) {
+        return { code: x.code, size: x.size, name: x.name, color: x.color, price: x.price, bp: x.base_price || x.price, image: x.image, state: x.state || "new" };
+      });
+      S.dirty = false;
+    }
+    saveDraft();
+  }
+  function send() {
+    var me = S.req ? { branch: S.req.branch, name: S.req.name, pin: S.me ? S.me.pin : "" } : readIdentity();
+    if (S.req && $("f-pin")) me.pin = digits($("f-pin").value) || me.pin;
+    var bad = idError(me);
+    if (bad) { openList({ err: 1, text: bad }); return; }
+    var items = liveItems().map(function (x) { return { code: x.code, size: x.size }; });
+    if (!items.length) { openList({ err: 1, text: "보낼 옷이 없어요. 품절은 빼고 보내요." }); return; }
+    var btn = $("send"); if (btn) { btn.disabled = true; btn.textContent = "보내는 중이에요"; }
+    rpc("boxraw_submit", { p_round: S.round.slug, p_branch: me.branch, p_name: me.name, p_pin: me.pin, p_items: items }).then(function (res) {
+      if (res && res.ok) {
+        setMe({ branch: res.request.branch, name: res.request.name, pin: me.pin });
+        applyReq(res.request);
+        renderAll();
+        var over = res.request.over;
+        openList({ ok: 1, text: "보냈어요. " + (over ? "차액 " + won(over) + "은 입금 안내를 따라 주세요. " : "") + "대표님이 복스로우 장바구니에 담으면 여기서 「담김」으로 바뀌어요." });
+        return;
+      }
+      if (res && res.code === "CLAIMABLE") { return claimThenMerge(res.id, me); }
+      if (res && (res.code === "BAD_ITEM" || res.code === "BAD_SIZE")) {
+        var gone = S.picks.filter(function (x) { return x.code === res.item; })[0];
+        openList({ err: 1, text: "이제 고를 수 없는 제품이 있어요" + (gone ? " (" + gone.name + " · " + gone.color + ")" : "") + ". 빼고 다시 보내 주세요." });
+        return;
+      }
+      openList({ err: 1, text: ERR[res && res.code] || "보내지 못했어요. 잠시 뒤 다시 눌러 주세요." });
+    }).catch(function () { openList({ err: 1, text: "인터넷이 불안해요. 잠시 뒤 다시 눌러 주세요." }); });
+  }
+  // 대표님이 같은 이름으로 넣어 둔 목록 — 가져와서 지금 고른 것과 합친다(보내지는 않는다)
+  function claimThenMerge(id, me) {
+    return rpc("boxraw_claim", { p_round: S.round.slug, p_id: id, p_name: me.name, p_pin: me.pin }).then(function (res) {
+      if (!res || !res.ok) { openList({ err: 1, text: ERR[res && res.code] || "목록을 가져오지 못했어요." }); return; }
+      var mine = S.picks.filter(function (x) { return !x.state; });
+      setMe({ branch: res.request.branch, name: res.request.name, pin: me.pin });
+      applyReq(res.request);
+      mine.forEach(function (x) { if (S.picks.length < MAX_ITEMS) S.picks.push(x); });
+      S.dirty = mine.length > 0;
+      saveDraft(); renderAll();
+      openList({ info: 1, text: "대표님이 이 이름으로 넣어 둔 목록이 있어서 가져왔어요" + (mine.length ? ". 지금 고른 것과 합쳤으니 보고 다시 보내 주세요." : ".") });
+    });
+  }
+
+  // ── 미리 넣어 둔 목록 이어받기 ──
+  function openReady(id) {
+    var x = (S.ready || []).filter(function (r) { return r.id === id; })[0];
+    if (!x) return;
+    var me = S.me || {};
+    var html = "<h3>" + esc(shortBranch(x.branch) + " · " + x.name) + '</h3><p class="sub">대표님이 사진을 보고 넣어 둔 목록이에요. 내 목록이 맞으면 이름과 번호를 넣고 가져가 주세요.</p>' +
+      '<div class="items">' + x.items.map(function (it) {
+        return '<div class="it' + (it.state === "soldout" ? " sold" : "") + '"><div class="th">' + imgTag(it.image, "") + "</div>" +
+          '<div class="bd"><b>' + esc(it.name) + "</b><small>" + esc(it.color) + " · " + esc(it.size) + "</small>" +
+          '<div class="p num">' + esc(won(it.price)) + "</div>" + stTag(it) + "</div></div>";
+      }).join("") + "</div>" +
+      (x.coaches === 0 ? '<p class="msg info">여러 분 몫을 한 장바구니로 받은 목록이에요. 모아서 보낸 분이 가져가 주세요.</p>' : "") +
+      '<div class="field"><label for="c-name">내 이름</label><input id="c-name" maxlength="20" autocomplete="name" value="' + esc(me.branch === x.branch ? me.name || "" : "") + '" placeholder="예: 김성윤"></div>' +
+      '<div class="field"><label for="c-pin">휴대폰 뒤 4자리 <small>· 다시 들어와 고칠 때 써요</small></label><input id="c-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></div>' +
+      '<div id="c-msg"></div>' +
+      '<button type="button" class="btn" id="c-go" data-id="' + esc(x.id) + '">내 목록으로 가져오기</button>';
+    openSheet(html);
+  }
+  function claim(id) {
+    var name = ($("c-name").value || "").replace(/\s+/g, " ").trim(), pin = digits($("c-pin").value);
+    var msg = function (t) { $("c-msg").innerHTML = '<p class="msg err">' + esc(t) + "</p>"; };
+    if (name.length < 2) return msg("이름을 넣어 주세요(2자 이상).");
+    if (pin.length !== 4) return msg("휴대폰 뒤 4자리를 넣어 주세요.");
+    $("c-go").disabled = true; $("c-go").textContent = "가져오는 중이에요";
+    rpc("boxraw_claim", { p_round: S.round.slug, p_id: id, p_name: name, p_pin: pin }).then(function (res) {
+      if (!res || !res.ok) { $("c-go").disabled = false; $("c-go").textContent = "내 목록으로 가져오기"; return msg(ERR[res && res.code] || "가져오지 못했어요."); }
+      var mine = S.req ? [] : S.picks.filter(function (x) { return !x.state; });
+      setMe({ branch: res.request.branch, name: res.request.name, pin: pin });
+      applyReq(res.request);
+      mine.forEach(function (x) { if (S.picks.length < MAX_ITEMS) S.picks.push(x); });
+      S.dirty = mine.length > 0;
+      S.ready = S.ready.filter(function (r) { return r.id !== id; });
+      saveDraft(); renderAll();
+      var sold = res.request.items.filter(function (x) { return x.state === "soldout"; }).length;
+      openList({ ok: 1, text: "가져왔어요." + (sold ? " 품절 " + sold + "개는 빼고, 다른 옷을 골라 다시 보내 주세요." : " 바꿀 게 없으면 그대로 두면 돼요.") });
+    }).catch(function () { $("c-go").disabled = false; $("c-go").textContent = "내 목록으로 가져오기"; msg("인터넷이 불안해요. 잠시 뒤 다시 눌러 주세요."); });
+  }
+
+  // ── 내 목록 불러오기 (다른 휴대폰 · 다시 들어올 때) ──
+  function openLoad(note) {
+    var html = '<h3>내 목록 불러오기</h3><p class="sub">보낼 때 넣은 지점 · 이름 · 휴대폰 뒤 4자리를 넣어 주세요.</p>' +
+      (note ? '<p class="msg err">' + esc(note) + "</p>" : "") + identityHtml().replace(/ readonly/g, "").replace(/ disabled/g, "") +
+      '<button type="button" class="btn" id="load-go">불러오기</button>';
+    openSheet(html);
+  }
+  function loadMine(me, quiet) {
+    return rpc("boxraw_mine", { p_round: S.round.slug, p_branch: me.branch, p_name: me.name, p_pin: me.pin }).then(function (res) {
+      if (res && res.ok) {
+        setMe({ branch: res.request.branch, name: res.request.name, pin: me.pin });
+        var d = lsGet(draftKey());
+        var keep = d && d.dirty && d.picks && d.picks.length && S.req === null && quiet;
+        applyReq(res.request, false);
+        if (keep) { S.picks = d.picks; S.dirty = true; saveDraft(); }
+        renderAll();
+        return true;
+      }
+      if (res && res.code === "CLAIMABLE") {
+        if (quiet) return false;
+        return rpc("boxraw_claim", { p_round: S.round.slug, p_id: res.id, p_name: me.name, p_pin: me.pin }).then(function (c) {
+          if (!c || !c.ok) { openLoad(ERR[c && c.code] || "불러오지 못했어요."); return false; }
+          setMe({ branch: c.request.branch, name: c.request.name, pin: me.pin });
+          applyReq(c.request); renderAll();
+          openList({ ok: 1, text: "대표님이 이 이름으로 넣어 둔 목록을 가져왔어요. 지금 넣은 번호로 다음에도 불러올 수 있어요." });
+          return true;
+        });
+      }
+      if (!quiet) openLoad(ERR.NOT_FOUND);
+      return false;
+    });
+  }
+
+  // ── 이벤트 ──
+  document.addEventListener("click", function (e) {
+    var t = e.target.closest("button,a");
+    if (!t) return;
+    if (t.hasAttribute("data-base")) { openProduct(t.getAttribute("data-base")); return; }
+    if (t.hasAttribute("data-g")) { S.f.g = t.getAttribute("data-g"); S.shown = PAGE; renderChips(); renderGrid(); return; }
+    if (t.hasAttribute("data-fit")) { S.f.fit = !S.f.fit; S.shown = PAGE; renderChips(); renderGrid(); return; }
+    if (t.hasAttribute("data-t")) { S.f.t = t.getAttribute("data-t"); S.shown = PAGE; renderChips(); renderGrid(); return; }
+    if (t.hasAttribute("data-color") && PD) { PD.code = t.getAttribute("data-color"); PD.size = null; paintProduct(); checkStock(PD.code); return; }
+    if (t.hasAttribute("data-size") && PD) { PD.size = t.getAttribute("data-size"); paintProduct($("pd-stock") ? $("pd-stock").textContent : ""); return; }
+    if (t.id === "pd-add") { addPick(); return; }
+    if (t.hasAttribute("data-rm")) {
+      var i = Number(t.getAttribute("data-rm")), it = S.picks[i];
+      if (it && it.state === "carted" && !t.hasAttribute("data-sure")) {
+        t.setAttribute("data-sure", "1"); t.textContent = "한 번 더";
+        toast("이미 장바구니에 담긴 옷이에요. 한 번 더 누르면 빼요.");
+        return;
+      }
+      S.picks.splice(i, 1); S.dirty = true; saveDraft(); renderAll(); openList(); return;
+    }
+    if (t.hasAttribute("data-branch")) {
+      var seg = t.parentNode; Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute("aria-pressed", String(b === t)); });
+      return;
+    }
+    if (t.id === "send") { send(); return; }
+    if (t.hasAttribute("data-ready")) { openReady(t.getAttribute("data-ready")); return; }
+    if (t.id === "ready-more") { readyAll = true; renderReady(); return; }
+    if (t.id === "c-go") { claim(t.getAttribute("data-id")); return; }
+    if (t.id === "load-go") {
+      var me = readIdentity(), bad = idError(me);
+      if (bad) { openLoad(bad); return; }
+      t.disabled = true; t.textContent = "불러오는 중이에요";
+      loadMine(me, false).then(function (ok) { if (ok && sheetOpen && $("load-go")) { closeSheet(); toast("불러왔어요"); } })
+        .catch(function () { openLoad("인터넷이 불안해요. 잠시 뒤 다시 눌러 주세요."); });
+      return;
+    }
+  });
+  $("bar-btn").addEventListener("click", function () { openList(); });
+  $("mine-open").addEventListener("click", function () { openList(); });
+  $("top-load").addEventListener("click", function () { openLoad(); });
+  $("more").addEventListener("click", function () { S.shown += PAGE; renderGrid(); });
+  $("sort").addEventListener("change", function (e) { S.f.sort = e.target.value; S.shown = PAGE; renderGrid(); });
+  var qTimer = null;
+  $("q").addEventListener("input", function (e) {
+    $("q-clear").hidden = !e.target.value;
+    clearTimeout(qTimer);
+    qTimer = setTimeout(function () { S.f.q = e.target.value; S.shown = PAGE; renderGrid(); }, 160);
+  });
+  $("q-clear").addEventListener("click", function () { $("q").value = ""; $("q-clear").hidden = true; S.f.q = ""; renderGrid(); });
+
+  // ── 처음 ──
+  function paintRound() {
+    var r = S.round;
+    $("h-pill").textContent = r.title;
+    $("h-amt").textContent = manwon(r.per_coach);
+    $("h-over").textContent = manwon(r.per_coach) + "을 넘기면 넘은 만큼만 입금하면 돼요.";
+    var when = ["1인 " + manwon(r.per_coach), (r.price_basis === "base" ? "정가" : "할인가") + " 기준", r.branches.map(shortBranch).join(" · ")];
+    if (r.closes_at) { var d = new Date(r.closes_at); when.push((d.getMonth() + 1) + "월 " + d.getDate() + "일까지"); }
+    $("h-when").innerHTML = when.map(function (w) { return "<span>" + esc(w) + "</span>"; }).join("");
+    $("round-note").hidden = !r.note; $("round-note").textContent = r.note || "";
+    $("closed-box").hidden = r.is_open;
+    $("shop-sync").textContent = S.synced ? "재고 " + timeText(S.synced) + " 기준" : "";
+  }
+  function startCoach() {
+    $("coach").hidden = false;
+    rpc("boxraw_info", { p_round: null }).then(function (info) {
+      if (!info || !info.ok) { $("loading").textContent = "지금 받는 회차가 없어요."; return; }
+      S.round = info.round; S.ready = info.ready || []; S.synced = info.synced_at;
+      paintRound();
+      var d = lsGet(draftKey());
+      if (d && d.picks && d.picks.length) { S.picks = d.picks; S.dirty = !!d.dirty; }
+      renderAll();
+      var me = S.me;
+      var mineP = me && me.branch && me.name && me.pin ? loadMine(me, true).catch(function () { return false; }) : Promise.resolve(false);
+      var catP = rpc("boxraw_catalog", {}).then(function (rows) {
+        buildCatalog(rows || []);
+        $("loading").hidden = true;
+        renderAll();
+      }).catch(function () { $("loading").textContent = "제품을 불러오지 못했어요. 새로고침해 주세요."; });
+      return Promise.all([mineP, catP]);
+    }).catch(function () { $("loading").textContent = "불러오지 못했어요. 인터넷을 확인하고 새로고침해 주세요."; });
+  }
+
+  // ═════════ 현황판 (?admin=1) ═════════
+  var A = { data: null, open: {} };
+  var ST_LABEL = { "new": "새로", carted: "담김", soldout: "품절" };
+  var ST_NEXT = { "new": "carted", carted: "soldout", soldout: "new" };
+  var RQ_LABEL = { submitted: "담기 전", carted: "다 담김", ordered: "주문 끝", canceled: "취소" };
+  function startAdmin() {
+    $("admin").hidden = false;
+    document.title = "복스로우 코치 지원 현황 · 153";
+    loadAdmin();
+  }
+  function loadAdmin() {
+    $("adm-msg").textContent = "불러오는 중이에요.";
+    return rpc("boxraw_admin_list", { p_round: null }, true).then(function (res) {
+      if (!res || !res.ok) { $("adm-msg").textContent = "회차를 찾지 못했어요."; return; }
+      A.data = res;
+      $("adm-msg").textContent = res.scope && res.scope.all ? "대표님 · 관리자는 모든 지점을 봐요. 상품 오른쪽 단추를 누르면 새로 → 담김 → 품절 순서로 바뀌어요." : shortBranch(res.scope.branch) + " 목록만 보여요.";
+      $("adm-body").hidden = false;
+      paintAdmin();
+    }).catch(function (e) {
+      $("adm-body").hidden = true;
+      $("adm-msg").textContent = !session() ? "마이복서153에 대표님 · 관리자 · 지점장 계정으로 로그인한 휴대폰(같은 브라우저)에서 이 주소를 열어 주세요."
+        : e && e.status === 403 || /볼 수 있어요|42501/.test(String(e && e.message)) ? "대표님 · 관리자 · 지점장만 볼 수 있어요." : "불러오지 못했어요. 새로고침해 주세요.";
+    });
+  }
+  function aBasis(x) { return A.data.round.price_basis === "base" ? x.base_total : x.total; }
+  function paintAdmin() {
+    var d = A.data, r = d.round, t = d.totals;
+    var sum = r.price_basis === "base" ? t.base_total : t.total;
+    var cap = r.total_cap;
+    $("adm-title").textContent = r.title + " · " + (r.is_open ? "받는 중" : "닫음") + " · " + (r.price_basis === "base" ? "정가" : "할인가") + " 기준";
+    $("adm-sum").innerHTML = esc(won(sum)) + " <span>/ " + esc(manwon(cap)) + "</span>";
+    var g = $("adm-gauge"); g.className = "gauge" + (sum > cap ? " over" : ""); g.firstChild.style.width = Math.min(100, cap ? sum / cap * 100 : 0) + "%";
+    $("adm-left").textContent = (sum <= cap ? "남은 금액 " + won(cap - sum) : won(sum - cap) + " 넘었어요") +
+      " · " + (r.price_basis === "base" ? "할인가로는 " + won(t.total) : "정가로는 " + won(t.base_total)) + " · 품절은 빼고 셌어요";
+    var newN = t.items - t.carted - t.soldout;
+    $("k-carted").textContent = t.carted; $("k-new").textContent = newN; $("k-sold").textContent = t.soldout;
+
+    var reqs = d.requests || [];
+    var unclaimed = reqs.filter(function (q) { return !q.has_pin; }).length;
+    var next = [];
+    if (newN > 0) next.push("<b>새로 담을 상품 " + newN + "개</b> · 클로드에게 「복스로우 담아줘」라고 하면 장바구니에 담고 품절은 여기에 표시해요.");
+    if (t.soldout > 0) next.push("<b>품절 " + t.soldout + "개</b> · 코치님이 링크에서 다른 옷으로 바꿔 보내면 돼요.");
+    if (unclaimed > 0) next.push("<b>사진으로 받은 목록 " + unclaimed + "개</b>는 아직 코치님이 가져가지 않았어요. 링크 위쪽 노란 칸에서 자기 목록을 눌러 가져가요.");
+    if (!next.length) next.push("지금은 할 일이 없어요. 코치님들이 보내면 여기 쌓여요.");
+    $("adm-next").innerHTML = "<h3>다음 할 일</h3>" + next.map(function (x) { return "<p>" + x + "</p>"; }).join("");
+
+    $("adm-branches").innerHTML = (d.branches || []).map(function (b) {
+      return '<div class="rowline"><span>' + esc(shortBranch(b.branch)) + " · " + b.requests + "줄 · " + b.items + "개" + (b.soldout ? " · 품절 " + b.soldout : "") + "</span><b class=\"num\">" + esc(won(r.price_basis === "base" ? b.base_total : b.total)) + "</b></div>";
+    }).join("") || '<p>아직 없어요.</p>';
+
+    var overs = reqs.filter(function (q) { return q.over > 0; });
+    $("adm-overbox").hidden = !overs.length;
+    $("adm-over").innerHTML = overs.map(function (q) {
+      return '<div class="rowline"><span>' + esc(shortBranch(q.branch) + " · " + q.name) + '</span><b class="num w">' + esc(won(q.over)) + "</b></div>";
+    }).join("") + (overs.length ? '<div class="rowline"><span>합계</span><b class="num w">' + esc(won(overs.reduce(function (a, q) { return a + q.over; }, 0))) + "</b></div>" : "");
+
+    $("adm-list").innerHTML = reqs.map(reqHtml).join("") || '<p class="lead">아직 받은 목록이 없어요.</p>';
+
+    var cl = r.closes_at ? new Date(r.closes_at) : null;
+    $("s-title").value = r.title; $("s-per").value = r.per_coach; $("s-cap").value = r.total_cap; $("s-basis").value = r.price_basis;
+    $("s-note").value = r.note || ""; $("s-open").value = String(!!r.is_open);
+    $("s-close").value = cl ? new Date(cl.getTime() - cl.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+    $("adm-set").hidden = !(d.scope && d.scope.all);
+  }
+  function reqHtml(q) {
+    var open = !!A.open[q.id];
+    var basisSum = aBasis(q);
+    return '<div class="req" data-req="' + esc(q.id) + '">' +
+      '<div class="req-h"><div><b>' + esc(q.name) + "</b><small>" + esc(shortBranch(q.branch)) + " · " + (q.coaches === 0 ? "여러 분 묶음" : q.coaches + "명 몫") +
+        " · " + (q.source === "admin" ? "사진으로 받음" : "링크") + " · " + (q.has_pin ? "번호 있음" : "코치가 아직 안 가져감") + "</small></div>" +
+        '<span class="badge ' + esc(q.status) + '">' + esc(RQ_LABEL[q.status] || q.status) + "</span></div>" +
+      '<div style="margin-top:8px">' + q.items.map(function (it, i) {
+        var st = it.state || "new";
+        return '<div class="ai"><div class="th">' + imgTag(it.image, "") + '</div><div class="bd"><b>' + esc(it.name) + "</b><small>" + esc(it.color) + " · " + esc(it.size) + " · " + esc(won(it.price)) +
+          (it.base_price > it.price ? " (정가 " + esc(won(it.base_price)) + ")" : "") + '</small></div>' +
+          '<button type="button" class="' + esc(st) + '" data-st="' + i + '" data-cur="' + esc(st) + '">' + esc(ST_LABEL[st] || st) + "</button></div>";
+      }).join("") + "</div>" +
+      '<div class="req-f"><span>합계 <b class="num">' + esc(won(basisSum)) + "</b>" + (q.coaches > 0 ? " · 지원 " + esc(won(q.budget)) : "") + "</span>" +
+        (q.over > 0 ? '<span class="w">차액 ' + esc(won(q.over)) + "</span>" : q.coaches > 0 ? "<span>남은 " + esc(won(Math.max(q.budget - basisSum, 0))) + "</span>" : "") + "</div>" +
+      (q.memo ? '<p class="memo">메모 · ' + esc(q.memo) + "</p>" : "") +
+      '<div class="btns"><button type="button" data-edit="1">' + (open ? "닫기" : "고치기") + "</button>" +
+        (q.status === "carted" ? '<button type="button" data-status="ordered">주문 끝</button>' : "") + "</div>" +
+      (open ?
+        '<div class="edit">' +
+          '<div class="two"><div class="field"><label>이름</label><input data-f="name" maxlength="40" value="' + esc(q.name) + '"></div>' +
+          '<div class="field"><label>몇 명 몫</label><select data-f="coaches">' + [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) {
+            return '<option value="' + n + '"' + (n === q.coaches ? " selected" : "") + ">" + (n === 0 ? "묶음(계산 안 함)" : n + "명") + "</option>";
+          }).join("") + "</select></div></div>" +
+          '<div class="two"><div class="field"><label>상태</label><select data-f="status">' + ["submitted", "carted", "ordered", "canceled"].map(function (s) {
+            return '<option value="' + s + '"' + (s === q.status ? " selected" : "") + ">" + RQ_LABEL[s] + "</option>";
+          }).join("") + '</select></div><div class="field"><label>메모</label><input data-f="memo" maxlength="300" value="' + esc(q.memo || "") + '" placeholder="주문번호 등"></div></div>' +
+          '<div class="btns"><button type="button" class="dark" data-save="1">저장</button>' +
+            (q.has_pin ? '<button type="button" data-reset="1">번호 지우기</button>' : "") + "</div>" +
+        "</div>" : "") +
+    "</div>";
+  }
+  function upd(id, args) {
+    args.p_id = id;
+    return rpc("boxraw_admin_update", args, true).then(function (res) {
+      if (!res || !res.ok) { toast(res && res.code === "DUPLICATE_NAME" ? "같은 지점에 같은 이름이 있어요" : "바꾸지 못했어요"); return; }
+      var list = A.data.requests;
+      for (var i = 0; i < list.length; i += 1) if (list[i].id === id) list[i] = res.request;
+      if (res.request.status === "canceled") A.data.requests = list.filter(function (q) { return q.id !== id; });
+      return loadAdmin();
+    }).catch(function () { toast("바꾸지 못했어요. 새로고침해 주세요."); });
+  }
+  $("adm-list").addEventListener("click", function (e) {
+    var t = e.target.closest("button"); if (!t) return;
+    var card = t.closest("[data-req]"); if (!card) return;
+    var id = card.getAttribute("data-req");
+    if (t.hasAttribute("data-st")) {
+      var next = ST_NEXT[t.getAttribute("data-cur")] || "carted";
+      t.disabled = true;
+      upd(id, { p_states: [{ i: Number(t.getAttribute("data-st")), state: next }] });
+      return;
+    }
+    if (t.hasAttribute("data-edit")) { A.open[id] = !A.open[id]; paintAdmin(); return; }
+    if (t.hasAttribute("data-status")) {
+      if (!t.hasAttribute("data-sure")) { t.setAttribute("data-sure", "1"); t.textContent = "한 번 더 누르면 주문 끝"; return; }
+      upd(id, { p_status: t.getAttribute("data-status") }); return;
+    }
+    if (t.hasAttribute("data-save")) {
+      var f = function (k) { return card.querySelector('[data-f="' + k + '"]').value; };
+      var q = A.data.requests.filter(function (x) { return x.id === id; })[0] || {};
+      var args = { p_memo: f("memo") };
+      if (f("name").trim() && f("name").trim() !== q.name) args.p_name = f("name");
+      if (Number(f("coaches")) !== q.coaches) args.p_coaches = Number(f("coaches"));
+      if (f("status") !== q.status) args.p_status = f("status");
+      A.open[id] = false;
+      upd(id, args).then(function () { toast("저장했어요"); });
+      return;
+    }
+    if (t.hasAttribute("data-reset")) {
+      if (!t.hasAttribute("data-sure")) { t.setAttribute("data-sure", "1"); t.textContent = "한 번 더 누르면 지워요"; return; }
+      rpc("boxraw_admin_reset_pin", { p_id: id }, true).then(function (res) {
+        toast(res && res.ok ? "번호를 지웠어요. 코치님이 링크에서 다시 가져가면 돼요." : "지우지 못했어요");
+        loadAdmin();
+      }).catch(function () { toast("지우지 못했어요"); });
+    }
+  });
+  function noticeText() {
+    var r = A.data ? A.data.round : S.round;
+    var amt = r ? manwon(r.per_coach) : "20만 원";
+    return "[153 × 복스로우 코치 지원]\n코치님 한 분에 " + amt + "어치 복스로우 옷을 지원해요.\n아래 링크에서 고르고 보내 주세요. 장바구니 담기와 주문은 대표님이 한 번에 해요.\n" +
+      amt + "을 넘기면 넘은 금액만 입금하면 돼요.\n" + LINK + "\n※ 복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요. 재고가 묶여요.";
+  }
+  $("adm-copy-link").addEventListener("click", function () { copyText(LINK, "코치 링크를 복사했어요"); });
+  $("adm-copy-notice").addEventListener("click", function () { copyText(noticeText(), "공지 문구를 복사했어요. 단톡방에 붙여 넣으면 돼요."); });
+  $("adm-copy-new").addEventListener("click", function () {
+    var lines = [];
+    (A.data && A.data.requests || []).forEach(function (q) {
+      q.items.forEach(function (it) {
+        if ((it.state || "new") === "new") lines.push(shortBranch(q.branch) + " · " + q.name + " · " + it.name + " · " + it.color + " · " + it.size + " · " + it.code);
+      });
+    });
+    if (!lines.length) { toast("새로 담을 상품이 없어요"); return; }
+    copyText("복스로우 담아줘\n" + lines.join("\n"), "담을 상품 " + lines.length + "개를 복사했어요");
+  });
+  $("adm-reload").addEventListener("click", function () { loadAdmin(); });
+  $("s-save").addEventListener("click", function () {
+    var patch = {
+      title: $("s-title").value.trim(),
+      per_coach: Number(digits($("s-per").value)),
+      total_cap: Number(digits($("s-cap").value)),
+      price_basis: $("s-basis").value,
+      is_open: $("s-open").value === "true",
+      note: $("s-note").value.trim(),
+      closes_at: $("s-close").value ? new Date($("s-close").value).toISOString() : ""
+    };
+    var m = $("s-msg"); m.hidden = false; m.className = "msg info"; m.textContent = "저장하는 중이에요.";
+    rpc("boxraw_admin_round", { p_round: A.data.round.slug, p_patch: patch }, true).then(function (res) {
+      if (!res || !res.ok) { m.className = "msg err"; m.textContent = res && res.code === "FORBIDDEN" ? "대표님 · 관리자만 바꿀 수 있어요." : "값을 확인해 주세요."; return; }
+      m.className = "msg ok"; m.textContent = "저장했어요. 코치 페이지에 바로 반영돼요.";
+      loadAdmin();
+    }).catch(function () { m.className = "msg err"; m.textContent = "저장하지 못했어요."; });
+  });
+
+  if (IS_ADMIN) { $("coach").hidden = true; startAdmin(); } else { startCoach(); }
+})();
+</script>
+</body>
+</html>
