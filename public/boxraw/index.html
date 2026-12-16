@@ -413,6 +413,8 @@ details.set[open]{padding-bottom:14px}
   var FN = SB_URL + "/functions/v1/boxraw-shop";
   var IMG = "https://mon.kr.boxraw.com/catalog/product/";
   var SITE = "https://kr.boxraw.com/product/";
+  // 공식몰로 가는 주소에는 앰버서더 전용 링크의 추적 값을 단다(src/data/boxraw.ts BOXRAW_UTM · 문서 60 · 11/26 대표님)
+  var UTM = "utm_source=inst&utm_medium=153boxing";
   var LINK = "https://myboxer153.com/boxraw";
   var ME_KEY = "153boxraw:me";
   var MAX_ITEMS = 15;
@@ -763,7 +765,7 @@ details.set[open]{padding-bottom:14px}
       '<p class="stock" id="pd-stock">' + esc(stockMsg || "") + "</p>" +
       '<button type="button" class="btn" id="pd-add"' + (!PD.size || full || locked() || !roundOpen() ? " disabled" : "") + ">" +
         (locked() ? "주문이 끝난 목록이에요" : !roundOpen() ? "받는 기간이 아니에요" : full ? "한 번에 " + MAX_ITEMS + "개까지예요" : PD.size ? "내 목록에 담기 · " + esc(PD.size) : "사이즈를 골라 주세요") + "</button>" +
-      '<a class="small-link" href="' + SITE + esc(r.c) + '" target="_blank" rel="noopener">사이즈표 · 사진 더 보기 (복스로우) ↗</a>';
+      '<a class="small-link" href="' + SITE + esc(r.c) + "?" + UTM + '" target="_blank" rel="noopener">사이즈표 · 사진 더 보기 (복스로우) ↗</a>';
     $("pd").innerHTML = html;
   }
   var stockSeq = 0;
