@@ -140,14 +140,17 @@ export function representative(sizes: SizeRow[]): { p: number; bp: number } {
   return { p: best, bp };
 }
 
-/** 코치 페이지로 내보내는 사이즈 — 재고 수는 빼고 품절 · 얼마 안 남음(2개 이하)만. 값이 색상 줄과 다른 사이즈만 p · bp 를 붙인다 */
-export function publicSizes(sizes: SizeRow[] | unknown, price?: number, basePrice?: number): { s: string; ok: boolean; low: boolean; p?: number; bp?: number }[] {
+/** 코치 페이지로 내보내는 사이즈 — 품절 · 얼마 안 남음(2개 이하) · 남은 수량 q(살 수 있는 사이즈만 · 12/16 23:31 대표님 「수량이 얼마나남았는지 숫자로」).
+ *  값이 색상 줄과 다른 사이즈만 p · bp 를 붙인다 */
+export function publicSizes(sizes: SizeRow[] | unknown, price?: number, basePrice?: number): { s: string; ok: boolean; low: boolean; q?: number; p?: number; bp?: number }[] {
   return (Array.isArray(sizes) ? sizes : []).map((x: any) => {
-    const o: { s: string; ok: boolean; low: boolean; p?: number; bp?: number } = {
+    const o: { s: string; ok: boolean; low: boolean; q?: number; p?: number; bp?: number } = {
       s: String(x?.s ?? ""),
       ok: !!x?.ok,
       low: !!x?.ok && Number(x?.q ?? 99) <= 2,
     };
+    const q = Number(x?.q);
+    if (o.ok && Number.isInteger(q) && q >= 0 && q < 1_000_000) o.q = q;
     const sp = Number(x?.p);
     const sbp = Number(x?.bp);
     if (Number.isFinite(sp) && price !== undefined && sp !== price) o.p = sp;

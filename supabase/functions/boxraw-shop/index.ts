@@ -1,7 +1,7 @@
 // 153 × 복스로우(BOXRAW) 코치 제품 지원 — 복스로우 한국 사이트(kr.boxraw.com) 상품 · 재고 (2026-12-16 · 작업판 myboxer:boxraw · 문서 92)
 //   GET  ?a=stock&code=1ea59v86e  그 상품(색상)의 사이즈별 재고 — 코치 주문 페이지(public/boxraw)가 상품을 열 때 부른다.
 //                                 3분 안에 본 상품은 DB 값 그대로 · 사이트를 1분에 120번 넘게 부르면 잠깐 DB 값으로.
-//                                 로그인 없음 · 재고 수는 내보내지 않고 품절 · 얼마 안 남음(2개 이하)만.
+//                                 로그인 없음 · 품절 · 얼마 안 남음(2개 이하) · 남은 수량(살 수 있는 사이즈 · 12/16 23:31부터).
 //   POST {"a":"sync"}             사이트맵 상품을 6시간 넘게 안 본 것부터 30개씩 새로 받기 · 남으면 스스로 이어 부름(최대 20번 · 받은 쪽은 바로 202).
 //                                 x-auto-key = internal_sync_config.auto_sync_key — 크론 boxraw-shop-sync(매일 05:43 KST) · 클로드가 SQL 로 부름.
 //   verify_jwt = false. DB 쓰기는 이 함수의 service role 만(boxraw_products · boxraw_meta).

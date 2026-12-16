@@ -214,6 +214,22 @@ a{color:inherit}
 .sum div span{color:var(--ink2)}
 .sum div b{font-weight:900}
 .sum .total{margin-top:4px;padding-top:8px;border-top:1px solid var(--line);font-size:17px}
+/* 넘은 금액 이체 안내(계좌는 서버가 맞는 지점 링크에만 준다) · 내 목록 도구 · 남은 수량 (12/16 23:31) */
+.paybox{margin-top:12px;padding:14px;border-radius:14px;background:var(--warnSoft);color:#6E3410}
+.paybox b{display:block;font-size:16px;font-weight:900;color:var(--warn)}
+.paybox .acc{margin:6px 0 0;font-size:16px;font-weight:800;color:var(--ink);word-break:break-all}
+.paybox button{margin-top:10px;height:40px;padding:0 14px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-size:14px;font-weight:900}
+.lst-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.lst-tools button{height:44px;padding:0 15px;border:1px solid var(--line2);border-radius:12px;background:#fff;font-size:15px;font-weight:900}
+.lst-tools button.add{background:var(--ink);color:#fff;border-color:var(--ink)}
+.lst-tools button.sold{border-color:#E8B48F;color:var(--warn)}
+.it .left{margin-left:6px;font-weight:700;color:var(--ink3)}
+.it .left.low{color:var(--warn);font-weight:900}
+.opt{height:auto;min-height:44px;padding:4px 13px}
+.opt[aria-pressed="true"]{padding:3px 12px}
+.opt small.q{color:var(--ink3)}
+.opt small.q.low{color:var(--warn);font-weight:900}
+.ready button small.bud{margin-top:2px;color:#6A5321;font-weight:800}
 .sum .over b{color:var(--warn)}
 .sum .left b{color:var(--mint)}
 .field{margin-top:14px}
@@ -331,8 +347,8 @@ details.set[open]{padding-bottom:14px}
     </section>
 
     <section class="ready" id="ready" hidden>
-      <h3>사진으로 보낸 목록이 여기 있어요</h3>
-      <p>대표님이 장바구니 사진을 보고 미리 넣어 뒀어요. 내 목록을 눌러 이름과 번호를 넣으면 이어서 고칠 수 있어요.</p>
+      <h3 id="ready-title">사진으로 보낸 목록이 여기 있어요</h3>
+      <p id="ready-text">대표님이 장바구니 사진을 보고 미리 넣어 뒀어요. 내 목록을 눌러 이름과 번호를 넣으면 이어서 고칠 수 있어요.</p>
       <div class="list" id="ready-list"></div>
     </section>
 
@@ -403,7 +419,8 @@ details.set[open]{padding-bottom:14px}
           <div class="field"><label for="s-basis">금액 기준</label>
             <select id="s-basis"><option value="sale">할인가(장바구니 값)</option><option value="base">정가</option></select></div>
           <div class="field"><label for="s-close">마감 <small>(비우면 마감 없음)</small></label><input id="s-close" type="datetime-local"></div>
-          <div class="field"><label for="s-note">안내 글 <small>(차액 입금 계좌 등 · 코치 페이지 위에 보여요)</small></label><textarea id="s-note" maxlength="300"></textarea></div>
+          <div class="field"><label for="s-pay">차액 이체 계좌 <small>(넘은 금액을 받을 계좌 · 지원 금액을 넘긴 분의 목록에 「계좌번호 복사」와 함께 보여요 · 지점 전용 링크로 연 분께만)</small></label><input id="s-pay" maxlength="80" placeholder="예: 은행 이름 계좌번호 예금주"></div>
+          <div class="field"><label for="s-note">안내 글 <small>(코치 페이지 위에 보여요)</small></label><textarea id="s-note" maxlength="300"></textarea></div>
           <div class="field"><label for="s-open">받기</label>
             <select id="s-open"><option value="true">받는 중</option><option value="false">닫음</option></select></div>
           <button type="button" class="btn" id="s-save">저장</button>
@@ -459,7 +476,7 @@ details.set[open]{padding-bottom:14px}
   var LINK_STORE = "153boxraw:link";
   var URL_KEY = (function () { try { return (new URLSearchParams(location.search).get("b") || "").trim().toLowerCase(); } catch (e) { return ""; } })();
   var LINK_KEY = "";
-  var MAX_ITEMS = 15;
+  var MAX_ITEMS = 40; // 서버 boxraw_submit 과 같게(12/16 23:46 · 관장님 지점 묶음)
   var PAGE = 40;
   var IS_ADMIN = /[?&]admin=1(?:&|$)/.test(location.search);
   var FROM_APP = /[?&]from=app(?:&|$)/.test(location.search);
@@ -598,7 +615,20 @@ details.set[open]{padding-bottom:14px}
   function itemAmount(it) { return basis() === "base" ? (it.bp || it.price) : it.price; }
   function perCoach() { return S.round ? Number(S.round.per_coach) || 0 : 200000; }
   function coaches() { return S.req ? Number(S.req.coaches) : 1; }
-  function budget() { return perCoach() * Math.max(coaches(), 0); }
+  // 목록 하나의 지원 금액(현황판 「지원 금액」 · 관장님 지점 묶음 = 역삼점 85만 원) — 있으면 1인 × 몇 명 대신
+  function fixedBudget() { return S.req && S.req.fixed_budget != null ? Number(S.req.fixed_budget) : null; }
+  function hasBudget() { return fixedBudget() != null || coaches() > 0; }
+  function budget() { var f = fixedBudget(); return f != null ? f : perCoach() * Math.max(coaches(), 0); }
+  function isBundle(x) { return !!x && (x.fixed_budget != null || Number(x.coaches) === 0); }
+  // 남은 수량 — 복스로우 사이트 수량(매일 새벽 · 제품 창을 열면 다시 확인)
+  function sizeInfo(code, size) { var r = S.byCode[code]; return r ? (r.s || []).filter(function (z) { return z.s === size; })[0] || null : null; }
+  function payDigits(acc) { var m = String(acc || "").match(/[0-9][0-9 -]{6,}[0-9]/); return m ? m[0].replace(/\s+/g, "") : String(acc || ""); }
+  function payBoxHtml(over) {
+    if (!S.payAccount) return '<p class="msg info">' + esc(S.round && S.round.note ? S.round.note : "넘은 금액 이체 방법은 대표님이 따로 알려 드려요.") + "</p>";
+    return '<div class="paybox"><b>넘은 금액 ' + esc(won(over)) + "만 이체해 주세요</b>" +
+      '<p class="acc">' + esc(S.payAccount) + "</p>" +
+      '<button type="button" data-copy-acc="1">계좌번호 복사</button></div>';
+  }
   function liveItems() { return S.picks.filter(function (x) { return x.state !== "soldout"; }); }
   function pickSum() { return liveItems().reduce(function (a, x) { return a + itemAmount(x); }, 0); }
   function roundOpen() { return !!(S.round && S.round.is_open); }
@@ -654,7 +684,7 @@ details.set[open]{padding-bottom:14px}
     var g = [["all", "전체"], ["Men", "남성"], ["Women", "여성"], ["Equipment", "용품"]];
     var left = budget() - pickSum();
     var html = chipsHtml(g, S.f.g, "g");
-    if (S.picks.length && left > 0 && coaches() > 0) {
+    if (S.picks.length && left > 0 && hasBudget()) {
       html += '<button type="button" class="chip fit" data-fit="1" aria-pressed="' + S.f.fit + '">남은 ' + esc(won(left)) + " 안에서</button>";
     } else if (S.f.fit) { S.f.fit = false; }
     $("chips-g").innerHTML = html;
@@ -724,7 +754,7 @@ details.set[open]{padding-bottom:14px}
     $("bar-cnt").textContent = "내 목록 " + n + "개" + (S.dirty ? " · 아직 안 보냄" : S.req ? " · 보냄" : "");
     $("bar-sum").textContent = won(sum);
     var gauge = $("bar-gauge"), msg = $("bar-msg");
-    if (coaches() === 0) {
+    if (!hasBudget()) {
       gauge.className = "gauge"; gauge.firstChild.style.width = "100%";
       msg.className = "bar-msg"; msg.textContent = "여러 분 몫을 묶은 목록이라 1인 금액 계산은 하지 않아요";
     } else {
@@ -732,7 +762,7 @@ details.set[open]{padding-bottom:14px}
       gauge.className = "gauge" + (sum > b ? " over" : "");
       gauge.firstChild.style.width = pct + "%";
       if (!n) { msg.className = "bar-msg"; msg.textContent = manwon(b) + "까지 골라 주세요"; }
-      else if (sum > b) { msg.className = "bar-msg over"; msg.textContent = won(sum - b) + " 넘었어요 · 넘은 만큼만 입금"; }
+      else if (sum > b) { msg.className = "bar-msg over"; msg.textContent = won(sum - b) + " 넘었어요 · 넘은 만큼만 이체"; }
       else if (sum === b) { msg.className = "bar-msg ok"; msg.textContent = "딱 맞아요"; }
       else { msg.className = "bar-msg"; msg.textContent = won(b - sum) + " 더 고를 수 있어요"; }
     }
@@ -758,6 +788,10 @@ details.set[open]{padding-bottom:14px}
     $("ready").hidden = !list.length || !roundOpen() || !S.branch;
     // 품절이 있는 목록(다시 골라야 하는 분) 먼저 · 나머지는 「더 보기」
     list = list.slice().sort(function (a, c) { return (soldN(c) > 0) - (soldN(a) > 0); });
+    var onlyBundle = list.length > 0 && list.every(isBundle);
+    $("ready-title").textContent = onlyBundle ? "관장님이 관리하는 지점 묶음이에요" : "사진으로 보낸 목록이 여기 있어요";
+    $("ready-text").textContent = onlyBundle ? "관장님이 눌러 이름과 휴대폰 뒤 4자리를 넣으면 장바구니처럼 고칠 수 있어요. 품절은 빼고, 옷을 더 담고, 금액은 저절로 계산돼요."
+      : "대표님이 장바구니 사진을 보고 미리 넣어 뒀어요. 내 목록을 눌러 이름과 번호를 넣으면 이어서 고칠 수 있어요.";
     var need = list.filter(function (x) { return soldN(x) > 0; }).length;
     var cut = readyAll ? list.length : Math.max(need, 3);
     var rest = list.length - cut;
@@ -767,7 +801,8 @@ details.set[open]{padding-bottom:14px}
       return '<button type="button" data-ready="' + esc(x.id) + '">' + imgTag(first.image, "") +
         "<span><b>" + esc(shortBranch(x.branch)) + " · " + esc(x.name) + "</b>" +
         "<small>" + esc(first.name || "") + (x.items.length > 1 ? " 외 " + (x.items.length - 1) + "개" : "") + "</small>" +
-        (sold ? "<em>품절 " + sold + "개 · 다시 골라 주세요</em>" : "") + "</span>" +
+        (isBundle(x) ? '<small class="bud">관장님이 관리하는 지점 묶음' + (x.fixed_budget != null ? " · 지원 " + esc(manwon(x.fixed_budget)) : "") + "</small>" : "") +
+        (sold ? "<em>품절 " + sold + "개 · " + (isBundle(x) ? "빼고 다시 골라요" : "다시 골라 주세요") + "</em>" : "") + "</span>" +
         '<span class="go">›</span></button>';
     }).join("") + (rest > 0 ? '<button type="button" id="ready-more" style="justify-content:center;font-weight:800">다른 목록 ' + rest + "개 더 보기</button>" : "");
   }
@@ -802,11 +837,12 @@ details.set[open]{padding-bottom:14px}
         return '<button type="button" class="opt copt' + (anyOk(c) ? "" : " out") + '" data-color="' + esc(c.c) + '" aria-pressed="' + (c.c === r.c) + '">' +
           imgTag(c.i, "") + "<span>" + esc(c.co) + "</span></button>";
       }).join("") + "</div>" +
-      '<div class="lbl">사이즈 <small>줄 그은 건 품절 · 주황 점은 얼마 안 남음</small></div>' +
+      '<div class="lbl">사이즈 <small>숫자는 남은 개수 · 줄 그은 건 품절</small></div>' +
       '<div class="opts">' + sizes.map(function (z) {
         var diff = z.p != null && z.p !== r.p;
         return '<button type="button" class="opt" data-size="' + esc(z.s) + '" aria-pressed="' + (z.s === PD.size) + '"' + (z.ok ? "" : " disabled") + ">" +
-          esc(z.s) + (diff ? "<small>" + esc(won(z.p)) + "</small>" : "") + (z.ok && z.low ? '<i class="dot" aria-label="얼마 안 남음"></i>' : "") + "</button>";
+          esc(z.s) + (diff ? "<small>" + esc(won(z.p)) + "</small>" : "") +
+          (z.ok && z.q != null ? '<small class="q' + (z.q <= 2 ? " low" : "") + '">' + z.q + "개</small>" : z.ok && z.low ? '<i class="dot" aria-label="얼마 안 남음"></i>' : "") + "</button>";
       }).join("") + "</div>" +
       '<p class="stock" id="pd-stock">' + esc(stockMsg || "") + "</p>" +
       '<button type="button" class="btn" id="pd-add"' + (!PD.size || full || locked() || !roundOpen() ? " disabled" : "") + ">" +
@@ -843,7 +879,7 @@ details.set[open]{padding-bottom:14px}
     saveDraft();
     closeSheet();
     var left = budget() - pickSum();
-    toast("담았어요 · " + (coaches() === 0 ? "합계 " + won(pickSum()) : left >= 0 ? won(left) + " 남았어요" : won(-left) + " 넘었어요"));
+    toast("담았어요 · " + (!hasBudget() ? "합계 " + won(pickSum()) : left >= 0 ? won(left) + " 남았어요" : won(-left) + " 넘었어요"));
   }
 
   // ── 내 목록 창 ──
@@ -869,23 +905,29 @@ details.set[open]{padding-bottom:14px}
       html += '<p class="msg info">아직 고른 옷이 없어요. 제품을 눌러 사이즈를 고르고 담아 주세요.</p>';
     } else {
       html += '<div class="items">' + S.picks.map(function (it, i) {
+        var z = it.state === "soldout" ? null : sizeInfo(it.code, it.size);
+        var left = z && z.ok && z.q != null ? '<span class="left' + (z.q <= 2 ? " low" : "") + '">남은 ' + z.q + "개</span>"
+          : z && !z.ok && it.state !== "carted" ? '<span class="left low">지금 품절</span>' : "";
         return '<div class="it' + (it.state === "soldout" ? " sold" : "") + '"><div class="th">' + imgTag(it.image, "") + "</div>" +
-          '<div class="bd"><b>' + esc(it.name) + "</b><small>" + esc(it.color) + " · " + esc(it.size) + "</small>" +
+          '<div class="bd"><b>' + esc(it.name) + "</b><small>" + esc(it.color) + " · " + esc(it.size) + left + "</small>" +
           '<div class="p num">' + esc(won(itemAmount(it))) + "</div>" + stTag(it) + "</div>" +
           (ro ? "" : '<button type="button" class="rm" data-rm="' + i + '">빼기</button>') + "</div>";
       }).join("") + "</div>";
+      var soldCnt = S.picks.filter(function (x) { return x.state === "soldout"; }).length;
+      if (!ro && roundOpen()) {
+        html += '<div class="lst-tools">' + (soldCnt ? '<button type="button" class="sold" data-rm-sold="1">품절 ' + soldCnt + "개 한 번에 빼기</button>" : "") +
+          '<button type="button" class="add" data-add-more="1">+ 옷 더 담기</button></div>';
+      }
       html += '<div class="sum"><div><span>합계 (' + liveItems().length + '개' + (basis() === "base" ? " · 정가" : "") + ')</span><b class="num">' + esc(won(sum)) + "</b></div>";
-      if (coaches() > 0) {
-        html += "<div><span>지원" + (coaches() > 1 ? " (" + coaches() + "명 몫)" : "") + '</span><b class="num">' + esc(won(b)) + "</b></div>";
-        html += sum > b ? '<div class="total over"><span>입금할 차액</span><b class="num">' + esc(won(sum - b)) + "</b></div>"
+      if (hasBudget()) {
+        html += "<div><span>지원" + (fixedBudget() != null ? " (지점 묶음)" : coaches() > 1 ? " (" + coaches() + "명 몫)" : "") + '</span><b class="num">' + esc(won(b)) + "</b></div>";
+        html += sum > b ? '<div class="total over"><span>이체할 차액</span><b class="num">' + esc(won(sum - b)) + "</b></div>"
           : '<div class="total left"><span>남은 금액</span><b class="num">' + esc(won(b - sum)) + "</b></div>";
       } else {
         html += '<div class="total"><span>여러 분 묶음 목록</span><b>1인 계산 없음</b></div>';
       }
       html += "</div>";
-      if (sum > b && coaches() > 0) {
-        html += '<p class="msg info">' + esc(S.round && S.round.note ? S.round.note : "넘은 금액 입금 방법은 대표님이 따로 알려 드려요.") + "</p>";
-      }
+      if (sum > b && hasBudget()) html += payBoxHtml(sum - b);
     }
     if (!S.branch) {
       html += '<p class="msg info">보내기와 내 목록은 지점 전용 링크에서만 돼요. 지점장님(대표님)이 보내 준 링크로 열어 주세요. 여기서 고른 목록은 이 휴대폰에 남아 있어요.</p>';
@@ -950,7 +992,7 @@ details.set[open]{padding-bottom:14px}
         applyReq(res.request);
         renderAll();
         var over = res.request.over;
-        openList({ ok: 1, text: "보냈어요. " + (over ? "차액 " + won(over) + "은 입금 안내를 따라 주세요. " : "") + "대표님이 복스로우 장바구니에 담으면 여기서 「담김」으로 바뀌어요." });
+        openList({ ok: 1, text: "보냈어요. " + (over ? "넘은 금액 " + won(over) + "은 아래 계좌로 이체해 주세요. " : "") + "대표님이 복스로우 장바구니에 담으면 여기서 「담김」으로 바뀌어요." });
         return;
       }
       if (res && res.code === "CLAIMABLE") { return claimThenMerge(res.id, me); }
@@ -981,17 +1023,22 @@ details.set[open]{padding-bottom:14px}
     var x = (S.ready || []).filter(function (r) { return r.id === id; })[0];
     if (!x) return;
     var me = S.me || {};
-    var html = "<h3>" + esc(shortBranch(x.branch) + " · " + x.name) + '</h3><p class="sub">대표님이 사진을 보고 넣어 둔 목록이에요. 내 목록이 맞으면 이름과 번호를 넣고 가져가 주세요.</p>' +
+    var bundle = isBundle(x), fb = x.fixed_budget != null ? Number(x.fixed_budget) : null, tot = Number(x.total) || 0;
+    var html = "<h3>" + esc(shortBranch(x.branch) + " · " + x.name) + '</h3><p class="sub">' +
+      (bundle ? "관장님이 관리하는 지점 묶음이에요. 관장님 이름과 휴대폰 뒤 4자리를 넣고 열면 장바구니처럼 품절은 빼고, 옷을 더 담고, 금액도 저절로 계산돼요."
+              : "대표님이 사진을 보고 넣어 둔 목록이에요. 내 목록이 맞으면 이름과 번호를 넣고 가져가 주세요.") + "</p>" +
+      (fb != null ? '<div class="sum"><div><span>지원 (지점 묶음)</span><b class="num">' + esc(won(fb)) + '</b></div><div><span>지금 합계</span><b class="num">' + esc(won(tot)) + "</b></div>" +
+        (tot > fb ? '<div class="total over"><span>이체할 차액</span><b class="num">' + esc(won(tot - fb)) + "</b></div>"
+                  : '<div class="total left"><span>남은 금액</span><b class="num">' + esc(won(fb - tot)) + "</b></div>") + "</div>" : "") +
       '<div class="items">' + x.items.map(function (it) {
         return '<div class="it' + (it.state === "soldout" ? " sold" : "") + '"><div class="th">' + imgTag(it.image, "") + "</div>" +
           '<div class="bd"><b>' + esc(it.name) + "</b><small>" + esc(it.color) + " · " + esc(it.size) + "</small>" +
           '<div class="p num">' + esc(won(it.price)) + "</div>" + stTag(it) + "</div></div>";
       }).join("") + "</div>" +
-      (x.coaches === 0 ? '<p class="msg info">여러 분 몫을 한 장바구니로 받은 목록이에요. 모아서 보낸 분이 가져가 주세요.</p>' : "") +
-      '<div class="field"><label for="c-name">내 이름</label><input id="c-name" maxlength="20" autocomplete="name" value="' + esc(me.branch === x.branch ? me.name || "" : "") + '" placeholder="예: 김성윤"></div>' +
+      '<div class="field"><label for="c-name">' + (bundle ? "관장님 이름" : "내 이름") + '</label><input id="c-name" maxlength="20" autocomplete="name" value="' + esc(me.branch === x.branch ? me.name || "" : "") + '" placeholder="예: 김성윤"></div>' +
       '<div class="field"><label for="c-pin">휴대폰 뒤 4자리 <small>· 다시 들어와 고칠 때 써요</small></label><input id="c-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000"></div>' +
       '<div id="c-msg"></div>' +
-      '<button type="button" class="btn" id="c-go" data-id="' + esc(x.id) + '">내 목록으로 가져오기</button>';
+      '<button type="button" class="btn" id="c-go" data-id="' + esc(x.id) + '" data-label="' + (bundle ? "관장님 목록으로 열기" : "내 목록으로 가져오기") + '">' + (bundle ? "관장님 목록으로 열기" : "내 목록으로 가져오기") + "</button>";
     openSheet(html);
   }
   function claim(id) {
@@ -1001,7 +1048,7 @@ details.set[open]{padding-bottom:14px}
     if (pin.length !== 4) return msg("휴대폰 뒤 4자리를 넣어 주세요.");
     $("c-go").disabled = true; $("c-go").textContent = "가져오는 중이에요";
     rpc("boxraw_claim", { p_round: S.round.slug, p_key: LINK_KEY, p_id: id, p_name: name, p_pin: pin }).then(function (res) {
-      if (!res || !res.ok) { $("c-go").disabled = false; $("c-go").textContent = "내 목록으로 가져오기"; return msg(ERR[res && res.code] || "가져오지 못했어요."); }
+      if (!res || !res.ok) { $("c-go").disabled = false; $("c-go").textContent = $("c-go").getAttribute("data-label"); return msg(ERR[res && res.code] || "가져오지 못했어요."); }
       var mine = S.req ? [] : S.picks.filter(function (x) { return !x.state; });
       setMe({ branch: res.request.branch, name: res.request.name, pin: pin });
       applyReq(res.request);
@@ -1010,8 +1057,9 @@ details.set[open]{padding-bottom:14px}
       S.ready = S.ready.filter(function (r) { return r.id !== id; });
       saveDraft(); renderAll();
       var sold = res.request.items.filter(function (x) { return x.state === "soldout"; }).length;
-      openList({ ok: 1, text: "가져왔어요." + (sold ? " 품절 " + sold + "개는 빼고, 다른 옷을 골라 다시 보내 주세요." : " 바꿀 게 없으면 그대로 두면 돼요.") });
-    }).catch(function () { $("c-go").disabled = false; $("c-go").textContent = "내 목록으로 가져오기"; msg("인터넷이 불안해요. 잠시 뒤 다시 눌러 주세요."); });
+      openList({ ok: 1, text: (isBundle(res.request) ? "관장님 목록으로 열었어요. 품절은 빼고 「+ 옷 더 담기」로 고른 뒤 다시 보내 주세요. 금액은 저절로 계산돼요." :
+        "가져왔어요." + (sold ? " 품절 " + sold + "개는 빼고, 다른 옷을 골라 다시 보내 주세요." : " 바꿀 게 없으면 그대로 두면 돼요.")) });
+    }).catch(function () { $("c-go").disabled = false; $("c-go").textContent = $("c-go").getAttribute("data-label"); msg("인터넷이 불안해요. 잠시 뒤 다시 눌러 주세요."); });
   }
 
   // ── 내 목록 불러오기 (다른 휴대폰 · 다시 들어올 때) ──
@@ -1068,6 +1116,21 @@ details.set[open]{padding-bottom:14px}
       S.picks.splice(i, 1); S.dirty = true; saveDraft(); renderAll(); openList(); return;
     }
     if (t.id === "send") { send(); return; }
+    if (t.hasAttribute("data-rm-sold")) {
+      S.picks = S.picks.filter(function (x) { return x.state !== "soldout"; }); S.dirty = true; saveDraft(); renderAll();
+      openList({ info: 1, text: "품절은 뺐어요. 「+ 옷 더 담기」로 다른 옷을 골라 다시 보내 주세요." });
+      return;
+    }
+    if (t.hasAttribute("data-add-more")) {
+      closeSheet();
+      setTimeout(function () {
+        var h = $("shop-title");
+        if (h) window.scrollTo({ top: h.getBoundingClientRect().top + window.pageYOffset - 64, behavior: "smooth" });
+      }, 80);
+      toast("제품을 눌러 사이즈를 고르고 담아 주세요");
+      return;
+    }
+    if (t.hasAttribute("data-copy-acc")) { copyText(payDigits(S.payAccount), "계좌번호를 복사했어요"); return; }
     if (t.hasAttribute("data-ready")) { openReady(t.getAttribute("data-ready")); return; }
     if (t.id === "ready-more") { readyAll = true; renderReady(); return; }
     if (t.id === "c-go") { claim(t.getAttribute("data-id")); return; }
@@ -1120,6 +1183,7 @@ details.set[open]{padding-bottom:14px}
       if (!info || !info.ok) { $("loading").textContent = "지금 받는 회차가 없어요."; return; }
       S.round = info.round; S.ready = info.ready || []; S.synced = info.synced_at;
       S.branch = info.branch || null; S.link = info.link || "none"; S.linkBranch = info.link_branch || null;
+      S.payAccount = info.pay_account || null;
       if (S.link === "ok") lsSet(LINK_STORE, LINK_KEY);
       else if (S.link === "bad" && !URL_KEY) { lsDel(LINK_STORE); LINK_KEY = ""; S.link = "none"; }
       paintRound();
@@ -1210,6 +1274,7 @@ details.set[open]{padding-bottom:14px}
     }
     btn.disabled = true;
     m.className = "msg info"; m.textContent = "여는 중이에요.";
+    var keepPay = A.data && A.data.round ? A.data.round.pay_account || "" : "";
     rpc("boxraw_admin_round_new", { p_title: title, p_per_coach: per, p_total_cap: cap, p_branches: branches, p_price_basis: $("n-basis").value }, true).then(function (res) {
       if (!res || !res.ok) {
         btn.disabled = false; btn.removeAttribute("data-sure"); btn.textContent = "새 회차 열기";
@@ -1220,7 +1285,8 @@ details.set[open]{padding-bottom:14px}
       $("adm-new").open = false;
       A.round = null; A.open = {};
       toast("새 회차를 열었어요. 지점 링크는 그대로예요");
-      return loadAdmin().then(loadRounds).then(function () {
+      var carry = keepPay ? rpc("boxraw_admin_round", { p_round: res.round.slug, p_patch: { pay_account: keepPay } }, true).catch(function () { return null; }) : Promise.resolve();
+      return carry.then(loadAdmin).then(loadRounds).then(function () {
         var lb = $("adm-links"); if (lb && !lb.hidden) lb.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }).catch(function () {
@@ -1286,7 +1352,7 @@ details.set[open]{padding-bottom:14px}
 
     var cl = r.closes_at ? new Date(r.closes_at) : null;
     $("s-title").value = r.title; $("s-per").value = r.per_coach; $("s-cap").value = r.total_cap; $("s-basis").value = r.price_basis;
-    $("s-note").value = r.note || ""; $("s-open").value = String(!!r.is_open);
+    $("s-note").value = r.note || ""; $("s-open").value = String(!!r.is_open); $("s-pay").value = r.pay_account || "";
     $("s-close").value = cl ? new Date(cl.getTime() - cl.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
     $("adm-set").hidden = !(d.scope && d.scope.all) || !isCurrentRound();
   }
@@ -1294,7 +1360,7 @@ details.set[open]{padding-bottom:14px}
     var open = !!A.open[q.id];
     var basisSum = aBasis(q);
     return '<div class="req" data-req="' + esc(q.id) + '">' +
-      '<div class="req-h"><div><b>' + esc(q.name) + "</b><small>" + esc(shortBranch(q.branch)) + " · " + (q.coaches === 0 ? "여러 분 묶음" : q.coaches + "명 몫") +
+      '<div class="req-h"><div><b>' + esc(q.name) + "</b><small>" + esc(shortBranch(q.branch)) + " · " + (q.fixed_budget != null ? "지점 묶음 · 지원 " + esc(manwon(q.fixed_budget)) : q.coaches === 0 ? "여러 분 묶음" : q.coaches + "명 몫") +
         " · " + (q.source === "admin" ? "사진으로 받음" : "링크") + " · " + (q.has_pin ? "번호 있음" : "코치가 아직 안 가져감") + "</small></div>" +
         '<span class="badge ' + esc(q.status) + '">' + esc(RQ_LABEL[q.status] || q.status) + "</span></div>" +
       '<div style="margin-top:8px">' + q.items.map(function (it, i) {
@@ -1303,8 +1369,8 @@ details.set[open]{padding-bottom:14px}
           (it.base_price > it.price ? " (정가 " + esc(won(it.base_price)) + ")" : "") + '</small></div>' +
           '<button type="button" class="' + esc(st) + '" data-st="' + i + '" data-cur="' + esc(st) + '">' + esc(ST_LABEL[st] || st) + "</button></div>";
       }).join("") + "</div>" +
-      '<div class="req-f"><span>합계 <b class="num">' + esc(won(basisSum)) + "</b>" + (q.coaches > 0 ? " · 지원 " + esc(won(q.budget)) : "") + "</span>" +
-        (q.over > 0 ? '<span class="w">차액 ' + esc(won(q.over)) + "</span>" : q.coaches > 0 ? "<span>남은 " + esc(won(Math.max(q.budget - basisSum, 0))) + "</span>" : "") + "</div>" +
+      '<div class="req-f"><span>합계 <b class="num">' + esc(won(basisSum)) + "</b>" + (q.fixed_budget != null || q.coaches > 0 ? " · 지원 " + esc(won(q.budget)) : "") + "</span>" +
+        (q.over > 0 ? '<span class="w">차액 ' + esc(won(q.over)) + "</span>" : q.fixed_budget != null || q.coaches > 0 ? "<span>남은 " + esc(won(Math.max(q.budget - basisSum, 0))) + "</span>" : "") + "</div>" +
       (q.memo ? '<p class="memo">메모 · ' + esc(q.memo) + "</p>" : "") +
       '<div class="btns"><button type="button" data-edit="1">' + (open ? "닫기" : "고치기") + "</button>" +
         (q.status === "carted" ? '<button type="button" data-status="ordered">주문 끝</button>' : "") + "</div>" +
@@ -1317,6 +1383,7 @@ details.set[open]{padding-bottom:14px}
           '<div class="two"><div class="field"><label>상태</label><select data-f="status">' + ["submitted", "carted", "ordered", "canceled"].map(function (s) {
             return '<option value="' + s + '"' + (s === q.status ? " selected" : "") + ">" + RQ_LABEL[s] + "</option>";
           }).join("") + '</select></div><div class="field"><label>메모</label><input data-f="memo" maxlength="300" value="' + esc(q.memo || "") + '" placeholder="주문번호 등"></div></div>' +
+          '<div class="field"><label>지원 금액(원) <small>· 관장님 지점 묶음 등 · 비우면 1인 × 몇 명</small></label><input data-f="budget" inputmode="numeric" value="' + (q.fixed_budget != null ? esc(q.fixed_budget) : "") + '" placeholder="예: 850000"></div>' +
           '<div class="btns"><button type="button" class="dark" data-save="1">저장</button>' +
             (q.has_pin ? '<button type="button" data-reset="1">번호 지우기</button>' : "") + "</div>" +
         "</div>" : "") +
@@ -1354,8 +1421,12 @@ details.set[open]{padding-bottom:14px}
       if (f("name").trim() && f("name").trim() !== q.name) args.p_name = f("name");
       if (Number(f("coaches")) !== q.coaches) args.p_coaches = Number(f("coaches"));
       if (f("status") !== q.status) args.p_status = f("status");
+      var bRaw = digits(f("budget")), bNew = bRaw ? Number(bRaw) : null, bOld = q.fixed_budget != null ? Number(q.fixed_budget) : null;
+      var pre = bNew !== bOld ? rpc("boxraw_admin_set_budget", { p_id: id, p_budget: bNew }, true).then(function (res) {
+        if (!res || !res.ok) toast("지원 금액을 바꾸지 못했어요");
+      }) : Promise.resolve();
       A.open[id] = false;
-      upd(id, args).then(function () { toast("저장했어요"); });
+      pre.then(function () { return upd(id, args); }).then(function () { toast("저장했어요"); }).catch(function () { toast("저장하지 못했어요. 새로고침해 주세요."); });
       return;
     }
     if (t.hasAttribute("data-reset")) {
@@ -1373,6 +1444,15 @@ details.set[open]{padding-bottom:14px}
     var r = A.data ? A.data.round : S.round;
     var amt = r ? manwon(r.per_coach) : "20만 원";
     var b = shortBranch(branch);
+    var bundle = ((A.data && A.data.requests) || []).filter(function (q) { return q.branch === branch && q.fixed_budget != null; })[0];
+    if (bundle) {
+      var bAmt = manwon(bundle.fixed_budget);
+      return "[153 × 복스로우 코치 지원 · " + b + "]\n" + b + "은 관장님이 지점 몫 " + bAmt + " 안에서 복스로우 옷을 골라 보내요.\n" +
+        (bundle.has_pin ? "관장님은 아래 링크에서 「내 목록 불러오기」로 지점 묶음을 열어 주세요.\n" : "관장님은 아래 링크 위쪽 노란 칸의 「지점 묶음」을 눌러 열어 주세요.\n") +
+        "장바구니처럼 품절은 빼고, 「+ 옷 더 담기」로 고르고, 다시 보내면 돼요. 금액은 저절로 계산돼요.\n" +
+        bAmt + "을 넘기면 넘은 금액만 이체하면 돼요. 계좌는 링크 안 「내 목록」에 나와요.\n" + linkUrl(key) + "\n\n" +
+        "※ " + b + " 전용 링크예요. 다른 지점에는 보내지 말아 주세요.\n※ 복스로우 사이트에서 직접 「주문하기」는 누르지 말아 주세요. 재고가 묶여요.";
+    }
     return "[153 × 복스로우 코치 지원 · " + b + "]\n코치님 한 분에 " + amt + "어치 복스로우 옷을 지원해요.\n아래 링크에서 고르고 보내 주세요. 장바구니 담기와 주문은 대표님이 한 번에 해요.\n" +
       amt + "을 넘기면 넘은 금액만 입금하면 돼요.\n" + linkUrl(key) + "\n\n" +
       (hasPhotoRows(branch) ? "장바구니 사진을 이미 보내 주신 분은 링크 위쪽 노란 칸에서 본인 목록을 눌러 가져가 주세요. 품절된 옷만 바꾸면 돼요.\n" : "") +
@@ -1412,6 +1492,7 @@ details.set[open]{padding-bottom:14px}
       price_basis: $("s-basis").value,
       is_open: $("s-open").value === "true",
       note: $("s-note").value.trim(),
+      pay_account: $("s-pay").value.trim(),
       closes_at: $("s-close").value ? new Date($("s-close").value).toISOString() : ""
     };
     var m = $("s-msg"); m.hidden = false; m.className = "msg info"; m.textContent = "저장하는 중이에요.";

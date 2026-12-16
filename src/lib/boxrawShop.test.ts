@@ -107,16 +107,18 @@ describe("복스로우 상품 페이지 읽기", () => {
     expect(baseOf("1f7c5v8a6")).toBe("1f7c5");
   });
 
-  it("코치에게는 재고 수 대신 품절 · 얼마 안 남음만", () => {
+  it("코치에게 품절 · 얼마 안 남음 · 남은 수량(살 수 있는 사이즈만 · 12/16 23:31)", () => {
     expect(publicSizes([{ s: "XS", q: 2, ok: true }, { s: "S", q: 13, ok: true }, { s: "M", q: 0, ok: false }])).toEqual([
-      { s: "XS", ok: true, low: true },
-      { s: "S", ok: true, low: false },
+      { s: "XS", ok: true, low: true, q: 2 },
+      { s: "S", ok: true, low: false, q: 13 },
       { s: "M", ok: false, low: false },
     ]);
     expect(publicSizes(null)).toEqual([]);
+    // 수량이 숫자가 아니면 q 없이
+    expect(publicSizes([{ s: "L", ok: true }])).toEqual([{ s: "L", ok: true, low: false }]);
     // 색상 줄과 값이 다른 사이즈만 p · bp
     expect(publicSizes([{ s: "L", q: 3, ok: true, p: 185000, bp: 185000 }, { s: "3XL", q: 0, ok: false, p: 169000, bp: 169000 }], 185000, 185000)).toEqual([
-      { s: "L", ok: true, low: false },
+      { s: "L", ok: true, low: false, q: 3 },
       { s: "3XL", ok: false, low: false, p: 169000, bp: 169000 },
     ]);
   });
