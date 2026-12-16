@@ -6,6 +6,8 @@
 //   횟수 제한 없음 · 한 번에 7~30일 · 관장 확인 후 승인 (2026-11-30 대표님 — 옛 부상·질병은 1~90일).
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { MILEAGE_KEY } from "@/hooks/useMileage";
 import { calcRefund, NORMAL_MONTHLY_DEFAULT } from "@/lib/refundPolicy";
 import { holdPolicy, type HoldTier, DOC_HOLD_MIN_DAYS, DOC_HOLD_MAX_DAYS, TRANSFER_FEE } from "@/data/gymPolicies";
 import { uploadHoldDoc, removeHoldDoc, HOLD_DOC_ACCEPT } from "@/lib/holdDocs";
@@ -75,6 +77,7 @@ const MembershipPage = () => {
   const navigate = useNavigate();
   const { profile, role, user, refreshProfile } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
+  const qc = useQueryClient();
   const memEnd = (profile as { membership_end?: string } | null)?.membership_end ?? null;
   const regDate = (profile as { gym_reg_date?: string } | null)?.gym_reg_date ?? null;
   const payment = (profile as { payment_total?: number } | null)?.payment_total ?? null;
@@ -132,10 +135,14 @@ const MembershipPage = () => {
       setPaidReturn(true); // 얼굴 출석 카드를 「결제 완료! 얼굴 출석도 등록할까요?」로
       refreshProfile?.();
       setSearchParams({}, { replace: true });
-      const t = setTimeout(() => refreshProfile?.(), 3000);
+      const t = setTimeout(() => {
+        refreshProfile?.();
+        // 결제에 쓴 마일리지가 수강권 탭 노란 줄 · 결제 창에 바로 맞게 (2026-12-16 검수)
+        void qc.invalidateQueries({ queryKey: MILEAGE_KEY });
+      }, 3000);
       return () => clearTimeout(t);
     }
-  }, [searchParams, setSearchParams, refreshProfile]);
+  }, [searchParams, setSearchParams, refreshProfile, qc]);
 
   // ── 약관 기반 계산 ──────────────────────────────
   // 승인된 홀딩은 만료일을 그만큼 늘렸으므로, 계약 개월·이용일수 계산에서 빼야 홀딩해도 구간·환불액이 바뀌지 않는다.

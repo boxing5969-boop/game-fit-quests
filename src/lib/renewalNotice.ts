@@ -14,7 +14,9 @@ export const RENEWAL_NOTICE_BEFORE_DAYS = 3;
 /** 운동 시간을 숫자로 말하는 최소 시간(분) — 이보다 적으면 숫자 없이 고마움만 */
 export const RENEWAL_NOTICE_MIN_MINUTES = 5 * 60;
 /** 창 띄우는 때 — 첫 확인 · 다른 창이 떠 있으면 기다리는 간격 · 횟수(최대 약 1분). 시험에서만 줄인다 */
-export const RENEWAL_POPUP_TIMING = { firstCheckMs: 2200, waitMs: 1500, waitTries: 40 };
+// 첫 확인은 환영 · 축하 편지가 뜰 틈(스플래시 끝 + 약 2.2초) 뒤에 — 편지가 먼저 뜨면 닫힐 때까지 기다린다.
+// 다른 창이 오래 떠 있어도 포기하지 않는다: waitTries 번은 waitMs 간격, 그 뒤로는 slowWaitMs 간격으로 화면을 떠날 때까지 (2026-12-16 검수)
+export const RENEWAL_POPUP_TIMING = { firstCheckMs: 5000, waitMs: 1500, waitTries: 40, slowWaitMs: 4000 };
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;

@@ -36,6 +36,7 @@ import PassStartPicker from "@/components/membership/PassStartPicker";
 import ExamPromoCard from "@/components/membership/ExamPromoCard";
 import { EXAM_GIFT_TEXT, isPromoProduct, manwon } from "@/lib/examPromo";
 import { clampMileageUse, maxMileageUse } from "@/lib/mileagePay";
+import { isStaffProfile } from "@/lib/staffDisplay";
 import { RENEWAL_NOTICE_BRANCH } from "@/lib/renewalNotice";
 import {
   MAX_RENTAL_MONTHS,
@@ -252,7 +253,7 @@ const MembershipProducts = () => {
     // 선릉역점 수강권 결제는 쓸 수 있는 마일리지 '최대'를 미리 넣어 둔다 — 회원은 「안 쓰기」로 뺄 수 있다
     //   (2026-12-15 대표님 「적용」 · 문서 91 · 금액 검사 · 차감은 그대로 서버 mileage_max_use · 결제 끝 트리거)
     setMileagePts(
-      p?.category === "membership" && branch === RENEWAL_NOTICE_BRANCH && !isStaff ? maxMileageUse(mileageBalance, p.price) : 0,
+      p?.category === "membership" && branch === RENEWAL_NOTICE_BRANCH && !isStaff && !isStaffProfile(profile) ? maxMileageUse(mileageBalance, p.price) : 0,
     );
     let r = rentals ?? NO_RENTALS;
     if (!rentals && p?.category === "membership") {

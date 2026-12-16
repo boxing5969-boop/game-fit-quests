@@ -455,7 +455,13 @@ const WelcomeLetter = () => {
   const templateLoading = needsTemplate && lettersQ.isLoading;
   useEffect(() => {
     if (!activeKey || templateLoading) return;
-    const t = window.setTimeout(() => {
+    let t = 0;
+    const tryOpen = () => {
+      // 만료 3일 전 안내 창(문서 91)이 떠 있으면 닫힐 때까지 기다린다 — 두 창이 겹쳐 쌓이지 않게 (2026-12-16 검수)
+      if (document.getElementById("renew-notice-heading")) {
+        t = window.setTimeout(tryOpen, 1500);
+        return;
+      }
       setOpen(true);
       // 첫 로그인 편지는 '보여 준 횟수'로 센다 — 닫는 방법과 상관없이 보여 주는 순간 1 늘리고, 이번 접속엔 다시 안 띄운다
       const uid = user?.id;
@@ -465,7 +471,8 @@ const WelcomeLetter = () => {
         lsSet(kind === "welcome" ? welcomeCountKey(uid) : coachCountKey(uid), String(shown + 1));
         ssSet(letterSessionKey(uid), "1");
       }
-    }, 1000);
+    };
+    t = window.setTimeout(tryOpen, 1000);
     return () => window.clearTimeout(t);
   }, [activeKey, templateLoading, user?.id]);
 

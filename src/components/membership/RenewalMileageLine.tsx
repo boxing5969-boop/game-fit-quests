@@ -6,6 +6,7 @@
  */
 import { Coins } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { useMyMileage } from "@/hooks/useMileage";
 import { useRenewalMinPrice } from "@/hooks/useRenewalMinPrice";
 import { kstToday } from "@/lib/attendanceCheer";
@@ -17,10 +18,12 @@ import { cn } from "@/lib/utils";
 
 const RenewalMileageLine = ({ className }: { className?: string }) => {
   const { user, role, profile } = useAuth();
+  const kidsOn = useKidsMode().on; // 키즈 화면에서는 안 보인다(수강권 · 결제는 보호자 몫)
   const branch = (profile?.branch_name as string | null | undefined) ?? null;
   const memEnd = (profile as { membership_end?: string | null } | null)?.membership_end ?? null;
   const on =
     !!user?.id &&
+    !kidsOn &&
     !isManagerRole(role) &&
     !isStaffProfile(profile) &&
     branch === RENEWAL_NOTICE_BRANCH &&
@@ -29,7 +32,8 @@ const RenewalMileageLine = ({ className }: { className?: string }) => {
   const minPrice = useRenewalMinPrice(branch, on);
 
   const balance = Math.max(0, Math.floor(mileage.data?.balance ?? 0));
-  if (!on || !mileage.data || balance < MILEAGE_UNIT) return null;
+  // 가장 싼 수강권 값을 읽는 동안은 그리지 않는다 — 「최대 …」가 잠깐 떴다 바뀌지 않게 (2026-12-16 검수)
+  if (!on || !mileage.data || balance < MILEAGE_UNIT || minPrice.isLoading) return null;
   const use = renewalMileageUse(balance, minPrice.data ?? null);
 
   return (
