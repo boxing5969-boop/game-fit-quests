@@ -187,7 +187,7 @@ export function xpItemLine(i: XpItem): string {
   const usual = numOrNull(i.info.usual);
   switch (i.kind) {
     case "attend":
-      return v === null ? "내 시간 출석" : usual === null ? `내 시간에 ${v}명 왔어요` : `내 시간에 ${v}명 왔어요 · 평소 ${usual}명`;
+      return v === null ? "내 시간 출석" : usual === null ? `내 시간에 ${v}명 왔어요` : `내 시간에 ${v}명 왔어요 · 평소 ${Math.round(usual)}명`;
     case "first":
       return `${who(i)} 첫 방문`;
     case "first_back":
@@ -229,7 +229,7 @@ export function xpItemLine(i: XpItem): string {
 export function xpRuleLines(rules: Record<string, number>): { label: string; xp: string }[] {
   const r = (k: string, d: number) => rules[k] ?? d;
   return [
-    { label: "내 시간 출석 — 평소만큼 오면 · 많을수록 더", xp: `+${r("attend", 100)} ~ ${r("attend_max", 300)}` },
+    { label: "내 시간 출석(평소만큼 오면 · 많을수록 더)", xp: `+${r("attend", 100)} ~ ${r("attend_max", 300)}` },
     { label: "처음 온 회원 · 7일 안에 다시 오면", xp: `+${r("first", 20)} · +${r("first_back", 40)}` },
     { label: "2주 넘게 쉬던 회원이 내 시간에", xp: `+${r("comeback", 30)}` },
     { label: "첫 4주 8번 정착", xp: `+${r("starter", 100)}` },

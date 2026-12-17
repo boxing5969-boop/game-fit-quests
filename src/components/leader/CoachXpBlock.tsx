@@ -31,7 +31,7 @@ const LevelBadge = ({ level }: { level: number }) => (
 
 const LevelBar = ({ card }: { card: XpCard }) => (
   <div className="mt-2">
-    <div className="h-2 rounded-full bg-secondary" aria-hidden>
+    <div className="h-2 rounded-full bg-foreground/10" aria-hidden>
       <div className="h-2 rounded-full bg-primary" style={{ width: `${levelPct(card)}%` }} />
     </div>
     <p className="mt-1 text-micro tabular-nums text-muted-foreground">
@@ -49,8 +49,8 @@ const DayBars = ({ card }: { card: XpCard }) => {
         {card.days.map((d) => (
           <div
             key={d.day}
-            className={cn("flex-1 rounded-sm", d.xp > 0 ? "bg-primary/70" : "bg-secondary")}
-            style={{ height: d.xp > 0 ? `${Math.max(12, Math.round((d.xp / max) * 100))}%` : "12%" }}
+            className={cn("flex-1 rounded-[2px]", d.xp > 0 ? "bg-primary" : "bg-foreground/10")}
+            style={{ height: d.xp > 0 ? `${Math.max(14, Math.round((d.xp / max) * 100))}%` : "8%" }}
           />
         ))}
       </div>
@@ -89,7 +89,7 @@ const MonthKinds = ({ card }: { card: XpCard }) =>
   card.kinds.length > 0 ? (
     <div className="flex flex-wrap gap-1">
       {card.kinds.map((k) => (
-        <span key={k.kind} className="rounded-md bg-secondary px-1.5 py-0.5 text-micro font-bold tabular-nums text-foreground">
+        <span key={k.kind} className="rounded-md bg-background px-1.5 py-0.5 text-micro font-bold tabular-nums text-foreground">
           {xpKindShort(k.kind)} {k.n > 1 ? `${k.n}번 ` : ""}+{fmtXp(k.xp)}
         </span>
       ))}
@@ -168,13 +168,13 @@ const TeamXpRow = ({ card, built }: { card: XpCard; built: boolean }) => {
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-foreground text-label font-black tabular-nums text-background">{card.level}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-label font-black text-foreground">{card.name}</span>
-          <span className="block h-1.5 rounded-full bg-secondary" aria-hidden>
+          <span className="mt-1 block h-1.5 rounded-full bg-foreground/10" aria-hidden>
             <span className="block h-1.5 rounded-full bg-primary" style={{ width: `${levelPct(card)}%` }} />
           </span>
         </span>
         <span className="shrink-0 text-right text-micro tabular-nums text-muted-foreground">
           <span className="block font-black text-foreground">{fmtXp(card.total)}</span>
-          {built ? `어제 +${fmtXp(card.yesterday.xp)}` : "어제 계산 전"}
+          {!built ? "어제 계산 전" : card.yesterday.worked || card.yesterday.xp > 0 ? `어제 +${fmtXp(card.yesterday.xp)}` : "어제 근무 없음"}
         </span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
       </button>

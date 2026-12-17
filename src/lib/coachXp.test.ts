@@ -75,6 +75,7 @@ describe("경험치 줄 글", () => {
   it("내 시간 출석 · 평소", () => {
     expect(xpItemLine({ kind: "attend", xp: 109, member: null, name: null, info: { visitors: 21, usual: 19 } })).toBe("내 시간에 21명 왔어요 · 평소 19명");
     expect(xpItemLine({ kind: "attend", xp: 100, member: null, name: null, info: { visitors: 5 } })).toBe("내 시간에 5명 왔어요");
+    expect(xpItemLine({ kind: "attend", xp: 111, member: null, name: null, info: { visitors: 26, usual: 23.2 } })).toBe("내 시간에 26명 왔어요 · 평소 23명");
   });
 
   it("회원 줄은 이름 + 님", () => {
