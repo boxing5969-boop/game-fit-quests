@@ -14,7 +14,8 @@
 //                                    → boxraw_pop_set → 미리 보기 한 번 더 → 후보 재고도 새로
 //                                 ③ boxraw_watch_run(true) — 동의 = 1순위 후보로 바꿈 · 미동의 = 품절 + 후보 3개 · 다시 들어오면 원래대로
 //                                 ④ boxraw_notices_claim(08~21시만) — 앱 알림은 DB 가 바로(번호가 같은 계정) · 문자는 여기서 153OS
-//                                    scheduled_messages(그 지점 153OS 회원 기록이 있는 번호만 · 없으면 'no_os_member') → boxraw_notice_done
+//                                    예약 문자 '번호 줄'(12/17 · target_kind partner — 회원 기록이 없어도 그 번호로 · 보내는 지점은
+//                                    번호 문자를 켠 지점(지금 선릉역점) · 열쇠 boxraw:<알림 id> 로 한 번만) → boxraw_notice_done
 //                                 결과는 boxraw_meta 'watch' · 실패는 'watch_error'.
 //   verify_jwt = false. DB 쓰기는 이 함수의 service role 만(boxraw_products · boxraw_meta · 이체 사진 · 알림 결과).
 // deno-lint-ignore-file no-explicit-any
@@ -254,7 +255,7 @@ async function refreshPop(app: any, section: string) {
   return Number(data) || 0;
 }
 
-/** 알림 보내기 — 앱 알림은 claim 이 이미 넣었다 · 문자는 그 지점 153OS 회원(번호)에게 */
+/** 알림 보내기 — 앱 알림은 claim 이 이미 넣었다 · 문자는 153OS 번호 줄로 코치님 번호에(회원 기록 없어도) */
 async function sendNotices(app: any) {
   const { data: claim, error } = await app.rpc("boxraw_notices_claim", { p_limit: 30 });
   if (error) throw new Error("claim: " + error.message);
@@ -263,10 +264,17 @@ async function sendNotices(app: any) {
   const OS_URL = Deno.env.get("OS_SUPABASE_URL") || "https://tbxdrfowanyksgdicryl.supabase.co";
   const OS_KEY = Deno.env.get("OS_SERVICE_KEY") || "";
   const os = OS_KEY ? createClient(OS_URL, OS_KEY, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+  // 153OS 번호 문자(2026-12-17 · 예약 문자 '번호 줄' partner) — 회원 기록이 없어도 코치님 번호로 간다.
+  //   보내는 지점 = 그 코치님 지점이 번호 문자를 켰으면 그 지점, 아니면 켜 둔 지점(지금은 선릉역점 한 곳 · 역삼은 문자 설정 없음).
+  //   같은 알림은 열쇠(boxraw:<알림 id>)가 같아 두 번 넣지 못한다 — 다시 잡혀도 문자는 한 번.
   const branchId = new Map<string, string>();
+  const enabled: string[] = [];
   if (os) {
-    const { data: brs } = await os.from("branches").select("id, name");
-    for (const b of brs ?? []) branchId.set(String(b.name), String(b.id));
+    const { data: brs } = await os.from("branches").select("id, name, sms_phone_targets").is("deleted_at", null).order("name");
+    for (const b of brs ?? []) {
+      branchId.set(String(b.name), String(b.id));
+      if (b.sms_phone_targets === true) enabled.push(String(b.id));
+    }
   }
   let sms = 0, appN = 0, noOs = 0;
   for (const it of items) {
@@ -274,34 +282,38 @@ async function sendNotices(app: any) {
     if (Number(it.app) > 0) { parts.push("app"); appN += 1; }
     let msgId: string | null = null;
     const forms = phoneForms(String(it.phone ?? ""));
-    const bid = branchId.get(String(it.branch ?? ""));
+    const own = branchId.get(String(it.branch ?? ""));
+    const bid = own && enabled.includes(own) ? own : enabled[0];
     if (it.sms && forms.length) {
       if (!os || !bid) {
         parts.push("no_os");
         noOs += 1;
       } else {
-        const { data: mem } = await os.from("members").select("id").eq("branch_id", bid).is("deleted_at", null).in("phone", forms).limit(1);
-        const mid = mem?.[0]?.id ? String(mem[0].id) : null;
-        if (!mid) {
-          parts.push("no_os_member");
-          noOs += 1;
+        const ref = `boxraw:${it.id}`;
+        const { data: msg, error: merr } = await os.from("scheduled_messages").insert({
+          branch_id: bid,
+          name: "복스로우 코치 지원 · 품절 안내",
+          content: String(it.sms),
+          channel: "sms",
+          target_type: "phone",
+          target_kind: "partner",
+          target_ref: ref,
+          target_phone: forms[0],
+          scheduled_at: new Date().toISOString(),
+          status: "pending",
+        }).select("id").single();
+        if (!merr && msg?.id) {
+          msgId = String(msg.id);
+          parts.push("sms");
+          sms += 1;
+        } else if (merr?.code === "23505") {
+          // 이미 넣은 알림(앞 실행이 넣고 끝을 못 적음) — 넣은 줄을 이어 적는다
+          const { data: had } = await os.from("scheduled_messages").select("id").eq("target_kind", "partner").eq("target_ref", ref).maybeSingle();
+          msgId = had?.id ? String(had.id) : null;
+          parts.push("sms");
+          sms += 1;
         } else {
-          const { data: msg, error: merr } = await os.from("scheduled_messages").insert({
-            branch_id: bid,
-            name: "복스로우 코치 지원 · 품절 안내",
-            content: String(it.sms),
-            channel: "sms",
-            target_type: "member",
-            target_member_id: mid,
-            scheduled_at: new Date().toISOString(),
-            status: "pending",
-          }).select("id").single();
-          if (merr || !msg?.id) parts.push("sms_failed");
-          else {
-            msgId = String(msg.id);
-            parts.push("sms");
-            sms += 1;
-          }
+          parts.push("sms_failed");
         }
       }
     }

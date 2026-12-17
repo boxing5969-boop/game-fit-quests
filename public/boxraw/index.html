@@ -1663,7 +1663,8 @@ details.set[open]{padding-bottom:14px}
     var out = [];
     if (/(^|\+)app(\+|$)/.test(r)) out.push("앱 알림");
     if (/(^|\+)sms(\+|$)/.test(r)) out.push("문자");
-    if (/no_os_member|no_os/.test(r)) out.push("문자 못 보냄(153OS 회원 기록 없음)");
+    if (/no_os_member/.test(r)) out.push("문자 못 보냄(153OS 회원 기록 없음)");
+    else if (/(^|\+)no_os(\+|$)/.test(r)) out.push("문자 못 보냄(153OS 번호 문자 꺼짐)");
     if (/sms_failed/.test(r)) out.push("문자 실패");
     return out.length ? out.join(" · ") : "보낼 곳 없음";
   }
