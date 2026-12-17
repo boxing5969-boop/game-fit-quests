@@ -7,6 +7,7 @@
  *   글 · 순서 = lib/leaderHome.ts · 데이터 = services/leaderHomeService.ts · 미리보기 예시 = 홈 주소 ?demo=leader (지도진만)
  *   맨 위 칸 = 코치 매일 리포트 · 오늘 미션(CoachDailyCard · 2026-11-26 · 12/1부터 코치님 화면 · 그 전에는 관리자 미리보기)
  *     그 안 코치 레벨(useCoachXp · 2026-12-17 · 문서 94 · 2027-01-01부터 코치님 · 그 전에는 대표님 미리보기)
+ *     · 코치 목표 · 체험 · 상담 기록(useCoachGoal · 미리보기 — 운영 DB 에 함수가 없으면 안 보임)
  *   그 위 = 관장님 숫자(OwnerKpiCard · 2026-11-26 대표님 「추천대로」 · 관장 · 지점장 · 본사만 · docs/features/69)
  */
 import { useMemo, useState, type ReactNode } from "react";
@@ -22,6 +23,7 @@ import OpsDayNoteSheet from "@/components/ops/OpsDayNoteSheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { openMemberCard } from "@/lib/appEvents";
 import { COACH_DAILY_DEMO, missionName, type CoachMission, type MissionAction } from "@/lib/coachDaily";
+import { COACH_GOAL_DEMO } from "@/lib/coachGoal";
 import { COACH_XP_DEMO } from "@/lib/coachXp";
 import {
   LEADER_DEMO,
@@ -52,6 +54,7 @@ import { kstHm } from "@/lib/promise153";
 import { isStaffProfile } from "@/lib/staffDisplay";
 import { cn } from "@/lib/utils";
 import { useCoachDaily } from "@/services/coachDailyService";
+import { useCoachGoal } from "@/services/coachGoalService";
 import { useCoachXp } from "@/services/coachXpService";
 import { useOwnerHome, useOwnerRefresh } from "@/services/ownerHomeService";
 import { useCrmOn } from "@/services/crmOn";
@@ -488,6 +491,9 @@ const LeaderHome = ({ className }: { className?: string }) => {
   // 코치 레벨(문서 94) — 예시 화면의 코치님 레벨 칸은 1/1 공개 전까지 관리자만 미리 본다
   const xq = useCoachXp(q.data?.branch ?? null, maybeStaff && !demo && !!q.data?.on);
   const xp = demo ? (realRole === "super_admin" || realRole === "admin" ? COACH_XP_DEMO : null) : xq.data;
+  // 코치 목표 · 체험 · 상담 기록 — 예시 화면은 코치님 칸 + 대표님 칸을 함께(관리자만)
+  const gq = useCoachGoal(q.data?.branch ?? null, maybeStaff && !demo && !!q.data?.on);
+  const goal = demo ? (realRole === "super_admin" || realRole === "admin" ? COACH_GOAL_DEMO : null) : gq.data;
   const ownerOn = !!q.data?.on && (q.data.role === "manager" || q.data.role === "admin");
   const oq = useOwnerHome(q.data?.branch ?? null, maybeStaff && !demo && ownerOn);
   useOwnerRefresh(demo ? undefined : oq.data);
@@ -556,7 +562,11 @@ const LeaderHome = ({ className }: { className?: string }) => {
         onNote={demo ? undefined : (r) => setNoteFor(r)}
         onBranch={(b) => setBranch(b)}
         onGift={() => setGiftOpen(true)}
-        top={daily?.on ? <CoachDailyCard data={daily} xp={xp} photoUrls={urls.data} busyMember={busyId} onAction={onMission} /> : undefined}
+        top={
+          daily?.on ? (
+            <CoachDailyCard data={daily} xp={xp} goal={goal} demo={demo} photoUrls={urls.data} busyMember={busyId} onAction={onMission} />
+          ) : undefined
+        }
         owner={
           ownerData?.on ? (
             <OwnerKpiCard

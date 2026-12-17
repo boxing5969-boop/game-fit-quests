@@ -4,13 +4,16 @@
  *   관장 · 관리자 = 코치님별 오늘 미션 · 알림 미리보기. 12/1 전에는 관리자 미리보기만(코치님 화면 · 알림 없음).
  *   글 · 계산 = lib/coachDaily.ts · 데이터 = services/coachDailyService.ts
  *   코치 레벨(xp · 2026-12-17 · 문서 94) = 코치님은 맨 위 내 레벨(2027-01-01부터) · 대표님은 아래 코치님별 레벨(CoachXpBlock)
+ *   코치 목표 · 체험 · 상담 기록(goal · 미리보기 · 문서 94) = 내 레벨 아래 내 목표 · 대표님은 코치님별 레벨 아래(CoachGoalBlock)
  */
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BookOpen, Check, ChevronDown, ChevronRight } from "lucide-react";
 
+import { CoachGoalMine, CoachGoalTeam } from "@/components/leader/CoachGoalBlock";
 import { CoachXpMine, CoachXpTeam } from "@/components/leader/CoachXpBlock";
 import { openMemberCard } from "@/lib/appEvents";
+import type { CoachGoalData } from "@/lib/coachGoal";
 import type { CoachXpData } from "@/lib/coachXp";
 import {
   PILOT_NOTE,
@@ -167,13 +170,17 @@ export interface CoachDailyCardProps {
   data: CoachDailyData;
   /** 코치 경험치 · 레벨(없거나 꺼져 있으면 그리지 않음) */
   xp?: CoachXpData | null;
+  /** 코치 목표 · 체험 · 상담 기록(없거나 꺼져 있으면 그리지 않음) */
+  goal?: CoachGoalData | null;
+  /** 예시 화면 — 목표 · 기록 저장 대신 「예시 화면이에요」 */
+  demo?: boolean;
   photoUrls?: Record<string, string>;
   busyMember?: string | null;
   onAction?: (m: CoachMission, a: MissionAction) => void;
   className?: string;
 }
 
-export const CoachDailyCard = ({ data, xp = null, photoUrls = {}, busyMember = null, onAction, className }: CoachDailyCardProps) => {
+export const CoachDailyCard = ({ data, xp = null, goal = null, demo = false, photoUrls = {}, busyMember = null, onAction, className }: CoachDailyCardProps) => {
   const prog = missionProgress(data.missions);
   const lines = [branchLine(data.stats, data.branch), data.hasMine ? mineLine(data.mine) : null, monthLine(data.month)].filter(
     (l): l is string => !!l,
@@ -189,6 +196,7 @@ export const CoachDailyCard = ({ data, xp = null, photoUrls = {}, busyMember = n
         </p>
       )}
       {xp?.on && xp.me && <CoachXpMine xp={xp} card={xp.me} className="mb-3" />}
+      {goal?.on && goal.me && <CoachGoalMine goal={goal} card={goal.me} demo={demo} className="mb-3" />}
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-body font-black text-foreground">{showMine ? "오늘 미션" : "어제 숫자 · 오늘 미션"}</h3>
         {showMine && prog.total > 0 && (
@@ -240,6 +248,7 @@ export const CoachDailyCard = ({ data, xp = null, photoUrls = {}, busyMember = n
         </div>
       )}
       {xp?.on && xp.team && <CoachXpTeam xp={xp} className="mt-3 border-t border-border pt-3" />}
+      {goal?.on && goal.team && <CoachGoalTeam goal={goal} demo={demo} className="mt-3 border-t border-border pt-3" />}
       <p className="mt-2 text-micro text-muted-foreground">{PILOT_NOTE}</p>
     </div>
   );
