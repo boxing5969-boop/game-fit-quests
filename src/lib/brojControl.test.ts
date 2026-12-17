@@ -9,11 +9,13 @@ import {
   brojRowView,
   brojRunLine,
   brojStatusLine,
+  brojTransferView,
   type BrojEntryFull,
   type BrojHold,
   type BrojHoldEntry,
   type BrojOrder,
   type BrojSettings,
+  type BrojTransfer,
 } from "./brojControl";
 
 const entry = (p: Partial<BrojEntryFull>): BrojEntryFull => ({
@@ -131,6 +133,36 @@ describe("홀딩 승인 → 브로제이 홀딩 (2026-12-15)", () => {
     expect(brojRunLine({ kind: "manual", requested_by: "문지기(결제 직후)", started_at: "2026-12-15T01:00:00Z", finished_at: "2026-12-15T01:05:00Z", result: { holds: 1 }, note: null }))
       .toBe("12/15 오전 10:00 지금 올리기(문지기(결제 직후)) · 홀딩 1");
     expect(brojStatusLine(settings({ enabled: false, photo_enabled: false, refund_mode: "off", hold_enabled: true }), false, Date.parse("2026-12-08T02:10:00Z")).text)
+      .not.toContain("꺼져");
+  });
+});
+
+describe("양도 승인 → 브로제이 양도 (2026-12-17)", () => {
+  const tr = (p: Partial<BrojTransfer>): BrojTransfer => ({
+    request_id: "t1", approved_at: "2026-12-17T01:00:00Z", name: "가나다", tail: "0523", to_name: "라마바", to_tail: "4723", entry: null, ...p,
+  });
+  const te = (p: Partial<NonNullable<BrojTransfer["entry"]>>) => ({
+    status: "done" as const, note: null, attempts: 0, entered_at: "2026-12-17T01:05:00Z", entered_by: "프로그램·노트북", customer: null, ...p,
+  });
+  it("상태 · 단추 — 끝나면 수수료는 데스크에서", () => {
+    expect(brojTransferView(tr({}))).toMatchObject({ tone: "wait", actions: ["resolve", "skip"] });
+    const done = brojTransferView(tr({ entry: te({ note: "양도 1개월 주3회 기간권 8일 → 라○○(4723)" }) }));
+    expect(done).toMatchObject({ tone: "ok", actions: [] });
+    expect(done.label).toContain("수수료는 데스크");
+    expect(brojTransferView(tr({ entry: te({ status: "desk", note: "받는 분이 브로제이에 없음" }) })))
+      .toMatchObject({ tone: "warn", note: "받는 분이 브로제이에 없음", actions: ["retry", "resolve", "skip"] });
+    expect(brojTransferView(tr({ entry: te({ status: "failed", attempts: 2 }) })).label).toContain("2/3");
+    expect(brojTransferView(tr({ entry: te({ status: "failed", attempts: 3 }) })).actions).toContain("retry");
+  });
+  it("숫자 · 실행 기록 · 양도만 켜져 있어도 꺼짐 아님", () => {
+    const n = brojCounts({
+      orders: [], photos: { wait: 0, withdraw: 0, uploaded: 0 }, holds: [],
+      transfers: [tr({}), tr({ request_id: "t2", entry: te({ status: "desk" }) })],
+    });
+    expect(n).toMatchObject({ wait: 1, desk: 1 });
+    expect(brojRunLine({ kind: "auto", requested_by: null, started_at: "2026-12-17T01:00:00Z", finished_at: "2026-12-17T01:02:00Z", result: { transfers: 1 }, note: null }))
+      .toBe("12/17 오전 10:00 자동 · 양도 1");
+    expect(brojStatusLine(settings({ enabled: false, photo_enabled: false, refund_mode: "off", hold_enabled: false, transfer_enabled: true }), false, Date.parse("2026-12-17T02:10:00Z")).text)
       .not.toContain("꺼져");
   });
 });

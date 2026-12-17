@@ -7,6 +7,8 @@
  *     주기(15/30/60분) · 「지금 올리기」는 화면에서 뺐다(DB 칸 interval_min · run_requested_at · broj_run_request 는 남아 있지만 안 씀).
  *   · 2026-12-15 홀딩(대표님 「내가 승인하면 브로제이에서도 니가 직접 홀딩 해줘 메모에 이유도 적어주고」): 앱 홀딩 승인 → 로봇이 브로제이
  *     「홀딩하기」(승인한 날부터 · 신청 일수 · 수강권 + 락커 · 운동복 · 사유 칸) · DB broj_hold_entries · broj_hold_set · broj_hold_action.
+ *   · 2026-12-17 양도(대표님 「양도도 가능하게 해주고」 → 「만들기 · 수수료는 데스크」): 앱 양도 승인 → 로봇이 브로제이 「양도하기」
+ *     (받는 분은 전화번호로 · 수강권 남은 일수 전부 · 양도 비용 0원 · 수수료는 데스크) · DB broj_transfer_entries · broj_transfer_set · broj_transfer_action.
  */
 import { BROJ_RUN_SLOTS, BROJ_RUN_TIMES } from "./brojEntry";
 
@@ -30,6 +32,9 @@ export interface BrojSettings {
   /** 앱 홀딩 승인 → 브로제이 홀딩 (2026-12-15 · 없는 DB 면 undefined) */
   hold_enabled?: boolean;
   hold_since?: string | null;
+  /** 앱 양도 승인 → 브로제이 양도 (2026-12-17 · 없는 DB 면 undefined) */
+  transfer_enabled?: boolean;
+  transfer_since?: string | null;
   branch: string;
   go_live_at: string;
   run_requested_at: string | null;
@@ -119,7 +124,29 @@ export interface BrojControl {
   past: BrojPast[];
   /** 2026-12-15 — 없는 DB 면 undefined */
   holds?: BrojHold[];
+  /** 2026-12-17 — 없는 DB 면 undefined */
+  transfers?: BrojTransfer[];
   runs: BrojRun[];
+}
+
+export interface BrojTransferEntry {
+  status: "done" | "skipped" | "desk" | "failed";
+  note: string | null;
+  attempts: number;
+  entered_at: string | null;
+  entered_by: string | null;
+  customer: string | null;
+}
+
+/** 앱에서 승인한 양도 한 건 (사유는 안 옴 · 받는 분은 이름 · 뒤 4자리만) */
+export interface BrojTransfer {
+  request_id: string;
+  approved_at: string | null;
+  name: string;
+  tail: string;
+  to_name: string | null;
+  to_tail: string;
+  entry: BrojTransferEntry | null;
 }
 
 export type BrojTone = "ok" | "wait" | "warn" | "bad" | "muted";
@@ -262,10 +289,26 @@ export function brojHoldView(h: BrojHold): { label: string; tone: BrojTone; note
     : { label: `다시 시도 중 (${tries}/3)`, tone: "warn", note, actions: ["resolve", "skip"] };
 }
 
-/** 지금 할 일 숫자 — 홀딩 대기 · 데스크 확인도 같은 칸에 센다(2026-12-15) */
-export function brojCounts(c: Pick<BrojControl, "orders" | "photos" | "holds">) {
+/** 양도 한 건의 브로제이 상태 · 누를 수 있는 단추 — 단추 이름은 홀딩과 같다(다시 시도 · 데스크가 넣었어요 · 넣지 않기) */
+export function brojTransferView(t: BrojTransfer): { label: string; tone: BrojTone; note?: string; actions: BrojHoldAction[] } {
+  const e = t.entry;
+  if (!e) return { label: `브로제이 양도 대기 · 곧(PC 문지기) · 늦어도 ${BROJ_RUN_TIMES}`, tone: "wait", actions: ["resolve", "skip"] };
+  const note = clean(e.note);
+  if (e.status === "done") {
+    return { label: `브로제이 양도 끝${e.entered_at ? ` · ${brojAt(e.entered_at)}` : ""} · 수수료는 데스크에서`, tone: "ok", note, actions: [] };
+  }
+  if (e.status === "skipped") return { label: "브로제이에 넣지 않음", tone: "muted", note, actions: [] };
+  if (e.status === "desk") return { label: "데스크 확인 필요", tone: "warn", note, actions: ["retry", "resolve", "skip"] };
+  const tries = Math.max(0, e.attempts | 0);
+  return tries >= 3
+    ? { label: "3번 실패 · 데스크 확인 필요", tone: "bad", note, actions: ["retry", "resolve", "skip"] }
+    : { label: `다시 시도 중 (${tries}/3)`, tone: "warn", note, actions: ["resolve", "skip"] };
+}
+
+/** 지금 할 일 숫자 — 홀딩 · 양도 대기 · 데스크 확인도 같은 칸에 센다(2026-12-15 · 양도 12/17) */
+export function brojCounts(c: Pick<BrojControl, "orders" | "photos" | "holds"> & { transfers?: BrojTransfer[] }) {
   let wait = 0, desk = 0, refundWait = 0, refundTodo = 0;
-  for (const h of c.holds ?? []) {
+  for (const h of [...(c.holds ?? []), ...(c.transfers ?? [])]) {
     const e = h.entry;
     if (!e || (e.status === "failed" && e.attempts < 3)) wait++;
     else if (e.status === "desk" || (e.status === "failed" && e.attempts >= 3)) desk++;
@@ -298,7 +341,7 @@ export function brojNextRun(now = Date.now()): string {
 
 /** 위 상태 한 줄 — 진행 중 · 꺼짐 · 마지막 · 다음 회차 */
 export function brojStatusLine(s: BrojSettings, running: boolean, now = Date.now()): { text: string; tone: BrojTone } {
-  if (!s.enabled && !s.photo_enabled && s.refund_mode === "off" && !s.hold_enabled) return { text: "자동 연동이 꺼져 있어요", tone: "muted" };
+  if (!s.enabled && !s.photo_enabled && s.refund_mode === "off" && !s.hold_enabled && !s.transfer_enabled) return { text: "자동 연동이 꺼져 있어요", tone: "muted" };
   if (running) return { text: "지금 브로제이에 올리는 중이에요", tone: "ok" };
   const next = `다음 ${brojAt(brojNextRun(now))}`;
   if (!s.last_run_at) return { text: `${BROJ_RUN_LABEL} · 첫 회차를 기다리는 중 · ${next}`, tone: "wait" };
@@ -313,6 +356,7 @@ export function brojRunLine(r: BrojRun): string {
   if (n("done")) parts.push(`넣음 ${n("done")}`);
   if (n("kwsa")) parts.push(`진흥회 ${n("kwsa")}`);
   if (n("holds")) parts.push(`홀딩 ${n("holds")}`);
+  if (n("transfers")) parts.push(`양도 ${n("transfers")}`);
   if (n("skipped")) parts.push(`건너뜀 ${n("skipped")}`);
   if (n("desk")) parts.push(`데스크 ${n("desk")}`);
   if (n("failed")) parts.push(`실패 ${n("failed")}`);

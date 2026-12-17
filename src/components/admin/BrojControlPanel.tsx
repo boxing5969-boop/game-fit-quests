@@ -4,6 +4,7 @@
  *   로봇은 매일 07:12 · 23:12 두 번만 깨어나 밀린 것을 모두 넣는다 — 주기 칸 · 「지금 올리기」 단추는 뺐다.
  *   12/11 「결제 직후 바로」 스위치 — 대표님 PC 문지기(~/.153broj · 작업 스케줄러 1분)가 broj_watch_due 로 묻고 바로 실행.
  *   12/15 「홀딩 승인 → 브로제이 홀딩」 스위치 · 홀딩 줄(BrojHoldList) — DB broj_hold_set · broj_hold_action.
+ *   12/17 「양도 승인 → 브로제이 양도」 스위치 · 양도 줄(BrojTransferList) — DB broj_transfer_set · broj_transfer_action.
  *   글 · 계산은 lib/brojControl.ts · DB broj_control_get · broj_control_set · broj_entry_action.
  */
 import { useState } from "react";
@@ -25,6 +26,8 @@ import {
 import { BROJ_RUN_TIMES, brojWhen } from "@/lib/brojEntry";
 import BrojOrderList from "./BrojOrderList";
 import BrojHoldList from "./BrojHoldList";
+import BrojTransferList from "./BrojTransferList";
+import { TRANSFER_FEE } from "@/data/gymPolicies";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = supabase as any;
@@ -152,6 +155,14 @@ const BrojControlPanel = () => {
               onChange={(v) => void call("hold", "broj_hold_set", { p_on: v }, v ? "홀딩 자동 입력을 켰어요" : "홀딩 자동 입력을 껐어요")} />
           </>
         )}
+        {s.transfer_enabled !== undefined && (
+          <>
+            <div className="border-t border-border" />
+            <Toggle on={s.transfer_enabled} disabled={!admin || busy === "transfer"} label="양도 승인 → 브로제이 양도"
+              desc={`받는 분은 전화번호로 찾아요 · 수강권 남은 기간 전부 · 양도 비용 0원(수수료 ${TRANSFER_FEE.toLocaleString("ko-KR")}원은 데스크에서) · 켠 뒤에 승인한 양도만`}
+              onChange={(v) => void call("transfer", "broj_transfer_set", { p_on: v }, v ? "양도 자동 입력을 켰어요" : "양도 자동 입력을 껐어요")} />
+          </>
+        )}
         <div className="border-t border-border" />
         <Toggle on={s.photo_enabled} disabled={!admin || busy === "set"} label="출입문 사진 자동 올리기" desc="동의한 회원 얼굴 사진을 브로제이 고객 사진으로"
           onChange={(v) => void set({ p_photo_enabled: v }, v ? "사진 올리기를 켰어요" : "사진 올리기를 껐어요")} />
@@ -180,6 +191,11 @@ const BrojControlPanel = () => {
       {c.holds && (
         <BrojHoldList holds={c.holds} admin={admin} busy={busy}
           onAction={(request, action, ok) => call(request + action, "broj_hold_action", { p_request: request, p_action: action }, ok)} />
+      )}
+
+      {c.transfers && (s.transfer_enabled || c.transfers.length > 0) && (
+        <BrojTransferList transfers={c.transfers} admin={admin} busy={busy}
+          onAction={(request, action, ok) => call(request + action, "broj_transfer_action", { p_request: request, p_action: action }, ok)} />
       )}
 
       {c.runs.length > 0 && (
