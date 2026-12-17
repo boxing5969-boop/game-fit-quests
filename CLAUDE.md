@@ -214,7 +214,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [91 수강권 만료 3일 전 안내 — 홈 창 한 번 · 수강권 탭 마일리지 한 줄 · 결제 마일리지 미리 넣기 · 선릉](docs/features/91-수강권-만료-3일-전-안내.md) — `src/lib/renewalNotice.ts`
 - [92 복스로우 코치 지원 — /boxraw 코치 주문 · 현황판 · 운영본부 칸 · 새 회차 · 「복스로우 담아줘」](docs/features/92-복스로우-코치-지원.md) — `public/boxraw/index.html` · `OpsBoxrawEntry`
 - [93 이용 동의 · 광고 수신 동의 — 첫 화면 한 번 · 설정 「광고 수신」 · 153OS 가 앱 답을 따름](docs/features/93-이용-동의-광고-수신.md) — `src/lib/marketingConsent.ts`
-- [94 코치 경험치 · 레벨 — 내 시간 출석 · 첫 방문 · 쉬다 다시 옴 · 정착 · 계속 다님 · 재등록 · 미션 · 매뉴얼 · 주간 → 레벨(200×n) · 등급(1/1부터) · 매일 06:44 · 대표님 미리보기 → 2027-01-01 코치님 공개](docs/features/94-코치-경험치-레벨.md) — `src/lib/coachXp.ts` · `src/components/leader/CoachXpBlock.tsx`
+- [94 코치 경험치 · 레벨 — 레벨 = 쌓인 경력(출석 1시간 단위 · 회원 몫 나눔 · 200×n) · 등급 = 실력(12주 비율 4가지 · 1/1부터 경험치에 곱함) · 매일 06:44 · 2027-01-01 코치님 공개](docs/features/94-코치-경험치-레벨.md) — `src/lib/coachXp.ts` · `src/components/leader/CoachXpBlock.tsx`
 
 ### Supabase 연결
 

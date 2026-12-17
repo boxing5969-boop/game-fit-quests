@@ -1,7 +1,9 @@
 /**
  * 🥊 코치 경험치 · 레벨 — 코치 매일 리포트(CoachDailyCard) 안의 칸 (2026-12-17 대표님 「코치님들의 레벨업과 등급」 · 문서 94)
  *   코치님 = 내 레벨 · 다음 레벨까지 · 어제 받은 경험치(누르면 줄마다) — 2027-01-01부터.
- *   대표님(본사) = 코치님별 레벨 · 어제 · 이번 달 · 받는 법 — 1/1 전에는 미리보기 띠.
+ *   대표님(본사) = 코치님별 레벨 · 최근 4주 근무 시간 · 시간당 · 어제 · 이번 달 · 받는 법 — 1/1 전에는 미리보기 띠.
+ *   레벨은 쌓인 경력(오래 일할수록 높다) — 코치님끼리 비교는 시간당으로(12/17 대표님 「근무시간이 모두 다른데 신뢰할 수 있나」).
+ *   등급 = 실력(최근 12주 비율 4가지 · 근무 시간과 상관없이) — 이번 달 확정 배수 · 다음 달 미리보기 · 비율 줄(GradeBlock).
  *   글 · 정리 = lib/coachXp.ts · 데이터 = services/coachXpService.ts
  */
 import { useState } from "react";
@@ -11,14 +13,28 @@ import { openMemberCard } from "@/lib/appEvents";
 import { kstMdHm, mdDow } from "@/lib/coachDaily";
 import {
   XP_NOTE,
+  fmtGradeScore,
+  fmtHours,
   fmtXp,
+  gradeChip,
+  gradeLiveLine,
+  gradeMetricRow,
+  gradeNextLine,
+  gradeNote,
+  gradeNowLine,
+  gradeRuleLines,
+  gradeShown,
+  gradeTeaser,
   levelPct,
   toNextLevel,
   xpItemLine,
   xpKindShort,
+  xpPerHour,
+  xpRecentLabel,
   xpRuleLines,
   type CoachXpData,
   type XpCard,
+  type XpGrade,
 } from "@/lib/coachXp";
 import { cn } from "@/lib/utils";
 
@@ -101,7 +117,7 @@ const Rules = ({ xp }: { xp: CoachXpData }) => {
   return (
     <div className="mt-2">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-1 text-micro font-bold text-muted-foreground">
-        경험치 받는 법
+        경험치 · 등급 받는 법
         <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} aria-hidden />
       </button>
       {open && (
@@ -115,7 +131,65 @@ const Rules = ({ xp }: { xp: CoachXpData }) => {
             ))}
           </ul>
           <p className="mt-1.5 text-micro text-muted-foreground">{XP_NOTE}</p>
+          <p className="mt-2.5 text-micro font-bold text-foreground">등급(실력) · 경험치에 곱해요</p>
+          <ul className="mt-0.5 space-y-0.5">
+            {gradeRuleLines(xp.gradeRules).map((r) => (
+              <li key={r.label} className="flex items-start justify-between gap-2 text-micro text-foreground">
+                <span className="min-w-0">{r.label}</span>
+                <span className="shrink-0 font-black tabular-nums">{r.xp}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-micro text-muted-foreground">{gradeNote(xp.gradeRules)}</p>
         </div>
+      )}
+    </div>
+  );
+};
+
+/** 등급 칸 — 배수가 붙으면 색 */
+const GradeChip = ({ g }: { g: XpGrade }) => (
+  <span
+    className={cn(
+      "shrink-0 rounded-md px-1.5 py-0.5 text-micro font-black tabular-nums",
+      g.measuring ? "bg-secondary text-muted-foreground" : g.mult > 1.001 ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground",
+    )}
+  >
+    {gradeChip(g)}
+  </span>
+);
+
+/** 실력 등급 — 이번 달 배수 · 지금 숫자로 본 다음 달 · 비율 4가지 */
+const GradeBlock = ({ card, xp }: { card: XpCard; xp: CoachXpData }) => {
+  const rules = xp.gradeRules;
+  const g = card.gradeLive ?? card.grade;
+  const live = gradeLiveLine(card, rules);
+  const next = gradeNextLine(g);
+  return (
+    <div>
+      <p className="mb-0.5 text-micro font-bold text-muted-foreground">실력 등급 · 최근 {g.weeks ?? rules.weeks}주 비율</p>
+      <p className="text-label text-foreground">{gradeNowLine(card, rules)}</p>
+      {live && <p className="text-label font-bold text-foreground">{live}</p>}
+      {g.score !== null && !g.measuring && (
+        <p className="text-micro tabular-nums text-muted-foreground">
+          실력 점수 {fmtGradeScore(g.score)} · 지점 기준 100{next ? ` · ${next}` : ""}
+        </p>
+      )}
+      {g.metrics.length > 0 && (
+        <ul className="mt-1.5 space-y-1">
+          {g.metrics.map((m) => {
+            const r = gradeMetricRow(m, rules);
+            return (
+              <li key={m.key} className="flex items-start justify-between gap-2">
+                <span className="min-w-0">
+                  <span className="block text-micro font-bold text-foreground">{r.label}</span>
+                  <span className="block text-micro tabular-nums text-muted-foreground">{r.sub}</span>
+                </span>
+                <span className="shrink-0 text-label font-black tabular-nums text-foreground">{r.value}</span>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );
@@ -129,8 +203,8 @@ export const CoachXpMine = ({ xp, card, className }: { xp: CoachXpData; card: Xp
       <div className="flex items-center gap-3">
         <LevelBadge level={card.level} />
         <div className="min-w-0 flex-1">
-          <p className="text-label font-black text-foreground">
-            코치 레벨 <span className="text-muted-foreground">· {card.grade.name} 등급</span>
+          <p className="flex items-center gap-1.5 text-label font-black text-foreground">
+            코치 레벨 <GradeChip g={gradeShown(card)} />
           </p>
           <p className="text-micro tabular-nums text-muted-foreground">쌓인 경험치 {fmtXp(card.total)}</p>
         </div>
@@ -139,6 +213,7 @@ export const CoachXpMine = ({ xp, card, className }: { xp: CoachXpData; card: Xp
         )}
       </div>
       <LevelBar card={card} />
+      {gradeTeaser(card) && <p className="mt-1 text-micro font-bold tabular-nums text-foreground">{gradeTeaser(card)}</p>}
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1.5 flex w-full items-center justify-between gap-2 text-left">
         <span className="text-label tabular-nums text-foreground">
           최근 7일 +{fmtXp(card.weekXp)} · 이번 달 +{fmtXp(card.monthXp)}
@@ -153,6 +228,7 @@ export const CoachXpMine = ({ xp, card, className }: { xp: CoachXpData; card: Xp
           </div>
           <MonthKinds card={card} />
           <DayBars card={card} />
+          <GradeBlock card={card} xp={xp} />
           <Rules xp={xp} />
         </div>
       )}
@@ -160,17 +236,30 @@ export const CoachXpMine = ({ xp, card, className }: { xp: CoachXpData; card: Xp
   );
 };
 
-const TeamXpRow = ({ card, built }: { card: XpCard; built: boolean }) => {
+/** 최근 4주 근무 시간 · 시간당 — 「61시간 · 시간당 46」 */
+const hoursLine = (card: XpCard): string => {
+  const r = card.recent;
+  if (!r || r.hours <= 0) return "근무 기록 없음";
+  const ph = xpPerHour(r);
+  return ph === null ? fmtHours(r.hours) : `${fmtHours(r.hours)} · 시간당 ${fmtXp(ph)}`;
+};
+
+const TeamXpRow = ({ card, xp }: { card: XpCard; xp: CoachXpData }) => {
   const [open, setOpen] = useState(false);
+  const built = xp.built;
   return (
     <li className="py-2">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center gap-2.5 text-left">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-foreground text-label font-black tabular-nums text-background">{card.level}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-label font-black text-foreground">{card.name}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-label font-black text-foreground">{card.name}</span>
+            <GradeChip g={gradeShown(card)} />
+          </span>
           <span className="mt-1 block h-1.5 rounded-full bg-foreground/10" aria-hidden>
             <span className="block h-1.5 rounded-full bg-primary" style={{ width: `${levelPct(card)}%` }} />
           </span>
+          <span className="mt-0.5 block text-micro tabular-nums text-muted-foreground">{hoursLine(card)}</span>
         </span>
         <span className="shrink-0 text-right text-micro tabular-nums text-muted-foreground">
           <span className="block font-black text-foreground">{fmtXp(card.total)}</span>
@@ -183,9 +272,15 @@ const TeamXpRow = ({ card, built }: { card: XpCard; built: boolean }) => {
           <p className="text-micro tabular-nums text-muted-foreground">
             다음 레벨까지 {fmtXp(toNextLevel(card))} · 최근 7일 +{fmtXp(card.weekXp)} · 이번 달 +{fmtXp(card.monthXp)}
           </p>
+          {card.recent && card.recent.worked > 0 && (
+            <p className="text-micro tabular-nums text-muted-foreground">
+              근무 {card.recent.worked}일 · {fmtHours(card.recent.hours)} · 내 시간 회원 {fmtXp(card.recent.visitors)}명 · 경험치 {fmtXp(card.recent.xp)}
+            </p>
+          )}
           <YesterdayItems card={card} built={built} />
           <MonthKinds card={card} />
           <DayBars card={card} />
+          <GradeBlock card={card} xp={xp} />
         </div>
       )}
     </li>
@@ -206,12 +301,17 @@ export const CoachXpTeam = ({ xp, className }: { xp: CoachXpData; className?: st
         <h4 className="text-label font-black text-foreground">코치 레벨</h4>
         {xp.startDate && <span className="text-micro text-muted-foreground">{mdDow(xp.startDate)}부터 쌓음</span>}
       </div>
+      {team.length > 0 && (
+        <p className="mt-0.5 text-micro leading-snug text-muted-foreground">
+          레벨은 쌓인 경력이라 오래 일할수록 높아요. 실력은 등급(최근 {xp.gradeRules.weeks}주 비율)으로, 경험치는 시간당으로 비교해요 · 근무 시간 · 시간당 = {xpRecentLabel(team[0].recent?.from ?? null, xp.today)}
+        </p>
+      )}
       {team.length === 0 ? (
         <p className="mt-1 text-label text-muted-foreground">아직 경험치가 없어요 · 매일 06:44에 어제 것을 계산해요</p>
       ) : (
         <ul className="divide-y divide-border">
           {team.map((c) => (
-            <TeamXpRow key={c.coach} card={c} built={xp.built} />
+            <TeamXpRow key={c.coach} card={c} xp={xp} />
           ))}
         </ul>
       )}
