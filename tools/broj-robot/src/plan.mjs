@@ -150,6 +150,9 @@ export function splitPending({ q, kwsa, naver, photos }) {
     // 홀딩(문서 82 5-5) — 앱에서 승인한 홀딩. hold_enabled 가 꺼져 있으면 DB 가 비워 준다
     holds: (Array.isArray(q?.holds) ? q.holds : []).filter((h) => h && isEmpty(h.desk)),
     holdDesk: (Array.isArray(q?.holds) ? q.holds : []).filter((h) => h && !isEmpty(h.desk)),
+    // 양도(12/17) — 앱에서 승인한 양도. transfer_enabled 가 꺼져 있으면 DB 가 비워 준다
+    transfers: (Array.isArray(q?.transfers) ? q.transfers : []).filter((t) => t && isEmpty(t.desk)),
+    transferDesk: (Array.isArray(q?.transfers) ? q.transfers : []).filter((t) => t && !isEmpty(t.desk)),
   };
 }
 
@@ -157,7 +160,8 @@ export function isIdle(s) {
   return (
     s.orders.length + s.orderDesk.length + s.cancels.length + s.refunds.length +
     s.kwsa.length + s.kwsaDesk.length + s.naver.length + s.naverDesk.length +
-    s.photos.length + s.withdraws.length + (s.holds?.length ?? 0) + (s.holdDesk?.length ?? 0)
+    s.photos.length + s.withdraws.length + (s.holds?.length ?? 0) + (s.holdDesk?.length ?? 0) +
+    (s.transfers?.length ?? 0) + (s.transferDesk?.length ?? 0)
   ) === 0;
 }
 
@@ -165,7 +169,7 @@ export function isIdle(s) {
 export function needsBrowser(s, { refundMode = "skip" } = {}) {
   return (
     s.orders.length + s.kwsa.length + s.naver.length + s.photos.length + s.withdraws.length + (s.holds?.length ?? 0) +
-    (refundMode === "auto" ? s.refunds.length : 0)
+    (s.transfers?.length ?? 0) + (refundMode === "auto" ? s.refunds.length : 0)
   ) > 0;
 }
 
@@ -304,6 +308,7 @@ export function summaryText(r) {
   if (r.naver.length) parts.push(`네이버 결제 ${r.naver.length}명(${r.naver.slice(0, 3).join(" · ")})`);
   if (r.kwsa.length) parts.push(`진흥회 3개월 ${r.kwsa.length}명`);
   if (r.holds.length) parts.push(`홀딩 ${r.holds.length}건(${r.holds.slice(0, 3).join(" · ")})`);
+  if (r.transfers?.length) parts.push(`양도 ${r.transfers.length}건(${r.transfers.slice(0, 3).join(" · ")}) — 양도 수수료는 데스크에서 받아 주세요`);
   if (r.photos) parts.push(`출입문 사진 ${r.photos}장`);
   if (r.refunds) parts.push(`환불 기록 ${r.refunds}건`);
   if (r.desk.length) parts.push(`데스크 확인 ${r.desk.length}건(${r.desk.slice(0, 3).join(" · ")})`);
@@ -314,7 +319,7 @@ export function summaryText(r) {
 }
 
 export function newResult() {
-  return { done: [], naver: [], kwsa: [], holds: [], desk: [], failed: [], skipped: 0, photos: 0, refunds: 0, extra: [], locker: false };
+  return { done: [], naver: [], kwsa: [], holds: [], transfers: [], desk: [], failed: [], skipped: 0, photos: 0, refunds: 0, extra: [], locker: false };
 }
 
 /** run_finish 결과 칸 — 0 은 뺀다 */
@@ -327,6 +332,7 @@ export function finishCounts(r) {
     kwsa: r.kwsa.length,
     naver: r.naver.length,
     holds: r.holds.length,
+    transfers: r.transfers?.length ?? 0,
     photos: r.photos,
     refunds: r.refunds,
   };
@@ -335,15 +341,17 @@ export function finishCounts(r) {
 
 /** 누르면 안 되는 단추 글 — 이 단어가 든 단추는 프로그램이 누르지 않는다(환불 단계의 「환불」만 예외) */
 export const FORBIDDEN_BUTTONS = [
-  "삭제", "수정", "홀딩", "OPEN", "문자", "쿠폰", "마일리지 사용", "결제 취소", "승인 취소",
+  "삭제", "수정", "홀딩", "양도", "양수인", "OPEN", "문자", "쿠폰", "마일리지 사용", "결제 취소", "승인 취소",
   "전체동의", "전체 동의", "광고", "제어센터", "단말기 연동",
 ];
 
-export function isForbiddenButton(label, { allowRefund = false, allowHold = false } = {}) {
+export function isForbiddenButton(label, { allowRefund = false, allowHold = false, allowTransfer = false } = {}) {
   const t = String(label ?? "").replace(/\s+/g, " ").trim();
   if (!allowRefund && t.includes("환불")) return true;
   // 홀딩 단계(문서 82 5-5)의 「홀딩하기」만 예외 — 「홀딩 취소」 · 그 밖의 홀딩 단추는 늘 막는다
   if (allowHold && t === "홀딩하기") return false;
+  // 양도 단계(12/17)의 「양도하기」만 예외 — 「계약서 작성 후 양도」 · 양도 취소 같은 단추는 늘 막는다
+  if (allowTransfer && t === "양도하기") return false;
   return FORBIDDEN_BUTTONS.some((w) => t.includes(w));
 }
 
@@ -390,4 +398,23 @@ export function holdNote(h, items, mem) {
   const what = items.map((k) => names[k] ?? k).join(" · ");
   const memTxt = mem ? ` · 수강권 끝 ${mem.end}→${mem.newEnd}` : "";
   return `${h.kind_label} ${h.days}일 · ${h.start}~${h.end} · ${what}${memTxt} · 프로그램`;
+}
+
+// ── 양도(12/17 · 문서 82 「양도 자동 입력」) ─────────────────────────
+
+/**
+ * 양도 표에 이미 넣은 줄이 있나 — 같은 양수인 이름 · 같은 날(처리일시 YYYY-MM-DD).
+ * 앞 회차가 저장은 했는데 확인에서 막혔을 때 두 번 넣지 않게.
+ */
+export function transferAlreadyIn(rows, toName, day) {
+  const name = String(toName ?? "").trim();
+  if (!name) return false;
+  return (rows ?? []).some((r) => String(r).includes(name) && String(r).includes(String(day).slice(0, 10)));
+}
+
+/** 양도 기록 한 줄 — 「1개월 주3회 기간권 8일 → 황○○(4723) 2027-03-27~04-03 · 프로그램」 */
+export function transferNote(t, items, toName) {
+  const who = `${maskName(toName || t?.to?.name)}(${last4(t?.to?.phone)})`;
+  const what = (items ?? []).map((i) => `${String(i.product ?? "").replace(/^153복싱짐\s*/, "")} ${i.days}일${i.newStart ? ` ${i.newStart}~${String(i.newEnd ?? "").slice(5)}` : ""}`);
+  return `양도 ${what.join(" / ") || "수강권"} → ${who} · 양도 비용 0원(수수료는 데스크) · 프로그램`;
 }

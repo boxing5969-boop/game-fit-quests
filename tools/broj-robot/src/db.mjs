@@ -55,6 +55,12 @@ export class Db {
       p_request: requestId, p_status: status, p_note: note, p_customer: customer, p_detail: detail, p_by: this.by,
     });
   }
+  /** 양도 기록(12/17) — done · skipped · desk · failed(3번이면 데스크) */
+  transferMark(requestId, status, note, customer = null, detail = null) {
+    return this.rpc("broj_transfer_mark", {
+      p_request: requestId, p_status: status, p_note: note, p_customer: customer, p_detail: detail, p_by: this.by,
+    });
+  }
   photoUploaded(userId) { return this.rpc("broj_photo_mark_uploaded", { p_user: userId, p_by: this.by }); }
   photoWithdrawDone(userId) { return this.rpc("broj_photo_withdraw_done", { p_user: userId }); }
 

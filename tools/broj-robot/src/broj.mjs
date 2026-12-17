@@ -4,8 +4,8 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
-  addDays, amountAfter, amountBefore, holdAlreadyIn, isForbiddenButton, isThisMonthKst, keypadKeys, last4, parseHoldProducts, periodFrom, phoneDashed,
-  phoneDigits11, searchCount, wonNumber,
+  addDays, amountAfter, amountBefore, holdAlreadyIn, isForbiddenButton, isThisMonthKst, keypadKeys, kstDay, last4, parseHoldProducts, periodFrom, phoneDashed,
+  phoneDigits11, searchCount, transferAlreadyIn, wonNumber,
 } from "./plan.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -27,6 +27,7 @@ export class Broj {
     this.dialogSeen = null;
     this.allowRefund = false;
     this.allowHold = false;
+    this.allowTransfer = false;
   }
 
   static async open(cfg, log, { headless = cfg.headless } = {}) {
@@ -72,7 +73,7 @@ export class Broj {
 
   /** 누르기 — 금지 단추면 누르지 않고 멈춘다 */
   async press(locator, label, where) {
-    if (isForbiddenButton(label, { allowRefund: this.allowRefund, allowHold: this.allowHold })) {
+    if (isForbiddenButton(label, { allowRefund: this.allowRefund, allowHold: this.allowHold, allowTransfer: this.allowTransfer })) {
       throw new BrojError(where, `누르지 않는 단추: ${label}`);
     }
     this.dialogSeen = null;
@@ -720,6 +721,193 @@ export class Broj {
         }
       }
     }
+  }
+
+  // ── 양도(12/17 · 문서 82 「양도 자동 입력」) ───────────────────────────
+  // 12/17 실제 화면(대표님 확인으로 황○○ → 딸 회원 첫 건을 손으로 넣으며 본 것 + 10:20 저장 없이 DOM 조사): 고객 창 「홀딩·연장·양도」 → 「양도」 →
+  //   「양도하기」 4단계 창(dialog 아님 · 640px 칸 · Escape 로 닫힘 · 머리 오른쪽 X 는 글 없는 div+svg)
+  //   ① 기본 설정 — 양도인(꺼진 칸) · 양수인 「이름 또는 전화번호로 검색」 · 양도일자(오늘) · 담당자.
+  //      찾은 사람은 창 밖(body 바로 아래 떠 있는 칸)의 <button>「이름 (성) 010-…」 → 누르면 검색칸이 이름 글로 바뀐다.
+  //   ② 양도 설정 — 칸 제목 「멤버십」 · 「이용권」 · 「대여권」 · 「락커」. 카드마다 <input type=checkbox> · 켜면 카드가 펼쳐져
+  //      「양도 일수」(숫자 칸 = 남은 일수) · 「N일 양도 가능」. 하나도 안 켜면 「다음」이 꺼져 있다.
+  //   ③ 양수 설정 — 받는 분 카드(성별 / - / 010-…) · 받는 분 수강권 뒤에 이어 붙인 「양도예정」 시작(쳐 넣는 칸) · 끝(꺼진 칸).
+  //   ④ 사유 및 결제 — 사유 textarea · 「양도인 결제」 「양수인 결제」(둘 다 submit 단추 — 누르지 않는다) · 현금/카드 동그라미 ·
+  //      양도 비용(숫자 칸 0) → 「양도하기」(마지막) · 「계약서 작성 후 양도」(누르지 않음).
+  //   저장하면 양도 표(No 양도인 양수인 멤버십 … 사유 담당자 처리일시)에 줄 하나 — 멤버십 칸 「상품 / 양도 일수:N」 · 처리일시 「YYYY-MM-DD (요일) hh:mm:ss」.
+  //   한글 이름을 자동 입력으로 치면 양수인 검색이 깨어나지 않는다 → 전화번호 숫자로 찾는다.
+
+  /** 열린 고객 창 「홀딩·연장·양도」 → 「양도」 표 줄들(「양도 일수」가 든 줄만) */
+  async transferRows() {
+    await this.page.getByText(/^홀딩.연장.양도$/).filter({ visible: true }).first().click();
+    await sleep(900);
+    await this.page.getByText("양도", { exact: true }).filter({ visible: true }).first().click();
+    await sleep(1100);
+    const rows = await this.page.locator("[role=row]:visible").evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
+    return rows.filter((t) => /양도 일수/.test(t));
+  }
+
+  /**
+   * 양도 창(4단계) — 단계 글 「기본 설정」과 「다음」 · 「양도하기」 단추를 함께 담은 가장 안쪽 칸.
+   * 12/17 노트북 전 조사: 「기본 설정」 · 「사유 및 결제」 글만으로 찾으면 단계 머리줄만 잡혀 칸 · 단추를 못 찾았다.
+   */
+  transferModal() {
+    return this.page.locator("div:visible")
+      .filter({ has: this.page.getByText("기본 설정", { exact: true }) })
+      .filter({ has: this.page.getByRole("button", { name: /^(다음|양도하기)$/ }) })
+      .last();
+  }
+
+  /** 양도 창 닫기(저장 안 함) — Escape(12/17 확인: 창이 닫히고 표는 그대로). 두 번 해도 남으면 페이지를 새로 연다(저장 안 된 창은 사라진다) */
+  async closeTransferModal() {
+    for (let i = 0; i < 3; i += 1) {
+      if (!(await this.transferModal().isVisible().catch(() => false))) return;
+      if (i < 2) await this.page.keyboard.press("Escape").catch(() => {});
+      else await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" }).catch(() => {});
+      await sleep(700);
+    }
+  }
+
+  /**
+   * 양도 넣기 — 열린 고객 창(양도하는 회원)에서. t = broj_entry_pending transfers 한 줄 · toName = 브로제이 양수인 이름.
+   * dryRun 이면 ④ 사유까지 채우고 마지막 「양도하기」만 누르지 않고 창을 닫는다.
+   * 돌려줌: { items: [{ product, days, newStart, newEnd }], already?, dry? } · 막히면 BrojError(데스크 몫이면 err.desk = true)
+   */
+  async transfer(t, { toName = null, dryRun = false } = {}) {
+    const where = "양도";
+    const desk = (msg) => Object.assign(new BrojError(where, msg), { desk: true });
+    const toPhone = String(t?.to?.phone ?? "").replace(/\D/g, "");
+    const toDash = phoneDashed(toPhone) ?? toPhone;
+    const today = kstDay();
+    if (toPhone.length < 10) throw desk("받는 분 번호가 없음");
+    const before = await this.transferRows();
+    if (transferAlreadyIn(before, toName, today)) return { already: true };
+    this.allowTransfer = true;
+    try {
+      await this.press(this.page.getByRole("button", { name: "양도하기", exact: true }).first(), "양도하기", where);
+      await sleep(1300);
+      // ① 기본 설정 — 양수인(번호로) · 양도일자 오늘(기본)
+      const m1 = this.transferModal();
+      const search = m1.getByPlaceholder("이름 또는 전화번호로 검색");
+      if (!(await search.isVisible().catch(() => false))) throw new BrojError(where, "양도 창이 안 열림");
+      await search.click();
+      await search.pressSequentially(toPhone, { delay: 40 });
+      // 찾은 사람 단추는 창 밖(body 바로 아래)에 뜬다 — 번호(010-…)가 든 단추
+      const opts = this.page.getByRole("button", { name: new RegExp(toDash.replace(/-/g, "\\-")) }).filter({ visible: true });
+      let n = 0;
+      for (let i = 0; i < 3 && n === 0; i += 1) {
+        await sleep(1200);
+        n = await opts.count();
+      }
+      if (n === 0) throw desk("받는 분이 브로제이 양수인 검색에 안 나옴(브로제이에 고객 등록 뒤 데스크에서)");
+      if (n > 1) throw desk(`받는 분 번호로 ${n}명이 나옴`);
+      await opts.first().click();
+      await sleep(900);
+      if (await m1.getByPlaceholder("이름 또는 전화번호로 검색").isVisible().catch(() => false)) throw new BrojError(where, "① 양수인이 안 골라짐");
+      const t1 = (await m1.innerText()).replace(/\s+/g, " ");
+      if (toName && !t1.includes(toName)) throw new BrojError(where, "① 양수인 칸 이름이 브로제이 고객 이름과 다름");
+      const days1 = await m1.locator("input").evaluateAll((els) => els.map((e) => e.value));
+      if (!days1.includes(today)) throw desk(`① 양도일자가 오늘(${today})이 아님`);
+      await this.press(m1.getByRole("button", { name: "다음", exact: true }), "다음", where);
+      await sleep(1300);
+      // ② 양도 설정 — 멤버십(수강권) 전부 · 남은 일수 그대로(이용권 · 대여권 · 락커는 넘기지 않는다)
+      const items = await this.tickTransferMemberships(where, desk);
+      await this.press(this.transferModal().getByRole("button", { name: "다음", exact: true }), "다음", where);
+      await sleep(1300);
+      // ③ 양수 설정 — 받는 분 카드 번호 · 이어 붙인 기간
+      const m3 = this.transferModal();
+      const t3 = await m3.innerText();
+      if (!/양수 상세 내역/.test(t3)) throw new BrojError(where, "③ 양수 설정 화면이 아님");
+      if (!t3.includes(toDash)) throw new BrojError(where, "③ 받는 분 카드 번호가 안 맞음");
+      const periods = (t3.match(/양도예정/g) ?? []).length;
+      if (periods !== items.length) throw new BrojError(where, `③ 양도예정 ${periods}개 · 고른 수강권 ${items.length}개`);
+      const dates3 = await m3.locator("input").evaluateAll((els) => els.map((e) => e.value).filter((v) => /^\d{4}-\d{2}-\d{2}$/.test(v)));
+      // 양도예정 칸의 시작 · 끝(줄마다 두 칸) — 고른 순서대로 붙인다
+      for (let i = 0; i < items.length; i += 1) {
+        items[i].newStart = dates3[i * 2] ?? null;
+        items[i].newEnd = dates3[i * 2 + 1] ?? null;
+      }
+      await this.press(m3.getByRole("button", { name: "다음", exact: true }), "다음", where);
+      await sleep(1300);
+      // ④ 사유 및 결제 — 사유 · 양도 비용 0원(수수료는 데스크에서 따로) · 결제 단추(양도인/양수인 결제)는 누르지 않는다
+      const m4 = this.transferModal();
+      const reason = m4.getByPlaceholder("사유를 입력해 주세요.");
+      if (!(await reason.isVisible().catch(() => false))) throw new BrojError(where, "④ 사유 칸이 안 보임");
+      await reason.fill(String(t.memo ?? "").slice(0, 1000));
+      const t4 = (await m4.innerText()).replace(/\s+/g, " ");
+      const sum4 = [...t4.matchAll(/(\d+)\s*일\s*양도(?!\s*가능)/g)].map((x) => Number(x[1]));
+      if (sum4.length !== items.length || sum4.some((d, i) => d !== items[i].days)) {
+        throw new BrojError(where, `④ 양도 내역 일수 ${sum4.join("+") || "없음"} · 고른 일수 ${items.map((i) => i.days).join("+")}`);
+      }
+      const cost = await m4.locator('input[inputmode="numeric"]').evaluateAll((els) => els.map((e) => e.value));
+      if (cost.length !== 1 || !/^0?$/.test(String(cost[0]).replace(/[,\s원₩]/g, ""))) throw desk(`④ 양도 비용이 0이 아님(${cost.join(",")})`);
+      if (dryRun) {
+        await this.shot("양도-사유");
+        await this.closeTransferModal();
+        return { items, dry: true };
+      }
+      await this.press(m4.getByRole("button", { name: "양도하기", exact: true }), "양도하기", where);
+      await sleep(2000);
+      if (await this.transferModal().isVisible().catch(() => false)) throw new BrojError(where, "「양도하기」 뒤에도 창이 남아 있음");
+      // 저장 확인 — 양도 표에 오늘 그 양수인 줄(표가 늦게 새로 그려지면 탭을 다시 눌러 본다)
+      let ok = false;
+      for (let i = 0; i < 2 && !ok; i += 1) {
+        const rows = i === 0
+          ? (await this.page.locator("[role=row]:visible").evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, " ")))).filter((x) => /양도 일수/.test(x))
+          : await this.transferRows();
+        ok = transferAlreadyIn(rows, toName, today);
+        if (!ok) await sleep(1500);
+      }
+      if (!ok) throw Object.assign(new BrojError(where, "양도 표에 새 줄이 안 보임"), { maybeDone: true });
+      return { items };
+    } finally {
+      this.allowTransfer = false;
+      await this.closeTransferModal().catch(() => {});
+    }
+  }
+
+  /**
+   * ② 「멤버십」 칸의 체크를 모두 켠다 — 고른 것마다 { product, days }(「양도 일수」 칸 = 「N일 양도 가능」 N 이어야).
+   * 카드 = 「멤버십」 칸 아래에서 체크 칸 하나만 담은 가장 큰 칸. 「이용권」 · 「대여권」 · 「락커」 칸의 체크는 건드리지 않는다.
+   */
+  async tickTransferMemberships(where, desk) {
+    const m = this.transferModal();
+    const t2 = await m.innerText();
+    const sec = t2.split(/\n\s*이용권\s*\n/)[0];
+    if (/양도 가능한 멤버십이 없습니다/.test(sec)) throw desk("양도할 수강권이 없음");
+    // 멤버십 칸의 체크 칸 · 카드에 번호 표시(data-broj-tr · data-broj-trc) — 누를 때마다 다시 그려질 수 있어 매번 다시 단다
+    const tag = () => m.evaluate((root) => {
+      const out = [];
+      for (const b of root.querySelectorAll('input[type="checkbox"]')) {
+        // 가장 가까운 칸 제목(멤버십 · 이용권 · 대여권 · 락커) — 「멤버십」 칸 것만. 칸 넷을 다 담은 바깥 칸도 「멤버십」으로 시작하니 가장 가까운 것으로 본다
+        let secEl = b.parentElement;
+        while (secEl && secEl !== root && !/^\s*(멤버십|이용권|대여권|락커)\s*\n/.test(secEl.innerText)) secEl = secEl.parentElement;
+        if (!secEl || secEl === root || !/^\s*멤버십\s*\n/.test(secEl.innerText)) continue;
+        let card = b;
+        while (card.parentElement && card.parentElement !== secEl && card.parentElement.querySelectorAll('input[type="checkbox"]').length === 1) card = card.parentElement;
+        const k = out.length;
+        b.setAttribute("data-broj-tr", String(k));
+        card.setAttribute("data-broj-trc", String(k));
+        out.push(card.innerText.replace(/\s+/g, " ").trim());
+      }
+      return out;
+    });
+    const first = await tag();
+    if (!first.length) throw new BrojError(where, "② 멤버십 카드를 못 찾음");
+    const items = [];
+    for (let k = 0; k < first.length; k += 1) {
+      const box = m.locator(`input[data-broj-tr="${k}"]`);
+      if (!(await box.isChecked().catch(() => false))) await box.click({ force: true });
+      await sleep(700);
+      await tag();
+      if (!(await m.locator(`input[data-broj-tr="${k}"]`).isChecked().catch(() => false))) throw new BrojError(where, `② ${k + 1}번째 수강권 체크가 안 켜짐`);
+      const card = m.locator(`[data-broj-trc="${k}"]`);
+      const tx = (await card.innerText()).replace(/\s+/g, " ");
+      const can = Number((/(\d+)\s*일\s*양도\s*가능/.exec(tx) ?? [])[1] ?? NaN);
+      const val = Number(await card.locator('input:not([type="checkbox"])').first().inputValue().catch(() => NaN));
+      if (!(can > 0) || val !== can) throw new BrojError(where, `② 양도 일수 ${val} ≠ 양도 가능 ${can}`);
+      items.push({ product: (/^(.*?)\s+\d{4}-\d{2}-\d{2}/.exec(tx)?.[1] ?? "").trim(), days: can });
+    }
+    return items;
   }
 
   /**

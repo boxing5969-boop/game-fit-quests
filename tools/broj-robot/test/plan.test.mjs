@@ -200,3 +200,21 @@ test("홀딩 — 상품 묶음 · 이미 있음 · 단추", () => {
   assert.equal(isForbiddenButton("홀딩하기"), true);
   assert.match(holdNote({ kind_label: "일반 홀딩", days: 15, start: "2026-12-15", end: "2026-12-29" }, ["membership", "locker"], p[0]), /일반 홀딩 15일 · 2026-12-15~2026-12-29 · 수강권 · 락커 · 수강권 끝 2027-04-13→2027-04-28/);
 });
+
+import { transferAlreadyIn, transferNote } from "../src/plan.mjs";
+
+test("양도 — 이미 있음 · 기록 한 줄 · 단추(12/17 실제 양도 표 글)", () => {
+  // 12/17 브로제이 양도 표 한 줄(innerText) 모양 — 멤버십 칸 「상품 / 양도 일수:N」 · 처리일시 「YYYY-MM-DD (요일) hh:mm:ss」
+  const row = "1 양도인 받는분 153복싱짐 1개월 주3회 기간권 / 양도 일수:8 - - - 사유 이용희 2026-12-17 (목) 09:47:21 작성하기";
+  assert.equal(transferAlreadyIn([row], "받는분", "2026-12-17"), true);
+  assert.equal(transferAlreadyIn([row], "받는분", "2026-12-18"), false);
+  assert.equal(transferAlreadyIn([row], "다른분", "2026-12-17"), false);
+  assert.equal(transferAlreadyIn([row], "", "2026-12-17"), false); // 이름을 모르면 「이미 있음」으로 보지 않는다
+  const n = transferNote({ to: { name: "홍길순", phone: "01011112222" } }, [{ product: "153복싱짐 프리미엄 무제한 3개월 수강권", days: 90, newStart: "2027-03-23", newEnd: "2027-06-20" }], "홍길순");
+  assert.equal(n, "양도 프리미엄 무제한 3개월 수강권 90일 2027-03-23~06-20 → 홍○○(2222) · 양도 비용 0원(수수료는 데스크) · 프로그램");
+  // 마지막 「양도하기」만 양도 단계에서 누를 수 있다 — 「계약서 작성 후 양도」 · 「양도인 결제」(submit 단추) · 「양수인 결제」는 늘 막는다
+  assert.equal(isForbiddenButton("양도하기"), true);
+  assert.equal(isForbiddenButton("양도하기", { allowTransfer: true }), false);
+  for (const b of ["계약서 작성 후 양도", "양도인 결제", "양수인 결제", "양도 취소"]) assert.equal(isForbiddenButton(b, { allowTransfer: true }), true, b);
+  assert.equal(isForbiddenButton("다음", { allowTransfer: true }), false);
+});
