@@ -9,6 +9,8 @@
  *     grade = 이번 달 확정(1일 · 그달 경험치에 곱함 · 2027-01-01부터) · gradeLive = 다음 달 미리보기(날마다 다시).
  *   레벨 · 다음 레벨 칸 · 등급은 서버가 준다(level_step — 레벨 n → n+1 에 200 × n). 화면은 계산하지 않고 보여 주기만.
  *   대표님(본사)은 코치님 모두 · 코치님은 2027-01-01부터 나만. 화면 = components/leader/CoachXpBlock.tsx · 데이터 = services/coachXpService.ts
+ *   목표 · 체험 · 상담 기록(20261217172924_coach_goal_trial.sql · 미리보기 — 아직 운영 DB 에 없음): 경험치 종류 trial_join · goal · goal_streak · team_goal ·
+ *     등급 다섯째 비율 trial(지점 기록이 모이기 전에는 무게 0). 받는 법 줄은 서버 설정에 그 점수가 있을 때만 보인다. 목표 글 = lib/coachGoal.ts
  */
 
 export interface XpItem {
@@ -29,9 +31,9 @@ export interface XpRecent {
   xp: number;
 }
 
-/** 등급(실력) 비율 4가지 */
-export type GradeMetricKey = "attend" | "renew" | "settle" | "first_back";
-export const GRADE_METRIC_KEYS: readonly GradeMetricKey[] = ["attend", "renew", "settle", "first_back"];
+/** 등급(실력) 비율 4가지 + 체험 · 상담 뒤 등록(trial — 지점 기록이 모이면 · 20261217172924) */
+export type GradeMetricKey = "attend" | "renew" | "settle" | "first_back" | "trial";
+export const GRADE_METRIC_KEYS: readonly GradeMetricKey[] = ["attend", "renew", "settle", "first_back", "trial"];
 
 export interface GradeMetric {
   key: GradeMetricKey;
@@ -45,6 +47,12 @@ export interface GradeMetric {
   usual: number | null;
   base: number;
   weight: number;
+  /** 점수에 넣나 — trial 만 false 일 수 있음(지점 기록이 min 건 안 됨) · 없으면 넣음 */
+  active?: boolean;
+  /** trial 만 — 지점 기록 중 끝난 것(등록했거나 14일 지남) · 넣기 시작하는 건수 · 내 기록 중 등록 */
+  closed?: number | null;
+  min?: number | null;
+  joined?: number | null;
 }
 
 export interface XpGrade {
@@ -212,6 +220,10 @@ function readGrade(v: unknown): XpGrade | null {
       usual: key === "attend" ? numOrNull(o.usual) : null,
       base: num(o.base, key === "attend" ? 1 : 0),
       weight: num(o.weight),
+      active: o.active !== false,
+      closed: key === "trial" ? numOrNull(o.closed) : null,
+      min: key === "trial" ? numOrNull(o.min) : null,
+      joined: key === "trial" ? numOrNull(o.joined) : null,
     });
   }
   const nx = obj(g.next);
@@ -385,6 +397,19 @@ export const XP_KIND_SHORT: Record<string, string> = {
   manual: "매뉴얼",
   week_up: "주간 상승",
   week_best: "주간 최고",
+  trial_join: "체험 · 상담 뒤 등록",
+  goal: "목표",
+  goal_streak: "석 달 연속",
+  team_goal: "팀 목표",
+};
+
+/** 목표 종류 짧은 이름(lib/coachGoal.ts 와 같은 글 · 경험치 줄에도 씀) */
+export const GOAL_KIND_SHORT: Record<string, string> = {
+  renew: "재등록",
+  starter: "신규 정착",
+  trial: "체험 · 상담 뒤 등록",
+  attend: "출석",
+  manual: "매뉴얼",
 };
 
 export const xpKindShort = (kind: string): string => XP_KIND_SHORT[kind] ?? kind;
@@ -441,6 +466,28 @@ export function xpItemLine(i: XpItem): string {
       return `${who(i)} 미션 뒤 다시 왔어요`;
     case "manual":
       return "매뉴얼 1장 서명";
+    case "trial_join":
+      return `${who(i)} 체험 · 상담 뒤 등록${splitTail(i)}`;
+    case "goal": {
+      const k = typeof i.info.goal === "string" ? i.info.goal : "";
+      const t = numOrNull(i.info.target);
+      const val = numOrNull(i.info.value);
+      const m = monthLabel(typeof i.info.month === "string" ? i.info.month : null);
+      const head = `${m ? `${m} ` : ""}목표 이룸 · ${GOAL_KIND_SHORT[k] ?? "목표"}`;
+      if (t === null || val === null) return head;
+      return k === "attend"
+        ? `${head} 평소 대비 ${oneDec(val)}% · 목표 ${oneDec(t)}%`
+        : `${head} ${oneDec(val)}/${oneDec(t)}${k === "manual" ? "장" : "명"}`;
+    }
+    case "goal_streak": {
+      const n = numOrNull(i.info.months);
+      return `목표를 ${n ?? 3}달 이어서 모두 이뤘어요`;
+    }
+    case "team_goal": {
+      const t = numOrNull(i.info.target);
+      const val = numOrNull(i.info.value);
+      return t !== null && val !== null ? `팀 목표 이룸 · 지점 재등록 ${val}/${t}명` : "팀 목표 이룸";
+    }
     case "week_up":
     case "week_best": {
       const avg = numOrNull(i.info.avg);
@@ -470,6 +517,14 @@ export function xpRuleLines(rules: Record<string, number>): { label: string; xp:
     { label: "오늘 미션 완료 · 7일 안에 그 회원이 오면", xp: `+${r("mission", 10)} · +${r("mission_back", 20)}` },
     { label: "매뉴얼 1장 서명", xp: `+${r("manual", 20)}` },
     { label: "지난주 내 시간 회원이 평소보다 많음 · 8주 중 최고", xp: `+${r("week_up", 100)} · ${r("week_best", 200)}` },
+    // 목표 · 체험 · 상담 기록(20261217172924) — 서버 설정에 점수가 있을 때만
+    ...(rules.trial_join !== undefined
+      ? [{ label: "체험 · 상담 뒤 14일 안에 등록(적은 코치님끼리 나눔)", xp: `+${r("trial_join", 150)}` }]
+      : []),
+    ...(rules.goal !== undefined
+      ? [{ label: "이번 달 목표 하나 이룰 때마다 · 석 달 이어서 모두 이루면", xp: `+${r("goal", 100)} · +${r("goal_streak", 200)}` }]
+      : []),
+    ...(rules.team_goal !== undefined ? [{ label: "팀 목표(지점 재등록) 이루면 그달 근무한 코치님 모두", xp: `+${r("team_goal", 200)}` }] : []),
   ];
 }
 
@@ -547,6 +602,7 @@ export const GRADE_METRIC_SHORT: Record<GradeMetricKey, string> = {
   renew: "재등록",
   settle: "정착",
   first_back: "첫 방문 뒤 다시",
+  trial: "체험 · 상담 뒤 등록",
 };
 
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
@@ -560,6 +616,15 @@ export function gradeMetricRow(m: GradeMetric, rules: GradeRules): { label: stri
       value: m.raw === null ? "-" : pct(m.raw),
       sub: m.usual === null || m.usual <= 0 ? "아직 없음 · 평소만큼으로 봐요" : `${fmtXp(m.n)}명 · 평소 ${fmtXp(m.usual)}명`,
     };
+  }
+  if (m.key === "trial") {
+    const label = "체험 · 상담 뒤 14일 안에 등록";
+    if (m.active === false) {
+      const mine = m.raw === null || m.n <= 0 ? "" : ` · 내 기록 ${fmtXp(m.n)}명 중 ${fmtXp(m.joined ?? 0)}명`;
+      return { label, value: m.raw === null ? "-" : pct(m.raw), sub: `지점 기록 ${fmtXp(m.closed ?? 0)}/${fmtXp(m.min ?? 20)}건 · 모이면 점수에 넣어요${mine}` };
+    }
+    if (m.raw === null || m.n <= 0) return { label, value: "-", sub: `아직 없음 · 지점 ${pct(m.base)}로 봐요` };
+    return { label, value: pct(m.raw), sub: `지점 ${pct(m.base)} · 내 기록 ${fmtXp(m.n)}명 중 ${fmtXp(m.joined ?? 0)}명` };
   }
   const label =
     m.key === "settle" ? `정착 · 첫 4주 ${rules.settleVisits}번` : m.key === "first_back" ? "첫 방문 뒤 14일 안에 다시" : "재등록";
@@ -577,11 +642,13 @@ export function gradeRuleLines(rules: GradeRules): { label: string; xp: string }
 
 /** 등급 정하는 법 한 단락 */
 export function gradeNote(rules: GradeRules): string {
-  const parts = GRADE_METRIC_KEYS.filter((k) => (rules.weight[k] ?? 0) > 0).map(
+  const parts = GRADE_METRIC_KEYS.filter((k) => k !== "trial" && (rules.weight[k] ?? 0) > 0).map(
     (k) => `${GRADE_METRIC_SHORT[k]} ${Math.round((rules.weight[k] ?? 0) * 100)}%`,
   );
   const head = parts.length > 0 ? `실력 점수 = 최근 ${rules.weeks}주 ${parts.join(" · ")}` : `실력 점수 = 최근 ${rules.weeks}주 비율 4가지`;
-  return `${head} · 지점 기준 100 · 근무 시간과 상관없이 비율로 봐요 · 같은 시간 코치님끼리는 나눠 세요 · 숫자가 적으면 지점 기준 쪽으로 봐요 · 내 시간 회원이 ${rules.weeks}주에 ${fmtXp(rules.minMembers)}명이 되면 등급을 정해요(그 전에는 측정 중) · 다음 달 등급은 날마다 미리 보고, 1일에 정해 그달 경험치에 곱해요 · 레벨은 내려가지 않고 등급은 달마다 다시 정해요`;
+  const tw = rules.weight.trial ?? 0;
+  const trial = tw > 0 ? ` · 체험 · 상담 뒤 등록은 지점 기록이 모이면 ${Math.round(tw * 100)}% 더해요(그 전에는 점수에 안 넣어요)` : "";
+  return `${head}${trial} · 지점 기준 100 · 근무 시간과 상관없이 비율로 봐요 · 같은 시간 코치님끼리는 나눠 세요 · 숫자가 적으면 지점 기준 쪽으로 봐요 · 내 시간 회원이 ${rules.weeks}주에 ${fmtXp(rules.minMembers)}명이 되면 등급을 정해요(그 전에는 측정 중) · 다음 달 등급은 날마다 미리 보고, 1일에 정해 그달 경험치에 곱해요 · 레벨은 내려가지 않고 등급은 달마다 다시 정해요`;
 }
 
 /** 코치님 카드 접힌 줄 — 다음 달 미리보기로 다음 등급까지 */
