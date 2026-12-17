@@ -29,17 +29,24 @@ interface Props {
   today: string;
   /** 수강권 결제 창에서는 '같이 쓰실래요?' 질문 · 렌탈 탭에서는 '연장할 개월' */
   mode: "addon" | "standalone";
+  /**
+   * 서비스로 들어 있는 줄 — 결제 대신 이 글만 보인다(담기 · 개월 고르기 없음) · lib/rentalGift
+   *   (2026-12-17 대표님 「5개월 등록한 사람들은 운동복 … 결제하지 않으셔도 이용 가능하다고 안내」 → 안내 + 결제 막기)
+   */
+  gifts?: Partial<Record<RentalKind, string>>;
   className?: string;
 }
 
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
 
-const RentalAddOns = ({ maxMonths, value, onChange, unitPrice, currentEnd, membership = null, start = null, today, mode, className }: Props) => {
+const RentalAddOns = ({ maxMonths, value, onChange, unitPrice, currentEnd, membership = null, start = null, today, mode, gifts = {}, className }: Props) => {
   const kinds = (["sportswear", "locker"] as const).filter((k) => (unitPrice[k] ?? 0) > 0);
   if (kinds.length === 0) return null;
   // 1개월 수강권이면 고를 개월이 없다 — 회색 −/+ 대신 '1개월'만 (꺼진 것처럼 보이지 않게, 2026-10-27)
   const fixedMonths = mode === "addon" && maxMonths <= 1;
-  const set = (k: RentalKind, months: number) => onChange({ ...value, [k]: Math.max(0, Math.min(maxMonths, months)) });
+  // 서비스 줄은 늘 0개월(결제 안 함)
+  const set = (k: RentalKind, months: number) =>
+    onChange({ ...value, [k]: gifts[k] ? 0 : Math.max(0, Math.min(maxMonths, months)) });
 
   return (
     <section className={cn("rounded-xl border border-border bg-background p-3", className)} aria-label="운동복 · 락카 담기">
@@ -58,6 +65,21 @@ const RentalAddOns = ({ maxMonths, value, onChange, unitPrice, currentEnd, membe
 
       <div className="mt-2.5 space-y-2">
         {kinds.map((k) => {
+          // 서비스로 들어 있는 줄 — 결제 · 개월 고르기 없이 안내만 (2026-12-17)
+          const giftText = gifts[k];
+          if (giftText) {
+            return (
+              <div key={k} className="rounded-xl bg-reward/10 px-3 py-2.5 ring-1 ring-inset ring-reward/40" aria-label={`${RENTAL_LABEL[k]} 서비스`}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-label font-black text-foreground">{RENTAL_LABEL[k]}</p>
+                    <p className="text-micro leading-relaxed text-foreground">{giftText}</p>
+                  </div>
+                  <span className="shrink-0 rounded-md bg-reward px-2 py-1 text-micro font-black text-reward-foreground">무료</span>
+                </div>
+              </div>
+            );
+          }
           const months = value[k] ?? 0;
           const on = months > 0;
           const unit = unitPrice[k] ?? 0;

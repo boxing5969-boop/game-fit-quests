@@ -16,6 +16,9 @@
 // 2026-11-30 수험생 할인 (대표님: "수험표 업로드후 1개월은 10% 할인 3개월은 +1개월 할인 + 글러브 붕대 무료증정 … 결제할수있도록") —
 //   행사 상품(promo)은 일반 탭 목록에서 빼고 수강권 탭 위 「수험생 할인」 칸(components/membership/ExamPromoCard)에서만 보인다.
 //   결제는 같은 확인 창 · 같은 결제 함수 — 증정품(gift_value)은 환불 표에서 뺀다. 받을 수 있나는 서버(payment_orders 트리거)가 다시 본다.
+// 2026-12-17 서비스 줄 (대표님: "5개월 등록한 사람들은 운동복결재 하려고하면 5개월 등록혜택서비스로 결제하지않으셔도 이용가능하다고 안내드리자"
+//   → 「안내 + 결제 막기」) — 수강권에 딸린 운동복 서비스(DB rental_gift_info · 지금 주5회 기간권 5개월 → 운동복 5개월)는
+//   결제 창 · 렌탈 탭에서 담지 않고 「N개월 등록 혜택」 안내만. 합계 · 서버로 보내는 개월도 lib/rentalGift 로 0.
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { CreditCard, Plus, Pencil, Trash2, X, Settings, ChevronDown } from "lucide-react";
@@ -27,6 +30,8 @@ import PromoBanner from "@/components/PromoBanner";
 import PayssamInspectPanel from "@/components/PayssamInspectPanel";
 import { calcRefund, normalDailyRate, SIM_MONTHS } from "@/lib/refundPolicy";
 import { useMyMileage } from "@/hooks/useMileage";
+import { useRentalGift } from "@/hooks/useRentalGift";
+import { EMPTY_GIFT_INFO, activeGift, giftActiveText, giftAddonText, giftsForProduct, rentalsWithoutGift } from "@/lib/rentalGift";
 import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
 import { isOfflinePayBranch } from "@/lib/branchPayment";
 import OfflinePayCard from "@/components/membership/OfflinePayCard";
@@ -179,6 +184,8 @@ const MembershipProducts = () => {
   const mileage = useMyMileage();
   const mileageBalance = mileage.data?.balance ?? 0;
   const today = kstToday();
+  // 수강권에 딸린 서비스(운동복 5개월 등) — 결제할 개월에서 뺀다 (2026-12-17)
+  const giftInfo = useRentalGift().data ?? EMPTY_GIFT_INFO;
   const rentalEnds = profile as { locker_end?: string | null; sportswear_end?: string | null } | null;
   const membershipEnd = (profile as { membership_end?: string | null } | null)?.membership_end ?? null;
   // 수강권 시작일로 고를 수 있는 날 (기본 = 이어서, 30일 안) — 서버도 같은 식으로 다시 검사한다
@@ -223,13 +230,21 @@ const MembershipProducts = () => {
   }, [products]);
   // 수강권은 늘 장바구니로 보낸다 (2026-11-20 — 시작일을 같이 보내려고) · PT · 용품 · 1일권은 상품 하나
   const isCartCheckout = (c: Checkout) => !c.product || c.product.category === "membership";
-  const linesFor = (c: Checkout) =>
-    cartLines({
+  // 결제할 운동복 · 락카 개월 — 서비스 줄은 0 (수강권과 같이면 그 수강권 서비스 · 렌탈만이면 지금 이어지는 서비스)
+  const rentalsFor = (c: Checkout): Record<RentalKind, number> =>
+    rentalsWithoutGift(c.rentals, giftInfo, {
+      membershipProductId: c.product?.category === "membership" ? c.product.id : null,
+      today,
+    });
+  const linesFor = (c: Checkout) => {
+    const r = rentalsFor(c);
+    return cartLines({
       membership: c.product?.category === "membership" ? { name: c.product.name, price: c.product.price, days: c.product.duration_days } : null,
-      sportswearMonths: c.rentals.sportswear,
-      lockerMonths: c.rentals.locker,
+      sportswearMonths: r.sportswear,
+      lockerMonths: r.locker,
       unitPrice: { sportswear: rentalUnit.sportswear ?? 0, locker: rentalUnit.locker ?? 0 },
     });
+  };
   const checkoutTotal = (c: Checkout) => (isCartCheckout(c) ? cartTotal(linesFor(c)) : c.product?.price ?? 0);
   const checkoutMileageBase = (c: Checkout) => (isCartCheckout(c) ? mileageBase(linesFor(c)) : c.product?.price ?? 0);
 
@@ -261,6 +276,8 @@ const MembershipProducts = () => {
       const mem = rentalMemory.current.addon;
       r = { sportswear: recallRental(mem.sportswear, m), locker: recallRental(mem.locker, m) };
     }
+    // 서비스 줄은 담지 않는다 (2026-12-17)
+    r = rentalsWithoutGift(r, giftInfo, { membershipProductId: p?.category === "membership" ? p.id : null, today });
     setCheckout({ product: p, rentals: r, start: null });
   };
 
@@ -286,12 +303,13 @@ const MembershipProducts = () => {
       const isMem = c.product?.category === "membership";
       // 고른 시작일 — 기본 시작일이면 보내지 않는다(결제가 끝날 때 서버가 이어서 센다)
       const start_date = isMem ? requestedStart(c.start, memBounds) : null;
+      const sendRentals = rentalsFor(c);
       const body = isCartCheckout(c)
         ? {
             cart: {
               membership_product_id: isMem ? c.product!.id : null,
-              sportswear_months: c.rentals.sportswear,
-              locker_months: c.rentals.locker,
+              sportswear_months: sendRentals.sportswear,
+              locker_months: sendRentals.locker,
               ...(start_date ? { start_date } : {}),
             },
             use_mileage,
@@ -477,6 +495,12 @@ const MembershipProducts = () => {
       return !k || !rentalCartKinds.includes(k);
     });
     const rentalPickTotal = isRentalTab ? checkoutTotal({ product: null, rentals: rentalPick, start: null }) : 0;
+    // 서비스 기간이 남아 있는 줄(시작 전 포함) — 결제 대신 안내 (2026-12-17)
+    const standaloneGifts: Partial<Record<RentalKind, string>> = {};
+    for (const k of rentalCartKinds) {
+      const g = activeGift(giftInfo, k, today);
+      if (g) standaloneGifts[k] = giftActiveText(g, today);
+    }
 
     return (
       <div ref={rootRef} className="scroll-mt-4 rounded-2xl border border-border bg-card p-4">
@@ -548,11 +572,12 @@ const MembershipProducts = () => {
             <RentalAddOns
               mode="standalone"
               maxMonths={MAX_RENTAL_MONTHS}
-              value={rentalPick}
+              value={rentalsWithoutGift(rentalPick, giftInfo, { today })}
               onChange={setRentalPick}
               unitPrice={rentalUnit}
               currentEnd={{ sportswear: rentalEnds?.sportswear_end ?? null, locker: rentalEnds?.locker_end ?? null }}
               today={today}
+              gifts={standaloneGifts}
             />
             <button
               onClick={() => askConfirm(null, rentalPick)}
@@ -658,6 +683,11 @@ const MembershipProducts = () => {
           const memPeriod = isMem && p
             ? itemPeriod({ currentEnd: curEnd.membership, today, months: memMonths, days: p.duration_days, start: reqStart })
             : null;
+          // 이 수강권에 딸린 서비스 줄 — 결제 대신 안내 (2026-12-17 · 주5회 5개월 → 운동복 5개월)
+          const addonGifts: Partial<Record<RentalKind, string>> = {};
+          if (isMem && p) {
+            for (const [k, m] of Object.entries(giftsForProduct(giftInfo, p.id)) as [RentalKind, number][]) addonGifts[k] = giftAddonText(m);
+          }
           return (
             <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/50 sm:items-center" onClick={close}>
               <div
@@ -708,7 +738,8 @@ const MembershipProducts = () => {
                     className="mt-3"
                     mode="addon"
                     maxMonths={memMonths}
-                    value={c.rentals}
+                    value={rentalsFor(c)}
+                    gifts={addonGifts}
                     onChange={(next) => {
                       setCheckout({ ...c, rentals: next });
                       rememberAddons(next, memMonths);

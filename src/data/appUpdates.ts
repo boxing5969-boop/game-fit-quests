@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20261217-wear-gift",
+    date: "2026-12-17",
+    title: "5개월 등록하면 운동복은 결제하지 않아도 돼요",
+    lines: [
+      "주5회 5개월 수강권에는 운동복 5개월이 들어 있어요",
+      "결제 창과 렌탈 탭에서 운동복 칸 대신 혜택 기간을 알려 드려요",
+    ],
+    link: { to: "/membership?cat=rental", label: "렌탈 탭 보기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261217-ad-consent",
     date: "2026-12-17",
     title: "광고 수신을 앱 알림 · 문자 · 카카오톡 따로 골라요",
