@@ -118,7 +118,9 @@ export class Broj {
     const count = searchCount(await this.bodyText());
     if (count == null) throw new BrojError("고객 찾기", "「검색 수」 글을 못 찾음");
     const rows = this.page.locator("[role=row]:visible").filter({ hasText: last4(phone) });
-    let rowText = count === 1 ? await rows.first().innerText().catch(() => "") : "";
+    // 12/18: 줄이 늦게 그려지면 innerText 가 단계 시간(15초)을 다 기다렸다 → 보일 때까지 5초만 기다리고 읽는다(못 읽으면 빈 글)
+    if (count === 1) await rows.first().waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    let rowText = count === 1 ? await rows.first().innerText({ timeout: 2000 }).catch(() => "") : "";
     if (count === 1) {
       // ag-grid: 한 줄이 왼쪽 고정 칸(번호 · 상태 · 고객명)과 가운데 칸(성별 · 연락처 · 멤버십 …)으로 나뉜다. 번호로 잡히는 건 가운데 칸이라
       // 글이 「남성」으로 시작해 brojNameFrom 이 성별을 이름으로 잡았다(12/15) → 같은 row-index 의 고객명을 줄 글 맨 앞에 붙인다.
@@ -136,11 +138,51 @@ export class Broj {
     return (await cell.count()) ? cell : null;
   }
 
-  /** 고객 줄 누르기 — 고객명 칸을 누르면 오른쪽 옆 창(「상품구매」 · 사진)이 열린다(12/15 크롬으로 확인). 고객명 칸을 못 찾으면 예전처럼 둘째 칸 */
-  async clickRow(found) {
-    const cell = await this.nameCell(found.row);
+  /**
+   * 고객 줄 누르기 — 고객명 칸을 누르면 오른쪽 옆 창(「상품구매」 · 사진)이 열린다(12/15 크롬으로 확인). 고객명 칸을 못 찾으면 예전처럼 둘째 칸.
+   * 12/18 16:54: 새 고객 등록 직후 「검색 수 1」인데 번호가 든 줄이 하나도 안 보여 15초 멈춤(12/15 15:26 도 같은 자리 · 다음 회차엔 됨).
+   * → 줄이 안 보이면 고객 목록을 새로 열고 다시 찾는다. 그래도 안 보이면 화면 상태(숫자 · 머리글만 — 이름 · 번호 없음)를 오류 글에 담는다.
+   */
+  async clickRow(found, phone = null) {
+    const shown = (r) => r.isVisible().catch(() => false);
+    let row = found.row;
+    if (!(await shown(row))) await row.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    if (!(await shown(row)) && phone) {
+      const before = await this.gridDiag(phone);
+      this.log(`고객 줄이 안 보여 고객 목록을 새로 열고 다시 찾음 — ${before}`);
+      await this.page.keyboard.press("Escape").catch(() => {});
+      await this.resetPage();
+      const again = await this.searchCustomer(phone);
+      if (again.count !== 1) throw new BrojError("고객 줄", `다시 찾은 검색 수 ${again.count} · 처음 ${before}`);
+      row = again.row;
+      await row.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
+      if (!(await shown(row))) throw new BrojError("고객 줄", `번호 줄이 안 보임 · 처음 ${before} · 다시 ${await this.gridDiag(phone)}`);
+      found.row = row;
+      if (again.rowText) found.rowText = again.rowText;
+      this.log("다시 찾으니 고객 줄이 보임");
+    }
+    const cell = await this.nameCell(row);
     if (cell) await cell.click();
-    else await found.row.locator("[role=gridcell], [role=cell], td").nth(1).click();
+    else await row.locator("[role=gridcell], [role=cell], td").nth(1).click();
+  }
+
+  /** 고객 목록 화면 상태 한 줄(오류 글용) — 주소 · 검색 수 · 줄 수 · 번호 뒤 4자리가 든 줄 수 · 대시보드 · 가로 스크롤 · 보이는 머리글. 이름 · 번호는 넣지 않는다 */
+  async gridDiag(phone) {
+    return this.page
+      .evaluate((l4) => {
+        const vis = (e) => {
+          const r = e.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden";
+        };
+        const rows = [...document.querySelectorAll("[role=row]")];
+        const mine = rows.filter((r) => (r.textContent || "").includes(l4));
+        const dash = [...document.querySelectorAll("[data-customer-dashboard]")].filter(vis).length;
+        const vp = document.querySelector(".ag-center-cols-viewport, .ag-body-horizontal-scroll-viewport");
+        const head = [...document.querySelectorAll(".ag-header-cell")].filter(vis).map((h) => (h.textContent || "").trim()).filter(Boolean).slice(0, 10).join("/");
+        const cnt = (/검색 수\s*:?\s*([\d,]+)/.exec(document.body.innerText) || [])[1] || "?";
+        return `주소 ${location.pathname} · 검색 수 ${cnt} · 줄 ${rows.length}(보임 ${rows.filter(vis).length}) · 번호 줄 ${mine.length}(보임 ${mine.filter(vis).length}) · 대시보드 ${dash} · 가로 ${vp ? Math.round(vp.scrollLeft) : "-"} · 머리글 ${head || "-"}`;
+      }, last4(phone))
+      .catch((e) => `진단 실패(${String(e.message).slice(0, 60)})`);
   }
 
   /** 줄 글 첫 칸에서 브로제이 이름 — 확인: 줄 글 모양 */
@@ -226,7 +268,12 @@ export class Broj {
       return null;
     }
     await this.press(form.getByRole("button", { name: "등록하기", exact: true }), "등록하기", where);
-    await sleep(1500);
+    // 12/18: 등록 직후 화면에서 바로 찾다가 두 번 멈췄다(12/15 15:26 · 12/18 16:54 — 다음 회차엔 됨) → 등록 창이 닫히길 기다린 뒤
+    // 고객 목록을 새로 열고 찾는다(다음 회차와 같은 깨끗한 화면). 창이 안 닫혀도 검색 수로 저장 여부를 본다.
+    await form.waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
+    if (await form.isVisible().catch(() => false)) this.log("「등록하기」 뒤에도 등록 창이 보임 — 검색 수로 저장 여부 확인");
+    await sleep(1000);
+    await this.resetPage();
     const again = await this.searchCustomer(m.phone);
     if (again.count !== 1) throw new BrojError(where, `등록 뒤 검색 수 ${again.count}`);
     return again;
@@ -244,7 +291,7 @@ export class Broj {
     }
     // 고객명 칸을 눌러 옆 창 → 「상품구매」 (name 은 기록용 · 누르는 곳은 고객명 칸)
     void name;
-    await this.clickRow(f);
+    await this.clickRow(f, phone);
     await sleep(800);
     await this.press(this.button(this.page, "상품구매"), "상품구매", where);
     await sleep(1500);
