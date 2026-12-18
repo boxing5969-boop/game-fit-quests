@@ -20,6 +20,20 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    // 예약 칸 — 2027-01-01 부터 보인다(코치 레벨 · 목표 공개 날 · 문서 94)
+    id: "20270101-coach-level",
+    date: "2027-01-01",
+    title: "코치 레벨 · 등급 · 달마다 목표가 열렸어요",
+    lines: [
+      "지도자 홈 맨 위에서 내 레벨과 실력 등급을 봐요",
+      "1월 목표는 7일까지 1~3개 골라요 · 대표님이 확인해요",
+      "체험 · 상담 손님을 적어 두면 14일 안에 등록할 때 +150",
+    ],
+    link: { to: "/home", label: "지도자 홈 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261217-wear-gift",
     date: "2026-12-17",
     title: "5개월 등록하면 운동복은 결제하지 않아도 돼요",

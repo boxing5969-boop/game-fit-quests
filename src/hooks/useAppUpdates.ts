@@ -59,6 +59,9 @@ export interface AppUpdatesState {
   markAllSeen: () => void;
 }
 
+/** 오늘(한국 날짜) — 날짜가 오늘 뒤인 칸(예약 칸)은 그날부터 보인다 */
+const kstToday = (): string => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+
 export function useAppUpdates(): AppUpdatesState {
   const { user, profile, role } = useAuth();
   const uid = user?.id ?? null;
@@ -73,7 +76,8 @@ export function useAppUpdates(): AppUpdatesState {
     () => snapshot(uid),
     () => "",
   );
-  const updates = useMemo(() => visibleUpdates(APP_UPDATES, { staff, hq, branch }), [staff, hq, branch]);
+  const today = kstToday();
+  const updates = useMemo(() => visibleUpdates(APP_UPDATES, { staff, hq, branch, today }), [staff, hq, branch, today]);
   const seen = useMemo(() => parseSeen(raw), [raw]);
   const unseen = useMemo(() => unseenIds(updates, seen), [updates, seen]);
   const newBadges = useMemo(() => newBadgeIds(updates, seen), [updates, seen]);

@@ -35,6 +35,8 @@ export interface UpdateViewer {
   /** 대표님 · 운영진 — 지점과 상관없이 모두 */
   hq?: boolean;
   branch: string | null | undefined;
+  /** 오늘(한국 날짜 YYYY-MM-DD) — 주면 날짜가 오늘 뒤인 칸(예약 칸)은 그날부터 보인다 */
+  today?: string;
 }
 
 export const UPDATE_ID_RE = /^20\d{6}-[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -42,9 +44,10 @@ const YMD = /^\d{4}-\d{2}-\d{2}$/;
 /** 기기에 기억하는 본 업데이트 수 — 넘으면 오래된 것부터 버린다 */
 export const SEEN_MAX = 400;
 
-/** 이 사람에게 보이는 업데이트 — 최신 날짜 먼저(같은 날은 파일 순서) */
+/** 이 사람에게 보이는 업데이트 — 최신 날짜 먼저(같은 날은 파일 순서) · 예약 칸은 그날부터 */
 export function visibleUpdates(list: readonly AppUpdate[], viewer: UpdateViewer): AppUpdate[] {
   return list
+    .filter((u) => !viewer.today || u.date <= viewer.today)
     .filter((u) => (u.audience ?? "all") === "all" || viewer.staff || viewer.hq)
     .filter((u) => !u.branches?.length || viewer.hq || (!!viewer.branch && u.branches.includes(viewer.branch)))
     .map((u, i) => ({ u, i }))

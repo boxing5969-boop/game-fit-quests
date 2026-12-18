@@ -68,6 +68,15 @@ describe("앱 업데이트 내역 — 계산", () => {
     expect(visibleUpdates(list, { staff: true, hq: true, branch: "153본사" }).map((x) => x.id)).toEqual(["20261115-b", "20261115-c", "20261115-d", "20261113-e", "20261112-a"]);
   });
 
+  it("예약 칸 — 날짜가 오늘 뒤면 그날부터 보인다(대표님도 같음 · today 를 안 주면 모두)", () => {
+    const l = [u("20270101-f", { audience: "staff" }), ...list];
+    const hq = { staff: true, hq: true, branch: "153본사" };
+    expect(visibleUpdates(l, { ...hq, today: "2026-12-31" }).map((x) => x.id)).not.toContain("20270101-f");
+    expect(visibleUpdates(l, { ...hq, today: "2027-01-01" })[0].id).toBe("20270101-f");
+    expect(visibleUpdates(l, hq)[0].id).toBe("20270101-f");
+    expect(visibleUpdates(list, { staff: false, branch: null, today: "2026-11-14" }).map((x) => x.id)).toEqual(["20261112-a"]);
+  });
+
   it("본 것 — 믿지 않고 다듬기 · 새로 본 것을 앞에 · 한도", () => {
     expect(parseSeen(null)).toEqual([]);
     expect(parseSeen("x")).toEqual([]);
