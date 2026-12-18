@@ -302,7 +302,7 @@ export function doneNote(job, { isNew = false } = {}) {
 }
 
 /** 휴대폰 알림 글 — 넣은 것 · 데스크 · 실패가 있을 때만 */
-export function summaryText(r) {
+export function summaryText(r, { handoff = false } = {}) {
   const parts = [];
   if (r.done.length) parts.push(`넣음 ${r.done.length}건(${r.done.slice(0, 3).join(" · ")}${r.done.length > 3 ? " …" : ""})`);
   if (r.naver.length) parts.push(`네이버 결제 ${r.naver.length}명(${r.naver.slice(0, 3).join(" · ")})`);
@@ -312,7 +312,10 @@ export function summaryText(r) {
   if (r.photos) parts.push(`출입문 사진 ${r.photos}장`);
   if (r.refunds) parts.push(`환불 기록 ${r.refunds}건`);
   if (r.desk.length) parts.push(`데스크 확인 ${r.desk.length}건(${r.desk.slice(0, 3).join(" · ")})`);
-  if (r.failed.length) parts.push(`실패 ${r.failed.length}건(${r.failed.slice(0, 3).join(" · ")} — 다음 회차에 다시)`);
+  if (r.failed.length) {
+    const next = handoff ? "클로드 크롬이 바로 이어서 넣어요 · 끝나면 다시 알려 드려요" : "다음 회차에 다시";
+    parts.push(`실패 ${r.failed.length}건(${r.failed.slice(0, 3).join(" · ")} — ${next})`);
+  }
   if (r.extra.length) parts.push(...r.extra);
   if (r.locker) parts.push("락카 번호는 첫날 데스크에서 정해 주세요");
   return parts.join(" · ");

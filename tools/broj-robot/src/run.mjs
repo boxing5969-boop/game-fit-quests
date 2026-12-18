@@ -79,11 +79,13 @@ async function main() {
   let note = null;
   let broj = null;
   let notifyLines = [];
+  let robotMode = "program";
   try {
     // 1) 차례 확인 — 시험(--dry-run)은 회차를 잡지 않는다
     if (!DRY) {
       // 실행 방식이 「클로드 크롬만」(처음 방식)이면 프로그램은 쉰다 — 문지기가 클로드 로봇을 깨운다(12/17 옵션)
       const mode = await db.robotMode().catch(() => "program");
+      robotMode = mode;
       if (mode === "claude") {
         log("실행 방식이 「클로드 크롬만」이라 프로그램은 이번 회차를 쉼");
         return 0;
@@ -181,7 +183,9 @@ async function main() {
       const failNote = note ?? (res.failed.length ? `실패: ${res.failed.join(" · ")}` : null);
       await db.runFinish(runId, finishCounts(res), failNote).catch((e) => log("run_finish 실패:", e.message));
     }
-    const text = [summaryText(res), ...notifyLines].filter(Boolean).join(" · ");
+    // 12/18 대표님 「크롬으로 해도 안 된 거야?」: 실패 알림만 가고 클로드 크롬 대타가 1분 뒤 끝낸 일을 몰랐다 →
+    //   「클로드 크롬도 함께」 방식이면 실패 줄을 「클로드 크롬이 이어서」로 쓴다(끝나면 broj_run_finish 가 「해결」 알림)
+    const text = [summaryText(res, { handoff: robotMode === "program_claude" }), ...notifyLines].filter(Boolean).join(" · ");
     if (text && !DRY) {
       const sent = await db.notify("🥊 브로제이 자동 입력", text);
       log(sent ? "알림 보냄" : "알림 못 보냄(앱 기록에만):", text);
@@ -438,6 +442,7 @@ async function saleOne(db, broj, job, res) {
       isNew = true;
     }
     const brojName = broj.brojNameFrom(found.rowText, job.member.name);
+    broj.lockerReleased = false;
     await broj.openSale(found, job.member.phone, brojName);
     for (const l of job.lines) await broj.addLine(l);
     await setAllOptions(broj, job);
@@ -454,7 +459,8 @@ async function saleOne(db, broj, job, res) {
     // 확인: 누적 결제 금액은 화면에서 숫자로 읽기 어려우면 새 멤버십 줄만 본다
     const after = await broj.searchCustomer(job.member.phone);
     const ok = existingCoverage(after.rowText, job.lines.filter((l) => l.type !== "락커")) === "all";
-    const n = doneNote(job, { isNew }) + (ok ? "" : " · 확인 필요: 고객 줄에 새 기간이 안 보임");
+    const n = doneNote(job, { isNew }) + (broj.lockerReleased ? " · 쓰던 락커 번호가 저절로 붙어 해제(번호는 데스크)" : "") +
+      (ok ? "" : " · 확인 필요: 고객 줄에 새 기간이 안 보임");
     const customer = `${broj.brojNameFrom(after.rowText, job.member.name)} · ${last4(job.member.phone)}`;
     await mark("done", n, customer, job.kind === "order" ? { sale_day: job.payDay ?? new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), total: job.total } : null);
     const line = `${maskName(job.member.name)} ${job.lines.map((l) => l.product.replace(/^153복싱짐\s*/, "")).join("+")} ${won(job.total)}원`;

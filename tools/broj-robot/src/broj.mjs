@@ -414,6 +414,11 @@ export class Broj {
   async setPeriod(box, line, start, end, where) {
     const ins = box.locator('input[placeholder="YYYY-MM-DD"]');
     if ((await ins.count()) < 2) throw new BrojError(where, "이용일 칸이 없음");
+    // 12/18 11:28 노트북 실패(locator.click 15초): 회원이 쓰는 락커가 있으면 브로제이가 옵션 창에 그 번호(「개인락카 1번」)를
+    //   자동으로 붙이고 이용일을 그 락커 끝 다음 날부터로 잡은 채 시작일 칸을 잠근다(disabled). 「해제」를 누르면 번호가 빠지고
+    //   이용일이 오늘부터로 돌아오며 칸이 풀린다(12/18 실제 화면 확인). 시작일을 바꿔야 할 때만 해제 — 번호는 데스크가 정한다.
+    const curStart = periodFrom(await box.innerText())?.start ?? null;
+    if (curStart !== start && (await ins.nth(0).isDisabled().catch(() => false))) await this.releaseAutoLocker(box, ins, where);
     const typeDate = async (inp, ymd) => {
       await inp.click();
       await inp.fill(ymd);
@@ -433,6 +438,17 @@ export class Broj {
       if (!p || p.end !== end) throw new BrojError(where, `끝나는 날이 ${end} 로 안 바뀜(${p?.end ?? "?"})`);
     }
     return p;
+  }
+
+  /** 옵션 창에 저절로 붙은 락커 번호 「해제」 — 시작일 칸이 풀렸는지까지 본다(누른 뒤에도 잠겨 있으면 멈춘다) */
+  async releaseAutoLocker(box, ins, where) {
+    const rel = box.getByRole("button", { name: "해제", exact: true });
+    if (!(await rel.count())) throw new BrojError(where, "이용일 시작 칸이 잠겨 있는데 락커 「해제」 단추가 없음");
+    await this.press(rel.first(), "해제", where);
+    await sleep(800);
+    if (await ins.nth(0).isDisabled().catch(() => false)) throw new BrojError(where, "락커 「해제」 뒤에도 이용일 시작 칸이 잠겨 있음");
+    this.lockerReleased = true;
+    this.log("옵션 창: 회원이 쓰던 락커 번호가 저절로 붙어 「해제」함(번호는 데스크가 정함)");
   }
 
   /**
