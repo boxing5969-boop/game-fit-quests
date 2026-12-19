@@ -78,9 +78,19 @@ Deno.serve(async (req) => {
 
     if (action === "create") {
       // 테스트 청구서 생성 (sendType=URL → shortUrl). 결제창에서 샌드박스 테스트카드로 결제하면 결제승인/승인동기화 검수 대상이 된다.
+      // 결제선생은 실제와 유사한 휴대폰/이름을 요구 — 가짜 번호(01000000000)는 "처리 중 오류" 반환.
+      // 그래서 관리자 본인 프로필 번호를 사용(정식 결제 create-bill 과 동일 방식).
+      const { data: prof } = await admin
+        .from("profiles")
+        .select("name, nickname, phone_number")
+        .eq("user_id", user.id)
+        .maybeSingle();
       const price = onlyDigits(body?.price) || "1000";
-      const phone = onlyDigits(body?.phone) || "01000000000";
-      const memberName = String(body?.memberName || "검수테스트");
+      const phone = onlyDigits(body?.phone) || onlyDigits(prof?.phone_number);
+      if (phone.length < 10) {
+        return json({ error: "검수 테스트에는 휴대폰 번호가 필요합니다. 관리자 프로필에 번호를 등록했는지 확인해주세요." }, 400);
+      }
+      const memberName = String(body?.memberName || prof?.name || prof?.nickname || "검수테스트");
       const productName = String(body?.productName || "[검수] 테스트결제");
       const billId = newBillId("iq");
       const hash = await sha256hex(`${billId},${phone},${price}`);
