@@ -47,6 +47,15 @@
 //      (덮으면 뒤의 진짜 취소가 되돌리기를 건너뛰었다), 취소도 읽은 상태 그대로일 때만.
 //   ③ 수험생 할인 두 번 — 행사 상품 주문이 paid 가 될 때 같은 회원 · 같은 행사의 다른 paid 주문이 있으면 raw._promo_dup 표시 + 경고 로그
 //      (돈은 이미 결제됐으니 막지 않고 관장님이 환불 · 정리).
+//
+// 2026-12-19 보안 점검(시큐리티 오딧 F-326f3fd7cf · 대표님 「고치자」):
+//   ① 위조 막기 마무리 — apiKey 없이 온 승인 · 취소 콜백은 결제선생 조회가 실패하면(청구서 오류 · 결제선생 장애 · 8초 넘김)
+//      예전엔 IP 확인만으로 반영했다. 그 IP 는 x-forwarded-for 첫 주소라 보내는 쪽이 지어 넣을 수 있어서,
+//      청구서 번호만 알면 돈 없이 '결제 완료'(수강 기간 · 가입 승인 · 153OS 출입)를 만들 수 있었다.
+//      이제 조회가 안 되면 반영하지 않고 9999(503)로 답한다 — 결제선생은 정상 응답(0000)을 못 받으면
+//      24시간 동안 매시간 다시 보낸다(결제선생 승인동기화 문서). 조회가 되는 때 다시 온 콜백이 반영된다.
+//   ② IP 는 인증이 아니다 — 모르는 곳에서 오는 잡음을 거르는 앞문일 뿐이다. 반영은 apiKey 일치 또는 결제선생 조회 일치일 때만.
+//   ③ 기록 — 로그 한 줄에 key=ok|bad|none 을 남겨 실제 콜백에 키가 실려 오는지 볼 수 있게.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 type OrderItem = { kind: string; product_name: string; months: number; amount: number; duration_days: number };
@@ -62,7 +71,8 @@ const DEFAULT_PAYSSAM_IPS = [
   "3.36.243.225", "3.39.97.44", "13.209.0.172", "13.209.248.179",
 ];
 
-/** 프록시를 거쳐 오므로 x-forwarded-for 의 첫 주소가 실제 발신지다. */
+/** 프록시를 거쳐 오므로 x-forwarded-for 의 첫 주소가 발신지로 보인다.
+ *  ⚠️ 이 값은 보내는 쪽이 지어 넣을 수 있다 — 인증으로 쓰지 않는다(2026-12-19). 앞문 거르기와 기록용. */
 const clientIp = (req: Request): string => {
   const xff = req.headers.get("x-forwarded-for") || "";
   const first = xff.split(",")[0].trim();
@@ -169,7 +179,8 @@ Deno.serve(async (req) => {
     const enforce = (Deno.env.get("PAYSSAM_IP_ENFORCE") || "true").toLowerCase() !== "false";
     const srcIp = clientIp(req);
     const ipOk = allowed.has(srcIp);
-    console.log(`[payssam-callback] ip=${srcIp} allowed=${ipOk} enforce=${enforce} billId=${billId} apprState=${apprState}`);
+    const keyState = keyOk ? "ok" : apiKey ? "bad" : "none";
+    console.log(`[payssam-callback] ip=${srcIp} allowed=${ipOk} enforce=${enforce} key=${keyState} billId=${billId} apprState=${apprState}`);
     if (!ipOk) {
       if (enforce) {
         // 정상 호출이 잘못 막혔을 때 손으로 복구할 수 있도록 payload 를 통째로 남긴다(키는 제외).
@@ -211,8 +222,12 @@ Deno.serve(async (req) => {
           return json({ code: "9999", message: "unverified" }, 403);
         }
       } else {
-        // 조회가 안 되면(설정 · 네트워크) 예전처럼 IP 확인만으로 — 진짜 결제가 반영되지 않는 일이 더 크다. 기록은 남긴다.
-        console.warn(`[payssam-callback] apiKey 없음 · 결제선생 조회 실패 — IP 확인만으로 반영. bill_id=${billId} order_id=${order.id} ip_ok=${ipOk}`);
+        // 조회가 안 되면(설정 · 네트워크 · 결제선생 장애) 반영하지 않는다 — IP 는 지어 넣을 수 있어 인증이 못 된다(2026-12-19).
+        // 9999 로 답하면 결제선생이 24시간 동안 매시간 다시 보낸다 → 조회가 되는 때 반영된다. 주문은 건드리지 않는다.
+        console.error(
+          `[payssam-callback] 보류 — apiKey 없이 온 ${apprState} 콜백 · 결제선생 조회 실패라 반영하지 않음(결제선생이 다시 보냄). bill_id=${billId} order_id=${order.id} ip=${srcIp} ip_ok=${ipOk} key=${keyState}`,
+        );
+        return json({ code: "9999", msg: "verify failed, retry later" }, 503);
       }
     }
 

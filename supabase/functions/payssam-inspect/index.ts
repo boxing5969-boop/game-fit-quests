@@ -9,6 +9,10 @@
 //   cancel/destroy : {billId} + "," + {price}   (phone 미포함)
 //   read   : 해시 불필요
 // 시크릿(프론트 노출 금지): PAYSSAM_API_KEY / PAYSSAM_MERCHANT / PAYSSAM_MEMBER / PAYSSAM_BASE_URL / APP_URL
+//
+// 2026-12-19 보안 점검(시큐리티 오딧 F-ee767e8713): 결제선생 응답 원본(raw · data)을 그대로 브라우저로 돌려줘서
+//   응답에 실려 오는 운영 API 키를 관리자 화면(네트워크 탭)에서 볼 수 있었다 → 돌려주기 전에 키를 지운다
+//   (payssam-callback · payssam-create-bill 과 같은 scrub). 화면이 쓰는 code · msg · shortUrl · apprState 는 그대로.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -18,6 +22,20 @@ const cors = {
 const json = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 const onlyDigits = (s: unknown) => String(s ?? "").replace(/[^0-9]/g, "");
+
+/** 결제선생 응답에는 운영 API 키가 실려 온다. 브라우저로 돌려주기 전에 반드시 지운다(payssam-callback 과 같은 함수). */
+const scrub = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(scrub);
+  if (v && typeof v === "object") {
+    const o: Record<string, unknown> = {};
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (k === "apiKey" || k === "apikey" || k === "api_key") continue;
+      o[k] = scrub(val);
+    }
+    return o;
+  }
+  return v;
+};
 
 async function sha256hex(s: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -73,7 +91,12 @@ Deno.serve(async (req) => {
       const out = await res.json().catch(() => ({}));
       const code = String(out?.code ?? "");
       const msg = String(out?.msg ?? out?.message ?? "");
-      return { httpOk: res.ok, status: res.status, code, msg, data: out?.data ?? null, raw: out };
+      // 키를 지운 뒤에만 밖으로 나간다 — 아래 action 들은 모두 이 data · raw 를 돌려준다
+      // deno-lint-ignore no-explicit-any
+      const data = scrub(out?.data ?? null) as any;
+      // deno-lint-ignore no-explicit-any
+      const raw = scrub(out) as any;
+      return { httpOk: res.ok, status: res.status, code, msg, data, raw };
     };
 
     if (action === "create") {
