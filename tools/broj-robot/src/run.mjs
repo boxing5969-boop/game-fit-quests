@@ -458,7 +458,9 @@ async function saleOne(db, broj, job, res) {
     paid = true;
     // 확인: 누적 결제 금액은 화면에서 숫자로 읽기 어려우면 새 멤버십 줄만 본다
     const after = await broj.searchCustomer(job.member.phone);
-    const ok = existingCoverage(after.rowText, job.lines.filter((l) => l.type !== "락커")) === "all";
+    // 락커 · 예약권(PT)은 고객 목록 줄에 기간이 안 보여 확인에서 뺀다(12/20 — PT 만 있는 주문은 결제 창 금액 확인으로 끝)
+    const visible = job.lines.filter((l) => l.type !== "락커" && l.type !== "예약권");
+    const ok = !visible.length || existingCoverage(after.rowText, visible) === "all";
     const n = doneNote(job, { isNew }) + (broj.lockerReleased ? " · 쓰던 락커 번호가 저절로 붙어 해제(번호는 데스크)" : "") +
       (ok ? "" : " · 확인 필요: 고객 줄에 새 기간이 안 보임");
     const customer = `${broj.brojNameFrom(after.rowText, job.member.name)} · ${last4(job.member.phone)}`;

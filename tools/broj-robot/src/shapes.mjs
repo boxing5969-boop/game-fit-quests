@@ -36,6 +36,7 @@ export function shapeToJob(shape, member, now = new Date()) {
     const out = {
       type: l.type, product: l.product, price: l.price, discount: l.discount ?? 0, amount: l.amount,
       custom: l.custom === true, app_months: l.app_months ?? null, start: null, end: null,
+      set_price: l.set_price === true,
     };
     if (l.start != null) {
       let start = relDay(l.start, now);

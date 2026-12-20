@@ -193,6 +193,25 @@
           "months": 1
         }
       ]
+    },
+    {
+      "key": "pt-20",
+      "what": "PT 20회(예약권) · 브로제이 정가 990,000 → 앱 가격 1,000,000 으로 이 주문만 바꿈 · 오늘 시작 4개월 · 현대카드",
+      "kind": "order",
+      "card": "HYUNDAI",
+      "paid": "today",
+      "lines": [
+        {
+          "type": "예약권",
+          "product": "퍼스널 트레이닝 20회권",
+          "price": 1000000,
+          "discount": 0,
+          "amount": 1000000,
+          "start": "+0",
+          "months": 4,
+          "set_price": true
+        }
+      ]
     }
   ],
   "cards": [

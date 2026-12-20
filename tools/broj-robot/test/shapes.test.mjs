@@ -23,8 +23,8 @@ test("상대 날짜 · 지난달", () => {
   assert.throws(() => relDay("7", NOW));
 });
 
-test("모양 8가지 → 판매 일", () => {
-  assert.equal(SHAPES.length, 8);
+test("모양 9가지 → 판매 일", () => {
+  assert.equal(SHAPES.length, 9);
   const jobs = Object.fromEntries(SHAPES.map((s) => [s.key, shapeToJob(s, M, NOW)]));
   // 합계 = 줄 금액 합
   for (const j of Object.values(jobs)) assert.equal(j.total, j.lines.reduce((s, l) => s + l.amount, 0));
@@ -50,6 +50,15 @@ test("모양 8가지 → 판매 일", () => {
   assert.equal(jobs.kwsa.payDay, null);
   assert.equal(jobs["naver-1m"].method, "네이버페이");
   assert.equal(jobs["naver-1m"].payDay, null); // 오늘 결제 — 「현재 시간」 그대로(payDayFor)
+  // PT 20회(12/20) — 예약권 · 정가를 앱 가격으로(set_price) · 오늘부터 4개월
+  const pt = jobs["pt-20"].lines[0];
+  assert.equal(pt.type, "예약권");
+  assert.equal(pt.set_price, true);
+  assert.equal(pt.price, 1000000);
+  assert.equal(pt.start, "2026-12-17");
+  assert.equal(pt.end, "2027-04-16");
+  assert.equal(jobs["pt-20"].total, 1000000);
+  assert.equal(jobs["mou-set"].lines[0].set_price, false);
   // 시험 메모는 실제 메모와 섞이지 않게
   for (const j of Object.values(jobs)) assert.match(j.memo, /로봇 시험\(저장 안 함\)/);
 });

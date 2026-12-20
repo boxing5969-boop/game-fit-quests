@@ -504,12 +504,22 @@ export class Broj {
    */
   async setOptions(idx, line, nth = 0) {
     const where = `옵션 변경(${line.product})`;
-    const box = await this.openOptionFor(idx, line, nth, where);
-    const scope = box;
+    let box = await this.openOptionFor(idx, line, nth, where);
     if (line.custom && Number(line.app_months) > 1) await this.setQty(box, Number(line.app_months), line, where);
     if (line.start) {
       await this.setPeriod(box, line, String(line.start).slice(0, 10), line.end ? String(line.end).slice(0, 10) : null, where);
     }
+    // 12/20 PT(예약권): 브로제이 정가(10회 690,000 · 20회 990,000)와 앱 가격이 달라 이 주문만 정가를 앱 가격으로 바꾼다.
+    // 정가를 바꾸면 할인이 초기화될 수 있어(브로제이 안내 「상품할인 금액도 초기화」) 정가 변경을 먼저 마치고, 할인은 창을 다시 열어 넣는다.
+    if (line.set_price && (await this.setListPrice(box, Number(line.price), where))) {
+      await this.press(this.button(box, "변경 완료"), "변경 완료", where);
+      await sleep(500);
+      await this.confirmPriceChange(Number(line.price), where);
+      if (await this.optionBox().isVisible().catch(() => false)) throw new BrojError(where, "정가 변경 뒤에도 옵션 창이 열려 있음");
+      if (!(Number(line.discount) > 0)) return;
+      box = await this.openOptionFor(idx, line, nth, where);
+    }
+    const scope = box;
     if (Number(line.discount) > 0) {
       // 할인 칸은 input 이 아니라 「금액을 입력해 주세요」 단추(placeholder 「금액을 입력해 주세요」인 input 은 정가 칸 — 12/15 시험)
       await scope.getByRole("button", { name: "금액을 입력해 주세요", exact: true }).or(scope.getByText("금액을 입력해 주세요", { exact: true })).last().click();
@@ -530,6 +540,44 @@ export class Broj {
     await this.press(this.button(scope, "변경 완료"), "변경 완료", where);
     await sleep(500);
     if (await this.optionBox().isVisible().catch(() => false)) throw new BrojError(where, "「변경 완료」 뒤에도 옵션 창이 열려 있음");
+  }
+
+  /**
+   * 옵션 창 정가 칸(input placeholder 「금액을 입력해 주세요」 — 할인은 같은 글의 단추)을 price 로. 이미 같으면 그대로(false).
+   * 12/20 크롬으로 확인: 칸을 골라 숫자를 치면 「1,000,000」으로 바뀌고, 「변경 완료」를 누르면 「상품의 정가가 변경되었습니다」 창이 한 번 더 뜬다.
+   */
+  async setListPrice(box, price, where) {
+    if (!(price > 0)) throw new BrojError(where, `바꿀 정가가 이상함: ${price}`);
+    const input = box.locator('input[placeholder="금액을 입력해 주세요"]').first();
+    if (!(await input.count())) throw new BrojError(where, "정가 칸이 없음");
+    const digits = async () => Number(String(await input.inputValue().catch(() => "")).replace(/\D/g, "")) || 0;
+    const before = await digits();
+    if (before === price) return false;
+    await input.click();
+    await input.selectText().catch(() => {});
+    await input.pressSequentially(String(price), { delay: 30 });
+    await sleep(300);
+    const now = await digits();
+    if (now !== price) throw new BrojError(where, `정가 칸이 ${now} — ${price} 로 안 바뀜`);
+    this.log(`옵션 창: 정가 ${before.toLocaleString("ko-KR")} → ${price.toLocaleString("ko-KR")}(이 주문만 · 상품 가격은 그대로)`);
+    return true;
+  }
+
+  /** 「상품의 정가가 변경되었습니다」 창 — 변경 정가가 맞는지 보고 그 창의 「변경 완료」 */
+  async confirmPriceChange(price, where) {
+    const p = this.page;
+    const dlg = p
+      .locator("div")
+      .filter({ has: p.getByText("상품의 정가가 변경되었습니다", { exact: true }) })
+      .filter({ has: p.getByRole("button", { name: "변경 완료", exact: true }) })
+      .last();
+    await dlg.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    if (!(await dlg.isVisible().catch(() => false))) throw new BrojError(where, "정가를 바꿨는데 「상품의 정가가 변경되었습니다」 창이 안 뜸");
+    const shown = amountAfter(await dlg.innerText(), "변경 정가");
+    if (shown !== price) throw new BrojError(where, `정가 변경 창의 변경 정가 ${shown} ≠ ${price}`);
+    await this.press(dlg.getByRole("button", { name: "변경 완료", exact: true }).last(), "변경 완료", where);
+    await sleep(600);
+    if (await dlg.isVisible().catch(() => false)) throw new BrojError(where, "정가 변경 창이 안 닫힘");
   }
 
   async cartText() {
