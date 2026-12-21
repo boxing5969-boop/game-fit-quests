@@ -57,8 +57,8 @@ const RAID_TYPE_LABEL: Record<string, string> = {
 
 export interface LiveGymRaidStripProps {
   branchName: string;
-  /** "center" = 가로 그리드 (기본), "sidebar" = 세로 스택 (우측 패널용) */
-  variant?: "center" | "sidebar";
+  /** "center" = 가로 그리드 (기본), "sidebar" = 세로 스택 (우측 패널용), "inline" = 153 ARENA 「ON THE FLOOR」 제목 줄 오른쪽 한 줄 (2026-12-21) */
+  variant?: "center" | "sidebar" | "inline";
   /**
    * TV 열쇠로 읽기 (board_gym_raids · 2026-12-06) — TV 는 로그인이 없어 표를 바로 읽으면 늘 비어 띠가 안 보였다.
    * null 이면 읽기 실패 — 그전 화면을 그대로 둔다. 없으면 예전처럼 표를 바로 읽는다.
@@ -109,6 +109,70 @@ const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp }: Li
   }, [branchName]);
 
   if (raids.length === 0) return null;
+
+  // 153 ARENA 한 줄 (2026-12-21 · 문서 15) — 주간 보스가 있으면 보스, 없으면 첫 목표 하나
+  if (variant === "inline") {
+    const r = raids.find((x) => x.raid_type === "attendance") ?? raids[0];
+    const hp = Math.max(0, Math.round(r.target_value));
+    const hit = Math.max(0, Math.round(r.current_value));
+    const done = r.status === "completed" || (hp > 0 && hit >= hp);
+    if (r.raid_type === "attendance") {
+      const left = Math.max(0, hp - hit);
+      const pct = hp > 0 ? Math.round((left / hp) * 100) : 0;
+      const name = r.metadata?.boss_name || r.title.replace(/^이번 주 보스\s*·\s*/, "");
+      const reward = r.metadata?.reward_title_label || "보스 칭호";
+      return (
+        <div className="flex items-center gap-4">
+          <span
+            aria-hidden
+            className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-[30px] ring-1 ${
+              done ? "bg-amber-400/15 ring-amber-300/50 grayscale" : "bg-red-500/15 ring-red-400/40"
+            }`}
+          >
+            {r.metadata?.boss_emoji || "🥊"}
+          </span>
+          <div className="min-w-0">
+            <p className={`text-[17px] font-bold leading-none ${done ? "text-amber-300" : "text-red-300"}`}>이번 주 보스</p>
+            <p className="mt-1.5 truncate text-[26px] font-extrabold leading-none text-white">{name}</p>
+          </div>
+          <div className="w-[300px] shrink-0">
+            <div className="flex items-baseline justify-between">
+              <span className="text-[17px] font-semibold text-white/50">{done ? `KO · 「${reward}」 칭호` : "남은 체력 · 온 날마다 한 방"}</span>
+              <span className={`tv-num text-[26px] font-bold leading-none ${done ? "text-amber-300" : "text-white"}`}>
+                {done ? "KO" : `${left.toLocaleString()} / ${hp.toLocaleString()}`}
+              </span>
+            </div>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-gradient-to-r from-red-500 via-orange-500 to-amber-400" style={{ width: `${done ? 0 : pct}%` }} />
+            </div>
+          </div>
+        </div>
+      );
+    }
+    const pct = Math.min(100, hp > 0 ? Math.round((hit / hp) * 100) : 0);
+    return (
+      <div className="flex items-center gap-4">
+        <span aria-hidden className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#3fe8c0]/10 text-[30px] ring-1 ring-[#3fe8c0]/40">
+          {RAID_TYPE_EMOJI[r.raid_type] ?? "🎯"}
+        </span>
+        <div className="min-w-0">
+          <p className="text-[17px] font-bold leading-none text-[#3fe8c0]">우리 지점 목표</p>
+          <p className="mt-1.5 truncate text-[26px] font-extrabold leading-none text-white">{r.title}</p>
+        </div>
+        <div className="w-[300px] shrink-0">
+          <div className="flex items-baseline justify-between">
+            <span className="text-[17px] font-semibold text-white/50">{RAID_TYPE_LABEL[r.raid_type] ?? r.raid_type}</span>
+            <span className={`tv-num text-[26px] font-bold leading-none ${done ? "text-amber-300" : "text-white"}`}>
+              {hit.toLocaleString()} / {hp.toLocaleString()}
+            </span>
+          </div>
+          <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10">
+            <div className={`h-full rounded-full ${done ? "bg-amber-400" : "bg-gradient-to-r from-[#0fb88f] to-[#3fe8c0]"}`} style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const isSidebar = variant === "sidebar";
 

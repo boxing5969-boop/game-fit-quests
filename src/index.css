@@ -944,6 +944,32 @@ html.tv-lite .tv-mask {
 }
 html.tv-lite [style*="tv-marquee"] { will-change: transform; }
 
+/* 📺 153 ARENA — 라이브보드 디자인 (2026-12-21 대표님 「최고성능으로 최고의 디자인」 · 문서 15)
+   숫자 · 영문 라벨 = Barlow Condensed(중계 화면 글꼴 · 라이브보드 화면에서만 받는다 — @fontsource 번들) · 한글 = Pretendard.
+   바탕은 검정 한 장 + 왼쪽 위 민트 빛 한 겹(움직이지 않음 · 흐림 없음 — TV 가 다시 칠하지 않게). */
+.tv-num {
+  font-family: "Barlow Condensed", "Pretendard Variable", Pretendard, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.tv-label {
+  font-family: "Barlow Condensed", "Pretendard Variable", Pretendard, sans-serif;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.tv-arena-bg {
+  background:
+    radial-gradient(1100px 720px at 4% -14%, rgba(63, 232, 192, 0.10), transparent 62%),
+    radial-gradient(900px 620px at 104% 114%, rgba(63, 232, 192, 0.05), transparent 60%),
+    #07090c;
+}
+.tv-hero-num {
+  background: linear-gradient(180deg, #ffffff 38%, #a8f6e2 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 /* 🏅 대회 메달 — TV 에서 빛이 지나가고 금메달이 반짝 (src/components/MedalMark.tsx, 2026-10-16) */
 @keyframes medal-shine {
   0%   { background-position: 160% 0; }

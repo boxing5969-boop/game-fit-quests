@@ -5,6 +5,10 @@ import { useLocation, useParams } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { resolveBranchCode } from "@/lib/branchAlias";
 import logoWhite from "@/assets/branding/153-logo-white.png";
+// 153 ARENA 숫자 · 영문 라벨 글꼴 (2026-12-21) — 라이브보드 묶음에만 들어간다(라틴 글자만 받는다)
+import "@fontsource/barlow-condensed/600.css";
+import "@fontsource/barlow-condensed/700.css";
+import "@fontsource/barlow-condensed/800.css";
 import { supabase } from "@/integrations/supabase/client";
 import { isBoardKeyError, readBoardKey } from "@/lib/boardKey";
 import { popupLook } from "@/lib/boardPopupLook";
@@ -13,17 +17,17 @@ import { useTvRemote } from "@/hooks/useTvRemote";
 import { tvSlotFrom, type TvScreen } from "@/lib/tvRemote";
 import { useTvLite } from "@/lib/tvLite";
 import { normalizeDeco, type CardDecoStyle } from "@/lib/cardDeco";
-import { RANK_LABELS, toGlobalLevel } from "@/lib/rankLabels";
+import { toGlobalLevel } from "@/lib/rankLabels";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import MedalMark, { setPreviewMedal } from "@/components/MedalMark";
-import { Building2, Trophy, RotateCcw, Medal } from "lucide-react";
+import { Building2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import LiveBoardEmptyState from "@/components/liveBoard/LiveBoardEmptyState";
 import LiveGymRaidStrip, { type LiveRaidRow } from "@/components/liveBoard/LiveGymRaidStrip";
 import { entranceSoundReady, playEntranceSound, tryResumeEntranceSound, unlockEntranceSound } from "@/lib/entranceSound";
 import { REP_BAND, repBandText } from "@/lib/team153Band";
 import { fetchBoardSound, setBoardSound } from "@/services/seasonService";
-import LiveSpotlightStage, { sortSpotlight } from "@/components/liveBoard/LiveSpotlightStage";
+import { sortSpotlight } from "@/components/liveBoard/LiveSpotlightStage";
 import LiveCompactGrid from "@/components/liveBoard/LiveCompactGrid";
 import LiveLevelUpInterrupt, {
   type LevelUpEvent,
@@ -33,7 +37,7 @@ import LiveBoardQrCard from "@/components/liveBoard/LiveBoardQrCard";
 import LiveBoardSideSlot from "@/components/liveBoard/LiveBoardSideSlot";
 import LaunchEventBoard from "@/components/liveBoard/LaunchEventBoard";
 import { isPilotBranch } from "@/lib/pilotBranches";
-import { STAFF_CHAMPION_LEVEL, honorTitle } from "@/lib/staffDisplay";
+import { honorTitle } from "@/lib/staffDisplay";
 import { pgrstValue, safeDecodeURIComponent } from "@/lib/pgrstFilter";
 import {
   generateMockMember,
@@ -207,11 +211,14 @@ interface TopRankMember {
   r_position: number;
 }
 
-const TOP_TONE = [
-  { ring: "border-[#F6C453]/60 bg-[#F6C453]/15", num: "bg-[#F6C453] text-black", name: "text-[#FCE7A8]" },
-  { ring: "border-[#C9D1DC]/50 bg-[#C9D1DC]/10", num: "bg-[#C9D1DC] text-black", name: "text-[#E5EAF0]" },
-  { ring: "border-[#C8874A]/50 bg-[#C8874A]/10", num: "bg-[#C8874A] text-black", name: "text-[#F1C9A0]" },
-];
+/** 아래 자막 줄 TOP 3 숫자 색 — 금 · 은 · 동 (153 ARENA · 2026-12-21) */
+const TOP3_COLOR = ["#F6C453", "#C9D1DC", "#D99A5B"];
+
+/** 아래 자막 줄 흐르는 칸 양 끝 흐림 — 이름이 가장자리에서 뚝 잘려 보이지 않게 (TV 가볍게면 tv-mask 가 끈다) */
+const BAR_MASK: React.CSSProperties = {
+  maskImage: "linear-gradient(to right, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%)",
+  WebkitMaskImage: "linear-gradient(to right, transparent 0, #000 48px, #000 calc(100% - 48px), transparent 100%)",
+};
 
 /**
  * 회원 아바타 — 모듈 스코프로 hoist.
@@ -310,6 +317,17 @@ const LiveBoardPage = () => {
 
   // 테스트 모드 — 가상 회원 (DB 변경 없음)
   const [mockMembers, setMockMembers] = useState<MockActiveMember[]>([]);
+  // 🧪 로컬 개발에서만 — 주소에 ?mock=30 이면 가상 회원 30명(앞 2명은 방금 입장 · 3번째는 생일). 운영 묶음에서는 통째로 빠진다
+  //    (2026-12-21 153 ARENA 인원별 화면 검수 — 0 · 4 · 14 · 30명)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const n = Number(new URLSearchParams(window.location.search).get("mock"));
+    if (!(n > 0)) return;
+    const fresh = generateMockMembers(Math.min(2, n), { fresh: true });
+    const rest = generateMockMembers(Math.max(0, Math.min(60, n) - fresh.length));
+    if (rest[0]) rest[0] = { ...rest[0], birthday: true, birthdayCongrats: 3 };
+    setMockMembers([...fresh, ...rest]);
+  }, []);
 
   /**
    * TV 전용 읽기 (2026-10-19 회원 정보 잠그기) — 예전엔 공개된 표(public_profiles·출석·운동·캐릭터)를 직접 읽었다.
@@ -527,25 +545,6 @@ const LiveBoardPage = () => {
   const [recordHolders, setRecordHolders] = useState<RecordHolderRow[]>([]);
   const [recordMap, setRecordMap] = useState<Record<string, string[]>>({});
   const recordMapRef = useRef(recordMap);
-  // 라 띠 — 한 줄에 다 들어가면 가만히, 넘치면 천천히 흐른다 (TV 크기·이름 길이에 따라 재어 본다)
-  const recordBoxRef = useRef<HTMLDivElement>(null);
-  const recordMeasureRef = useRef<HTMLDivElement>(null);
-  const [recordOverflow, setRecordOverflow] = useState(false);
-  useEffect(() => {
-    const box = recordBoxRef.current;
-    const m = recordMeasureRef.current;
-    if (!box || !m) {
-      setRecordOverflow(false);
-      return;
-    }
-    const check = () => setRecordOverflow(m.scrollWidth > box.clientWidth + 2);
-    check();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(check);
-    ro.observe(box);
-    ro.observe(m);
-    return () => ro.disconnect();
-  }, [recordHolders]);
   /** 앱 '축하하기'로 받은 생일 축하 수 — 카드 🎉 N (2026-10-16 대표님: "진행") */
   const [birthdayCongrats, setBirthdayCongrats] = useState<Record<string, number>>({});
   const visitKey = useMemo(() => dailyVisits.map((v) => v.user_id).sort().join(","), [dailyVisits]);
@@ -639,10 +638,26 @@ const LiveBoardPage = () => {
       }),
     [activeMembers, checkinMembers, mockMembers, liveLevels, staffUserIds, ptIds, displayPrefMap, birthdayIds, birthdayCongrats, recordMap, decoMap, teamMap],
   );
-  /** 무대 3명 · 아래 그리드 나머지 — 같은 회원이 무대와 그리드에 두 번 뜨지 않게 (2026-12-21 사이니지 업그레이드 · 문서 15) */
-  const spotlightMembers = sortSpotlight(combinedMembers, currentTime.getTime()).slice(0, 3);
-  const spotlightIds = new Set(spotlightMembers.map((m) => m.user_id));
-  const gridMembers = combinedMembers.filter((m) => !spotlightIds.has(m.user_id));
+  /** ON THE FLOOR 순서 — 🎂 생일 > 5분 안 새 입장(최근 먼저) > 오래 운동한 순 (153 ARENA · 2026-12-21 · 문서 15) */
+  const floorMembers = sortSpotlight(combinedMembers, currentTime.getTime());
+  /** 머리줄 시계 — '오후' + '8:55' (숫자는 중계 글꼴) */
+  const clock = useMemo(() => {
+    const parts = new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Seoul" }).formatToParts(currentTime);
+    const get = (t: string) => parts.find((x) => x.type === t)?.value ?? "";
+    return { ampm: get("dayPeriod"), hm: `${get("hour")}:${get("minute")}` };
+  }, [currentTime]);
+  /** 아래 자막 줄 오른쪽 칸 — 8초마다 TOP 3 → 153 레코드(한 명씩) → 명예의 전당 */
+  const [barSlide, setBarSlide] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setBarSlide((v) => v + 1), 8_000);
+    return () => window.clearInterval(t);
+  }, []);
+  const barItems: string[] = [
+    ...(topRank.length > 0 ? ["top3"] : []),
+    ...recordHolders.map((_, i) => `rec:${i}`),
+    ...(!only1 ? ["hall"] : []),
+  ];
+  const barItem = barItems.length > 0 ? barItems[barSlide % barItems.length] : null;
   const [popupAvatarUrl, setPopupAvatarUrl] = useState<string | null>(null);
   const [popupPartsJson, setPopupPartsJson] = useState<{ style?: string; customization?: Record<string, unknown> } | null>(null);
   /** 캐릭터 옆 작은 사진 — 캐릭터를 고른 회원(카드 표시 auto) (2026-12-06 캐릭터 1단계 · lib/boardPopupLook) */
@@ -1459,6 +1474,21 @@ const LiveBoardPage = () => {
     setShowPopup(true);
     popupTimeoutRef.current = setTimeout(() => setShowPopup(false), RECORD_POPUP_MS);
   }, [mockMembers]);
+
+  // 🧪 로컬 개발에서만 — 주소에 ?popup=record · birthday · team · character 면 4초 뒤 그 입장 환영을 띄운다(운영 묶음에서는 빠진다 · 153 ARENA 검수)
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const kind = new URLSearchParams(window.location.search).get("popup");
+    if (!kind) return;
+    const t = window.setTimeout(() => {
+      if (kind === "record") handleMockRecord();
+      else if (kind === "birthday") handleMockBirthday();
+      else if (kind === "team") handleMockTeam();
+      else handleMockCharacter();
+    }, 4000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const handleMockRemoveOne = useCallback(() => {
     setMockMembers((prev) => prev.slice(0, -1));
   }, []);
@@ -1509,38 +1539,28 @@ const LiveBoardPage = () => {
   };
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-gray-950 text-white overflow-hidden select-none">
+    <div className="tv-arena-bg fixed inset-0 flex flex-col text-white overflow-hidden select-none">
       {/* 지점에 TV 열쇠가 걸렸는데 이 TV 에 없을 때 (2026-10-19 회원 정보 잠그기) */}
       {keyRequired && (
         <div className="pointer-events-none fixed left-1/2 top-4 z-[70] -translate-x-1/2 rounded-full bg-amber-400 px-6 py-2.5 text-[16px] font-black text-gray-950 shadow-2xl">
           이 TV는 열쇠 주소로 열어야 회원이 보여요 · 관리자 앱 › 라이브보드에서 주소를 확인해 주세요
         </div>
       )}
+      {/* ══════════ 153 ARENA (2026-12-21 대표님 「최고성능 프롬프트로 최고의 디자인」 · 문서 15) ══════════
+          스포츠 중계 화면처럼: 머리줄(88) · 본문(왼쪽 기둥 480 = 큰 숫자 · 코치님 · QR / 오른쪽 ON THE FLOOR = 회원 타일) · 아래 중계 자막 줄(80).
+          2번 화면은 본문만 예전 보드(수상자 · 가치 전달 · 오른쪽 칸)이고 머리줄 · 자막 줄은 같다.
+          회원 정보 · 입장 환영 · 레벨업 · 열쇠 · 실시간 신호는 한 줄도 바꾸지 않았다 — 그림만 바꿨다. */}
       {/* ── Header ── */}
-      <div className="flex items-center justify-between px-8 py-3 bg-gray-900/90 border-b border-gray-800/60">
-        <div className="flex items-center gap-5">
-          {/* 153 공식 로고(심볼+워드마크). 원본 비율 그대로 — w-auto 로 절대 늘리지 않는다.
-              예전엔 🥊 이모지였는데 기기·폰트마다 모양이 달라 브랜드가 흔들렸다. */}
-          <img
-            src={logoWhite}
-            alt="153 BOXING GYM"
-            className="h-[72px] w-auto shrink-0"
-            draggable={false}
-          />
-          {/* 로고가 이미 "153 BOXING GYM" 을 담고 있어 같은 워드마크를 글자로 반복하지 않는다.
-              남기는 건 앱 이름과 지점명 둘뿐 — 로고 높이(72)에 맞춰 2줄로 정렬한다. */}
-          <div className="flex flex-col justify-center gap-1">
-            <h1 className="text-4xl font-black leading-none tracking-tight text-white">마이복서153</h1>
-            <p className="text-[28px] font-bold leading-none text-white/55">{branchName || "지점"}</p>
-            {only1 && onDutyStaff.length > 0 && (
-              <p className="flex items-center gap-2 text-base font-bold leading-none text-white/60">
-                <span className="inline-block h-2 w-2 rounded-full bg-primary" />
-                {onDutyStaff.map((c) => `${c.name} ${honorTitle(c.title)}`).join(" · ")}
-              </p>
-            )}
-          </div>
+      <div className="flex h-[88px] shrink-0 items-center justify-between border-b border-white/[0.07] px-12">
+        <div className="flex min-w-0 items-center gap-6">
+          {/* 153 공식 로고(심볼+워드마크). 원본 비율 그대로 — w-auto 로 절대 늘리지 않는다. */}
+          <img src={logoWhite} alt="153 BOXING GYM" className="h-[52px] w-auto shrink-0" draggable={false} />
+          <span aria-hidden className="h-9 w-px shrink-0 bg-white/15" />
+          <p className="truncate text-[28px] font-bold tracking-[-0.01em] text-white/75">
+            마이복서153 <span className="text-white/30">·</span> {(branchName || "지점").replace(/^153복싱짐\s*/, "")}
+          </p>
         </div>
-        <div className="flex items-center gap-8">
+        <div className="flex shrink-0 items-center gap-8">
           {isSuperAdmin && branches.length > 0 && (
             <div className="relative">
               <button onClick={() => setShowBranchSwitch(!showBranchSwitch)} className="flex items-center gap-2 rounded-lg bg-gray-800 px-4 py-2.5 text-base text-gray-300 hover:bg-gray-700 transition-colors">
@@ -1569,67 +1589,114 @@ const LiveBoardPage = () => {
               <span className="hidden xl:inline">초기화</span>
             </button>
           )}
-          <div className="flex items-center gap-8">
-            {/* 숫자는 "활동 중" 하나만 남긴다 — 오늘 방문 누적치는 대표님 요청으로 화면에서 뺐다.
-                (방문이 적은 시간대에 작게 보이는 숫자가 오히려 썰렁해 보인다) */}
-            {/* 화면의 주인공 숫자 하나 — 멀리서도 '지금 몇 명' 이 먼저 읽히게 크게 (2026-12-21 사이니지 업그레이드) */}
-            <div className="flex items-baseline gap-3">
-              <span className="h-5 w-5 self-center rounded-full bg-primary shadow-[0_0_18px_hsl(var(--primary))]" />
-              <p className="text-[88px] font-black leading-none tabular-nums text-primary">{combinedMembers.length}</p>
-              <p className="text-[34px] font-black leading-none text-white">명 지금 운동 중</p>
-            </div>
-          </div>
-          <div className="text-right">
-            {/* 사이니지 기기는 공장 초기 표준시(UTC 등)로 놓인 경우가 많아 timeZone 을 못 박는다.
-                기기 시계만 맞으면 지역 설정이 틀려도 한국 시각으로 나온다. */}
-            <p className="text-[28px] font-bold leading-none text-white/50">
-              {currentTime.toLocaleDateString("ko-KR", {
-                month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul",
-              })}
-            </p>
-            <p className="mt-2 text-5xl font-black leading-none tabular-nums text-white/85">
-              {currentTime.toLocaleTimeString("ko-KR", {
-                hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul",
-              })}
-            </p>
-          </div>
-          {/* 내 레벨 보기 QR — 출석하고 이름·레벨이 뜬 회원이 그 자리에서 앱으로 (2026-10-10 대표님).
-              2026-12-21 사이니지 업그레이드: 큰 QR 출석 카드가 있는 화면(기본 · 1번)에선 QR 이 두 개라 헷갈려 2번 화면에만 둔다 —
-              QR 출석 카드의 QR 도 찍으면 앱이 열린다. */}
+          {/* 2번 화면엔 왼쪽 기둥이 없어 인원을 머리줄에 */}
           {only2 && (
-          <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-xl bg-white p-2.5">
-            <QRCodeSVG value="https://myboxer153.com/?from=tv" size={74} level="M" marginSize={0} />
-            <p className="text-[13px] font-black leading-none text-gray-900">📱 내 레벨 보기</p>
-          </div>
+            <p className="flex items-baseline gap-2 text-[#3fe8c0]">
+              <span className="tv-num text-[48px] font-bold leading-none">{combinedMembers.length}</span>
+              <span className="text-[24px] font-bold text-white/80">명 지금 운동 중</span>
+            </p>
           )}
-          <div className={`h-4 w-4 rounded-full ${connected ? "bg-primary animate-pulse" : "bg-destructive"}`} />
+          {/* 실시간 연결 — 끊기면 빨간 '다시 연결 중' (예전 점 하나를 글로) */}
+          <div className={`flex items-center gap-2.5 ${connected ? "text-[#3fe8c0]" : "text-red-400"}`}>
+            <span className={`h-3 w-3 rounded-full ${connected ? "bg-[#3fe8c0] shadow-[0_0_0_6px_rgba(63,232,192,0.16)]" : "bg-red-500"}`} />
+            <span className={connected ? "tv-label text-[22px]" : "text-[22px] font-bold"}>{connected ? "LIVE" : "다시 연결 중"}</span>
+          </div>
+          {/* 사이니지 기기는 공장 초기 표준시(UTC 등)로 놓인 경우가 많아 timeZone 을 못 박는다.
+              기기 시계만 맞으면 지역 설정이 틀려도 한국 시각으로 나온다. */}
+          <div className="flex items-baseline gap-3">
+            <span className="text-[22px] font-semibold text-white/45">
+              {currentTime.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul" })}
+            </span>
+            <span className="ml-2 text-[24px] font-bold text-white/60">{clock.ampm}</span>
+            <span className="tv-num text-[54px] font-semibold leading-none text-white">{clock.hm}</span>
+          </div>
+          {/* 내 레벨 보기 QR — 2번 화면에만(기본 · 1번은 왼쪽 기둥 QR 출석 카드가 앱도 연다 · 2026-12-21) */}
+          {only2 && (
+            <div className="flex shrink-0 items-center gap-2 rounded-xl bg-white p-1.5 pr-3">
+              <QRCodeSVG value="https://myboxer153.com/?from=tv" size={64} level="M" marginSize={0} />
+              <p className="text-[15px] font-black leading-tight text-gray-900">내 레벨<br />보기</p>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* 헤더 높이를 숫자로 빼지 않는다. 예전엔 calc(100vh-80px) 였는데 실제 헤더는 109px 이라
-          29px 이 화면 밖으로 밀려 명예의 전당 띠 아래가 잘려 있었다. flex-1 이면 항상 정확하다. */}
+      {/* 헤더 높이를 숫자로 빼지 않는다 — flex-1 이면 항상 정확하다. */}
       <div className="flex min-h-0 flex-1">
-        {/* ═══ Center: Main area — 명예의 전당 sticky bottom + 위쪽만 스크롤 ═══ */}
-        <div className="flex flex-col min-w-0 overflow-hidden flex-1">
-          {/* 2번 화면(TV2): 스포트라이트 대신 런칭 이벤트 보드 — ① 출석왕 ② 앱 활동왕 ③ 닉네임 좋아요왕 (2026-09-23 대표님 지시).
-              아래 띠(오늘 다녀간 회원·COACHING STAFF·명예의 전당)는 그대로 둔다. 오른쪽 패널은 2026-11-12 부터 플리스 안내 1/3(LiveBoardGoodsCard) — 활동 중 · QR 없음 · 사전예약이 끝나면 「오늘의 1분」(LiveBoardSideSlot).
-              2026-11-17 런칭 이벤트가 끝나 왼쪽은 「수상자 축하」(LaunchAwardsBoard — 캐릭터 없이).
-              2026-11-18 대표님 「시상식은 한줄로 작게 · 마이복서153 가치전달 영상을 1분 간격으로」 → 맨 위 수상자 한 줄 +
-              「마이복서153 가치 전달」(AppValueReel — 1분마다 장면, 숫자는 board_app_pulse). 이벤트가 다시 열리면 이벤트 보드. */}
-          {only2 && branchName && (
-            <div className="flex-1 min-h-0 overflow-hidden">
-              <LaunchEventBoard branchName={branchName} />
+        {only2 ? (
+          <>
+            {/* 2번 화면(TV2): 수상자 한 줄 + 「마이복서153 가치 전달」 · 「체육관 공지사항」(LaunchEventBoard) + 오른쪽 칸(LiveBoardSideSlot) — 문서 18 · 19 · 67 */}
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+              {branchName && (
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  <LaunchEventBoard branchName={branchName} />
+                </div>
+              )}
             </div>
-          )}
-          {/* 상단: 스포트라이트 + 컴팩트 그리드 (37명까지 스크롤 없이 fit) */}
-          {!only2 && (
-          <div className="flex-1 flex flex-col relative px-4 py-2 overflow-y-auto min-h-0">
-            {/*
-              Cinematic 업그레이드:
-              · 새 입실 popup 은 그대로 유지 (큰 SDBoxerCharacter, 7초 표시)
-              · 그 외 시간엔 활동 중 회원 그리드 (LiveActiveMemberCard 풀 사이즈)
-              · 활동 0명일 때는 시그니처 빈 상태 (LiveBoardEmptyState)
-            */}
+            <LiveBoardSideSlot branchName={branchName} />
+          </>
+        ) : (
+          <>
+            {/* ═══ 왼쪽 기둥 — 화면의 주인공 숫자 하나 · 지금 계신 코치님 · QR 출석 ═══ */}
+            <aside className="flex w-[480px] shrink-0 flex-col border-r border-white/[0.07] pb-7 pl-12 pr-10 pt-7">
+              <p className="tv-label text-[20px] text-white/40">Now training</p>
+              {combinedMembers.length > 0 ? (
+                <>
+                  <p className="tv-num tv-hero-num mt-3 text-[176px] font-extrabold leading-[0.8] tracking-[-0.02em]">{combinedMembers.length}</p>
+                  <p className="mt-4 text-[38px] font-extrabold leading-tight tracking-[-0.03em]">명이 지금 운동 중</p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-5 text-[64px] font-extrabold leading-[1.1] tracking-[-0.04em]">
+                    오늘도
+                    <br />
+                    한 라운드
+                  </p>
+                  <p className="mt-3 text-[24px] font-bold text-[#3fe8c0]">153 건강과 행복</p>
+                </>
+              )}
+              {onDutyStaff.length > 0 && (
+                <div className="mt-6">
+                  <p className="tv-label text-[17px] text-white/40">Coaches · 지금 계신 코치님</p>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                    {onDutyStaff.slice(0, 6).map((c) => (
+                      <div
+                        key={c.user_id ?? `${c.name}-${c.checked_in_at}`}
+                        className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.04] px-2.5 py-2"
+                      >
+                        {/* 메달은 얼굴 모서리에 — 이름 · 직함(예우)이 잘리지 않게 */}
+                        <span className="relative shrink-0">
+                          <MemberAvatar url={c.avatar_url} name={c.name} sizeClass="h-10 w-10" />
+                          <MedalMark animated userId={c.user_id} className="absolute -bottom-1.5 -right-2 text-[18px]" />
+                        </span>
+                        <p className="min-w-0 truncate text-[21px] font-bold leading-tight text-white">
+                          {c.name}
+                          <span className="ml-1 text-[16px] font-semibold text-white/50">{honorTitle(c.title)}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {/* QR 출석 — 항상 표시. 브로제이가 느릴 때 회원이 앱에서 찍으면 보드에 바로 올라온다 (2026-09-22) */}
+              {branchName && <LiveBoardQrCard branchName={branchName} variant="rail" className="mt-auto" />}
+            </aside>
+
+            {/* ═══ ON THE FLOOR — 회원 타일 (18명까지 카드 · 19명부터 한 줄) ═══ */}
+            <main className="flex min-w-0 flex-1 flex-col pb-6 pl-10 pr-12 pt-7">
+              <div className="mb-5 flex shrink-0 items-center justify-between gap-6">
+                <h2 className="flex min-w-0 items-baseline gap-4 whitespace-nowrap">
+                  <span className="tv-label text-[40px] tracking-[0.06em] text-white">On the floor</span>
+                  <span className="truncate text-[28px] font-extrabold tracking-[-0.02em] text-white/85">지금 함께 운동하는 사람들</span>
+                  {mockMembers.length > 0 && (
+                    <span className="rounded-full bg-white/10 px-3 py-1 text-[16px] font-black text-white/50">mock {mockMembers.length}</span>
+                  )}
+                </h2>
+                {/* 이번 주 보스 · 지점 목표 한 줄 (TV 열쇠로 읽기 — board_gym_raids) */}
+                {branchName && (
+                  <LiveGymRaidStrip branchName={branchName} variant="inline" load={() => boardRpc<LiveRaidRow>("board_gym_raids", {})} />
+                )}
+              </div>
+              <div className="relative flex min-h-0 flex-1 flex-col">
             {showPopup && latestPopup ? (
               <div className="relative flex flex-1 flex-col items-center justify-center gap-4 overflow-hidden">
                 {/* 153 레코드 보유자 (2026-10-19 대표님 '가') — 위에 금빛 '153 RECORD' 알약, 10초 */}
@@ -1818,315 +1885,114 @@ const LiveBoardPage = () => {
                 )}
               </div>
             ) : combinedMembers.length > 0 ? (
-              <div className="flex flex-1 flex-col">
-                {/* '지금 운동 중 N명' 은 헤더의 큰 숫자 하나로 (2026-12-21) — 시험용 가상 회원 표시만 남긴다 */}
-                {mockMembers.length > 0 && (
-                  <span className="mb-2 self-start rounded-full bg-white/10 px-3 py-1 text-base font-black text-white/50">
-                    mock {mockMembers.length}
-                  </span>
-                )}
-
-                {/* 스포트라이트 무대 — 항상 표시 (1명도 OK) · 2026-12-21 멀리서도 읽히게 1.15배 */}
-                <div style={{ zoom: 1.15 } as React.CSSProperties}>
-                <LiveSpotlightStage
-                  members={spotlightMembers}
-                  getElapsedMinutes={(t) => {
-                    const v = elapsedMin(t);
-                    return typeof v === "number" ? v : 0;
-                  }}
-                  showForceExit={isBranchManager}
-                  onForceExit={(sessionId, name) => handleForceExit(sessionId, name)}
-                />
-                </div>
-
-                {/* 컴팩트 그리드 — 무대 3명을 뺀 나머지 (2026-12-21 · 예전엔 전원을 다시 그려 무대 회원이 두 번 떴다) */}
-                {gridMembers.length > 0 && (
-                  <LiveCompactGrid
-                    members={gridMembers}
-                    getElapsedMinutes={(t) => {
-                      const v = elapsedMin(t);
-                      return typeof v === "number" ? v : 0;
-                    }}
-                    showForceExit={isBranchManager}
-                    onForceExit={(sessionId, name) => handleForceExit(sessionId, name)}
-                  />
-                )}
-              </div>
+              <LiveCompactGrid
+                members={floorMembers}
+                cardSize="tile"
+                hideHeader
+                getElapsedMinutes={(t) => Math.floor((Date.now() - t) / 60000)}
+                showForceExit={isBranchManager}
+                onForceExit={(sessionId, name) => handleForceExit(sessionId, name)}
+              />
             ) : (
-              <LiveBoardEmptyState
-                branchName={branchName}
-                hallOfFameCount={hallMembers.length}
-              />
+              <LiveBoardEmptyState branchName={branchName} hallOfFameCount={hallMembers.length} variant="arena" />
             )}
-          </div>
-
-          )}
-
-          {/* ── Bottom: 오늘 다녀간 회원 (이름 티커) ── */}
-          {/* 하루 30~40명이라 한 줄에 다 안 들어간다. 잘라서 일부만 보여주면 대부분의 회원은
-              자기 이름을 영영 못 보므로, 아주 느리게 흘려 모두가 한 번씩 지나가게 한다.
-              목록을 두 벌 이어붙이고 -50% 까지 옮기면 이음매 없이 반복된다. */}
-          {!only1 && dailyVisits.length > 0 && (
-            <div className="mx-4 mb-2 flex-shrink-0 overflow-hidden rounded-xl border border-gray-800/60 bg-gray-900/50 px-4 py-2.5">
-              <div className="flex items-center gap-4">
-                {/* 인원수 배지는 대표님 요청으로 뺐다 — 이름만 흐르게 둔다 */}
-                <h2 className="flex-shrink-0 whitespace-nowrap text-2xl font-black tracking-wide text-white/55">
-                  오늘 다녀간 회원
-                </h2>
-                {/* 양 끝을 페이드 처리 — 안 하면 이름이 가장자리에서 뚝 잘려 보인다 */}
-                <div
-                  className="relative min-w-0 flex-1 overflow-hidden tv-mask"
-                  style={{
-                    maskImage:
-                      "linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%)",
-                    WebkitMaskImage:
-                      "linear-gradient(to right, transparent 0, #000 56px, #000 calc(100% - 56px), transparent 100%)",
-                  }}
-                >
-                  <div
-                    className="flex w-max items-center gap-6 whitespace-nowrap"
-                    style={{
-                      animation: `tv-marquee ${Math.max(30, dailyVisits.length * 2.4)}s linear infinite`,
-                    }}
-                  >
-                    {[0, 1].map((copy) => (
-                      <div key={copy} className="flex items-center gap-6" aria-hidden={copy === 1}>
-                        {dailyVisits.map((v) => {
-                          const training = activeUserIds.has(v.user_id);
-                          return (
-                            <span key={`${copy}-${v.user_id}`} className="flex items-center gap-1.5">
-                              {training && (
-                                <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full bg-primary" aria-hidden />
-                              )}
-                              <span
-                                className={`text-[26px] font-bold ${training ? "text-white" : "text-white/45"}`}
-                              >
-                                {v.display_name}
-                              </span>
-                              {/* 🎂 오늘 생일 (2026-10-16) */}
-                              {birthdayIds.has(v.user_id) && (
-                                <img src={birthdayCake} alt="오늘 생일" draggable={false} className="h-6 w-6 shrink-0 select-none" />
-                              )}
-                              <MedalMark animated userId={v.user_id} className="text-lg" />
-                            </span>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
               </div>
-            </div>
-          )}
-
-          {/* 아래 띠 줄이기 (2026-12-21 사이니지 업그레이드 · 문서 15): 다섯 줄이 같은 높이로 쌓여 멀리서 어디를 볼지 몰랐다 →
-              코치진 + 오늘의 153 RECORD 한 줄 · 랭킹 + 명예의 전당 한 줄. 둘 다 없으면 줄이 접힌다(empty:hidden).
-              1번 화면은 우하단 QR 카드(33rem)를 피해 오른쪽을 비운다. */}
-          <div className={`mx-4 mb-2 flex flex-shrink-0 gap-2 empty:hidden ${only1 ? "mr-[35rem]" : ""}`}>
-          {/* ── Bottom: COACHING STAFF 띠 ── */}
-          {/* 명예의 전당과 같은 격으로 코치진을 세운다 — 지금 근무중인 코치만 이름이 걸리고,
-              아무도 없으면 띠 자체를 접는다. 이름 뒤 직함(지점장님·코치님)이 예우다. */}
-          {!only1 && onDutyStaff.length > 0 && (
-            <div className="min-w-0 flex-[2] overflow-hidden rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <Medal className="h-7 w-7 text-yellow-500" />
-                  <h2 className="text-2xl font-black text-yellow-400 tracking-wide whitespace-nowrap">
-                    코치진
-                  </h2>
-                </div>
-                <div className="flex flex-1 items-center gap-2 overflow-x-auto">
-                  {onDutyStaff.map((c) => (
-                      <div
-                        key={c.user_id ?? `${c.name}-${c.checked_in_at}`}
-                        className="flex flex-shrink-0 items-center gap-2 rounded-lg border border-yellow-700/30 bg-yellow-900/20 px-2.5 py-1"
-                      >
-                        <MemberAvatar url={c.avatar_url} name={c.name} sizeClass={only2 ? "h-7 w-7" : "h-9 w-9"} />
-                        <div>
-                          <p className={`${only2 ? "text-lg" : "text-[22px]"} font-black leading-tight text-yellow-100 whitespace-nowrap`}>
-                            {c.name} {honorTitle(c.title)} <MedalMark animated userId={c.user_id} />
-                          </p>
-                          {/* 'BLACK · LV.77' 줄은 뺐다 — 코치님 모두 같은 글이라 멀리서 이름만 읽히게 (2026-12-21) */}
-                        </div>
-                      </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ── 153 레코드 — 오늘 온 최초 기록 보유자 띠 (2026-10-19 대표님 '라') ── */}
-          {/* 랭킹 띠처럼 모든 화면에(1번 화면은 우하단 QR 카드를 피해 오른쪽을 비운다). 한 줄에 다 안 들어가면 오늘 다녀간 회원 띠처럼 천천히 흐른다 */}
-          {recordHolders.length > 0 && (
-            // 금빛 테두리·글자는 흐르지 않는 같은 그림(still) — TV 가 하루 종일 다시 칠하느라 끊기던 것 (2026-10-26)
-            <div className="min-w-0 flex-1 rounded-xl p-[1.5px] record-gold-ring still">
-              <div className="flex h-full items-center gap-4 overflow-hidden rounded-[11px] bg-gray-950/95 px-4 py-3">
-                <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <span className="text-3xl">🏆</span>
-                  <h2 className="bday-gold-text still whitespace-nowrap text-2xl font-black tracking-wide">오늘의 153 RECORD</h2>
-                </div>
-                <div
-                  ref={recordBoxRef}
-                  className="relative min-w-0 flex-1 overflow-hidden tv-mask"
-                  style={
-                    recordOverflow
-                      ? {
-                          maskImage: "linear-gradient(to right, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%)",
-                          WebkitMaskImage: "linear-gradient(to right, transparent 0, #000 40px, #000 calc(100% - 40px), transparent 100%)",
-                        }
-                      : undefined
-                  }
-                >
-                  {/* 길이 재기용 한 벌 (보이지 않음) — 넘치면 두 벌을 이어 흘린다 */}
-                  <div ref={recordMeasureRef} aria-hidden className="invisible absolute left-0 top-0 flex w-max items-center gap-6 whitespace-nowrap">
-                    {recordHolders.map((h) => (
-                      <span key={h.user_id} className="flex items-center gap-2">
-                        <span className="text-2xl font-black">{h.name}</span>
-                        <span className="text-xl font-bold">{h.records.join(" · ")}</span>
-                      </span>
-                    ))}
-                  </div>
-                  <div
-                    className="flex w-max items-center whitespace-nowrap"
-                    style={recordOverflow ? { animation: `tv-marquee ${Math.max(24, recordHolders.length * 8)}s linear infinite` } : undefined}
-                  >
-                    {(recordOverflow ? [0, 1] : [0]).map((copy) => (
-                      <div key={copy} className={`flex items-center gap-6 ${recordOverflow ? "pr-6" : ""}`} aria-hidden={copy === 1}>
-                        {recordHolders.map((h) => (
-                          <span key={`${copy}-${h.user_id}`} className="flex items-center gap-2">
-                            <span className="text-2xl font-black text-white">{h.name}</span>
-                            <span className="text-xl font-bold text-amber-200">{h.records.join(" · ")}</span>
-                          </span>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-          </div>
-
-          <div className={`mx-4 mb-3 flex flex-shrink-0 gap-2 empty:hidden ${only1 ? "mr-[35rem]" : ""}`}>
-          {/* ── Bottom: 마이복서153 랭킹 TOP 3 (2026-10-15 대표님) ── */}
-          {/* 앱 랭킹 '전체'와 같은 순서: 레벨 → 보스 클리어 → 누적 XP. 순위가 없으면(새 지점) 띠를 접는다. */}
-          {/* 1번 화면(운동 중만)에도 보인다 — 2026-10-15 대표님. 우하단 QR 카드(33rem)를 피해 오른쪽을 비운다 */}
-          {topRank.length > 0 && (
-            <div className="min-w-0 flex-[3] overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-r from-primary/10 via-gray-900/80 to-primary/10 px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <Trophy className="h-7 w-7 text-primary" />
-                  <h2 className="whitespace-nowrap text-2xl font-black tracking-wide text-primary">
-                    랭킹
-                  </h2>
-                </div>
-                <div className="grid flex-1 grid-cols-3 gap-2">
-                  {topRank.slice(0, 3).map((m, i) => {
-                    const tone = TOP_TONE[i] ?? TOP_TONE[2];
-                    return (
-                      <div
-                        key={m.r_user_id}
-                        className={`flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1 ${tone.ring}`}
-                      >
-                        <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xl font-black ${tone.num}`}>
-                          {i + 1}
-                        </span>
-                        <MemberAvatar url={m.r_avatar_url} name={m.r_nickname} sizeClass="h-9 w-9" />
-                        <div className="min-w-0">
-                          <p className={`flex min-w-0 items-center gap-1 text-xl font-black leading-tight ${tone.name}`}>
-                            <span className="truncate">{m.r_nickname}</span>
-                            <MedalMark animated userId={m.r_user_id} />
-                          </p>
-                          <p className="truncate text-sm font-black uppercase tracking-wider text-white/55">
-                            {RANK_LABELS[m.r_current_rank] ?? m.r_current_rank} · LV.{toGlobalLevel(m.r_current_rank, m.r_current_level)}
-                          </p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ── Bottom: Hall of Fame banner ── */}
-          {/* 명예의 전당 — 항상 맨 아래 sticky, 한 줄, 가로 스크롤 */}
-          {/* 명예의 전당 — 달성자가 없어도 한 줄은 늘 자리를 지킨다.
-              비워두면 초라해 보이지만, 목표가 걸려 있는 띠는 회원에게 "저기까지 가면 이름이 올라간다"로 읽힌다. */}
-          {!only1 && (
-            <div className="min-w-0 flex-[2] overflow-hidden rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <Trophy className="h-7 w-7 text-yellow-500" />
-                  <h2 className="text-2xl font-black text-yellow-400 tracking-wide whitespace-nowrap">
-                    명예의 전당
-                  </h2>
-                  {hallMembers.length > 0 && (
-                    <span className="rounded-full bg-yellow-500/20 px-2.5 py-0.5 text-lg font-black text-yellow-300 tabular-nums">
-                      {hallMembers.length}
-                    </span>
-                  )}
-                </div>
-                {hallMembers.length > 0 ? (
-                  <div className="flex flex-1 items-center gap-2 overflow-x-auto">
-                    {hallMembers.map((m) => (
-                      <div
-                        key={m.r_user_id}
-                        className="flex flex-shrink-0 items-center gap-2 rounded-lg border border-yellow-700/30 bg-yellow-900/20 px-2.5 py-1"
-                      >
-                        <MemberAvatar url={m.r_avatar_url} name={m.r_nickname} sizeClass="h-9 w-9" />
-                        <div>
-                          <p className="text-xl font-black text-yellow-200 leading-tight whitespace-nowrap">
-                            {m.r_nickname} <MedalMark animated userId={m.r_user_id} />
-                          </p>
-                          <p className="text-sm text-yellow-500/80 font-black">MASTER 40</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-dashed border-yellow-700/40 px-3 py-1.5">
-                    <p className="truncate text-xl font-black text-yellow-500/75">
-                      첫 마스터의 자리 · 블랙 리그 레벨 10 + 보스 4
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-          </div>
-        </div>
-
-        {/* ═══ 2번 화면 오른쪽 1/3 = 플리스 사전예약 안내 (2026-11-12 대표님 「현재 활동중도 지워주고 … 런칭이벤트를 3분의2 · 153집업을 나머지」).
-             QR 출석 · 현재 활동 중 · 짐 레이드 패널은 2번 화면에 없다(QR 은 옆 사이니지 기본 화면에).
-             2026-11-17 「오늘의 1분 성장」 2단계: 아침엔 「오늘의 1분」과 번갈아 → 같은 날 13시 대표님 「폴리스집업 그대로 나오게」로
-             사전예약이 열린 동안은 플리스만(LiveBoardSideSlot). 닫히면 「오늘의 1분」(켠 지점 TV 만)이 이 칸을 이어받고,
-             둘 다 없으면 칸이 없어져 왼쪽 보드가 화면 전체를 쓴다. */}
-        {only2 && <LiveBoardSideSlot branchName={branchName} />}
-
-        {/* ═══ Right panel ═══ */}
-        {!only1 && !only2 && (
-        <div className="bg-gray-900/60 flex flex-col min-h-0 w-[28rem] border-l border-gray-800/60">
-          {/* QR 출석 — 항상 표시. 브로제이가 느릴 때 회원이 앱에서 찍으면 보드에 바로 올라온다 (2026-09-22) */}
-          {branchName && <LiveBoardQrCard branchName={branchName} />}
-          {/* 「현재 활동 중」 목록은 뺐다 (2026-12-21 사이니지 업그레이드) — 같은 회원이 무대 · 그리드 · 이 목록에 세 번 떴다.
-              활동 중 인원은 헤더 큰 숫자, 얼굴 · 레벨은 왼쪽 카드가 맡고, 이 칸은 QR 출석과 우리 지점 목표에 집중한다. */}
-          {/* 짐 레이드 — sidebar variant (오늘 방문 자리에 표시) */}
-          <div className="mt-auto flex-shrink-0 overflow-y-auto p-4">
-            {branchName && (
-              <LiveGymRaidStrip
-                branchName={branchName}
-                variant="sidebar"
-                load={() => boardRpc<LiveRaidRow>("board_gym_raids", {})}
-              />
-            )}
-          </div>
-        </div>
+            </main>
+          </>
         )}
       </div>
 
-      {/* 1번 화면(운동 중만)엔 오른쪽 패널이 없다 — QR 출석 카드를 우하단에 띄운다 */}
-      {only1 && branchName && <LiveBoardQrCard branchName={branchName} variant="floating" />}
+      {/* ══════════ 아래 중계 자막 줄 — 오늘 다녀감(흐름) · 153 RECORD · TOP 3 ↔ 명예의 전당(10초마다) ══════════
+          하루 30~40명이라 한 줄에 다 안 들어간다 — 아주 느리게 흘려 모두가 한 번씩 지나가게 한다(목록 두 벌 · -50%). */}
+      <div className="flex h-20 shrink-0 items-stretch border-t border-white/[0.07] px-12">
+        {only2 && onDutyStaff.length > 0 && (
+          <div className="flex shrink-0 items-center gap-4 border-r border-white/[0.07] pr-7">
+            <span className="tv-label text-[19px] text-white/40">Coaches</span>
+            {onDutyStaff.slice(0, 5).map((c) => (
+              <span key={c.user_id ?? `${c.name}-${c.checked_in_at}`} className="whitespace-nowrap text-[22px] font-bold text-white">
+                {c.name} <span className="text-[17px] font-semibold text-white/50">{honorTitle(c.title)}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        {!only1 && dailyVisits.length > 0 ? (
+          <div className={`flex min-w-0 flex-1 items-center gap-5 pr-7 ${only2 && onDutyStaff.length > 0 ? "pl-7" : ""}`}>
+            <span className="tv-label shrink-0 text-[19px] text-white/40">Today</span>
+            <div className="tv-mask relative min-w-0 flex-1 overflow-hidden" style={BAR_MASK}>
+              <div
+                className="flex w-max items-center gap-7 whitespace-nowrap"
+                style={{ animation: `tv-marquee ${Math.max(30, dailyVisits.length * 2.4)}s linear infinite` }}
+              >
+                {[0, 1].map((copy) => (
+                  <div key={copy} className="flex items-center gap-7" aria-hidden={copy === 1}>
+                    {dailyVisits.map((v) => {
+                      const training = activeUserIds.has(v.user_id);
+                      return (
+                        <span key={`${copy}-${v.user_id}`} className="flex items-center gap-2">
+                          {training && <span className="h-2 w-2 flex-shrink-0 rounded-full bg-[#3fe8c0]" aria-hidden />}
+                          <span className={`text-[24px] font-bold ${training ? "text-white" : "text-white/40"}`}>{v.display_name}</span>
+                          {/* 🎂 오늘 생일 (2026-10-16) */}
+                          {birthdayIds.has(v.user_id) && (
+                            <img src={birthdayCake} alt="오늘 생일" draggable={false} className="h-6 w-6 shrink-0 select-none" />
+                          )}
+                          <MedalMark animated userId={v.user_id} className="text-[20px]" />
+                        </span>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1" />
+        )}
+        {/* 오른쪽 칸 — 8초마다 돌아가며: 마이복서153 랭킹 TOP 3(앱 랭킹 '전체'와 같은 순서) → 오늘 온 153 레코드 보유자(한 명씩 · 2026-10-19 대표님 '라')
+            → 명예의 전당(비어 있어도 '첫 마스터의 자리' 목표를 건다). 1번 화면은 명예의 전당 없이. */}
+        {barItem && (
+          <div className="flex w-[640px] shrink-0 items-center border-l border-white/[0.07] pl-7">
+            {barItem === "top3" ? (
+              <div className="flex min-w-0 items-center gap-5">
+                <span className="tv-label shrink-0 text-[19px] text-white/40">Top 3</span>
+                {topRank.slice(0, 3).map((m, i) => (
+                  <span key={m.r_user_id} className="flex min-w-0 items-center gap-2">
+                    <span className="tv-num text-[32px] font-extrabold leading-none" style={{ color: TOP3_COLOR[i] }}>{i + 1}</span>
+                    <span className="truncate text-[23px] font-bold text-white">{m.r_nickname}</span>
+                    <MedalMark animated userId={m.r_user_id} />
+                  </span>
+                ))}
+              </div>
+            ) : barItem.startsWith("rec:") ? (
+              (() => {
+                const h = recordHolders[Number(barItem.slice(4))];
+                if (!h) return null;
+                return (
+                  <div className="flex min-w-0 items-center gap-4">
+                    <span className="tv-label shrink-0 text-[19px] text-[#f5c453]">153 Record</span>
+                    <span className="shrink-0 text-[24px] font-bold text-white">{h.name}</span>
+                    <span className="truncate text-[19px] font-semibold text-[#f5d98a]">{h.records.join(" · ")}</span>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="flex min-w-0 items-center gap-4">
+                <span className="tv-label shrink-0 text-[19px] text-[#f5c453]">Hall of Fame</span>
+                {hallMembers.length > 0 ? (
+                  <span className="flex min-w-0 items-center gap-4 overflow-hidden">
+                    {hallMembers.slice(0, 4).map((m) => (
+                      <span key={m.r_user_id} className="flex shrink-0 items-center gap-1.5 text-[23px] font-bold text-[#fce7a8]">
+                        {m.r_nickname} <MedalMark animated userId={m.r_user_id} />
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  <span className="truncate text-[20px] font-semibold text-white/55">첫 마스터의 자리 · 블랙 리그 레벨 10 + 보스 4</span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* 레벨업 인터럽트 — 최상위 z-index, 5초 풀스크린 */}
       <LiveLevelUpInterrupt

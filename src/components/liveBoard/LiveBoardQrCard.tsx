@@ -71,7 +71,8 @@ interface TokenRes {
 
 interface Props {
   branchName: string;
-  variant?: "sidebar" | "floating";
+  /** rail = 153 ARENA 왼쪽 기둥 맨 아래 흰 카드 (2026-12-21 · 문서 15) */
+  variant?: "sidebar" | "floating" | "rail";
   /** sidebar 변형에 덧붙일 클래스 (2번 화면은 폭 제한) */
   className?: string;
 }
@@ -80,6 +81,8 @@ const POLL_MS = 30_000;
 /** 오른쪽 패널(26rem)에서는 QR 을 위에 크게, 1번 화면 떠 있는 카드는 옆에 글과 함께 */
 const QR_SIZE_SIDEBAR = 300;
 const QR_SIZE_FLOATING = 220;
+/** 153 ARENA 왼쪽 기둥 — 1~2m 에서 폰 카메라가 잡는 크기 (2026-09-28 기준: 256 이상이 안전 · 흰 카드 여백이 규격 여백을 더한다) */
+const QR_SIZE_RAIL = 236;
 
 const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "" }: Props) => {
   const [url, setUrl] = useState<string | null>(null);
@@ -135,6 +138,32 @@ const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "" }: Pr
   const stacked = variant === "sidebar";
   const qrSize = stacked ? QR_SIZE_SIDEBAR : QR_SIZE_FLOATING;
   const notice = boardQrNotice(branchName);
+
+  // 153 ARENA (2026-12-21) — 흰 카드 한 장: QR → 무엇을 하는 QR 인지 → 지점 안내 두 줄 → 앱 받기 한 줄
+  if (variant === "rail") {
+    return (
+      <div className={`flex flex-col items-center rounded-[22px] bg-white px-5 pb-5 pt-5 text-center text-[#0a0d11] ${className}`}>
+        {url ? (
+          <QRCodeSVG value={url} size={QR_SIZE_RAIL} level="M" marginSize={2} bgColor="#ffffff" fgColor="#000000" />
+        ) : (
+          <div className="flex items-center justify-center rounded-xl bg-gray-100 text-gray-400" style={{ width: QR_SIZE_RAIL, height: QR_SIZE_RAIL }}>
+            <QrCode className="h-12 w-12" />
+          </div>
+        )}
+        <p className="mt-3 text-[30px] font-black leading-tight tracking-[-0.03em]">폰으로 찍고 바로 출석</p>
+        <p className="mt-1.5 text-[18px] font-semibold leading-snug text-[#4b5560]">
+          {notice.main}
+          <br />
+          {notice.sub}
+        </p>
+        <p className="mt-3 rounded-lg bg-[#e7fbf5] px-3 py-1.5 text-[17px] font-bold text-[#07784f]">
+          앱 설치도 이 QR로 · 첫 로그인은 데스크에서
+        </p>
+        {failed === "key" && <p className="mt-2 text-[15px] font-bold text-red-600">이 TV 는 보드 키 등록이 필요해요 — 관리자에게 문의</p>}
+        {failed === "net" && !url && <p className="mt-2 text-[15px] font-bold text-red-600">QR 을 불러오지 못했어요 — 잠시 후 다시 시도합니다</p>}
+      </div>
+    );
+  }
   const qr = (
     // 흰 바탕 + marginSize 2(칸 2개) + 패딩 — 규격 여백(칸 4개) 이상을 흰색으로 확보해야 TV 화면에서도 잘 잡힌다
     <div className="shrink-0 rounded-xl bg-white p-2">

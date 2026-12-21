@@ -13,16 +13,52 @@
 
 import { motion } from "framer-motion";
 import logoWhite from "@/assets/branding/153-logo-white.png";
+import { isQrOnlyBranch } from "@/lib/checkinMode";
 
 export interface LiveBoardEmptyStateProps {
   branchName: string;
   hallOfFameCount: number;
+  /** arena = 153 ARENA 「ON THE FLOOR」 빈 자리 (2026-12-21 · 문서 15) — 로고 · 인사말은 머리줄 · 왼쪽 기둥이 이미 말한다 */
+  variant?: "classic" | "arena";
 }
+
+/** 153 ARENA 빈 자리 — 회원 카드가 놓일 자리를 점선 카드 세 장으로 보여 주고, 어떻게 하면 뜨는지 한 줄 (움직임 없음 — TV 가 다시 칠하지 않게) */
+const ArenaEmpty = ({ branchName }: { branchName: string }) => (
+  <div className="flex h-full w-full flex-col">
+    <div className="grid grid-cols-3 gap-4">
+      {[0, 1, 2].map((i) => (
+        <div
+          key={i}
+          className="flex h-[162px] items-center gap-5 rounded-[20px] border-2 border-dashed border-white/[0.12] px-7"
+          style={{ opacity: 1 - i * 0.28 }}
+        >
+          <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-2xl bg-white/[0.04] text-[44px] font-light text-white/25">+</div>
+          <div className="flex-1 space-y-3">
+            <div className="h-6 w-3/5 rounded-full bg-white/[0.07]" />
+            <div className="h-4 w-2/5 rounded-full bg-white/[0.05]" />
+          </div>
+        </div>
+      ))}
+    </div>
+    <div className="mt-12">
+      <p className="text-[52px] font-extrabold leading-tight tracking-[-0.03em] text-white">
+        첫 입장을 <span className="text-[#3fe8c0]">기다리는 중</span>
+      </p>
+      <p className="mt-3 text-[26px] font-semibold text-white/55">
+        {isQrOnlyBranch(branchName)
+          ? "들어와서 왼쪽 QR을 찍으면 여기에 바로 떠요"
+          : "얼굴 인식이나 왼쪽 QR로 출석하면 여기에 바로 떠요"}
+      </p>
+    </div>
+  </div>
+);
 
 const LiveBoardEmptyState = ({
   branchName,
   hallOfFameCount,
+  variant = "classic",
 }: LiveBoardEmptyStateProps) => {
+  if (variant === "arena") return <ArenaEmpty branchName={branchName} />;
   return (
     <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
       {/* 배경 — 떠다니는 별/입자 */}
