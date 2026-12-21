@@ -132,8 +132,8 @@ const LiveCompactGrid = ({ members, getElapsedMinutes, showForceExit, onForceExi
     <div className="mt-2 flex min-h-0 w-full flex-1 flex-col">
       {/* 헤더 */}
       <div className="mb-2 flex flex-shrink-0 items-center gap-2">
-        <Users className="h-4 w-4 text-emerald-400" />
-        <h3 className="text-sm font-black uppercase tracking-wider text-emerald-300">
+        <Users className="h-7 w-7 text-emerald-400" />
+        <h3 className="text-[28px] font-black tracking-wide text-emerald-300">
           함께 운동 중 ({totalCount})
         </h3>
         {shouldRotate && (
@@ -141,7 +141,7 @@ const LiveCompactGrid = ({ members, getElapsedMinutes, showForceExit, onForceExi
             {Array.from({ length: totalPages }).map((_, i) => (
               <span
                 key={i}
-                className={`h-1 rounded-full transition-all ${i === pageIndex ? "w-4 bg-emerald-400" : "w-1 bg-emerald-400/30"}`}
+                className={`h-2 rounded-full transition-all ${i === pageIndex ? "w-8 bg-emerald-400" : "w-2 bg-emerald-400/30"}`}
               />
             ))}
           </div>

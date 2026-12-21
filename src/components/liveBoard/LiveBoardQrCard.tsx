@@ -78,7 +78,7 @@ interface Props {
 
 const POLL_MS = 30_000;
 /** 오른쪽 패널(26rem)에서는 QR 을 위에 크게, 1번 화면 떠 있는 카드는 옆에 글과 함께 */
-const QR_SIZE_SIDEBAR = 256;
+const QR_SIZE_SIDEBAR = 300;
 const QR_SIZE_FLOATING = 220;
 
 const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "" }: Props) => {
@@ -152,12 +152,12 @@ const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "" }: Pr
   );
   const text = (
     <div className={stacked ? "mt-3 w-full text-center" : "min-w-0 flex-1"}>
-      <p className={`flex items-center gap-1.5 text-base font-black tracking-wide text-primary ${stacked ? "justify-center" : ""}`}>
-        <QrCode className="h-4 w-4" /> 앱에서 QR 출석
+      <p className={`flex items-center gap-2 text-[30px] font-black tracking-tight text-primary ${stacked ? "justify-center" : ""}`}>
+        <QrCode className="h-8 w-8" /> 앱에서 QR 출석
       </p>
-      <p className="mt-1.5 text-sm font-bold leading-snug text-white">{notice.main}</p>
-      <p className="mt-1 text-sm font-bold leading-snug text-white/80">{notice.sub}</p>
-      <p className="mt-1.5 text-xs font-bold leading-snug text-white/40">
+      <p className="mt-2 text-xl font-bold leading-snug text-white">{notice.main}</p>
+      <p className="mt-1 text-xl font-bold leading-snug text-white/80">{notice.sub}</p>
+      <p className="mt-2 text-base font-bold leading-snug text-white/50">
         마이복서153 → 홈 → 오늘의 시작 → QR 출석 · 폰 기본 카메라로 찍어도 돼요
       </p>
       {failed === "key" && (
@@ -172,15 +172,16 @@ const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "" }: Pr
   const appNote = (
     <div className="mt-3 w-full rounded-xl bg-reward px-3.5 py-2.5 text-center text-reward-foreground">
       <p className="text-[26px] font-black leading-tight">{BOARD_APP_NOTICE_MAIN}</p>
-      <p className="mt-1 text-base font-bold leading-snug">{BOARD_APP_NOTICE_SUB}</p>
-      <p className="mt-0.5 text-[13px] font-bold leading-snug opacity-75">{BOARD_APP_NOTICE_HINT}</p>
+      <p className="mt-1 text-lg font-bold leading-snug">{BOARD_APP_NOTICE_SUB}</p>
+      <p className="mt-0.5 text-base font-bold leading-snug opacity-75">{BOARD_APP_NOTICE_HINT}</p>
     </div>
   );
   const body = stacked ? (
+    // 2026-12-21 사이니지 업그레이드: QR 바로 밑에 '무엇을 하는 QR 인지'(출석)를 먼저, 앱 받기 안내는 그 다음
     <div className="flex flex-col items-center">
       {qr}
-      {appNote}
       {text}
+      {appNote}
     </div>
   ) : (
     <div>

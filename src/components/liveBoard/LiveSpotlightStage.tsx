@@ -27,6 +27,25 @@ import LiveActiveMemberCard, {
 } from "./LiveActiveMemberCard";
 
 const FRESH_THRESHOLD_MS = 5 * 60 * 1000; // 5분
+
+/** 스포트라이트 순서 — 🎂 오늘 생일 > 5분 안 새 입실(최근 먼저) > 가장 오래 운동 > 레벨 높은 순.
+ *  (2026-10-16 대표님: 생일 회원이 운동하러 오면 모두가 축하하도록 — 있는 동안 늘 무대 첫 자리)
+ *  2026-12-21 사이니지 업그레이드: 라이브보드가 위 3명을 무대에, 나머지를 아래 그리드에 나눠 같은 회원이 두 번 안 뜨게 이 순서를 같이 쓴다. */
+export function sortSpotlight<T extends { birthday?: boolean; startedAt: number; level: number }>(members: T[], now = Date.now()): T[] {
+  const arr = [...members];
+  arr.sort((a, b) => {
+    if (!!a.birthday !== !!b.birthday) return a.birthday ? -1 : 1;
+    const aFresh = now - a.startedAt < FRESH_THRESHOLD_MS;
+    const bFresh = now - b.startedAt < FRESH_THRESHOLD_MS;
+    if (aFresh !== bFresh) return aFresh ? -1 : 1;
+    if (aFresh && bFresh) return b.startedAt - a.startedAt;
+    const aDur = now - a.startedAt;
+    const bDur = now - b.startedAt;
+    if (aDur !== bDur) return bDur - aDur;
+    return b.level - a.level;
+  });
+  return arr;
+}
 const ROTATE_INTERVAL_MS = 10_000; // 10초
 const SPOTLIGHT_PER_PAGE = 3;
 
@@ -48,25 +67,7 @@ const LiveSpotlightStage = ({
 
   /** 정렬된 회원 — 🎂 오늘 생일 > fresh > 가장 오래 운동 > 레벨 high
    *  (2026-10-16 대표님: 생일 회원이 운동하러 오면 모두가 축하하도록 — 있는 동안 늘 무대 첫 자리) */
-  const sorted = useMemo(() => {
-    const arr = [...members];
-    arr.sort((a, b) => {
-      if (!!a.birthday !== !!b.birthday) return a.birthday ? -1 : 1;
-      const aFresh = now - a.startedAt < FRESH_THRESHOLD_MS;
-      const bFresh = now - b.startedAt < FRESH_THRESHOLD_MS;
-      if (aFresh !== bFresh) return aFresh ? -1 : 1;
-      // 둘 다 fresh 면 가장 최근 입실이 앞
-      if (aFresh && bFresh) return b.startedAt - a.startedAt;
-      // 둘 다 non-fresh 면 가장 오래 운동한 사람이 앞
-      const aDur = now - a.startedAt;
-      const bDur = now - b.startedAt;
-      if (aDur !== bDur) return bDur - aDur;
-      // 같으면 레벨 high 우선
-      return b.level - a.level;
-    });
-    return arr;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [members]);
+  const sorted = useMemo(() => sortSpotlight(members, now), [members]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / SPOTLIGHT_PER_PAGE));
   const [pageIndex, setPageIndex] = useState(0);
@@ -108,14 +109,14 @@ const LiveSpotlightStage = ({
       ? "grid-cols-1 max-w-sm mx-auto"
       : currentPage.length === 2
         ? "grid-cols-2 max-w-3xl mx-auto"
-        : "grid-cols-3 max-w-5xl mx-auto";
+        : "grid-cols-3 max-w-6xl mx-auto";
 
   return (
     <div className="relative w-full">
       {/* 무대 헤더 */}
       <div className="mb-2 flex items-center gap-2">
-        <Sparkles className="h-4 w-4 text-yellow-400" />
-        <h3 className="text-sm font-black uppercase tracking-wider text-yellow-300">
+        <Sparkles className="h-7 w-7 text-yellow-400" />
+        <h3 className="text-[28px] font-black tracking-wide text-yellow-300">
           오늘의 스포트라이트
         </h3>
         {totalPages > 1 && (

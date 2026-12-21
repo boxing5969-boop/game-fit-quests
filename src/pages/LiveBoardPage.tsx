@@ -16,16 +16,15 @@ import { normalizeDeco, type CardDecoStyle } from "@/lib/cardDeco";
 import { RANK_LABELS, toGlobalLevel } from "@/lib/rankLabels";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import MedalMark, { setPreviewMedal } from "@/components/MedalMark";
-import { Building2, Clock, X, Trophy, RotateCcw, Medal } from "lucide-react";
+import { Building2, Trophy, RotateCcw, Medal } from "lucide-react";
 import { toast } from "sonner";
 import LiveBoardEmptyState from "@/components/liveBoard/LiveBoardEmptyState";
 import LiveGymRaidStrip, { type LiveRaidRow } from "@/components/liveBoard/LiveGymRaidStrip";
 import { entranceSoundReady, playEntranceSound, tryResumeEntranceSound, unlockEntranceSound } from "@/lib/entranceSound";
 import { REP_BAND, repBandText } from "@/lib/team153Band";
 import { fetchBoardSound, setBoardSound } from "@/services/seasonService";
-import LiveSpotlightStage from "@/components/liveBoard/LiveSpotlightStage";
+import LiveSpotlightStage, { sortSpotlight } from "@/components/liveBoard/LiveSpotlightStage";
 import LiveCompactGrid from "@/components/liveBoard/LiveCompactGrid";
-import NameBadge from "@/components/badges/NameBadge";
 import LiveLevelUpInterrupt, {
   type LevelUpEvent,
 } from "@/components/liveBoard/LiveLevelUpInterrupt";
@@ -80,13 +79,6 @@ const WELCOME_RING: Record<string, string> = {
   blue: "from-blue-300 to-blue-600",
   red: "from-red-300 to-red-600",
   black: "from-yellow-300 to-yellow-600",
-};
-
-const RANK_BADGE_COLORS: Record<string, string> = {
-  white: "bg-gray-300 text-gray-900",
-  blue: "bg-blue-500 text-white",
-  red: "bg-red-500 text-white",
-  black: "bg-gray-900 text-yellow-400 border border-yellow-600",
 };
 
 interface CheckinEvent {
@@ -647,6 +639,10 @@ const LiveBoardPage = () => {
       }),
     [activeMembers, checkinMembers, mockMembers, liveLevels, staffUserIds, ptIds, displayPrefMap, birthdayIds, birthdayCongrats, recordMap, decoMap, teamMap],
   );
+  /** 무대 3명 · 아래 그리드 나머지 — 같은 회원이 무대와 그리드에 두 번 뜨지 않게 (2026-12-21 사이니지 업그레이드 · 문서 15) */
+  const spotlightMembers = sortSpotlight(combinedMembers, currentTime.getTime()).slice(0, 3);
+  const spotlightIds = new Set(spotlightMembers.map((m) => m.user_id));
+  const gridMembers = combinedMembers.filter((m) => !spotlightIds.has(m.user_id));
   const [popupAvatarUrl, setPopupAvatarUrl] = useState<string | null>(null);
   const [popupPartsJson, setPopupPartsJson] = useState<{ style?: string; customization?: Record<string, unknown> } | null>(null);
   /** 캐릭터 옆 작은 사진 — 캐릭터를 고른 회원(카드 표시 auto) (2026-12-06 캐릭터 1단계 · lib/boardPopupLook) */
@@ -1535,7 +1531,7 @@ const LiveBoardPage = () => {
               남기는 건 앱 이름과 지점명 둘뿐 — 로고 높이(72)에 맞춰 2줄로 정렬한다. */}
           <div className="flex flex-col justify-center gap-1">
             <h1 className="text-4xl font-black leading-none tracking-tight text-white">마이복서153</h1>
-            <p className="text-xl font-bold leading-none text-white/50">{branchName || "지점"}</p>
+            <p className="text-[28px] font-bold leading-none text-white/55">{branchName || "지점"}</p>
             {only1 && onDutyStaff.length > 0 && (
               <p className="flex items-center gap-2 text-base font-bold leading-none text-white/60">
                 <span className="inline-block h-2 w-2 rounded-full bg-primary" />
@@ -1576,30 +1572,36 @@ const LiveBoardPage = () => {
           <div className="flex items-center gap-8">
             {/* 숫자는 "활동 중" 하나만 남긴다 — 오늘 방문 누적치는 대표님 요청으로 화면에서 뺐다.
                 (방문이 적은 시간대에 작게 보이는 숫자가 오히려 썰렁해 보인다) */}
-            <div className="text-center">
-              <p className="text-5xl font-black leading-none tabular-nums text-primary">{combinedMembers.length}</p>
-              <p className="mt-1.5 text-base font-bold text-white/40">활동 중</p>
+            {/* 화면의 주인공 숫자 하나 — 멀리서도 '지금 몇 명' 이 먼저 읽히게 크게 (2026-12-21 사이니지 업그레이드) */}
+            <div className="flex items-baseline gap-3">
+              <span className="h-5 w-5 self-center rounded-full bg-primary shadow-[0_0_18px_hsl(var(--primary))]" />
+              <p className="text-[88px] font-black leading-none tabular-nums text-primary">{combinedMembers.length}</p>
+              <p className="text-[34px] font-black leading-none text-white">명 지금 운동 중</p>
             </div>
           </div>
           <div className="text-right">
             {/* 사이니지 기기는 공장 초기 표준시(UTC 등)로 놓인 경우가 많아 timeZone 을 못 박는다.
                 기기 시계만 맞으면 지역 설정이 틀려도 한국 시각으로 나온다. */}
-            <p className="text-lg font-bold leading-none text-white/40">
+            <p className="text-[28px] font-bold leading-none text-white/50">
               {currentTime.toLocaleDateString("ko-KR", {
                 month: "long", day: "numeric", weekday: "long", timeZone: "Asia/Seoul",
               })}
             </p>
-            <p className="mt-1.5 text-3xl font-black leading-none tabular-nums text-white/70">
+            <p className="mt-2 text-5xl font-black leading-none tabular-nums text-white/85">
               {currentTime.toLocaleTimeString("ko-KR", {
                 hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul",
               })}
             </p>
           </div>
-          {/* 내 레벨 보기 QR — 출석하고 이름·레벨이 뜬 회원이 그 자리에서 앱으로 (2026-10-10 대표님) */}
+          {/* 내 레벨 보기 QR — 출석하고 이름·레벨이 뜬 회원이 그 자리에서 앱으로 (2026-10-10 대표님).
+              2026-12-21 사이니지 업그레이드: 큰 QR 출석 카드가 있는 화면(기본 · 1번)에선 QR 이 두 개라 헷갈려 2번 화면에만 둔다 —
+              QR 출석 카드의 QR 도 찍으면 앱이 열린다. */}
+          {only2 && (
           <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-xl bg-white p-2.5">
             <QRCodeSVG value="https://myboxer153.com/?from=tv" size={74} level="M" marginSize={0} />
             <p className="text-[13px] font-black leading-none text-gray-900">📱 내 레벨 보기</p>
           </div>
+          )}
           <div className={`h-4 w-4 rounded-full ${connected ? "bg-primary animate-pulse" : "bg-destructive"}`} />
         </div>
       </div>
@@ -1817,26 +1819,17 @@ const LiveBoardPage = () => {
               </div>
             ) : combinedMembers.length > 0 ? (
               <div className="flex flex-1 flex-col">
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <h2 className="text-base font-black tracking-wide text-primary">
-                    지금 운동 중
-                  </h2>
-                  <p className="number-font text-base font-black text-primary tabular-nums">
-                    {combinedMembers.length}
-                    <span className="ml-1 text-xs text-primary/70">명</span>
-                  </p>
-                  {mockMembers.length > 0 && (
-                    <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-black text-white/50">
-                      mock {mockMembers.length}
-                    </span>
-                  )}
-                  <div className="h-px flex-1 bg-gradient-to-r from-emerald-500/40 to-transparent" />
-                </div>
+                {/* '지금 운동 중 N명' 은 헤더의 큰 숫자 하나로 (2026-12-21) — 시험용 가상 회원 표시만 남긴다 */}
+                {mockMembers.length > 0 && (
+                  <span className="mb-2 self-start rounded-full bg-white/10 px-3 py-1 text-base font-black text-white/50">
+                    mock {mockMembers.length}
+                  </span>
+                )}
 
-                {/* 스포트라이트 무대 — 항상 표시 (1명도 OK) */}
+                {/* 스포트라이트 무대 — 항상 표시 (1명도 OK) · 2026-12-21 멀리서도 읽히게 1.15배 */}
+                <div style={{ zoom: 1.15 } as React.CSSProperties}>
                 <LiveSpotlightStage
-                  members={combinedMembers}
+                  members={spotlightMembers}
                   getElapsedMinutes={(t) => {
                     const v = elapsedMin(t);
                     return typeof v === "number" ? v : 0;
@@ -1844,11 +1837,12 @@ const LiveBoardPage = () => {
                   showForceExit={isBranchManager}
                   onForceExit={(sessionId, name) => handleForceExit(sessionId, name)}
                 />
+                </div>
 
-                {/* 컴팩트 그리드 — 5명 이상일 때만 (3명 이하면 스포트라이트만으로 충분) */}
-                {combinedMembers.length >= 5 && (
+                {/* 컴팩트 그리드 — 무대 3명을 뺀 나머지 (2026-12-21 · 예전엔 전원을 다시 그려 무대 회원이 두 번 떴다) */}
+                {gridMembers.length > 0 && (
                   <LiveCompactGrid
-                    members={combinedMembers}
+                    members={gridMembers}
                     getElapsedMinutes={(t) => {
                       const v = elapsedMin(t);
                       return typeof v === "number" ? v : 0;
@@ -1876,7 +1870,7 @@ const LiveBoardPage = () => {
             <div className="mx-4 mb-2 flex-shrink-0 overflow-hidden rounded-xl border border-gray-800/60 bg-gray-900/50 px-4 py-2.5">
               <div className="flex items-center gap-4">
                 {/* 인원수 배지는 대표님 요청으로 뺐다 — 이름만 흐르게 둔다 */}
-                <h2 className="flex-shrink-0 whitespace-nowrap text-base font-black tracking-wide text-white/50">
+                <h2 className="flex-shrink-0 whitespace-nowrap text-2xl font-black tracking-wide text-white/55">
                   오늘 다녀간 회원
                 </h2>
                 {/* 양 끝을 페이드 처리 — 안 하면 이름이 가장자리에서 뚝 잘려 보인다 */}
@@ -1902,10 +1896,10 @@ const LiveBoardPage = () => {
                           return (
                             <span key={`${copy}-${v.user_id}`} className="flex items-center gap-1.5">
                               {training && (
-                                <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary" aria-hidden />
+                                <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full bg-primary" aria-hidden />
                               )}
                               <span
-                                className={`text-lg font-bold ${training ? "text-white" : "text-white/45"}`}
+                                className={`text-[26px] font-bold ${training ? "text-white" : "text-white/45"}`}
                               >
                                 {v.display_name}
                               </span>
@@ -1925,16 +1919,20 @@ const LiveBoardPage = () => {
             </div>
           )}
 
+          {/* 아래 띠 줄이기 (2026-12-21 사이니지 업그레이드 · 문서 15): 다섯 줄이 같은 높이로 쌓여 멀리서 어디를 볼지 몰랐다 →
+              코치진 + 오늘의 153 RECORD 한 줄 · 랭킹 + 명예의 전당 한 줄. 둘 다 없으면 줄이 접힌다(empty:hidden).
+              1번 화면은 우하단 QR 카드(33rem)를 피해 오른쪽을 비운다. */}
+          <div className={`mx-4 mb-2 flex flex-shrink-0 gap-2 empty:hidden ${only1 ? "mr-[35rem]" : ""}`}>
           {/* ── Bottom: COACHING STAFF 띠 ── */}
           {/* 명예의 전당과 같은 격으로 코치진을 세운다 — 지금 근무중인 코치만 이름이 걸리고,
               아무도 없으면 띠 자체를 접는다. 이름 뒤 직함(지점장님·코치님)이 예우다. */}
           {!only1 && onDutyStaff.length > 0 && (
-            <div className="mx-4 mb-2 flex-shrink-0 rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-2.5">
+            <div className="min-w-0 flex-[2] overflow-hidden rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-3">
               <div className="flex items-center gap-3">
                 <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <Medal className="h-5 w-5 text-yellow-500" />
-                  <h2 className="text-base font-black text-yellow-400 tracking-widest whitespace-nowrap">
-                    COACHING STAFF
+                  <Medal className="h-7 w-7 text-yellow-500" />
+                  <h2 className="text-2xl font-black text-yellow-400 tracking-wide whitespace-nowrap">
+                    코치진
                   </h2>
                 </div>
                 <div className="flex flex-1 items-center gap-2 overflow-x-auto">
@@ -1943,15 +1941,12 @@ const LiveBoardPage = () => {
                         key={c.user_id ?? `${c.name}-${c.checked_in_at}`}
                         className="flex flex-shrink-0 items-center gap-2 rounded-lg border border-yellow-700/30 bg-yellow-900/20 px-2.5 py-1"
                       >
-                        <MemberAvatar url={c.avatar_url} name={c.name} sizeClass="h-7 w-7" />
+                        <MemberAvatar url={c.avatar_url} name={c.name} sizeClass={only2 ? "h-7 w-7" : "h-9 w-9"} />
                         <div>
-                          <p className="text-sm font-black leading-tight text-yellow-100 whitespace-nowrap">
+                          <p className={`${only2 ? "text-lg" : "text-[22px]"} font-black leading-tight text-yellow-100 whitespace-nowrap`}>
                             {c.name} {honorTitle(c.title)} <MedalMark animated userId={c.user_id} />
                           </p>
-                          <p className="text-[10px] font-black uppercase tracking-wider text-yellow-500/80">
-                            {/* 대표님 지시: 코치님은 모두 Lv.77 — 리그 표기 2026-09-23 챔피언 → 2026-10-19 블랙 */}
-                            BLACK · LV.{STAFF_CHAMPION_LEVEL}
-                          </p>
+                          {/* 'BLACK · LV.77' 줄은 뺐다 — 코치님 모두 같은 글이라 멀리서 이름만 읽히게 (2026-12-21) */}
                         </div>
                       </div>
                   ))}
@@ -1964,12 +1959,11 @@ const LiveBoardPage = () => {
           {/* 랭킹 띠처럼 모든 화면에(1번 화면은 우하단 QR 카드를 피해 오른쪽을 비운다). 한 줄에 다 안 들어가면 오늘 다녀간 회원 띠처럼 천천히 흐른다 */}
           {recordHolders.length > 0 && (
             // 금빛 테두리·글자는 흐르지 않는 같은 그림(still) — TV 가 하루 종일 다시 칠하느라 끊기던 것 (2026-10-26)
-            <div className={`mx-4 mb-2 flex-shrink-0 rounded-xl p-[1.5px] record-gold-ring still ${only1 ? "mr-[35rem]" : ""}`}>
-              <div className="flex items-center gap-4 overflow-hidden rounded-[11px] bg-gray-950/95 px-4 py-2.5">
+            <div className="min-w-0 flex-1 rounded-xl p-[1.5px] record-gold-ring still">
+              <div className="flex h-full items-center gap-4 overflow-hidden rounded-[11px] bg-gray-950/95 px-4 py-3">
                 <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <span className="text-xl">🏆</span>
-                  <h2 className="bday-gold-text still whitespace-nowrap text-base font-black tracking-widest">153 RECORD</h2>
-                  <span className="whitespace-nowrap text-sm font-bold text-amber-100/70">오늘 온 최초 기록 보유자</span>
+                  <span className="text-3xl">🏆</span>
+                  <h2 className="bday-gold-text still whitespace-nowrap text-2xl font-black tracking-wide">오늘의 153 RECORD</h2>
                 </div>
                 <div
                   ref={recordBoxRef}
@@ -1987,8 +1981,8 @@ const LiveBoardPage = () => {
                   <div ref={recordMeasureRef} aria-hidden className="invisible absolute left-0 top-0 flex w-max items-center gap-6 whitespace-nowrap">
                     {recordHolders.map((h) => (
                       <span key={h.user_id} className="flex items-center gap-2">
-                        <span className="text-lg font-black">{h.name}</span>
-                        <span className="text-base font-bold">{h.records.join(" · ")}</span>
+                        <span className="text-2xl font-black">{h.name}</span>
+                        <span className="text-xl font-bold">{h.records.join(" · ")}</span>
                       </span>
                     ))}
                   </div>
@@ -2000,8 +1994,8 @@ const LiveBoardPage = () => {
                       <div key={copy} className={`flex items-center gap-6 ${recordOverflow ? "pr-6" : ""}`} aria-hidden={copy === 1}>
                         {recordHolders.map((h) => (
                           <span key={`${copy}-${h.user_id}`} className="flex items-center gap-2">
-                            <span className="text-lg font-black text-white">{h.name}</span>
-                            <span className="text-base font-bold text-amber-200">{h.records.join(" · ")}</span>
+                            <span className="text-2xl font-black text-white">{h.name}</span>
+                            <span className="text-xl font-bold text-amber-200">{h.records.join(" · ")}</span>
                           </span>
                         ))}
                       </div>
@@ -2011,17 +2005,19 @@ const LiveBoardPage = () => {
               </div>
             </div>
           )}
+          </div>
 
+          <div className={`mx-4 mb-3 flex flex-shrink-0 gap-2 empty:hidden ${only1 ? "mr-[35rem]" : ""}`}>
           {/* ── Bottom: 마이복서153 랭킹 TOP 3 (2026-10-15 대표님) ── */}
           {/* 앱 랭킹 '전체'와 같은 순서: 레벨 → 보스 클리어 → 누적 XP. 순위가 없으면(새 지점) 띠를 접는다. */}
           {/* 1번 화면(운동 중만)에도 보인다 — 2026-10-15 대표님. 우하단 QR 카드(33rem)를 피해 오른쪽을 비운다 */}
           {topRank.length > 0 && (
-            <div className={`mx-4 mb-2 flex-shrink-0 rounded-xl border border-primary/30 ${only1 ? "mr-[35rem]" : ""} bg-gradient-to-r from-primary/10 via-gray-900/80 to-primary/10 px-4 py-2.5`}>
+            <div className="min-w-0 flex-[3] overflow-hidden rounded-xl border border-primary/30 bg-gradient-to-r from-primary/10 via-gray-900/80 to-primary/10 px-4 py-3">
               <div className="flex items-center gap-3">
                 <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <Trophy className="h-5 w-5 text-primary" />
-                  <h2 className="whitespace-nowrap text-base font-black tracking-wide text-primary">
-                    마이복서153 랭킹
+                  <Trophy className="h-7 w-7 text-primary" />
+                  <h2 className="whitespace-nowrap text-2xl font-black tracking-wide text-primary">
+                    랭킹
                   </h2>
                 </div>
                 <div className="grid flex-1 grid-cols-3 gap-2">
@@ -2032,16 +2028,16 @@ const LiveBoardPage = () => {
                         key={m.r_user_id}
                         className={`flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1 ${tone.ring}`}
                       >
-                        <span className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full text-sm font-black ${tone.num}`}>
+                        <span className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xl font-black ${tone.num}`}>
                           {i + 1}
                         </span>
-                        <MemberAvatar url={m.r_avatar_url} name={m.r_nickname} sizeClass="h-7 w-7" />
+                        <MemberAvatar url={m.r_avatar_url} name={m.r_nickname} sizeClass="h-9 w-9" />
                         <div className="min-w-0">
-                          <p className={`flex min-w-0 items-center gap-1 text-sm font-black leading-tight ${tone.name}`}>
+                          <p className={`flex min-w-0 items-center gap-1 text-xl font-black leading-tight ${tone.name}`}>
                             <span className="truncate">{m.r_nickname}</span>
                             <MedalMark animated userId={m.r_user_id} />
                           </p>
-                          <p className="text-[10px] font-black uppercase tracking-wider text-white/50">
+                          <p className="truncate text-sm font-black uppercase tracking-wider text-white/55">
                             {RANK_LABELS[m.r_current_rank] ?? m.r_current_rank} · LV.{toGlobalLevel(m.r_current_rank, m.r_current_level)}
                           </p>
                         </div>
@@ -2058,15 +2054,15 @@ const LiveBoardPage = () => {
           {/* 명예의 전당 — 달성자가 없어도 한 줄은 늘 자리를 지킨다.
               비워두면 초라해 보이지만, 목표가 걸려 있는 띠는 회원에게 "저기까지 가면 이름이 올라간다"로 읽힌다. */}
           {!only1 && (
-            <div className="mx-4 mb-3 flex-shrink-0 rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-2.5">
+            <div className="min-w-0 flex-[2] overflow-hidden rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-3">
               <div className="flex items-center gap-3">
                 <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <Trophy className="h-5 w-5 text-yellow-500" />
-                  <h2 className="text-base font-black text-yellow-400 tracking-wide whitespace-nowrap">
+                  <Trophy className="h-7 w-7 text-yellow-500" />
+                  <h2 className="text-2xl font-black text-yellow-400 tracking-wide whitespace-nowrap">
                     명예의 전당
                   </h2>
                   {hallMembers.length > 0 && (
-                    <span className="rounded-full bg-yellow-500/20 px-2 py-0.5 text-[10px] font-black text-yellow-300 tabular-nums">
+                    <span className="rounded-full bg-yellow-500/20 px-2.5 py-0.5 text-lg font-black text-yellow-300 tabular-nums">
                       {hallMembers.length}
                     </span>
                   )}
@@ -2078,26 +2074,27 @@ const LiveBoardPage = () => {
                         key={m.r_user_id}
                         className="flex flex-shrink-0 items-center gap-2 rounded-lg border border-yellow-700/30 bg-yellow-900/20 px-2.5 py-1"
                       >
-                        <MemberAvatar url={m.r_avatar_url} name={m.r_nickname} sizeClass="h-7 w-7" />
+                        <MemberAvatar url={m.r_avatar_url} name={m.r_nickname} sizeClass="h-9 w-9" />
                         <div>
-                          <p className="text-sm font-black text-yellow-200 leading-tight whitespace-nowrap">
+                          <p className="text-xl font-black text-yellow-200 leading-tight whitespace-nowrap">
                             {m.r_nickname} <MedalMark animated userId={m.r_user_id} />
                           </p>
-                          <p className="text-[10px] text-yellow-500/80 font-black">MASTER 40</p>
+                          <p className="text-sm text-yellow-500/80 font-black">MASTER 40</p>
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-yellow-700/40 px-3 py-1.5">
-                    <p className="text-sm font-black text-yellow-500/70 whitespace-nowrap">
-                      첫 마스터의 자리 · 블랙 리그 레벨 10 + 보스 4 달성
+                  <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-dashed border-yellow-700/40 px-3 py-1.5">
+                    <p className="truncate text-xl font-black text-yellow-500/75">
+                      첫 마스터의 자리 · 블랙 리그 레벨 10 + 보스 4
                     </p>
                   </div>
                 )}
               </div>
             </div>
           )}
+          </div>
         </div>
 
         {/* ═══ 2번 화면 오른쪽 1/3 = 플리스 사전예약 안내 (2026-11-12 대표님 「현재 활동중도 지워주고 … 런칭이벤트를 3분의2 · 153집업을 나머지」).
@@ -2109,80 +2106,13 @@ const LiveBoardPage = () => {
 
         {/* ═══ Right panel ═══ */}
         {!only1 && !only2 && (
-        <div className="bg-gray-900/60 flex flex-col min-h-0 w-[26rem] border-l border-gray-800/60">
+        <div className="bg-gray-900/60 flex flex-col min-h-0 w-[28rem] border-l border-gray-800/60">
           {/* QR 출석 — 항상 표시. 브로제이가 느릴 때 회원이 앱에서 찍으면 보드에 바로 올라온다 (2026-09-22) */}
           {branchName && <LiveBoardQrCard branchName={branchName} />}
-          {/* Active members — 인원수 많을 때 더 많이 보이게 flex-1 + 최소 보장 (QR 카드 232px 이 위에 생겨 40vh → 28vh) */}
-          <div className="flex-1 border-b border-gray-800/60 flex flex-col min-h-[28vh]">
-            <div className="px-5 py-4 flex items-center gap-3 flex-shrink-0">
-              <span className="h-4 w-4 rounded-full bg-primary animate-pulse" />
-              <h2 className="text-2xl font-black text-primary">현재 활동 중 ({combinedMembers.length})</h2>
-            </div>
-            <div className="flex-1 overflow-y-auto px-3 pb-3">
-              {combinedMembers.length === 0 ? (
-                <div className="text-center py-6 text-gray-600"><p className="text-xl">활동 중인 회원 없음</p></div>
-              ) : (
-                <div className="space-y-2">
-                  {/* 🎂 생일 회원이 맨 위 (2026-10-16) — 나머지 순서는 그대로 (sort 는 안정 정렬) */}
-                  {[...combinedMembers].sort((a, b) => Number(!!b.birthday) - Number(!!a.birthday)).map((m) => (
-                    <div
-                      key={m.user_id}
-                      className={`flex items-center gap-4 rounded-xl px-4 py-4 group ${
-                        m.birthday
-                          ? "bg-gradient-to-r from-emerald-500/15 via-violet-500/15 to-pink-500/15 ring-1 ring-inset ring-emerald-300/40"
-                          : "bg-gray-800/40"
-                      }`}
-                    >
-                      <MemberAvatar url={m.avatar_url} name={m.name} />
-                      <div className="flex-1 min-w-0">
-                        {/* 이름 + 리그 버튼(모든 회원, 앱 라이센스 카드와 같은 버튼). PT 회원은 'PT' 글자 (2026-10-15 대표님) */}
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <p className="min-w-0 text-2xl font-black text-white truncate leading-tight">{m.name}</p>
-                          {/* 생일이면 황금 버튼 + 케이크 (2026-10-16 대표님) */}
-                          <NameBadge league={m.league} birthday={m.birthday} className="h-7 w-7" />
-                          {m.birthday && (
-                            <img src={birthdayCake} alt="오늘 생일" draggable={false} className="h-8 w-8 shrink-0 select-none" />
-                          )}
-                          {m.birthday && (m.birthdayCongrats ?? 0) > 0 && (
-                            <span className="shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-base font-black tabular-nums text-amber-200">
-                              🎉 {m.birthdayCongrats}
-                            </span>
-                          )}
-                          <MedalMark animated userId={m.user_id} className="text-2xl" />
-                          {m.pt && (
-                            <span className="shrink-0 rounded-md border border-blue-400/50 bg-blue-500/20 px-2 py-0.5 text-base font-black tracking-wider text-blue-200">
-                              PT
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 mt-1">
-                          <span className={`inline-flex px-2 py-0.5 rounded text-sm font-black ${RANK_BADGE_COLORS[m.league] || "bg-gray-700 text-gray-300"}`}>
-                            {RANK_LABELS[m.league] || m.league} 리그
-                          </span>
-                          <span className="text-lg text-gray-400 font-bold">레벨 {toGlobalLevel(m.league, m.level)}</span>
-                          <span className="text-gray-600">·</span>
-                          <Clock className="h-4 w-4 text-gray-500 inline" />
-                          <span className="text-lg text-gray-500 font-bold">{elapsedMin(m.startedAt)}분</span>
-                        </div>
-                      </div>
-                      {isBranchManager && (
-                        <button
-                          onClick={() => handleForceExit(m.id, m.name)}
-                          className="opacity-0 group-hover:opacity-100 transition-opacity rounded-lg bg-red-600/20 px-3 py-2 text-xs font-bold text-red-400 hover:bg-red-600/40"
-                          title="퇴장 처리"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
+          {/* 「현재 활동 중」 목록은 뺐다 (2026-12-21 사이니지 업그레이드) — 같은 회원이 무대 · 그리드 · 이 목록에 세 번 떴다.
+              활동 중 인원은 헤더 큰 숫자, 얼굴 · 레벨은 왼쪽 카드가 맡고, 이 칸은 QR 출석과 우리 지점 목표에 집중한다. */}
           {/* 짐 레이드 — sidebar variant (오늘 방문 자리에 표시) */}
-          <div className="flex-shrink-0 overflow-y-auto p-4">
+          <div className="mt-auto flex-shrink-0 overflow-y-auto p-4">
             {branchName && (
               <LiveGymRaidStrip
                 branchName={branchName}
