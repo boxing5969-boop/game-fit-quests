@@ -35,8 +35,11 @@ export type GymNoticeVisual =
   | { kind: "pass"; nowLabel: string; nowSub: string; nextLabel: string; nextSub: string }
   /** 제휴 브랜드 — 흰 칸 위 로고(정적 파일) + 알약 한 줄 + 제품 사진 두 장(photos · 2026-12-22 TV 2번 새 판) · sub = 지점 한 줄(예전 판) */
   | { kind: "brand"; logo: string; logoAlt: string; badge: string; sub: string; photos?: readonly string[] }
-  /** 하루 행사(선수 방문 등) — 알약 · 큰 날짜 · 시간 · 장소 한 줄 */
-  | { kind: "event"; badge: string; date: string; time: string; sub: string; name: string; photo?: string; photoAlt?: string };
+  /** 하루 행사(선수 방문 · 대회 · 휴무) — 알약 · 큰 날짜 · 시간 · 장소 한 줄 · 사진이 없으면 3D 아이콘(icon — 153 입체 아이콘 이름 · 없으면 메달) */
+  | { kind: "event"; badge: string; date: string; time: string; sub: string; name: string; photo?: string; photoAlt?: string; icon?: string };
+
+/** TV 2번 포스터 오른쪽 칸 색 — 없으면 공지 종류로 정한다(행사 금 · 샤워실 크림 · 브랜드 흰 · 성향 민트 · 타이머 산호 · 수강권 파랑) */
+export type GymNoticeTone = "gold" | "coral" | "mint" | "blue" | "white" | "cream";
 
 export interface GymNotice {
   /** 'YYYYMMDD-짧은-이름' — 한 번 정하면 바꾸지 않는다 */
@@ -60,6 +63,8 @@ export interface GymNotice {
   /** 의심 해소 · 맺는 한 줄 */
   ease: string;
   visual: GymNoticeVisual;
+  /** 칸 색을 따로 정할 때(예: 휴무 안내 = 산호 — 대회 카드 금색과 나란히 나오지 않게) */
+  tone?: GymNoticeTone;
   /** 다른 공지 N개마다 한 번씩 다시 나오기(행사 공지 · 2026-12-02 대표님 「서민재 선수 공지를 광고 2개마다 1번씩」) — 한 지점에 하나만 */
   repeatEvery?: number;
   /** QR 하나 — 앱 화면 경로('/…') 또는 제휴 공식몰 주소('https://…' 그대로 · BOXRAW 전용 링크) · 체육관 소식(샤워실 등)은 없음 */

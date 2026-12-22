@@ -144,6 +144,29 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(allText(card).join(" ")).not.toMatch(/\d+\s*만?\s*원/);
   });
 
+  it("12월 25일 크리스마스 레슨 휴무 — 선릉역점만 · 12/22~12/25 · 대회 카드 다음 첫 칸 · 레슨은 쉬고 체육관은 열림 (2026-12-22 대표님)", () => {
+    for (const day of ["2026-12-22", "2026-12-25"]) {
+      expect(gymNoticesFor(SUNREUNG, day).map((n) => n.tag)).toEqual([
+        "대회 신청", "레슨 휴무", "샤워실", "대회 신청", "BOXRAW", "성향 검사", "대회 신청", "복싱 타이머",
+      ]);
+    }
+    expect(gymNoticesFor(SUNREUNG, "2026-12-21").map((n) => n.tag)).not.toContain("레슨 휴무");
+    expect(gymNoticesFor(SUNREUNG, "2026-12-26").map((n) => n.tag)).toEqual([
+      "대회 신청", "샤워실", "BOXRAW", "대회 신청", "성향 검사", "복싱 타이머", "대회 신청", "수강권 결제",
+    ]);
+    expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-24").map((n) => n.tag)).toEqual(["대회 신청"]);
+    const n = GYM_NOTICES.find((x) => x.id === "20261222-xmas-lesson-off")!;
+    const text = allText(n).join(" ");
+    for (const w of ["12월 25일", "크리스마스", "레슨은 쉬어요", "열려 있어요", "자율 운동"]) expect(text, w).toContain(w);
+    // '휴무'만 따로 쓰지 않는다 — 체육관이 닫는 줄 안다
+    for (const t of allText(n)) if (t.includes("휴무")) expect(t, t).toContain("레슨 휴무");
+    // 여는 시간 · 다른 날 운영은 받은 말이 없어 쓰지 않는다
+    expect(text).not.toMatch(/\d+\s*시|오전|오후|저녁|2[6-9]일/);
+    expect(n.qr).toBeUndefined();
+    expect(n.tone).toBe("coral");
+    expect(n.visual.kind === "event" && n.visual.icon).toBe("gift");
+  });
+
   it("공지가 5장보다 많으면 분마다 이어서 돈다 — 8장 순서를 공지 분 두 번에 걸쳐 빠짐없이", () => {
     const seen: number[] = [];
     // 공지 분 = 홀수 분. 첫 공지 분(1분) · 둘째(3분) · 셋째(5분)

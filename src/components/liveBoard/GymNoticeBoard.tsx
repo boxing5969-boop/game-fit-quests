@@ -15,8 +15,10 @@ import { BOX, BOX2, INK2, SOLID, TV2_ICON_SHADOW, pickLevel as pick, type Tv2Lev
 import { NOTICE_BEATS, noticeQrUrl, type GymNotice, type GymNoticeVisual } from "@/lib/gymNotices";
 import { cn } from "@/lib/utils";
 
-/** 공지 종류 → 칸 색 */
-const tv2ToneOfNotice = (v: GymNoticeVisual): Tv2Tone => {
+/** 공지 → 칸 색 — 공지가 정했으면 그 색, 아니면 공지 종류로 */
+const tv2ToneOfNotice = (n: GymNotice): Tv2Tone => {
+  if (n.tone) return n.tone;
+  const v = n.visual;
   switch (v.kind) {
     case "event":
       return "gold";
@@ -43,7 +45,7 @@ const splitDay = (date: string): { day: string; week: string | null } => {
 const NoticeHero = ({ visual, level }: { visual: GymNoticeVisual; level: Tv2Level }) => {
   switch (visual.kind) {
     case "event": {
-      // 하루 행사(대회 · 선수 방문) — 금빛 칸 · 메달(허락받은 선수 사진이 있으면 사진) · 검은 알약 · 큰 날짜 · 요일 · 시간 · 장소
+      // 하루 행사(대회 · 선수 방문 · 휴무) — 금빛 칸 · 메달(허락받은 선수 사진이 있으면 사진 · 아이콘을 정했으면 그 아이콘) · 검은 알약 · 큰 날짜 · 요일 · 시간 · 장소
       const { day, week } = splitDay(visual.date);
       const photo = pick(level, [184, 156, 130, 104, 0] as const);
       return (
@@ -59,7 +61,7 @@ const NoticeHero = ({ visual, level }: { visual: GymNoticeVisual; level: Tv2Leve
               />
             )
           ) : (
-            <Icon3d name="medal_gold" base={184} level={level} />
+            <Icon3d name={visual.icon ?? "medal_gold"} base={184} level={level} />
           )}
           <p
             className={cn(
@@ -277,7 +279,7 @@ const GymNoticeBoard = ({ notice, index, total, startedAt, ms }: Props) => (
   <Tv2Poster
     label={`체육관 공지 · ${notice.tag}`}
     data={{ "data-notice": notice.id }}
-    tone={tv2ToneOfNotice(notice.visual)}
+    tone={tv2ToneOfNotice(notice)}
     tag={notice.tag}
     kicker={notice.kicker}
     hook={notice.hook}
