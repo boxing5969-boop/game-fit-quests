@@ -11,11 +11,13 @@
  *   칸 높이가 바뀌면(153 RECORD 띠가 생기고 사라질 때 · 글꼴이 늦게 올 때) 0단계부터 다시 잰다.
  * 2026-11-26 「체육관 공지사항」 탭: 공지가 있는 지점은 Tv2Tabs 가 이 장면과 공지를 1분씩 번갈아 — 그때는 tabs 로 시계 · 두 분에 한 장면 ·
  *   머리 두 탭 표시를 받는다(없으면 예전 그대로).
+ * 2026-12-22 「라이브 보드2번도 업그레이드」: 공지 카드(GymNoticeBoard)와 같은 틀 · 같은 단계(tv2CardFit.ts) — 넉넉한 단계(0)를 더해
+ *   아래 띠가 세 줄로 줄어 커진 카드를 채운다 · 왼쪽 세 묶음이 칸 높이에 고르게 · 넘침은 높이와 너비 모두 잰다.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
-import { CheckCircle2, ShieldCheck } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { readBoardKey } from "@/lib/boardKey";
@@ -31,63 +33,21 @@ import {
   type MileageRules,
   type ValueScene,
 } from "@/lib/appValueReel";
-import { AppValueVisual, type FitLevel } from "@/components/liveBoard/AppValueVisuals";
+import { AppValueVisual } from "@/components/liveBoard/AppValueVisuals";
 import Tv2TabPills from "@/components/liveBoard/Tv2TabPills";
+import {
+  TV2_CARD_BG,
+  TV2_FIT_LEFT,
+  TV2_FIT_QR,
+  TV2_MAX_LEVEL,
+  nextTv2Level,
+  overflows,
+  visualOverflows,
+  type Tv2Level,
+} from "@/components/liveBoard/tv2CardFit";
 import { cn } from "@/lib/utils";
 
-/** 왼쪽 글 크기 네 단계 — 칸에 넘치지 않는 가장 큰 단계를 쓴다(모두 28px 이상) */
-const FIT_LEFT = [
-  {
-    kicker: "text-[32px]",
-    hook: "mt-1.5 text-[60px] leading-[1.12]",
-    answer: "mt-2.5 text-[40px]",
-    proofs: "mt-2.5 space-y-1.5",
-    proof: "text-[30px] leading-snug",
-    icon: "h-8 w-8",
-    ease: "pt-2.5",
-    pill: "py-2",
-  },
-  {
-    kicker: "text-[30px]",
-    hook: "mt-1.5 text-[52px] leading-[1.12]",
-    answer: "mt-2.5 text-[35px]",
-    proofs: "mt-2.5 space-y-1",
-    proof: "text-[29px] leading-snug",
-    icon: "h-7 w-7",
-    ease: "pt-2.5",
-    pill: "py-2",
-  },
-  {
-    kicker: "text-[28px]",
-    hook: "mt-1 text-[48px] leading-[1.12]",
-    answer: "mt-2 text-[34px]",
-    proofs: "mt-2 space-y-1",
-    proof: "text-[28px] leading-snug",
-    icon: "h-7 w-7",
-    ease: "pt-2",
-    pill: "py-1.5",
-  },
-  {
-    kicker: "text-[28px]",
-    hook: "mt-1 text-[44px] leading-[1.1]",
-    answer: "mt-1.5 text-[32px]",
-    proofs: "mt-1.5 space-y-0.5",
-    proof: "text-[28px] leading-tight",
-    icon: "h-7 w-7",
-    ease: "pt-1.5",
-    pill: "py-1.5",
-  },
-] as const;
-
-/** 오른쪽(그림 · QR) 네 단계 — 왼쪽과 따로 잰다(장면마다 그림 높이가 달라도 왼쪽 글 크기는 같게) */
-const FIT_RIGHT = [
-  { qr: 120, qrOneLine: false },
-  { qr: 108, qrOneLine: true },
-  { qr: 100, qrOneLine: true },
-  { qr: 92, qrOneLine: true },
-] as const;
-
-const nextLevel = (l: FitLevel): FitLevel => (l < 3 ? ((l + 1) as FitLevel) : l);
+// 글 크기 단계(왼쪽 글 · 오른쪽 그림 · QR)는 공지 카드와 같은 표 — tv2CardFit.ts (2026-12-22 · 예전엔 이 파일에 네 단계 표가 따로 있었다)
 
 async function fetchAppPulse(branchName: string): Promise<AppPulse | null> {
   try {
@@ -123,7 +83,7 @@ const Segments = ({ index, total, offset }: { index: number; total: number; offs
   return (
     <div className="flex gap-1.5" aria-hidden>
       {Array.from({ length: total }, (_, i) => (
-        <span key={i} className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15">
+        <span key={i} className="h-2 flex-1 overflow-hidden rounded-full bg-white/15">
           {i < index && <span className="block h-full w-full bg-primary/60" />}
           {i === index && (
             <span
@@ -158,8 +118,8 @@ const SceneView = ({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const leftRef = useRef<HTMLDivElement | null>(null);
   const visualRef = useRef<HTMLDivElement | null>(null);
-  const [leftLevel, setLeftLevel] = useState<FitLevel>(0);
-  const [rightLevel, setRightLevel] = useState<FitLevel>(0);
+  const [leftLevel, setLeftLevel] = useState<Tv2Level>(0);
+  const [rightLevel, setRightLevel] = useState<Tv2Level>(0);
   const [measure, setMeasure] = useState(0);
 
   // 칸 높이가 바뀌거나 글꼴이 오면(웹 글꼴은 글자 묶음마다 늦게 온다) 0단계부터 다시
@@ -198,26 +158,25 @@ const SceneView = ({
     };
   }, []);
 
-  // 그린 뒤 넘치면 그쪽만 한 단계 작게(3단계가 끝)
+  // 그린 뒤 넘치면(높이 · 너비 — 1px 넘침도 넘침 · 둥근 테두리 아래가 잘린다 · 그림은 안쪽 판의 높이까지) 그쪽만 한 단계 작게(4단계가 끝)
   useLayoutEffect(() => {
-    // 1px 넘침도 넘침(둥근 테두리 아래가 잘린다)
-    const over = (el: HTMLElement | null) => !!el && el.scrollHeight > el.clientHeight;
-    if (leftLevel < 3 && over(leftRef.current)) setLeftLevel(nextLevel);
-    if (rightLevel < 3 && over(visualRef.current)) setRightLevel(nextLevel);
+    if (leftLevel < TV2_MAX_LEVEL && overflows(leftRef.current)) setLeftLevel(nextTv2Level);
+    if (rightLevel < TV2_MAX_LEVEL && visualOverflows(visualRef.current)) setRightLevel(nextTv2Level);
   }, [leftLevel, rightLevel, measure]);
 
-  const f = FIT_LEFT[leftLevel];
-  const r = FIT_RIGHT[rightLevel];
+  const f = TV2_FIT_LEFT[leftLevel];
+  const r = TV2_FIT_QR[rightLevel];
   return (
     <article
       aria-label={`마이복서153 · ${scene.tag}`}
       data-scene={scene.id}
       data-fit={`${leftLevel}-${rightLevel}`}
-      className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-gray-900 via-gray-900/95 to-black px-7 pb-4 pt-3 animate-in fade-in duration-500"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl border border-white/10 px-8 pb-5 pt-4 animate-in fade-in duration-500"
+      style={TV2_CARD_BG}
     >
       <Segments index={index} total={total} offset={offset} />
 
-      <header className="mt-2.5 flex items-center justify-between gap-6">
+      <header className="mt-3 flex items-center justify-between gap-6">
         {tabbed ? (
           <Tv2TabPills active="value" tag={scene.tag} />
         ) : (
@@ -231,30 +190,33 @@ const SceneView = ({
         <span className="min-w-0 truncate text-[28px] font-bold leading-none text-gray-400">{REEL_SIGN}</span>
       </header>
 
-      <div ref={bodyRef} className="mt-3 flex min-h-0 flex-1 gap-8">
-        {/* 왼쪽: 훅 → 답 → 증거 → 의심 해소 */}
-        <div ref={leftRef} className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          {/* 줄 높이는 글 크기 뒤에 — cn(tailwind-merge)은 뒤에 오는 글 크기가 앞의 leading 을 지운다 */}
-          <p className={cn("break-keep font-bold text-gray-300", f.kicker, "leading-tight")}>{scene.kicker}</p>
-          <h2 className={cn("break-keep font-black text-white", f.hook)}>
-            {scene.hook.map((line, i) =>
-              i === scene.hook.length - 1 && scene.hook.length > 1 ? (
-                <span key={i} className="block">
-                  <span className="rounded-xl bg-primary px-3 text-gray-950 [box-decoration-break:clone]">{line}</span>
-                </span>
-              ) : (
-                <span key={i} className="block">
-                  {line}
-                </span>
-              ),
-            )}
-          </h2>
-          <p
-            className={cn("break-keep font-black text-primary", FADE, f.answer, "leading-tight")}
-            style={beat(SCENE_BEATS.answer, offset)}
-          >
-            {scene.answer}
-          </p>
+      <div ref={bodyRef} className="mt-4 flex min-h-0 flex-1 gap-8">
+        {/* 왼쪽: 세 묶음 — 훅 · 답 / 증거 / 의심 해소 — 칸 높이에 고르게(빈 칸이 한쪽에 몰리지 않게) */}
+        <div ref={leftRef} className="flex min-w-0 flex-1 flex-col justify-between overflow-hidden">
+          <div>
+            {/* 줄 높이는 글 크기 뒤에 — cn(tailwind-merge)은 뒤에 오는 글 크기가 앞의 leading 을 지운다.
+                상황 · 제목 · 답은 한 줄씩(whitespace-nowrap) — 칸보다 길면 너비 넘침으로 한 단계 작게 */}
+            <p className={cn("whitespace-nowrap font-bold text-gray-300", f.kicker, "leading-tight")}>{scene.kicker}</p>
+            <h2 className={cn("whitespace-nowrap font-black text-white", f.hook)}>
+              {scene.hook.map((line, i) =>
+                i === scene.hook.length - 1 && scene.hook.length > 1 ? (
+                  <span key={i} className="block">
+                    <span className="rounded-xl bg-primary px-3 text-gray-950 [box-decoration-break:clone]">{line}</span>
+                  </span>
+                ) : (
+                  <span key={i} className="block">
+                    {line}
+                  </span>
+                ),
+              )}
+            </h2>
+            <p
+              className={cn("whitespace-nowrap font-black text-primary", FADE, f.answer, "leading-tight")}
+              style={beat(SCENE_BEATS.answer, offset)}
+            >
+              {scene.answer}
+            </p>
+          </div>
           <ul className={f.proofs}>
             {scene.proofs.map((p, i) => (
               <li
@@ -262,12 +224,14 @@ const SceneView = ({
                 className={cn("flex items-center gap-3", FADE)}
                 style={beat(SCENE_BEATS.proofs[Math.min(i, SCENE_BEATS.proofs.length - 1)], offset)}
               >
-                <CheckCircle2 className={cn("shrink-0 text-primary", f.icon)} />
+                <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-primary/15", f.chip)} aria-hidden>
+                  <Check className={cn("text-primary", f.check)} strokeWidth={3.2} />
+                </span>
                 <span className={cn("min-w-0 truncate font-bold text-gray-100", f.proof)}>{p}</span>
               </li>
             ))}
           </ul>
-          <div className={cn("mt-auto", f.ease, FADE)} style={beat(SCENE_BEATS.ease, offset)}>
+          <div className={cn(f.ease, FADE)} style={beat(SCENE_BEATS.ease, offset)}>
             <p
               className={cn(
                 "inline-flex max-w-full items-center gap-3 rounded-2xl bg-white/[0.07] px-4 ring-1 ring-inset ring-white/10",
@@ -286,13 +250,19 @@ const SceneView = ({
             <AppValueVisual visual={scene.visual} level={rightLevel} />
           </div>
           <div
-            className={cn("flex shrink-0 items-center gap-4 rounded-2xl bg-white p-3", FADE)}
+            className={cn("flex shrink-0 items-center rounded-2xl bg-white", rightLevel === 0 ? "gap-5 p-3.5" : "gap-4 p-3", FADE)}
             style={beat(SCENE_BEATS.qr, offset)}
           >
             <QRCodeSVG value={scene.qr.url} size={r.qr} level="M" marginSize={0} />
             <div className="min-w-0">
-              <p className="whitespace-nowrap text-[30px] font-black leading-tight text-gray-900">
-                {r.qrOneLine ? (
+              <p
+                className={cn(
+                  "whitespace-nowrap font-black text-gray-900",
+                  rightLevel === 0 ? "text-[32px]" : "text-[30px]",
+                  "leading-tight",
+                )}
+              >
+                {r.oneLine ? (
                   `${scene.qr.caption[0]} ${scene.qr.caption[1]}`
                 ) : (
                   <>
