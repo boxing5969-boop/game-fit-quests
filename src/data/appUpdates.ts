@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261222-ad-consent-thanks",
+    date: "2026-12-22",
+    title: "광고 소식 받기에 동의하면 감사 마일리지를 드려요",
+    lines: [
+      "앱 알림 · 문자 · 카카오톡 중 하나만 받기로 해도 처음 한 번 마일리지가 들어와요",
+      "설정 > 광고 수신에서 언제든 끌 수 있고, 꺼도 마일리지는 그대로예요",
+      "먼저 동의해 두신 회원님께도 같은 마일리지를 드렸어요",
+    ],
+    link: { to: "/settings?focus=ad-consent", label: "광고 수신 설정 열기" },
+  },
+  {
     id: "20261222-simple-video",
     date: "2026-12-22",
     title: "훈련 영상 찍고 보기가 쉬워졌어요",

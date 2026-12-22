@@ -213,7 +213,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [90 보안 5가지 · 출시 전 체크리스트](docs/features/90-보안-5가지.md) — `src/lib/loginGuard.ts` · `src/lib/pgrstFilter.ts`
 - [91 수강권 만료 3일 전 안내 — 홈 창 한 번 · 수강권 탭 마일리지 한 줄 · 결제 마일리지 미리 넣기 · 선릉](docs/features/91-수강권-만료-3일-전-안내.md) — `src/lib/renewalNotice.ts`
 - [92 복스로우 코치 지원 — /boxraw 코치 주문 · 현황판 · 운영본부 칸 · 새 회차 · 「복스로우 담아줘」](docs/features/92-복스로우-코치-지원.md) — `public/boxraw/index.html` · `OpsBoxrawEntry`
-- [93 이용 동의 · 광고 수신 동의 — 첫 화면 한 번 · 설정 「광고 수신」 · 153OS 가 앱 답을 따름](docs/features/93-이용-동의-광고-수신.md) — `src/lib/marketingConsent.ts`
+- [93 이용 동의 · 광고 수신 동의 — 첫 화면 한 번 · 설정 「광고 수신」 · 153OS 가 앱 답을 따름 · 동의 감사 마일리지(처음 한 번 · 홈 권유 카드 7일/30일/끝 · 결제 창 선택 칸 · 12/22)](docs/features/93-이용-동의-광고-수신.md) — `src/lib/marketingConsent.ts` · `src/components/consent/`
 - [94 코치 경험치 · 레벨 · 목표 — 레벨 = 쌓인 경력(1시간 단위 · 몫 나눔) · 등급 = 실력(12주 비율 · 1/1부터 곱함) · 달마다 목표 · 팀 목표 · 체험 · 상담 10초 기록 · 06:44 · 1/1 코치님 공개](docs/features/94-코치-경험치-레벨.md) — `src/lib/coachXp.ts` · `src/lib/coachGoal.ts`
 - [95 오늘의 목표 · 성인 화면에서 게임 요소 빼기 — TV · 홈 같은 목표 · 게임 칸은 키즈만](docs/features/95-오늘의-목표-성인-화면.md) — `src/lib/dailyGoal.ts` · `src/components/home/HomeGoalCard.tsx` · `adultHidesMenu`
 - [97 출입문 사진 링크 문자 — 로그인 없이 찍기 · 올리기(/photo?t=) → 프로필 · 브로제이 출입문 · 코치 확인 사진 · 사진 창 「문자로 사진 링크 보내기」 · 앱 결제 2시간 뒤 자동 · 선릉(12/22)](docs/features/97-출입문-사진-링크-문자.md) — `public/photo/index.html` · Edge `face-photo-link` · `src/components/leader/PhotoLinkSmsButton.tsx`

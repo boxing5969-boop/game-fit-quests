@@ -3,6 +3,7 @@
  *   바꿀 때마다 서버가 기록을 쌓고 처리 결과를 알림함에 한 통 넣는다(정보통신망법 제50조 제7항).
  *   지도진 · 운영진 · 키즈 화면 · 만 14세 미만은 칸이 숨는다(아무것도 그리지 않음 → SettingsExpandRow embed 가 줄도 숨김).
  *   아직 첫 동의를 안 한 회원은 홈의 동의 화면으로 보낸다(필수 항목이 먼저).
+ *   동의 감사 마일리지(2026-12-22): 아직 받지 않은 회원에게 「하나라도 켜면 처음 한 번 …」 한 줄 · 켜서 받으면 알림.
  */
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -17,11 +18,14 @@ import {
   AD_CHANNELS,
   AD_CHANNEL_LABEL,
   CONSENT_COPY,
+  REWARD_COPY,
+  anyAd,
   consentDateLabel,
   isUnder14,
+  pendingReward,
   type AdChannel,
 } from "@/lib/marketingConsent";
-import { CONSENT_KEY, saveMyConsent, useMyConsent } from "@/services/marketingConsentService";
+import { applySavedConsent, saveMyConsent, useMyConsent } from "@/services/marketingConsentService";
 
 /** 「앱 알림으로 · 문자로 · 카카오톡으로」 — 받침에 맞춘 조사 */
 const AD_CHANNEL_VIA: Record<AdChannel, string> = { push: "앱 알림으로", sms: "문자로", kakao: "카카오톡으로" };
@@ -56,8 +60,12 @@ const AdConsentSettings = () => {
     setBusy(ch);
     try {
       const next = await saveMyConsent({ [ch]: v }, "settings");
-      qc.setQueryData([...CONSENT_KEY, uid], next);
-      toast.success(`${AD_CHANNEL_LABEL[ch]} 광고를 ${v ? "받기로" : "받지 않기로"} 했어요`, { description: CONSENT_COPY.savedNote });
+      applySavedConsent(qc, uid, next);
+      if (next.rewardedNow) {
+        toast.success(REWARD_COPY.toast(next.rewardAmount), { description: REWARD_COPY.toastNote });
+      } else {
+        toast.success(`${AD_CHANNEL_LABEL[ch]} 광고를 ${v ? "받기로" : "받지 않기로"} 했어요`, { description: CONSENT_COPY.savedNote });
+      }
     } catch {
       toast.error(CONSENT_COPY.failed);
     } finally {
@@ -66,11 +74,15 @@ const AdConsentSettings = () => {
   };
 
   const since = consentDateLabel(cur.answeredAt);
+  const reward = anyAd(cur) ? 0 : pendingReward(cur);
   return (
     <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
       <p className="break-keep text-label text-muted-foreground">
         153복싱짐 혜택 · 마일리지 할인 · 이벤트 소식을 받을 방법이에요. 오전 8시부터 밤 9시 전까지만 보내요.
       </p>
+      {reward > 0 && (
+        <p className="break-keep rounded-xl bg-amber-500/10 px-3 py-2 text-label font-bold text-amber-700">{REWARD_COPY.settingsNote(reward)}</p>
+      )}
       {AD_CHANNELS.map((ch) => (
         <div key={ch} className="flex items-center justify-between gap-3">
           <div className="min-w-0">

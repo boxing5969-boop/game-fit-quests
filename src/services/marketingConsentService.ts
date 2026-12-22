@@ -2,8 +2,9 @@
  * 📨 이용 동의 · 광고 수신 동의 — 서버 호출 (get_my_marketing_consent · set_my_marketing_consent · 문서 93)
  *   표(marketing_consents · marketing_consent_log)는 화면이 직접 쓰지 못한다. 기록 · 처리 결과 알림은 서버가 한다.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { MILEAGE_KEY } from "@/hooks/useMileage";
 import { parseMarketingConsent, type ConsentChoice, type MarketingConsent } from "@/lib/marketingConsent";
 
 export const CONSENT_KEY = ["153consent", "mine"] as const;
@@ -45,4 +46,17 @@ export async function saveMyConsent(choice: Partial<ConsentChoice>, source: Cons
   });
   if (error) throw error;
   return parseMarketingConsent(data);
+}
+
+/** 홈 권유 카드 접기 — 1번째 7일 · 2번째 30일 · 3번째부터 다시 안 띄움 (서버가 센다) */
+export async function dismissAdOffer(): Promise<MarketingConsent> {
+  const { data, error } = await rpc("dismiss_ad_consent_offer");
+  if (error) throw error;
+  return parseMarketingConsent(data);
+}
+
+/** 저장 뒤 — 내 동의 캐시를 바꾸고, 방금 마일리지를 받았으면 마일리지 칸(결제 창 포함)도 다시 읽는다 */
+export function applySavedConsent(qc: QueryClient, uid: string | null, next: MarketingConsent): void {
+  qc.setQueryData([...CONSENT_KEY, uid], { ...next, rewardedNow: false });
+  if (next.rewardedNow) void qc.invalidateQueries({ queryKey: MILEAGE_KEY });
 }

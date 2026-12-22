@@ -4,6 +4,7 @@
  *   답한 적이 없거나 다시 확인할 때(동의한 지 23개월)만 홈 대신 이 화면을 그린다 → 홈의 편지 · 안내 창과 겹치지 않는다.
  *   읽기에 실패하면 홈을 그대로 그린다(앱을 막지 않는다). 저장에 실패하면 이 화면에 남아 다시 누르게 한다.
  *   저장하면 서버가 기록(쌓기만)과 처리 결과 알림을 남기고, 홈이 이어서 뜬다.
+ *   광고 소식을 하나라도 받기로 하면 서버가 처음 한 번 감사 마일리지를 넣는다(2026-12-22) → 「마일리지를 드렸어요」 알림.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -13,8 +14,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useKidsMode } from "@/hooks/useKidsMode";
 import { isManagerRole } from "@/lib/rankLabels";
 import { isStaffProfile } from "@/lib/staffDisplay";
-import { CONSENT_COPY, consentSummary, isUnder14, needsConsentPrompt, type ConsentChoice } from "@/lib/marketingConsent";
-import { CONSENT_KEY, saveMyConsent, useMyConsent } from "@/services/marketingConsentService";
+import { CONSENT_COPY, REWARD_COPY, consentSummary, isUnder14, needsConsentPrompt, pendingReward, type ConsentChoice } from "@/lib/marketingConsent";
+import { applySavedConsent, saveMyConsent, useMyConsent } from "@/services/marketingConsentService";
 import ConsentScreen from "./ConsentScreen";
 
 /** 이 기기에서 이미 확인한 회원 — 다음부터는 홈을 바로 그리고 뒤에서 다시 확인한다 (2026-12-22 · 문서 96). 동의 기록은 서버에만 있다 */
@@ -85,9 +86,13 @@ const ConsentGate = ({ children }: { children: ReactNode }) => {
     setError(null);
     try {
       const next = await saveMyConsent(c, cur.reconfirm ? "reconfirm" : "first");
-      qc.setQueryData([...CONSENT_KEY, uid], next);
+      applySavedConsent(qc, uid, next);
       setDone(true);
-      toast.success(CONSENT_COPY.saved, { description: `${consentSummary(c)}. ${CONSENT_COPY.savedNote}` });
+      if (next.rewardedNow) {
+        toast.success(REWARD_COPY.toast(next.rewardAmount), { description: `${consentSummary(c)}. ${REWARD_COPY.toastNote}` });
+      } else {
+        toast.success(CONSENT_COPY.saved, { description: `${consentSummary(c)}. ${CONSENT_COPY.savedNote}` });
+      }
     } catch {
       setError(CONSENT_COPY.failed);
     } finally {
@@ -95,7 +100,16 @@ const ConsentGate = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  return <ConsentScreen initial={initial} reconfirm={cur.reconfirm} busy={busy} error={error} onSubmit={(c) => void submit(c)} />;
+  return (
+    <ConsentScreen
+      initial={initial}
+      reconfirm={cur.reconfirm}
+      busy={busy}
+      error={error}
+      reward={pendingReward(cur)}
+      onSubmit={(c) => void submit(c)}
+    />
+  );
 };
 
 export default ConsentGate;

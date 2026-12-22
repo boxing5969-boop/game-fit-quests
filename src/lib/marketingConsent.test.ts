@@ -2,15 +2,23 @@ import { describe, expect, it } from "vitest";
 import {
   AD_DETAIL,
   CONSENT_COPY,
+  EMPTY_CONSENT,
   PRIVACY_DETAIL,
+  REWARD_COPY,
+  adDetailRows,
   ageFromBirth,
   allChecked,
   anyAd,
   consentDateLabel,
   consentSummary,
   isUnder14,
+  mileageText,
   needsConsentPrompt,
+  offerDismissLabel,
   parseMarketingConsent,
+  pendingReward,
+  showAdOffer,
+  type MarketingConsent,
 } from "./marketingConsent";
 
 const TODAY = new Date("2026-12-17T02:30:00+09:00");
@@ -22,7 +30,7 @@ describe("광고 수신 동의 — 서버 답 읽기 (문서 93)", () => {
   });
   it("답한 회원 — 칸 그대로 · 날짜", () => {
     const c = parseMarketingConsent({ answered: true, push: true, sms: false, kakao: true, reconfirm: false, answered_at: "2026-12-16T17:40:00Z" });
-    expect(c).toEqual({ answered: true, push: true, sms: false, kakao: true, reconfirm: false, answeredAt: "2026-12-16T17:40:00Z" });
+    expect(c).toEqual({ ...EMPTY_CONSENT, answered: true, push: true, sms: false, kakao: true, reconfirm: false, answeredAt: "2026-12-16T17:40:00Z" });
   });
   it("동의 화면 — 답한 적 없음 · 다시 확인일 때만", () => {
     expect(needsConsentPrompt(parseMarketingConsent({ answered: false }))).toBe(true);
@@ -69,11 +77,69 @@ describe("체크 칸 · 처리 결과 한 줄", () => {
   });
 });
 
+describe("동의 감사 마일리지 (2026-12-22)", () => {
+  const NOW = Date.parse("2026-12-22T10:00:00Z");
+  const answeredOff: MarketingConsent = { ...EMPTY_CONSENT, answered: true, rewardAmount: 3000 };
+
+  it("서버 답 읽기 — 점수 · 받음 · 방금 받음 · 접기", () => {
+    const c = parseMarketingConsent({
+      answered: true,
+      reward_amount: 3000,
+      reward_got: true,
+      rewarded_now: true,
+      offer_hidden_until: "infinity",
+      offer_dismiss_count: 3,
+    });
+    expect(c).toMatchObject({ rewardAmount: 3000, rewardGot: true, rewardedNow: true, offerHiddenUntil: "infinity", offerDismissCount: 3 });
+    expect(parseMarketingConsent({ reward_amount: "3000", offer_dismiss_count: -2 })).toMatchObject({ rewardAmount: 0, offerDismissCount: 0 });
+  });
+
+  it("받을 마일리지 — 이미 받았거나 못 받는 계정은 0", () => {
+    expect(pendingReward(answeredOff)).toBe(3000);
+    expect(pendingReward({ ...answeredOff, rewardGot: true })).toBe(0);
+    expect(pendingReward({ ...answeredOff, rewardAmount: 0 })).toBe(0);
+    expect(pendingReward(null)).toBe(0);
+  });
+
+  it("홈 권유 카드 — 답했고 · 광고 모두 꺼짐 · 받을 점수 남음 · 접은 기간 아님 · 3번 접으면 끝", () => {
+    expect(showAdOffer(answeredOff, NOW)).toBe(true);
+    expect(showAdOffer({ ...answeredOff, answered: false }, NOW)).toBe(false);
+    expect(showAdOffer({ ...answeredOff, reconfirm: true }, NOW)).toBe(false);
+    expect(showAdOffer({ ...answeredOff, sms: true }, NOW)).toBe(false);
+    expect(showAdOffer({ ...answeredOff, rewardGot: true }, NOW)).toBe(false);
+    expect(showAdOffer({ ...answeredOff, rewardAmount: 0 }, NOW)).toBe(false);
+    expect(showAdOffer({ ...answeredOff, offerDismissCount: 1, offerHiddenUntil: "2026-12-29T10:00:00Z" }, NOW)).toBe(false);
+    expect(showAdOffer({ ...answeredOff, offerDismissCount: 1, offerHiddenUntil: "2026-12-21T10:00:00Z" }, NOW)).toBe(true);
+    expect(showAdOffer({ ...answeredOff, offerDismissCount: 3, offerHiddenUntil: "infinity" }, NOW)).toBe(false);
+    expect(showAdOffer({ ...answeredOff, offerDismissCount: 2, offerHiddenUntil: "nope" }, NOW)).toBe(false);
+    expect(showAdOffer(null, NOW)).toBe(false);
+  });
+
+  it("접기 단추 — 7일 · 30일 · 다시 보지 않기 (서버와 같은 순서)", () => {
+    expect(offerDismissLabel(0)).toBe("7일 동안 보지 않기");
+    expect(offerDismissLabel(1)).toBe("30일 동안 보지 않기");
+    expect(offerDismissLabel(2)).toBe("다시 보지 않기");
+  });
+
+  it("광고 안내 — 받을 점수가 있으면 혜택 한 줄 · 거부해도 앱 이용 그대로", () => {
+    expect(adDetailRows(0)).toBe(AD_DETAIL);
+    const rows = adDetailRows(3000);
+    expect(rows.map((r) => r.label)).toEqual(expect.arrayContaining(["보내는 곳", "보내는 시간", "기간", "동의 혜택", "동의하지 않으면"]));
+    expect(rows.find((r) => r.label === "동의 혜택")?.text).toContain("3,000점");
+    expect(rows.find((r) => r.label === "동의하지 않으면")?.text).toContain("앱은 그대로 쓸 수 있어요");
+    expect(mileageText(3000)).toBe("3,000");
+    expect(REWARD_COPY.allSubmit(3000)).toBe("전체 동의하고 3,000 마일리지 받기");
+    expect(REWARD_COPY.payLabel(3000).startsWith("(선택)")).toBe(true);
+  });
+});
+
 describe("회원 문구 — im-not-ai · 법 안내 빠짐없이", () => {
   const all = [
     ...Object.values(CONSENT_COPY),
+    ...Object.values(REWARD_COPY).map((v) => (typeof v === "function" ? v(3000) : v)),
     ...PRIVACY_DETAIL.flatMap((r) => [r.label, r.text]),
     ...AD_DETAIL.flatMap((r) => [r.label, r.text]),
+    ...adDetailRows(3000).flatMap((r) => [r.label, r.text]),
   ].join("\n");
   it("줄표 · 느낌표 · 재촉하는 말 없음", () => {
     expect(all).not.toMatch(/—|–|!|지금 바로|놓치|마감/);

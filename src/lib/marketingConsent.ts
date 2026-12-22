@@ -5,6 +5,12 @@
  *   처음 한 번 + 동의한 지 23개월이 지나면 다시 확인(reconfirm). 처리 결과는 서버가 알림함에 한 통 넣는다.
  *   153OS 는 이 동의를 읽어 광고 문자를 거른다 — 앱에서 답한 회원은 앱 답이 이긴다(Edge os-consent).
  *   회원 문구는 im-not-ai 점검(줄표 없음 · 해요체).
+ *
+ * 🪙 동의 감사 마일리지 (2026-12-22 대표님 「추천대로 가자」 · 마이그레이션 20261222185444_ad_consent_reward)
+ *   광고 소식을 하나라도 받기로 하면 처음 한 번 153 마일리지(서버가 정한 점수 · reward_amount) — 억지로 받지 않는다:
+ *   선택 칸은 처음에 모두 꺼짐 · 「필수만 동의」 단추를 같은 크기로 · 거두어도 마일리지를 되가져가지 않는다.
+ *   받을 수 없는 계정(지도진 · 운영진 · 만 14세 미만 · 합친 계정)은 서버가 0 을 준다 → 혜택 글을 그리지 않는다.
+ *   홈 권유 카드는 답했지만 광고를 모두 끈 회원에게만 · 접기 1번째 7일 · 2번째 30일 · 3번째부터 다시 안 띄움.
  */
 
 export type AdChannel = "push" | "sms" | "kakao";
@@ -22,9 +28,33 @@ export interface MarketingConsent {
   /** 동의한 지 23개월이 지난 항목이 있음 → 다시 확인 */
   reconfirm: boolean;
   answeredAt: string | null;
+  /** 처음 동의하면 드리는 마일리지(점) — 받을 수 없는 계정은 0 */
+  rewardAmount: number;
+  /** 이미 받음 (한 사람 한 번) */
+  rewardGot: boolean;
+  /** 방금 저장으로 받음 — 저장 응답에만 true */
+  rewardedNow: boolean;
+  /** 홈 권유 카드를 접어 둔 끝 시각 (3번째 접기는 'infinity') */
+  offerHiddenUntil: string | null;
+  /** 홈 권유 카드를 접은 횟수 */
+  offerDismissCount: number;
 }
 
-export const EMPTY_CONSENT: MarketingConsent = { answered: false, push: false, sms: false, kakao: false, reconfirm: false, answeredAt: null };
+export const EMPTY_CONSENT: MarketingConsent = {
+  answered: false,
+  push: false,
+  sms: false,
+  kakao: false,
+  reconfirm: false,
+  answeredAt: null,
+  rewardAmount: 0,
+  rewardGot: false,
+  rewardedNow: false,
+  offerHiddenUntil: null,
+  offerDismissCount: 0,
+};
+
+const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
 export function parseMarketingConsent(raw: unknown): MarketingConsent {
   if (!raw || typeof raw !== "object") return { ...EMPTY_CONSENT };
@@ -37,11 +67,44 @@ export function parseMarketingConsent(raw: unknown): MarketingConsent {
     kakao: b("kakao"),
     reconfirm: b("reconfirm"),
     answeredAt: typeof r.answered_at === "string" ? r.answered_at : null,
+    rewardAmount: count(r.reward_amount),
+    rewardGot: b("reward_got"),
+    rewardedNow: b("rewarded_now"),
+    offerHiddenUntil: typeof r.offer_hidden_until === "string" ? r.offer_hidden_until : null,
+    offerDismissCount: count(r.offer_dismiss_count),
   };
 }
 
 /** 동의 화면을 띄울 때 — 답한 적이 없거나 다시 확인할 때가 됨 */
 export const needsConsentPrompt = (c: MarketingConsent | null | undefined): boolean => !!c && (!c.answered || c.reconfirm);
+
+/** 지금 동의하면 받을 마일리지 — 이미 받았거나 받을 수 없는 계정은 0 */
+export const pendingReward = (c: MarketingConsent | null | undefined): number => (c && !c.rewardGot ? c.rewardAmount : 0);
+
+/** 홈 권유 카드를 3번 접으면 다시 띄우지 않는다 (서버 dismiss_ad_consent_offer 와 같게) */
+export const OFFER_STOP_AFTER = 3;
+
+/** 홈 권유 카드 — 답했고 · 광고를 모두 껐고 · 받을 마일리지가 남았고 · 접어 둔 기간이 아닐 때 */
+export function showAdOffer(c: MarketingConsent | null | undefined, now: number = Date.now()): boolean {
+  if (!c || !c.answered || c.reconfirm || anyAd(c) || pendingReward(c) <= 0) return false;
+  if (c.offerDismissCount >= OFFER_STOP_AFTER) return false;
+  if (c.offerHiddenUntil) {
+    const t = Date.parse(c.offerHiddenUntil);
+    // 'infinity' · 읽을 수 없는 값은 계속 접어 둔다
+    if (!Number.isFinite(t) || t > now) return false;
+  }
+  return true;
+}
+
+/** 접기 단추 글 — 접은 횟수에 따라 7일 · 30일 · 다시 보지 않기 */
+export function offerDismissLabel(dismissed: number): string {
+  if (dismissed <= 0) return "7일 동안 보지 않기";
+  if (dismissed === 1) return "30일 동안 보지 않기";
+  return "다시 보지 않기";
+}
+
+/** 「3,000」 — 마일리지 점수 */
+export const mileageText = (n: number): string => Math.max(0, Math.floor(n)).toLocaleString("ko-KR");
 
 /**
  * 만 나이 — 생년월일 글(YYYY-MM-DD · YYYY.MM.DD · YYYYMMDD)에서. 모르면 null.
@@ -110,8 +173,9 @@ export const CONSENT_COPY = {
   note: "선택 항목은 동의하지 않아도 앱을 그대로 쓸 수 있어요. 설정 > 광고 수신에서 언제든 바꿀 수 있어요.",
   view: "보기",
   hide: "접기",
-  submit: "확인하고 시작하기",
-  needRequired: "필수 항목에 동의해 주세요",
+  allSubmit: "전체 동의하고 시작하기",
+  requiredOnly: "필수만 동의하고 시작하기",
+  picked: "고른 내용으로 동의하고 시작하기",
   saving: "저장하는 중이에요",
   saved: "동의 내용을 저장했어요",
   savedNote: "처리 결과는 알림함에서도 볼 수 있어요.",
@@ -137,3 +201,30 @@ export const AD_DETAIL: readonly { label: string; text: string }[] = [
   { label: "기간", text: "동의를 거두실 때까지. 2년마다 동의 상태를 다시 알려 드려요." },
   { label: "동의하지 않으면", text: "앱은 그대로 쓸 수 있어요. 언제든 설정에서 끌 수 있어요." },
 ];
+
+/** 「보기」 광고 안내 — 받을 마일리지가 남은 회원은 혜택 한 줄을 더한다 */
+export function adDetailRows(reward: number): readonly { label: string; text: string }[] {
+  if (reward <= 0) return AD_DETAIL;
+  return [
+    ...AD_DETAIL.slice(0, -1),
+    { label: "동의 혜택", text: `처음 한 번 153 마일리지 ${mileageText(reward)}점을 드려요. 나중에 동의를 거두어도 마일리지는 그대로예요.` },
+    { label: "동의하지 않으면", text: "앱은 그대로 쓸 수 있어요. 동의 감사 마일리지만 드리지 못해요." },
+  ];
+}
+
+/** 동의 감사 마일리지 글 — 동의 화면 · 설정 · 홈 카드 · 결제 창 (점수는 서버 reward_amount) */
+export const REWARD_COPY = {
+  allSubmit: (n: number) => `전체 동의하고 ${mileageText(n)} 마일리지 받기`,
+  chip: (n: number) => `+${mileageText(n)} 마일리지`,
+  note: (n: number) => `광고 소식을 하나라도 받기로 하면 처음 한 번 ${mileageText(n)} 마일리지를 드려요. 나중에 꺼도 그대로예요.`,
+  toast: (n: number) => `153 마일리지 ${mileageText(n)}점을 드렸어요`,
+  toastNote: "광고 소식 받기에 동의해 주셔서 감사해요. 설정에서 언제든 끌 수 있어요.",
+  offerTitle: (n: number) => `광고 소식 받고 ${mileageText(n)} 마일리지 받기`,
+  offerBody: "할인 · 이벤트 소식을 앱 알림 · 문자 · 카카오톡으로 받아요. 처음 한 번만 드리고, 나중에 꺼도 마일리지는 그대로예요.",
+  offerYes: (n: number) => `동의하고 ${mileageText(n)} 받기`,
+  offerPick: "받을 방법 고르기",
+  payLabel: (n: number) => `(선택) 광고 소식 받고 ${mileageText(n)} 마일리지 받기`,
+  payNote: "앱 알림 · 문자 · 카카오톡으로 할인 · 이벤트 소식을 받아요. 체크하면 바로 들어와서 이번 결제에도 쓸 수 있어요.",
+  payDone: (n: number) => `광고 소식 받기에 동의했어요. 153 마일리지 ${mileageText(n)}점이 들어왔어요.`,
+  settingsNote: (n: number) => `하나라도 켜면 처음 한 번 153 마일리지 ${mileageText(n)}점을 드려요. 나중에 꺼도 그대로예요.`,
+} as const;

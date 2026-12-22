@@ -36,6 +36,7 @@ import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
 import { isOfflinePayBranch } from "@/lib/branchPayment";
 import OfflinePayCard from "@/components/membership/OfflinePayCard";
 import MileagePayBox from "@/components/membership/MileagePayBox";
+import AdConsentPayCheck from "@/components/consent/AdConsentPayCheck";
 import RentalAddOns from "@/components/membership/RentalAddOns";
 import PassStartPicker from "@/components/membership/PassStartPicker";
 import ExamPromoCard from "@/components/membership/ExamPromoCard";
@@ -826,6 +827,8 @@ const MembershipProducts = () => {
                   value={mileagePts}
                   onChange={setMileagePts}
                 />
+                {/* (선택) 광고 소식 받고 감사 마일리지 — 비어 있는 칸 · 결제 계산과 따로 (2026-12-22 · 문서 93) */}
+                <AdConsentPayCheck className="mt-2" />
 
                 {isMem && (
                   <label className="mt-4 flex items-center gap-2 text-body font-semibold text-foreground">

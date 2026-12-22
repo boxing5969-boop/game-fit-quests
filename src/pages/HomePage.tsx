@@ -72,6 +72,8 @@ import { TabIcon } from "@/components/icons/tabIcons";
 import DmHeaderButton from "@/components/dm/DmHeaderButton";
 import NotificationBellButton from "@/components/notifications/NotificationBellButton";
 import PushOptInCard from "@/components/notifications/PushOptInCard";
+import { useAdConsentState } from "@/hooks/useAdConsentState";
+import { showAdOffer } from "@/lib/marketingConsent";
 import SurveyNudgeCard from "@/components/survey/SurveyNudgeCard";
 import GoodsNudgeCard from "@/components/goods/GoodsNudgeCard";
 import GuardianHomeCard from "@/components/guardian/GuardianHomeCard";
@@ -117,6 +119,8 @@ import {
 // 아이 홈 · 지도자 홈은 그 사람만 받는다 — 회원 홈이 먼저 뜨게 (2026-12-22 · 문서 96)
 const KidsHome = lazy(() => import("@/components/kids/KidsHome").catch(() => ({ default: () => null })));
 const LeaderHome = lazy(() => import("@/components/leader/LeaderHome").catch(() => ({ default: () => null })));
+// 광고 소식 받기 감사 마일리지 카드 — 그릴 회원만 받는다 (2026-12-22 · 문서 93)
+const AdConsentOfferCard = lazy(() => import("@/components/consent/AdConsentOfferCard").catch(() => ({ default: () => null })));
 
 /**
  * 2026-09-29 대표님: "로그인해서 들어가면 전체 메뉴만 보이게 · 1번 메뉴 MY복서에 기존 홈 화면".
@@ -130,6 +134,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const { user, profile, progress, role, realRole, viewAsMember, refreshProgress, refreshProfile } = useAuth();
   // 👦 키즈 모드 — 만 13세 이하 회원은 키즈 홈(오늘의 미션 스티커 · 큰 타일) · 아이에게 안 맞는 칸은 숨김 (2026-12-14 · 문서 89)
   const kids = useKidsMode();
+  const adOffer = showAdOffer(useAdConsentState().consent);
   const queryClient = useQueryClient();
   const { data: levels } = useLevels();
   // useMyBadges 호출 제거 — 배지 섹션 제거 후 결과 미사용인데 홈 진입마다
@@ -797,6 +802,13 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {/* 휴대폰 알림 켜기 — 아직 안 켠 회원에게만 보인다 ('나중에'는 2주 접힘).
               첫 로그인 직후 한 번 권하라는 대표님 지시(2026-10-10)의 자리. */}
           <PushOptInCard variant="inbox" />
+
+          {/* 🪙 광고 소식 받고 감사 마일리지 — 이용 동의는 했지만 광고를 모두 끈 회원에게만 · 접기 7일 · 30일 · 3번째부터 끝 (2026-12-22 · 문서 93) */}
+          {!kids.on && adOffer && (
+            <Suspense fallback={null}>
+              <AdConsentOfferCard />
+            </Suspense>
+          )}
 
           {/* 붕대 감기 집 연습 미션 — 화이트 리그 레벨 1~3 회원에게만, 다 채우기 전까지 (2026-10-13 대표님) */}
           <HandWrapPracticeCard variant="home" />
