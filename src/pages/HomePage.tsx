@@ -31,6 +31,7 @@ import SelfChallengeFlow from "@/components/SelfChallengeFlow";
 // QR 체크인은 폐지 — 출석은 입구 얼굴 인식으로 자동 기록된다 (2026-09-02).
 import LevelUpModal from "@/components/LevelUpModal";
 import HomeSeasonCard from "@/components/home/HomeSeasonCard";
+import HomeGoalCard from "@/components/home/HomeGoalCard";
 import HomeTeam153Card from "@/components/home/HomeTeam153Card";
 import { useTeam153Me } from "@/services/team153Service";
 import { repBandText } from "@/lib/team153Band";
@@ -715,6 +716,8 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               }}
             />
           )}
+          {/* 🎯 오늘의 목표 — TV 와 같은 목표 · 바꾸기 · 다 했어요 (2026-12-22 대표님). 아이는 미션 스티커가 그 자리 */}
+          {!kids.on && user && <HomeGoalCard uid={user.id} />}
           {/* ✦ 153 대표선수단 — 대회 출전 회원(입금 확인 = 대표선수 · 입금 전 = 신청) · 코치진 · 대표선수가 있으면 다른 회원도 응원 한 줄
               (2026-12-10 대표님 「홈화면에 도전하는 사람들 리스펙 자부심 … 대표선수단 전용 기능」 · 문서 86). 꺼져 있으면 아무것도 그리지 않는다 */}
           <HomeTeam153Card />
@@ -738,7 +741,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {lvDemo ? (
             <>
               <NextLevelDemoStrip current={lvDemo} viewAsMember={lvDemoViewAs} />
-              <LevelUpRequestCard bar={false} missions demo={lvDemo.data} levelTitle={levelTitleOf} />
+              <LevelUpRequestCard bar={false} missions demo={lvDemo.data} levelTitle={levelTitleOf} plain={!kids.on} />
             </>
           ) : (
             showLevelQuest && (
@@ -747,14 +750,15 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
                 missions
                 levelGoal={{ title: unifiedLevel?.title, goal: unifiedLevel?.shortGoal }}
                 levelTitle={levelTitleOf}
+                plain={!kids.on}
               />
             )
           )}
           {/* ❄️ 153 시즌 · 이번 주 보스 · 새 기념 칭호 — 회원에게만 (2026-12-06 대표님 「다음단계도가자」 · 캐릭터 2단계).
               레벨 퀘스트 바로 아래 — 레벨(나 혼자 성장) 다음에 시즌 · 보스(지점이 함께) */}
-          <HomeSeasonCard />
+          {kids.on && <HomeSeasonCard />}
           {/* 🏆 승리 포즈 — 지난번 본 레벨보다 올랐으면 한 번 (다른 창이 닫힌 뒤에). 화면에는 그때만 그린다 */}
-          <VictoryPoseHost />
+          {kids.on && <VictoryPoseHost />}
           {/* 👊 오늘 우리 체육관 — 커뮤니티 입구 한 줄 (2026-10-27 대표님 "니가 추천해주는대로 진행", 커뮤니티 보고서 1단계) */}
           {/* 👪 우리 아이 — 회원이면서 자녀의 보호자인 분께만 (2026-11-23) */}
           <GuardianHomeCard />

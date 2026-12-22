@@ -261,6 +261,8 @@ const MyPage = () => {
                     </span>
                   )}
                 </div>
+                {/* 캐릭터 — 아이 회원 · 코치진만 (2026-12-22 대표님 「성인들에게는 모두빼」) */}
+                {(kids.on || isStaff) && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <button
                     onClick={() => navigate("/character-studio")}
@@ -289,6 +291,7 @@ const MyPage = () => {
                     )}
                   </button>
                 </div>
+                )}
               </div>
             </div>
           </div>

@@ -25,6 +25,7 @@ import ReturnRoundSheet from "./ReturnRoundSheet";
 import CornermanCard from "./CornermanCard";
 import CornermanSheet from "./CornermanSheet";
 import GymRaidCard from "./GymRaidCard";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import PartnerCallCard from "./PartnerCallCard";
 import TitleMatchFeedCard from "./TitleMatchFeedCard";
 import GearShareCard from "./GearShareCard";
@@ -55,6 +56,8 @@ const HomeEngagementSection = ({
   onOpenSecondCheer,
   mode = "all",
 }: HomeEngagementSectionProps) => {
+  // 지점 목표(주간 보스)는 153키즈에만 (2026-12-22 대표님)
+  const kids = useKidsMode();
   const [showAcademy, setShowAcademy] = useState(false);
   const [showArena, setShowArena] = useState(false);
   const [showJournal, setShowJournal] = useState(false);
@@ -162,7 +165,7 @@ const HomeEngagementSection = ({
       <CornermanCard onOpen={() => setShowCornerman(true)} />
 
       {/* ─── v2 21단계: 짐 레이드 (지점 누적 목표) ─── */}
-      <GymRaidCard />
+      {kids.on && <GymRaidCard />}
 
       {/* ─── 153 커뮤니티 확장 ───
            복싱은 짝이 필요한 운동이라 '오늘 파트너'를 맨 앞에 둔다.

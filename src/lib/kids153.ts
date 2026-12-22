@@ -160,6 +160,16 @@ export const kidsHidesMenu = (path: string): boolean => {
   return false;
 };
 
+/**
+ * 게임 요소 칸 — 153키즈에만 (2026-12-22 대표님 「게임같은 요소는 모두빼자 … 153키즈마이복서에만 게임요소를 넣고 성인들에게는 모두빼」).
+ * 성인 회원의 전체 메뉴 · 기능 검색에서 숨긴다. 코치진은 수업에 쓰므로 그대로 보인다. 주소로 바로 열면 열린다(기록은 지우지 않았다).
+ */
+const GAME_MENU: readonly string[] = ["/character-studio", "/minigame", "/kids/vault"];
+export const adultHidesMenu = (path: string): boolean => {
+  const base = path.split(/[?#]/)[0];
+  return GAME_MENU.some((h) => base === h || base.startsWith(`${h}/`));
+};
+
 // ── 키즈 홈 타일 ─────────────────────────────────────────
 export type KidsTileGlyph = "vault" | "glove" | "bell" | "roadmap" | "avatar" | "handwrap" | "idcard" | "calendar" | "play";
 export interface KidsTile {

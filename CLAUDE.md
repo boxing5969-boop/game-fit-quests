@@ -215,6 +215,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [92 복스로우 코치 지원 — /boxraw 코치 주문 · 현황판 · 운영본부 칸 · 새 회차 · 「복스로우 담아줘」](docs/features/92-복스로우-코치-지원.md) — `public/boxraw/index.html` · `OpsBoxrawEntry`
 - [93 이용 동의 · 광고 수신 동의 — 첫 화면 한 번 · 설정 「광고 수신」 · 153OS 가 앱 답을 따름](docs/features/93-이용-동의-광고-수신.md) — `src/lib/marketingConsent.ts`
 - [94 코치 경험치 · 레벨 · 목표 — 레벨 = 쌓인 경력(1시간 단위 · 몫 나눔) · 등급 = 실력(12주 비율 · 1/1부터 곱함) · 달마다 목표 · 팀 목표 · 체험 · 상담 10초 기록 · 06:44 · 1/1 코치님 공개](docs/features/94-코치-경험치-레벨.md) — `src/lib/coachXp.ts` · `src/lib/coachGoal.ts`
+- [95 오늘의 목표 · 성인 화면에서 게임 요소 빼기 — TV · 홈 같은 목표 · 게임 칸은 키즈만](docs/features/95-오늘의-목표-성인-화면.md) — `src/lib/dailyGoal.ts` · `src/components/home/HomeGoalCard.tsx` · `adultHidesMenu`
 
 ### Supabase 연결
 

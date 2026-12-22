@@ -95,7 +95,7 @@ const MyBoxerCommunityPage = () => {
     { key: "buddy", label: "복싱파트너", Icon: Handshake, badge: buddyRequests },
     { key: "together", label: "오늘 같이 해요", Icon: Users, badge: togetherCount },
     { key: "gear", label: "장비 나눔", Icon: Shirt },
-    { key: "goal", label: "우리 지점 목표", Icon: Target },
+    // 「우리 지점 목표」(주간 보스)는 뺐다 — 성인 화면엔 게임 요소를 넣지 않는다 (2026-12-22 대표님 · 키즈 화면엔 커뮤니티가 없다)
   ];
 
   return (

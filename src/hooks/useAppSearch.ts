@@ -12,6 +12,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useDmSummary } from "@/hooks/useDm";
 import { useLessonDays } from "@/hooks/useLessonDays";
 import { useMarketOn } from "@/services/marketOn";
+import { isStaffProfile } from "@/lib/staffDisplay";
 import { useKidsMode } from "@/hooks/useKidsMode";
 import { youtubeThumb } from "@/hooks/useLevelVideos";
 import { isManagerRole } from "@/lib/rankLabels";
@@ -99,8 +100,9 @@ export function useAppSearchEntries(enabled = true) {
       market,
       superAdmin: role === "super_admin",
       kids: kidsOn,
+      adult: !kidsOn && !isManagerRole(role ?? null) && !isStaffProfile(profile),
     }),
-    [role, profile?.diet_program_enabled, dm?.enabled, market, kidsOn],
+    [role, profile, dm?.enabled, market, kidsOn],
   );
 
   const entries = useMemo<SearchEntry[]>(() => {

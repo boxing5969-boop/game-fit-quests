@@ -215,6 +215,7 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
       ringrec: ringrec && !kids,
       team153,
       kids,
+      adult: !kids && !staff,
     }),
     [diet, staff, office, dmOff, role, market, crm, money, ringcam, ringrec, team153, kids],
   );

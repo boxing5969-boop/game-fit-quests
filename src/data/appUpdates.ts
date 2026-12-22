@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261222-today-goal",
+    date: "2026-12-22",
+    title: "홈에서 오늘의 목표를 정해요",
+    lines: [
+      "체육관 TV와 같은 목표가 매일 하나씩 떠요",
+      "목록에서 바꾸거나 직접 적고 · 마치면 「다 했어요」를 눌러요",
+      "홈과 메뉴는 운동에 필요한 것만 남겨 간단해졌어요",
+    ],
+    link: { to: "/home", label: "홈에서 보기" },
+  },
+  {
     id: "20261217-wear-gift",
     date: "2026-12-17",
     title: "5개월 등록하면 운동복은 결제하지 않아도 돼요",

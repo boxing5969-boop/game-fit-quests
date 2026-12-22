@@ -296,6 +296,8 @@ export interface QuestRewardInput {
   goal?: string | null;
   /** 레벨업한 날 — 오늘 받은 보상 (「… · 받았어요」) */
   received?: boolean;
+  /** 성인 화면 — 게임 재화(XP · 챔피언 머니) 칸을 뺀다 (2026-12-22 대표님) */
+  plain?: boolean;
 }
 
 export interface QuestRewardItem {
@@ -329,7 +331,7 @@ export function questReward(i: QuestRewardInput): QuestReward {
     if (m && m.title_match > 0) items.push({ key: "mileage", name: "마일리지", value: `+${won(m.title_match)}` });
     return { label: "타이틀매치 통과 보상", items, received: false };
   }
-  const items: QuestRewardItem[] = [
+  const items: QuestRewardItem[] = i.plain ? [] : [
     { key: "xp", name: "XP", value: `+${LEVELUP_XP}` },
     { key: "money", name: "챔피언 머니", value: `+${won(i.approval ? LEVELUP_MONEY_APPROVAL : LEVELUP_MONEY_AUTO)}` },
   ];
@@ -413,6 +415,8 @@ export interface DailyQuestInput {
   pending: boolean;
   /** 운영 마일리지 설정 (못 읽었으면 null — 마일리지 칸 없이) */
   mileage: { enabled: boolean; attendance: number } | null | undefined;
+  /** 성인 화면 — '퀘스트' · 챔피언 머니를 뺀다 (2026-12-22 대표님) */
+  plain?: boolean;
 }
 
 /**
@@ -431,12 +435,12 @@ export function dailyQuest(i: DailyQuestInput): DailyQuest {
     if (i.meets && !i.needsReview) items.push({ key: "levelup", name: "레벨업", value: "레벨업!" });
     else if (!i.meets && i.visitsLeft > 0) items.push({ key: "stamp", name: "트레이닝", value: "+1일" });
   }
-  items.push({ key: "money", name: "챔피언 머니", value: `+${won(ATTEND_MONEY)}` });
+  if (!i.plain) items.push({ key: "money", name: "챔피언 머니", value: `+${won(ATTEND_MONEY)}` });
   const m = i.mileage && i.mileage.enabled && i.mileage.attendance > 0 ? i.mileage : null;
   if (m) items.push({ key: "mileage", name: "마일리지", value: `+${won(m.attendance)}` });
   return i.attendedToday
-    ? { done: true, title: "오늘의 퀘스트 완료!", note: "받았어요", items }
-    : { done: false, title: "오늘의 퀘스트", note: "오면 받아요", items };
+    ? { done: true, title: i.plain ? "오늘 운동 완료" : "오늘의 퀘스트 완료!", note: "받았어요", items }
+    : { done: false, title: i.plain ? "오늘 운동하면" : "오늘의 퀘스트", note: "오면 받아요", items };
 }
 
 export interface QuestSkill {

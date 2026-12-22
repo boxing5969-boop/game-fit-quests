@@ -64,6 +64,7 @@ export const QuestRewardBox = ({ reward, skill, celebrate }: { reward: QuestRewa
   // 긴 값(+1,000 · 블루 리그)이 세 칸에 들면 한 단계 작게 — 좁은 폰 · 큰 글씨에서 잘리지 않게
   const long = n >= 3 && reward.items.some((it) => it.value.length >= 6);
   const pop = celebrate && reward.received;
+  if (n === 0 && !skill) return null;
   return (
     <div
       className="mt-3 rounded-2xl border border-reward/35 bg-reward/[0.08] p-3"
@@ -81,7 +82,7 @@ export const QuestRewardBox = ({ reward, skill, celebrate }: { reward: QuestRewa
           </span>
         )}
       </div>
-      <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }} aria-hidden>
+      {n > 0 && <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }} aria-hidden>
         {reward.items.map((it, i) => (
           <div
             key={it.key}
@@ -103,7 +104,7 @@ export const QuestRewardBox = ({ reward, skill, celebrate }: { reward: QuestRewa
             )}
           </div>
         ))}
-      </div>
+      </div>}
       {skill && (
         <p className="mt-2.5 flex min-w-0 items-center gap-1.5 border-t border-reward/25 pt-2.5 text-label" aria-hidden>
           <Icon3d name={skill.label === "다음 단계" ? "trophy" : "sparkles"} className="h-4 w-4" />
@@ -153,7 +154,7 @@ export const QuestDailyBand = ({ line, quest, celebrate }: { line: string; quest
         <p className="break-keep text-label text-muted-foreground">{line}</p>
       </div>
     </div>
-    {quest && (
+    {quest && quest.items.length > 0 && (
       <div className="mt-3 rounded-xl bg-card px-3 pb-2.5 pt-2 shadow-elev-1" role="group" aria-label={`${quest.title} — ${quest.note}`}>
         {/* 제목과 한마디가 한 줄에 안 들어가면(좁은 폰 · 큰 글씨) 한마디가 아랫줄 오른쪽으로 — 잘리지 않게 */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">

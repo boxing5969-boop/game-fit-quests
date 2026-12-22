@@ -95,6 +95,8 @@ interface Cycle {
 const RANK_ORDER = ["white", "blue", "red", "black"];
 
 interface Props {
+  /** 성인 화면 — 게임 재화 · 퀘스트 말을 뺀다 (홈에서 키즈가 아닐 때 · 2026-12-22) */
+  plain?: boolean;
   /** 타이틀매치 신청 단추 — 훈련 탭 첫 화면은 오늘의 코스에 같은 단추가 있어 끈다 */
   titleButton?: boolean;
   /** 다음 레벨에서 배울 동작 미리보기 칸 (심사 탭) */
@@ -127,6 +129,7 @@ const LevelUpRequestCard = ({
   levelGoal = null,
   demo = null,
   levelTitle = null,
+  plain = false,
 }: Props) => {
   const { user, progress, profile } = useAuth();
   const navigate = useNavigate();
@@ -364,8 +367,8 @@ const LevelUpRequestCard = ({
   // 보상 상자 — 레벨업한 날은 오늘 받은 보상(리그가 바뀐 날은 다음 레벨 보상), 그 밖은 다음 목표 보상
   const reward =
     upToday && !newLeagueDay
-      ? questReward({ boss: false, approval: approvalOnly, nextLeague: nextName, mileage: mileageRules ?? null, goal: reachedLabel, received: true })
-      : questReward({ boss: isBoss, approval: approvalOnly, nextLeague: nextName, mileage: mileageRules ?? null, goal: goalLabel });
+      ? questReward({ plain, boss: false, approval: approvalOnly, nextLeague: nextName, mileage: mileageRules ?? null, goal: reachedLabel, received: true })
+      : questReward({ plain, boss: isBoss, approval: approvalOnly, nextLeague: nextName, mileage: mileageRules ?? null, goal: goalLabel });
   const skill = questSkill({ league, level, leveledUpToday: upToday, title: levelTitle });
   // 리그 막대 — 지나온 레벨 가득 · 지금 레벨은 이번 레벨 진행만큼 (레벨 10 리그 길에서는 같은 그림이라 막대 없이)
   const bars = missions && showStamps ? leagueBars(level, upToday ? 0 : levelFill({ progress: cycle.progress, progressFloor: cur, req, meets: cycle.meets })) : null;
@@ -376,6 +379,7 @@ const LevelUpRequestCard = ({
   // 오늘의 퀘스트 — 오면 바로 받는 것 (실제로 받는 값만 · 오면 「받았어요」)
   const quest = missions
     ? dailyQuest({
+        plain,
         attendedToday,
         leveledUpToday: upToday,
         stamps: showStamps,
