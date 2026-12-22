@@ -1,3 +1,4 @@
+import { refreshMemberList } from "@/lib/memberListRefresh";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -76,7 +77,7 @@ const BulkCompleteModal = ({ open, onClose, memberId, memberName, currentRank, c
       setStep("done");
       qc.invalidateQueries({ queryKey: ["member-detail", memberId] });
       qc.invalidateQueries({ queryKey: ["member-level-status", memberId] });
-      qc.invalidateQueries({ queryKey: ["branch-members"] });
+      refreshMemberList(qc);
       toast.success("전체 완료 처리가 실행되었습니다");
     } catch (e: any) {
       toast.error(e.message || "실행 실패");

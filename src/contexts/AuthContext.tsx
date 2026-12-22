@@ -6,6 +6,8 @@ import type { Tables, Enums } from "@/integrations/supabase/types";
 import { translateAuthError } from "@/lib/errorMessages";
 import { isIosApp } from "@/lib/iosApp";
 import { canViewAsMember as canViewAsMemberFor, effectiveRole, readViewAsMember, writeViewAsMember } from "@/lib/viewAsMember";
+import { clearAuthSnapshot, readAuthSnapshot, saveAuthSnapshot } from "@/lib/authSnapshot";
+import { hasStoredSession } from "@/lib/firstLoad";
 import { createUserDataGate, keepIfSame, type UserDataGate } from "@/lib/userDataGate";
 
 type AppRole = Enums<"app_role">;
@@ -45,12 +47,14 @@ export const useAuth = () => {
 };
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(null);
+  // 로그인해 둔 회원은 마지막으로 본 내 정보로 바로 그리고 뒤에서 새로 받는다 (2026-12-22 · 문서 96)
+  const [snap] = useState(() => readAuthSnapshot());
+  const [user, setUser] = useState<User | null>(() => (snap?.user as User | undefined) ?? null);
   const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Tables<"profiles"> | null>(null);
-  const [role, setRole] = useState<AppRole | null>(null);
-  const [progress, setProgress] = useState<Tables<"member_progress"> | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<Tables<"profiles"> | null>(() => (snap?.profile as Tables<"profiles"> | undefined) ?? null);
+  const [role, setRole] = useState<AppRole | null>(() => (snap?.role as AppRole | undefined) ?? null);
+  const [progress, setProgress] = useState<Tables<"member_progress"> | null>(() => (snap?.progress as Tables<"member_progress"> | undefined) ?? null);
+  const [loading, setLoading] = useState(!snap);
   // 👀 회원으로 보기 (2026-10-21 대표님) — 이 기기 · 이 계정에만 저장
   const [viewAsMemberRaw, setViewAsMemberRaw] = useState(false);
   // 공용 QueryClient — 로그아웃 시 이전 사용자의 React Query 캐시를 비워
@@ -105,6 +109,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const gate = gateRef.current!;
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
+        // 서버가 느려 토큰을 새로 못 받았을 뿐 이 기기 로그인은 남아 있다 — 로그인 화면으로 내보내지 않는다(다음 갱신 때 이어진다)
+        if (!session && event !== "SIGNED_OUT" && snap && hasStoredSession()) return;
+        if (event === "SIGNED_OUT") clearAuthSnapshot();
         setSession(session);
         const nextUser = session?.user ?? null;
         setUser((prev) => keepIfSame(prev, nextUser));
@@ -126,6 +133,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     );
 
     supabase.auth.getSession().then(({ data: { session } }) => {
+      if (!session && snap && hasStoredSession()) return;
       setSession(session);
       const nextUser = session?.user ?? null;
       setUser((prev) => keepIfSame(prev, nextUser));
@@ -137,6 +145,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     return () => subscription.unsubscribe();
   }, []);
+
+  // 새로 받은 내 정보를 다음 접속을 위해 남긴다 (승인된 회원만 · 로그아웃하면 지움)
+  useEffect(() => {
+    if (!user || !session || !profile || profile.user_id !== user.id) return;
+    saveAuthSnapshot({ uid: user.id, profile, role, progress });
+  }, [user, session, profile, role, progress]);
 
   // 계정이 바뀌면 그 계정의 '회원으로 보기' 상태를 읽는다 (로그아웃이면 꺼짐)
   const uid = user?.id ?? null;
@@ -239,6 +253,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // 확언 위젯(잠금화면 · 홈)의 열쇠도 지운다 — 다음 사람에게 앞사람 확언이 보이지 않게 (2026-12-06)
       await import("@/lib/affirmWidget").then((m) => m.clearAffirmWidget()).catch(() => undefined);
     }
+    clearAuthSnapshot();
     await supabase.auth.signOut();
     gateRef.current?.reset();
     setUser(null);

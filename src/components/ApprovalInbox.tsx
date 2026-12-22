@@ -1,3 +1,4 @@
+import { refreshMemberList } from "@/lib/memberListRefresh";
 import { useState, useMemo } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
@@ -334,12 +335,9 @@ const ApprovalInbox = () => {
   const invalidateAll = () => {
     qc.invalidateQueries({ queryKey: ["approval-inbox"] });
     qc.invalidateQueries({ queryKey: ["branch-stats"] });
-    qc.invalidateQueries({ queryKey: ["branch-members"] });
+    refreshMemberList(qc);
     qc.invalidateQueries({ queryKey: ["member-mission-subs"] });
     qc.invalidateQueries({ queryKey: ["coach-requests"] });
-    qc.refetchQueries({ queryKey: ["approval-inbox"] });
-    qc.refetchQueries({ queryKey: ["branch-stats"] });
-    qc.refetchQueries({ queryKey: ["branch-members"] });
   };
 
   const isToday = (dateStr: string) => new Date(dateStr).toDateString() === new Date().toDateString();

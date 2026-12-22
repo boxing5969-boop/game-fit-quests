@@ -1,3 +1,4 @@
+import { refreshMemberList } from "@/lib/memberListRefresh";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -284,7 +285,7 @@ const MemberDetailPage = () => {
       toast.success("승인 완료!");
       qc.invalidateQueries({ queryKey: ["member-mission-subs", memberId] });
       qc.invalidateQueries({ queryKey: ["member-detail", memberId] });
-      qc.invalidateQueries({ queryKey: ["branch-members"] });
+      refreshMemberList(qc);
       setActionNote("");
     },
   });
@@ -412,7 +413,7 @@ const MemberDetailPage = () => {
     },
     onSuccess: () => {
       toast.success("계정이 삭제되었습니다");
-      qc.invalidateQueries({ queryKey: ["branch-members"] });
+      refreshMemberList(qc);
       qc.invalidateQueries({ queryKey: ["approval-inbox"] });
       navigate(-1);
     },

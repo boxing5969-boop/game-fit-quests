@@ -216,7 +216,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [93 이용 동의 · 광고 수신 동의 — 첫 화면 한 번 · 설정 「광고 수신」 · 153OS 가 앱 답을 따름](docs/features/93-이용-동의-광고-수신.md) — `src/lib/marketingConsent.ts`
 - [94 코치 경험치 · 레벨 · 목표 — 레벨 = 쌓인 경력(1시간 단위 · 몫 나눔) · 등급 = 실력(12주 비율 · 1/1부터 곱함) · 달마다 목표 · 팀 목표 · 체험 · 상담 10초 기록 · 06:44 · 1/1 코치님 공개](docs/features/94-코치-경험치-레벨.md) — `src/lib/coachXp.ts` · `src/lib/coachGoal.ts`
 - [95 오늘의 목표 · 성인 화면에서 게임 요소 빼기 — TV · 홈 같은 목표 · 게임 칸은 키즈만](docs/features/95-오늘의-목표-성인-화면.md) — `src/lib/dailyGoal.ts` · `src/components/home/HomeGoalCard.tsx` · `adultHidesMenu`
-- [96 첫 진입 빠르게 — 로고 대기 없음 · 앱/홈 파일 미리 받기 · 안내 창 따로 받기 · 소개 슬라이드 자동 이동 뺌 · 첫 화면에 바로 import 금지](docs/features/96-첫-진입-빠르게.md) — `src/lib/firstLoad.ts` · `vite.config.ts` preloadApp
+- [96 첫 진입 빠르게 — 로고 대기 없음 · 앱/홈 파일 미리 받기 · 안내 창 따로 받기 · 소개 슬라이드 자동 이동 뺌 · 첫 화면에 바로 import 금지 · DB 요청 한 기기 6개 줄(restQueue) · 회원 목록은 refreshMemberList · 마지막 내 정보로 바로 그리기(authSnapshot)](docs/features/96-첫-진입-빠르게.md) — `src/lib/firstLoad.ts` · `vite.config.ts` preloadApp
 
 ### Supabase 연결
 

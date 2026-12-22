@@ -4,15 +4,18 @@
  *   · 로그인 화면이 뜬 뒤 한가할 때 가입 · 홈 파일을 미리 받는다.
  */
 
-/** 이 기기에 로그인 기록이 남아 있나 — supabase-js 저장 이름 sb-<프로젝트>-auth-token. 받을 파일만 정한다(권한 판단 아님) */
-export function hasStoredSession(storage?: Pick<Storage, "getItem">): boolean {
+/** 이 기기에 남은 로그인 기록의 사람 — supabase-js 저장 이름 sb-<프로젝트>-auth-token. 무엇을 먼저 받고 그릴지만 정한다(권한 판단 아님) */
+export function readStoredUser(storage?: Pick<Storage, "getItem">): { id: string } | null {
   try {
     const ref = /^https?:\/\/([^.]+)\./.exec(import.meta.env.VITE_SUPABASE_URL ?? "")?.[1];
-    return !!ref && !!(storage ?? window.localStorage).getItem(`sb-${ref}-auth-token`);
+    if (!ref) return null;
+    const t = JSON.parse((storage ?? window.localStorage).getItem(`sb-${ref}-auth-token`) ?? "null");
+    return t?.refresh_token && typeof t.user?.id === "string" ? t.user : null;
   } catch {
-    return false;
+    return null;
   }
 }
+export const hasStoredSession = (storage?: Pick<Storage, "getItem">): boolean => !!readStoredUser(storage);
 
 /** 켜자마자 홈이 필요한 주소 */
 export const startsAtHome = (pathname: string): boolean => pathname === "/" || pathname === "/home" || pathname === "/myboxer";

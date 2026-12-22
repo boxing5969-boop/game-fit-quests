@@ -1,3 +1,4 @@
+import { patchMemberInList, refreshMemberList } from "@/lib/memberListRefresh";
 import { Fragment, useState, useMemo, useEffect } from "react";
 import CoachLevelReviewInbox from "@/components/CoachLevelReviewInbox";
 import DailyOperationsBoard from "@/components/DailyOperationsBoard";
@@ -175,28 +176,27 @@ const BranchManagerHome = () => {
     queryKey: ["branch-members", branchName, isSuperAdmin],
     enabled: (!!branchName || isSuperAdmin) && isManagerRole(role),
     // 회원 전체(3,600명) × 5종을 다시 받는 무거운 목록 — 5분 안에 다시 열면 받아 둔 것을 쓴다 (2026-12-09 문서 85).
-    // 승인 · 회원 수정 뒤에는 각 화면이 invalidate 로 바로 새로 받는다.
+    // 승인 · 회원 수정 뒤에는 refreshMemberList 로 모아서 한 번 새로 받는다(문서 96).
     staleTime: 5 * 60_000,
+    retryDelay: 6000,
     queryFn: async () => {
       // 1순위: 서버 함수 하나(admin_member_list_v2) — 요청 1개로 회원 · 레벨 · 대기 · 역할 · 가입 경로를 함께 (2026-12-09 문서 85 2단계).
-      //   권한은 예전 조회와 같다(행 보안 그대로). 함수가 없거나 실패 · 모양이 다르면 아래 예전 길로 받는다.
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data, error } = await (supabase as any).rpc("admin_member_list_v2", { _branch_name: isSuperAdmin ? null : branchName });
-        const fast = error ? null : parseAdminMemberList(data);
-        if (fast) {
-          return fast.map(({ profile, prog, pendingCount, memberRole, signupProvider }) => ({
-            ...profile,
-            prog,
-            pendingCount,
-            globalLevel: prog ? RANK_ORDER_MAP[prog.current_rank] * 10 + prog.current_level : 0,
-            memberRole,
-            signupProvider,
-          }));
-        }
-        if (error) console.warn("[회원 목록] 서버 함수 실패 → 예전 길", error.message);
-      } catch (e) {
-        console.warn("[회원 목록] 서버 함수 실패 → 예전 길", e);
+      //   권한은 예전 조회와 같다(행 보안 그대로). 함수가 없을 때 · 모양이 다를 때만 아래 예전 길로 받는다.
+      //   (2026-12-22) 시간 초과 등으로 실패하면 예전 길(요청 약 125개)로 가지 않는다 — DB 가 바쁠 때 더 몰아붙여
+      //   1분에 1,800개까지 갔다. 그대로 실패로 두면 화면은 받아 둔 목록을 보여 주고 한 번 더 시도한다(문서 96).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("admin_member_list_v2", { _branch_name: isSuperAdmin ? null : branchName });
+      if (error && error.code !== "PGRST202" && error.code !== "42883") throw new Error(error.message);
+      const fast = error ? null : parseAdminMemberList(data);
+      if (fast) {
+        return fast.map(({ profile, prog, pendingCount, memberRole, signupProvider }) => ({
+          ...profile,
+          prog,
+          pendingCount,
+          globalLevel: prog ? RANK_ORDER_MAP[prog.current_rank] * 10 + prog.current_level : 0,
+          memberRole,
+          signupProvider,
+        }));
       }
 
       // 예전 길 — 1,000행씩 끝까지 읽는다 — 한 번에 받으면 1,000명에서 잘려 나머지 회원은 목록에 안 나왔다.
@@ -341,12 +341,10 @@ const BranchManagerHome = () => {
       const { error } = await supabase.rpc("approve_member", { _member_id: userId });
       if (error) throw error;
        toast.success("회원 가입을 승인했습니다");
-       queryClient.invalidateQueries({ queryKey: ["branch-members"] });
-       queryClient.invalidateQueries({ queryKey: ["branch-stats"] });
-       queryClient.invalidateQueries({ queryKey: ["approval-inbox"] });
-       queryClient.refetchQueries({ queryKey: ["branch-members"] });
-       queryClient.refetchQueries({ queryKey: ["branch-stats"] });
-       queryClient.refetchQueries({ queryKey: ["approval-inbox"] });
+      patchMemberInList(queryClient, userId, { is_approved: true });
+      refreshMemberList(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["branch-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["approval-inbox"] });
     } catch (err: any) {
       toast.error(err.message || "승인 실패");
     }
@@ -358,12 +356,10 @@ const BranchManagerHome = () => {
       const { error } = await supabase.rpc("reject_member", { _member_id: userId });
       if (error) throw error;
        toast.success("회원 가입을 거절했습니다");
-       queryClient.invalidateQueries({ queryKey: ["branch-members"] });
-       queryClient.invalidateQueries({ queryKey: ["branch-stats"] });
-       queryClient.invalidateQueries({ queryKey: ["approval-inbox"] });
-       queryClient.refetchQueries({ queryKey: ["branch-members"] });
-       queryClient.refetchQueries({ queryKey: ["branch-stats"] });
-       queryClient.refetchQueries({ queryKey: ["approval-inbox"] });
+      patchMemberInList(queryClient, userId, null);
+      refreshMemberList(queryClient);
+      queryClient.invalidateQueries({ queryKey: ["branch-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["approval-inbox"] });
     } catch (err: any) {
       toast.error(err.message || "거절 실패");
     }

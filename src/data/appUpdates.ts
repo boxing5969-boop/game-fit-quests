@@ -40,6 +40,7 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     lines: [
       "앱을 켤 때 로고 화면을 기다리지 않고 바로 홈이 떠요",
       "처음 오신 분도 소개 화면을 넘기지 않고 바로 시작해요",
+      "서비스가 붐빌 때도 내 홈 화면부터 먼저 보여요",
     ],
     link: { to: "/home", label: "홈 열기" },
   },

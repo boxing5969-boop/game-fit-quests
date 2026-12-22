@@ -13,6 +13,7 @@
  *
  * 생성된 Supabase 타입에 is_staff/staff_title/staff_source 가 없어 select("*") 후 느슨하게 캐스팅한다.
  */
+import { refreshMemberList } from "@/lib/memberListRefresh";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -197,7 +198,7 @@ const StaffRosterPanel = ({ search = "" }: Props) => {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["staff-roster"] });
-    queryClient.invalidateQueries({ queryKey: ["branch-members"] });
+    refreshMemberList(queryClient);
     queryClient.invalidateQueries({ queryKey: ["branch-stats"] });
     queryClient.invalidateQueries({ queryKey: ["global-admin-stats"] });
     queryClient.invalidateQueries({ queryKey: ["member-detail"] });
