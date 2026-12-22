@@ -33,8 +33,8 @@ export type GymNoticeVisual =
   | { kind: "style"; title: string; bars: readonly { label: string; value: number }[]; foot: string }
   | { kind: "timer"; preset: string; clock: string; round: string; rounds: number; sub: string }
   | { kind: "pass"; nowLabel: string; nowSub: string; nextLabel: string; nextSub: string }
-  /** 제휴 브랜드 — 흰 판 위 로고(정적 파일) + 알약 한 줄 + 작은 줄 */
-  | { kind: "brand"; logo: string; logoAlt: string; badge: string; sub: string }
+  /** 제휴 브랜드 — 흰 칸 위 로고(정적 파일) + 알약 한 줄 + 제품 사진 두 장(photos · 2026-12-22 TV 2번 새 판) · sub = 지점 한 줄(예전 판) */
+  | { kind: "brand"; logo: string; logoAlt: string; badge: string; sub: string; photos?: readonly string[] }
   /** 하루 행사(선수 방문 등) — 알약 · 큰 날짜 · 시간 · 장소 한 줄 */
   | { kind: "event"; badge: string; date: string; time: string; sub: string; name: string; photo?: string; photoAlt?: string };
 

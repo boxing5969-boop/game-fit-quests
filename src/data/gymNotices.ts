@@ -95,7 +95,15 @@ export const GYM_NOTICES: readonly GymNotice[] = [
     answer: "복싱계 명품 브랜드와 MOU를 맺었어요",
     proofs: ["영국 BOXRAW 대표님과 직접 미팅", "300만 원 상당 장비 · 샌드백 전면 교체", "코치님 트레이닝복도 BOXRAW 지원"],
     ease: `결제할 때 코드 ${BOXRAW_CODE} 으로 할인받아요`,
-    visual: { kind: "brand", logo: "/market/boxraw/logo.svg", logoAlt: "BOXRAW", badge: "공식 앰버서더 체육관", sub: "153복싱짐 선릉역점" },
+    // 제품 사진 = 153 마켓 BOXRAW 상품 사진(public/market/boxraw · 2026-12-22 TV 2번 새 판 「제품 사진」)
+    visual: {
+      kind: "brand",
+      logo: "/market/boxraw/logo.svg",
+      logoAlt: "BOXRAW",
+      badge: "공식 앰버서더 체육관",
+      sub: "153복싱짐 선릉역점",
+      photos: ["/market/boxraw/glove-sweatband.webp", "/market/boxraw/impello-2.webp"],
+    },
     qr: { path: BOXRAW_LINK, caption: ["BOXRAW", "공식몰 가기"] },
   },
   // ③ 나의 153 성향 검사 (2026-11-25 · 내 운동 기록 카드 MemberStyleCard — QR 은 ?style=1 로 카드까지 내려와 검사 창을 연다)

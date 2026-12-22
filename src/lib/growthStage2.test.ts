@@ -165,12 +165,12 @@ describe("TV 「오늘의 1분」", () => {
       sub: "180년 넘게 이어진 이름 이야기",
       actionTitle: "한 사람에게 물어보기",
       actionBody: "같이 운동하는 분께 “링이 왜 링인지 아세요?” 하고 물어보세요.",
-      foot: "이야기는 마이복서153 앱 홈에서",
+      foot: "이야기는 앱 홈에서",
     });
     const w = tvGrowthOf(await wed(), "2026-11-18")!;
     expect([w.corner, w.headline, w.sub]).toEqual(["기술 한 끗", "잽은 돌아오는 것까지예요", "뻗는 것이 반, 돌아오는 것이 반"]);
     expect(w.actionTitle).toBe("거울 앞 잽 10번");
-    expect(w.foot).toBe("이야기는 마이복서153 앱 홈에서");
+    expect(w.foot).toBe("이야기는 앱 홈에서");
     expect(tvGrowthOf(null, "2026-11-18")).toBeNull();
   });
 

@@ -35,6 +35,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { readBoardKey } from "@/lib/boardKey";
 import { normalizeAwards, type AwardsData } from "@/lib/launchAwards";
 import Tv2Tabs from "@/components/liveBoard/Tv2Tabs";
+import { EventModeTabs } from "@/components/liveBoard/Tv2TabPills";
 import { LAUNCH_EVENT_CATEGORIES, KING_META, fmtKstDate, type KingCategory, type LaunchEventStatus } from "@/services/king153Service";
 
 interface TvRow { rank: number; display_name: string; score: number | string }
@@ -126,9 +127,10 @@ const LaunchEventBoard = ({ branchName }: Props) => {
 
   if (!loaded) return null;
   // 끝난 이벤트(또는 이벤트 정보를 못 읽음) → 마이복서153 가치 전달만
+  //   2026-12-22 TV 2번 새 판: 여백은 화면 쪽(무대)이 준다 — 포스터가 칸을 꽉 채운다
   if (!data || ended) {
     return (
-      <section aria-label="마이복서153 가치 전달" className="flex h-full min-h-0 flex-col gap-3 px-6 py-3">
+      <section aria-label="마이복서153 가치 전달" className="flex h-full min-h-0 flex-col">
         <div className="min-h-0 flex-1">
           {/* 공지가 있는 지점(선릉역점)은 「마이복서153」 ↔ 「체육관 공지사항」 1분씩 · 없으면 가치 전달만 (2026-11-26) */}
           <Tv2Tabs branchName={branchName} awardsRules={awardsData?.rules ?? null} />
@@ -139,6 +141,8 @@ const LaunchEventBoard = ({ branchName }: Props) => {
 
   return (
     <section aria-label="153 마이복서 런칭 이벤트" className="flex h-full min-h-0 flex-col px-6 py-4">
+      {/* 이벤트 보드일 때는 맨 위 막대 탭을 비운다 */}
+      <EventModeTabs />
       {/* 제목 줄 */}
       <div className="mb-3 flex flex-shrink-0 items-end justify-between gap-4">
         <div>

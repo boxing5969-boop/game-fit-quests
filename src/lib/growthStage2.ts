@@ -208,7 +208,7 @@ export interface TvGrowth {
   /** 오늘 하나 — 제목 · 한 줄 */
   actionTitle: string;
   actionBody: string;
-  /** 맨 아래 안내 */
+  /** 맨 아래 안내 — 앱 홈 QR 판의 글 */
   foot: string;
 }
 
@@ -227,7 +227,8 @@ export function tvGrowthOf(lesson: GrowthLesson | null | undefined, today: strin
     sub: lesson.hook,
     actionTitle: d?.title ?? "",
     actionBody: d?.body ?? "",
-    foot: "이야기는 마이복서153 앱 홈에서",
+    // 2026-12-22 TV 2번 새 판: 흰 QR 판 안 한 줄(글 칸 폭 230px) — 앱 이름은 TV 맨 위 막대 탭 「마이복서153」이 말한다
+    foot: "이야기는 앱 홈에서",
   };
 }
 

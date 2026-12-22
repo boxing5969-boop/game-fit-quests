@@ -83,7 +83,8 @@ describe("라이브보드 2번 「마이복서153 가치 전달」", () => {
     expect(scene).toHaveTextContent("1,020");
     expect(scene).toHaveTextContent("회원님 120명이 쌓은 운동 시간");
     expect(scene).toHaveTextContent("내 운동 기록");
-    expect(scene).toHaveTextContent("153 건강과 행복. 153복싱짐");
+    // 서명(153 건강과 행복.)은 2026-12-22 새 판부터 TV 맨 위 막대(Tv2Screen) — Tv2Screen.test.tsx
+    expect(scene).toHaveAttribute("data-tone", "mint");
     expect(scene.querySelectorAll("svg[role='img'], svg").length).toBeGreaterThan(0);
     expect(rpc).toHaveBeenCalledWith("board_app_pulse", { p_branch: SUNREUNG, p_key: null });
   });

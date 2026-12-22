@@ -14,7 +14,7 @@ describe("라이브보드 2번 화면 — 오늘의 1분", () => {
     expect(card).toHaveTextContent("복싱 상식");
     expect(card).toHaveTextContent("180년 넘게 이어진 이름 이야기");
     expect(card).toHaveTextContent("한 사람에게 물어보기");
-    expect(card).toHaveTextContent("이야기는 마이복서153 앱 홈에서");
+    expect(card).toHaveTextContent("이야기는 앱 홈에서");
     // 문제 문장 · O/X · 정답 안내 · O · X 칸이 없다
     expect(card.textContent).not.toMatch(/O\/X|정답|처음부터 네모였다/);
     expect(within(card).queryByText(/^[OX]$/)).toBeNull();
@@ -27,7 +27,7 @@ describe("라이브보드 2번 화면 — 오늘의 1분", () => {
     expect(card).toHaveTextContent("기술 한 끗");
     expect(card).toHaveTextContent("뻗는 것이 반, 돌아오는 것이 반");
     expect(card).toHaveTextContent("거울 앞 잽 10번");
-    expect(card).toHaveTextContent("이야기는 마이복서153 앱 홈에서");
+    expect(card).toHaveTextContent("이야기는 앱 홈에서");
   });
 
   it("글자는 28px 이상 — 멀리서도 읽히게 (글씨 크기를 숫자로 준 줄만 쓴다)", async () => {

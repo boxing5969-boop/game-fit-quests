@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import SDBoxerCharacter from "@/components/SDBoxerCharacter";
 import CharacterSprite from "@/components/CharacterSprite";
 import { useLocation, useParams } from "react-router-dom";
-import { QRCodeSVG } from "qrcode.react";
 import { resolveBranchCode } from "@/lib/branchAlias";
 import logoWhite from "@/assets/branding/153-logo-white.png";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,9 +29,8 @@ import LiveLevelUpInterrupt, {
 } from "@/components/liveBoard/LiveLevelUpInterrupt";
 import LiveBoardTestPanel from "@/components/liveBoard/LiveBoardTestPanel";
 import LiveBoardQrCard from "@/components/liveBoard/LiveBoardQrCard";
-import LiveBoardSideSlot from "@/components/liveBoard/LiveBoardSideSlot";
 import LiveGrowthLine from "@/components/liveBoard/LiveGrowthLine";
-import LaunchEventBoard from "@/components/liveBoard/LaunchEventBoard";
+import Tv2Screen from "@/components/liveBoard/Tv2Screen";
 import { isPilotBranch } from "@/lib/pilotBranches";
 import { STAFF_CHAMPION_LEVEL, honorTitle } from "@/lib/staffDisplay";
 import { pgrstValue, safeDecodeURIComponent } from "@/lib/pgrstFilter";
@@ -1575,7 +1573,7 @@ const LiveBoardPage = () => {
                 ) : (
                   <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-dashed border-yellow-700/40 px-3 py-1.5">
                     <p className="truncate text-xl font-black text-yellow-500/75">
-                      {only2 && !shortCoachBand ? "첫 마스터를 기다려요" : "첫 마스터의 자리 · 블랙 리그 레벨 10"}
+                      첫 마스터의 자리 · 블랙 리그 레벨 10
                     </p>
                   </div>
                 )}
@@ -1583,14 +1581,124 @@ const LiveBoardPage = () => {
             </div>
   );
 
-  return (
-    <div className="fixed inset-0 flex flex-col bg-gray-950 text-white overflow-hidden select-none">
-      {/* 지점에 TV 열쇠가 걸렸는데 이 TV 에 없을 때 (2026-10-19 회원 정보 잠그기) */}
-      {keyRequired && (
-        <div className="pointer-events-none fixed left-1/2 top-4 z-[70] -translate-x-1/2 rounded-full bg-amber-400 px-6 py-2.5 text-[16px] font-black text-gray-950 shadow-2xl">
-          이 TV는 열쇠 주소로 열어야 회원이 보여요 · 관리자 앱 › 라이브보드에서 주소를 확인해 주세요
+  /** 관리자로 열었을 때만 — 지점 전환 · 활동 중 초기화 (기본 화면 · 2번 화면 머리가 같이 쓴다) */
+  const headerTools = (
+    <>
+      {isSuperAdmin && branches.length > 0 && (
+        <div className="relative">
+          <button onClick={() => setShowBranchSwitch(!showBranchSwitch)} className="flex items-center gap-2 rounded-lg bg-gray-800 px-4 py-2.5 text-base text-gray-300 hover:bg-gray-700 transition-colors">
+            <Building2 className="h-5 w-5" />
+            <span>지점 전환</span>
+          </button>
+          {showBranchSwitch && (
+            <div className="absolute right-0 top-full mt-2 z-50 w-64 rounded-xl bg-gray-800 border border-gray-700 shadow-2xl overflow-hidden">
+              <div className="p-3 border-b border-gray-700"><p className="text-sm text-gray-400 px-2">지점 선택</p></div>
+              <div className="max-h-60 overflow-y-auto">
+                {branches.map(b => (
+                  <button key={b.id} onClick={() => handleBranchSwitch(b.name)}
+                    className={`w-full px-5 py-3 text-left text-base hover:bg-gray-700 transition-colors ${b.name === branchName ? "text-primary font-bold bg-gray-700/50" : "text-gray-300"}`}>
+                    {b.name}{b.name === branchName && " ✓"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
+      {/* Admin reset button */}
+      {isBranchManager && (
+        <button onClick={handleResetActiveSessions} className="flex items-center gap-2 rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-400 hover:bg-gray-700 hover:text-red-400 transition-colors" title="현재 활동 중 초기화">
+          <RotateCcw className="h-4 w-4" />
+          <span className="hidden xl:inline">초기화</span>
+        </button>
+      )}
+    </>
+  );
+
+  /** 지점에 TV 열쇠가 걸렸는데 이 TV 에 없을 때 (2026-10-19 회원 정보 잠그기) */
+  const keyBanner = keyRequired && (
+    <div className="pointer-events-none fixed left-1/2 top-4 z-[70] -translate-x-1/2 rounded-full bg-amber-400 px-6 py-2.5 text-[16px] font-black text-gray-950 shadow-2xl">
+      이 TV는 열쇠 주소로 열어야 회원이 보여요 · 관리자 앱 › 라이브보드에서 주소를 확인해 주세요
+    </div>
+  );
+
+  /** 화면 위에 뜨는 것 — 모든 화면 같이 */
+  const overlays = (
+    <>
+      {/* 레벨업 인터럽트 — 최상위 z-index, 5초 풀스크린 */}
+      <LiveLevelUpInterrupt
+        event={levelUpEvent}
+        onDismiss={() => setLevelUpEvent(null)}
+      />
+
+      {/* ── 테스트 패널 (관리자 전용) — 가상 회원 추가/레벨업 시뮬레이트 ── */}
+      {(isSuperAdmin || isBranchManager) && (
+        <LiveBoardTestPanel
+          mockCount={mockMembers.length}
+          onAdd={handleMockAdd}
+          onRemoveOne={handleMockRemoveOne}
+          onReset={handleMockReset}
+          onTriggerLevelUp={handleMockTriggerLevelUp}
+          onAddReal={handleMockAddReal}
+          onAddMedalSamples={handleMockMedalSamples}
+          onBirthdaySample={handleMockBirthday}
+          onRecordSample={handleMockRecord}
+          onTeamSample={handleMockTeam}
+          onCharacterSample={handleMockCharacter}
+          soundOn={soundOn}
+          onToggleSound={() => void handleToggleSound()}
+        />
+      )}
+
+      {/* 🔇 소리가 막힌 TV — 한 번 누르면 입장음이 열린다 (지점 TV 소리를 켰을 때만) */}
+      {soundOn && !audioReady && (
+        <div className="pointer-events-none fixed bottom-4 left-4 z-[70] rounded-xl border border-white/15 bg-black/70 px-3 py-2 text-sm font-bold text-gray-200">
+          🔇 화면을 한 번 눌러 입장음을 켜 주세요
+        </div>
+      )}
+
+      {/* Popup animation keyframes */}
+      <style>{`
+        @keyframes popIn {
+          0% { transform: scale(0.7); opacity: 0; }
+          100% { transform: scale(1); opacity: 1; }
+        }
+      `}</style>
+    </>
+  );
+
+  // 📺 2번 화면 = 새 판(2026-12-22 대표님 「전체적인 디자인을 다시 해줘 대기업처럼」 → 시안 → 「적용하자」 · Tv2Screen) —
+  //    위 막대(탭 · 인원 · 시각) · 포스터(공지 · 가치 전달) + 「오늘의 1분」 기둥 · 아래 막대(오늘 다녀간 회원 · 랭킹)
+  if (only2) {
+    return (
+      <Tv2Screen
+        branchName={branchName}
+        activeCount={combinedMembers.length}
+        now={currentTime}
+        connected={connected}
+        visits={dailyVisits.map((v) => ({
+          id: v.user_id,
+          name: v.display_name,
+          active: activeUserIds.has(v.user_id),
+          birthday: birthdayIds.has(v.user_id),
+        }))}
+        ranks={topRank.slice(0, 3).map((m) => ({
+          id: m.r_user_id,
+          name: m.r_nickname,
+          rank: m.r_current_rank,
+          level: m.r_current_level,
+        }))}
+        tools={headerTools}
+        banner={keyBanner}
+      >
+        {overlays}
+      </Tv2Screen>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 flex flex-col bg-gray-950 text-white overflow-hidden select-none">
+      {keyBanner}
       {/* ── Header ── */}
       <div className="flex items-center justify-between px-8 py-3 bg-gray-900/90 border-b border-gray-800/60">
         <div className="flex items-center gap-5">
@@ -1616,34 +1724,7 @@ const LiveBoardPage = () => {
           </div>
         </div>
         <div className="flex items-center gap-8">
-          {isSuperAdmin && branches.length > 0 && (
-            <div className="relative">
-              <button onClick={() => setShowBranchSwitch(!showBranchSwitch)} className="flex items-center gap-2 rounded-lg bg-gray-800 px-4 py-2.5 text-base text-gray-300 hover:bg-gray-700 transition-colors">
-                <Building2 className="h-5 w-5" />
-                <span>지점 전환</span>
-              </button>
-              {showBranchSwitch && (
-                <div className="absolute right-0 top-full mt-2 z-50 w-64 rounded-xl bg-gray-800 border border-gray-700 shadow-2xl overflow-hidden">
-                  <div className="p-3 border-b border-gray-700"><p className="text-sm text-gray-400 px-2">지점 선택</p></div>
-                  <div className="max-h-60 overflow-y-auto">
-                    {branches.map(b => (
-                      <button key={b.id} onClick={() => handleBranchSwitch(b.name)}
-                        className={`w-full px-5 py-3 text-left text-base hover:bg-gray-700 transition-colors ${b.name === branchName ? "text-primary font-bold bg-gray-700/50" : "text-gray-300"}`}>
-                        {b.name}{b.name === branchName && " ✓"}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-          {/* Admin reset button */}
-          {isBranchManager && (
-            <button onClick={handleResetActiveSessions} className="flex items-center gap-2 rounded-lg bg-gray-800 px-3 py-2 text-sm text-gray-400 hover:bg-gray-700 hover:text-red-400 transition-colors" title="현재 활동 중 초기화">
-              <RotateCcw className="h-4 w-4" />
-              <span className="hidden xl:inline">초기화</span>
-            </button>
-          )}
+          {headerTools}
           <div className="flex items-center gap-8">
             {/* 숫자는 "활동 중" 하나만 남긴다 — 오늘 방문 누적치는 대표님 요청으로 화면에서 뺐다.
                 (방문이 적은 시간대에 작게 보이는 숫자가 오히려 썰렁해 보인다) */}
@@ -1668,15 +1749,6 @@ const LiveBoardPage = () => {
               })}
             </p>
           </div>
-          {/* 내 레벨 보기 QR — 출석하고 이름·레벨이 뜬 회원이 그 자리에서 앱으로 (2026-10-10 대표님).
-              2026-12-21 사이니지 업그레이드: 큰 QR 출석 카드가 있는 화면(기본 · 1번)에선 QR 이 두 개라 헷갈려 2번 화면에만 둔다 —
-              QR 출석 카드의 QR 도 찍으면 앱이 열린다. */}
-          {only2 && (
-          <div className="flex shrink-0 flex-col items-center gap-1.5 rounded-xl bg-white p-2.5">
-            <QRCodeSVG value="https://myboxer153.com/?from=tv" size={74} level="M" marginSize={0} />
-            <p className="text-[13px] font-black leading-none text-gray-900">📱 내 레벨 보기</p>
-          </div>
-          )}
           <div className={`h-4 w-4 rounded-full ${connected ? "bg-primary animate-pulse" : "bg-destructive"}`} />
         </div>
       </div>
@@ -1686,16 +1758,7 @@ const LiveBoardPage = () => {
       <div className="flex min-h-0 flex-1">
         {/* ═══ Center: Main area — 명예의 전당 sticky bottom + 위쪽만 스크롤 ═══ */}
         <div className="flex flex-col min-w-0 overflow-hidden flex-1">
-          {/* 2번 화면(TV2): 스포트라이트 대신 런칭 이벤트 보드 — ① 출석왕 ② 앱 활동왕 ③ 닉네임 좋아요왕 (2026-09-23 대표님 지시).
-              아래 띠(오늘 다녀간 회원·COACHING STAFF·명예의 전당)는 그대로 둔다. 오른쪽 패널은 2026-11-12 부터 플리스 안내 1/3(LiveBoardGoodsCard) — 활동 중 · QR 없음 · 사전예약이 끝나면 「오늘의 1분」(LiveBoardSideSlot).
-              2026-11-17 런칭 이벤트가 끝나 왼쪽은 「수상자 축하」(LaunchAwardsBoard — 캐릭터 없이).
-              2026-11-18 대표님 「시상식은 한줄로 작게 · 마이복서153 가치전달 영상을 1분 간격으로」 → 맨 위 수상자 한 줄 +
-              「마이복서153 가치 전달」(AppValueReel — 1분마다 장면, 숫자는 board_app_pulse). 이벤트가 다시 열리면 이벤트 보드. */}
-          {only2 && branchName && (
-            <div className="flex-1 min-h-0 overflow-hidden">
-              <LaunchEventBoard branchName={branchName} />
-            </div>
-          )}
+          {/* 2번 화면은 위에서 따로 그린다(Tv2Screen — 2026-12-22 새 판) — 예전 2번 화면의 런칭 이벤트 보드 · 오른쪽 칸 이야기는 git 기록에 */}
           {/* 상단: 스포트라이트 + 컴팩트 그리드 (37명까지 스크롤 없이 fit) */}
           {!only2 && (
           <div className="flex-1 flex flex-col relative px-4 py-2 overflow-y-auto min-h-0">
@@ -2032,9 +2095,9 @@ const LiveBoardPage = () => {
                         key={c.user_id ?? `${c.name}-${c.checked_in_at}`}
                         className="flex flex-shrink-0 items-center gap-2 rounded-lg border border-yellow-700/30 bg-yellow-900/20 px-2.5 py-1"
                       >
-                        <MemberAvatar url={c.avatar_url} name={c.name} sizeClass={only2 ? "h-7 w-7" : "h-9 w-9"} />
+                        <MemberAvatar url={c.avatar_url} name={c.name} sizeClass="h-9 w-9" />
                         <div>
-                          <p className={`${only2 ? "text-lg" : "text-[22px]"} font-black leading-tight text-yellow-100 whitespace-nowrap`}>
+                          <p className="text-[22px] font-black leading-tight text-yellow-100 whitespace-nowrap">
                             {c.name} {honorTitle(c.title)} <MedalMark animated userId={c.user_id} />
                           </p>
                           {/* 'BLACK · LV.77' 줄은 뺐다 — 코치님 모두 같은 글이라 멀리서 이름만 읽히게 (2026-12-21) */}
@@ -2145,15 +2208,8 @@ const LiveBoardPage = () => {
           </div>
         </div>
 
-        {/* ═══ 2번 화면 오른쪽 1/3 = 플리스 사전예약 안내 (2026-11-12 대표님 「현재 활동중도 지워주고 … 런칭이벤트를 3분의2 · 153집업을 나머지」).
-             QR 출석 · 현재 활동 중 · 짐 레이드 패널은 2번 화면에 없다(QR 은 옆 사이니지 기본 화면에).
-             2026-11-17 「오늘의 1분 성장」 2단계: 아침엔 「오늘의 1분」과 번갈아 → 같은 날 13시 대표님 「폴리스집업 그대로 나오게」로
-             사전예약이 열린 동안은 플리스만(LiveBoardSideSlot). 닫히면 「오늘의 1분」(켠 지점 TV 만)이 이 칸을 이어받고,
-             둘 다 없으면 칸이 없어져 왼쪽 보드가 화면 전체를 쓴다. */}
-        {only2 && <LiveBoardSideSlot branchName={branchName} />}
-
         {/* ═══ Right panel ═══ */}
-        {!only1 && !only2 && (
+        {!only1 && (
         <div className="bg-gray-900/60 flex flex-col min-h-0 w-[28rem] border-l border-gray-800/60">
           {/* QR 출석 — 항상 표시. 브로제이가 느릴 때 회원이 앱에서 찍으면 보드에 바로 올라온다 (2026-09-22) */}
           {branchName && <LiveBoardQrCard branchName={branchName} roomy={quiet} className={quiet ? "!mt-auto mb-auto" : ""} />}
@@ -2173,45 +2229,7 @@ const LiveBoardPage = () => {
       {/* 1번 화면(운동 중만)엔 오른쪽 패널이 없다 — QR 출석 카드를 우하단에 띄운다 */}
       {only1 && branchName && <LiveBoardQrCard branchName={branchName} variant="floating" />}
 
-      {/* 레벨업 인터럽트 — 최상위 z-index, 5초 풀스크린 */}
-      <LiveLevelUpInterrupt
-        event={levelUpEvent}
-        onDismiss={() => setLevelUpEvent(null)}
-      />
-
-      {/* ── 테스트 패널 (관리자 전용) — 가상 회원 추가/레벨업 시뮬레이트 ── */}
-      {(isSuperAdmin || isBranchManager) && (
-        <LiveBoardTestPanel
-          mockCount={mockMembers.length}
-          onAdd={handleMockAdd}
-          onRemoveOne={handleMockRemoveOne}
-          onReset={handleMockReset}
-          onTriggerLevelUp={handleMockTriggerLevelUp}
-          onAddReal={handleMockAddReal}
-          onAddMedalSamples={handleMockMedalSamples}
-          onBirthdaySample={handleMockBirthday}
-          onRecordSample={handleMockRecord}
-          onTeamSample={handleMockTeam}
-          onCharacterSample={handleMockCharacter}
-          soundOn={soundOn}
-          onToggleSound={() => void handleToggleSound()}
-        />
-      )}
-
-      {/* 🔇 소리가 막힌 TV — 한 번 누르면 입장음이 열린다 (지점 TV 소리를 켰을 때만) */}
-      {soundOn && !audioReady && (
-        <div className="pointer-events-none fixed bottom-4 left-4 z-[70] rounded-xl border border-white/15 bg-black/70 px-3 py-2 text-sm font-bold text-gray-200">
-          🔇 화면을 한 번 눌러 입장음을 켜 주세요
-        </div>
-      )}
-
-      {/* Popup animation keyframes */}
-      <style>{`
-        @keyframes popIn {
-          0% { transform: scale(0.7); opacity: 0; }
-          100% { transform: scale(1); opacity: 1; }
-        }
-      `}</style>
+      {overlays}
     </div>
   );
 };

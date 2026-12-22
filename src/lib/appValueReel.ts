@@ -250,7 +250,7 @@ export function buildReel({ branch, pulse, awardsRules, today }: ReelInput): Val
     kicker: "샤워하면 땀은 씻겨 나가요",
     hook: ["오늘 운동은", "어디에 남을까요?"],
     answer: "마이복서153에 저절로 쌓여요",
-    proofs: ["출석 · 운동 시간 · 레벨이 한눈에", "몇 번보다 몇 시간을 보여 줘요", "온 날마다 달력에 도장 하나"],
+    proofs: ["출석 · 운동 시간 · 레벨이 한눈에", "몇 번보다 몇 시간을 보여 줘요", "온 날마다 달력에 기록이 남아요"],
     ease: "따로 적지 않아요 · 출석이 곧 기록이에요",
     visual: {
       kind: "pulse",
