@@ -1,3 +1,4 @@
+import { useShowGems } from "@/hooks/useShowGems";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -95,6 +96,7 @@ const emptyHabits: DailyHabitsPayload = {
  *   6. "임시저장" 은 로컬 한정
  */
 const DietTrackerPage = () => {
+  const showGems = useShowGems();
   const navigate = useNavigate();
   const { user } = useAuth();
   const progressQuery = useDietProgress();
@@ -361,7 +363,9 @@ const DietTrackerPage = () => {
         const base = r.granted_gems ?? 0;
         const total = base + bonus;
         toast.success(
-          bonus > 0
+          !showGems
+            ? bonus > 0 ? "🥊 21일 완주!" : "🥊 기록 완료!"
+            : bonus > 0
             ? `🥊 21일 완주! 챔피언 머니 +${total} (기본 ${base} · 보너스 ${bonus})`
             : `🥊 기록 완료! 챔피언 머니 +${total}`,
         );

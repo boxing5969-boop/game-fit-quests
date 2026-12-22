@@ -19,6 +19,7 @@
  * 2026-12-10 머리글 아래 공지 광고판(홈과 같은 HomeNoticeBoard · 문서 83)
  */
 
+import { useShowGems } from "@/hooks/useShowGems";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -44,6 +45,7 @@ import type { PartnerCallExample } from "@/lib/partnerCallExamples";
 type SheetKey = "journal" | "cheer" | "buddy" | "together" | "gear" | "goal" | null;
 
 const MyBoxerCommunityPage = () => {
+  const showGems = useShowGems();
   const [sheet, setSheet] = useState<SheetKey>(null);
   const close = () => setSheet(null);
   const { data: buddy } = useMyCornermanStatus();
@@ -158,7 +160,7 @@ const MyBoxerCommunityPage = () => {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-body font-bold text-foreground">오늘 운동 한 줄 남기기</span>
-            <span className="block truncate text-label text-muted-foreground">오늘 첫 글 챔피언 머니 +50</span>
+            <span className="block truncate text-label text-muted-foreground">{showGems ? "오늘 첫 글 챔피언 머니 +50" : "동료들이 153으로 응원해요"}</span>
           </span>
         </button>
 

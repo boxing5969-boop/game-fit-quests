@@ -7,6 +7,9 @@
  *   · 고를 때마다 이 기기에 중간 저장(이어서 하기) · 끝나면 답 믿음 확인(어긋남 · 한 칸만 · 반반만 · 빠름 → 다시 하기 권함) · 결과 64유형 + 축마다 %.
  *   옛 판(36문항) 결과는 그대로 보여 주고 「64문항 새 검사」를 권한다.
  */
+import { useKidsMode } from "@/hooks/useKidsMode";
+import { MILEAGE_KEY } from "@/hooks/useMileage";
+import { isStaffProfile } from "@/lib/staffDisplay";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ChevronLeft, Lock, ShieldCheck, Sparkles } from "lucide-react";
@@ -45,6 +48,14 @@ const STEPS: Step[] = [
 ];
 /** 84문항 전체에 이보다 짧게 쓰면 「아주 빨리 끝났어요」 */
 const MIN_SECONDS = 150;
+
+/** 처음 한 번 보상 — 성인 회원 마일리지 · 만 5~13세와 지도진 챔피언 머니 (서버 member_style_save 와 같은 기준 · 2026-12-22 대표님) */
+const useStyleReward = () => {
+  const { profile } = useAuth();
+  const child = useKidsMode().eligible || isStaffProfile(profile);
+  const n = STYLE_REWARD_GEMS.toLocaleString();
+  return { child, rewardLabel: child ? `챔피언 머니 ${n}` : `마일리지 ${n}점` };
+};
 
 const Bar = ({ value }: { value: number }) => (
   <div className="h-2.5 flex-1 rounded-full bg-muted" aria-hidden>
@@ -98,6 +109,7 @@ export function StyleResult({ answers, card, compact }: { answers: StyleAnswers;
 
 function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => void; initial: StyleAnswers | null }) {
   const { user } = useAuth();
+  const { rewardLabel } = useStyleReward();
   const draftKey = t64DraftKey("member", user?.id);
   const [draft, setDraft] = useState(() => loadT64Draft(draftKey));
   const [phase, setPhase] = useState<"intro" | "q" | "check" | "done">("intro");
@@ -151,7 +163,8 @@ function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => 
       const r = await save.mutateAsync(clean);
       clearT64Draft(draftKey);
       setPhase("done");
-      if (r.reward > 0) toast.success(`검사 완료! 챔피언 머니 ${r.reward.toLocaleString()} 받았어요`);
+      if (r.reward > 0 && r.currency === "mileage") void qc.invalidateQueries({ queryKey: MILEAGE_KEY });
+      if (r.reward > 0) toast.success(`검사 완료! ${r.currency === "mileage" ? `마일리지 ${r.reward.toLocaleString()}점을` : `챔피언 머니 ${r.reward.toLocaleString()}을`} 받았어요`);
       setMaking(true);
       const made = await makeStyleCard();
       setMaking(false);
@@ -219,7 +232,7 @@ function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => 
                 onClick={() => start(false)}
                 className="mt-4 h-14 w-full rounded-2xl bg-primary text-body font-bold text-primary-foreground disabled:opacity-50"
               >
-                {agree ? `시작하기 · 처음이면 챔피언 머니 ${STYLE_REWARD_GEMS.toLocaleString()}` : "동의하면 시작할 수 있어요"}
+                {agree ? `시작하기 · 처음이면 ${rewardLabel}` : "동의하면 시작할 수 있어요"}
               </button>
             )}
           </div>
@@ -285,6 +298,7 @@ function StyleSheet({ open, onClose, initial }: { open: boolean; onClose: () => 
 }
 
 const MemberStyleCard = () => {
+  const { child, rewardLabel } = useStyleReward();
   const { data } = useMemberStyleMe();
   const clear = useClearMemberStyle();
   const [open, setOpen] = useState(false);
@@ -312,7 +326,7 @@ const MemberStyleCard = () => {
       {!p?.answers ? (
         <>
           <p className="mt-2 text-body leading-relaxed text-foreground">5분 검사로 나에게 맞는 지도법을 코치님께 알려 드려요.</p>
-          <p className="mt-1 text-label text-muted-foreground">처음 하면 챔피언 머니 {STYLE_REWARD_GEMS.toLocaleString()} — 캐릭터 꾸미기에 써요</p>
+          <p className="mt-1 text-label text-muted-foreground">처음 하면 {rewardLabel} — {child ? "캐릭터 꾸미기에 써요" : "수강권 결제할 때 써요"}</p>
           <button type="button" onClick={() => setOpen(true)} className="mt-4 h-14 w-full rounded-2xl bg-primary text-body font-bold text-primary-foreground">
             성향 검사 시작하기
           </button>

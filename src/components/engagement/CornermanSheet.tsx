@@ -16,6 +16,7 @@
  *   · z-[100] / role='dialog' / aria-modal='true' / useModalDismiss
  */
 
+import { useShowGems } from "@/hooks/useShowGems";
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, Gift, Search, Users, X } from "lucide-react";
@@ -54,6 +55,7 @@ interface Props {
 }
 
 const CornermanSheet = ({ open, onClose }: Props) => {
+  const showGems = useShowGems();
   useModalDismiss(open, onClose);
   // 전체관리자 계정: 전 지점 회원이 보인다 (2026-09-30 대표님 "본사는 모든 회원이 보이게").
   // 2026-10-18: 회원과 똑같이 요청 버튼도 보인다 — 요청은 서버가 같은 지점끼리만 받는다
@@ -86,7 +88,7 @@ const CornermanSheet = ({ open, onClose }: Props) => {
         onError: (e) => toast.error(e instanceof Error ? e.message : "초대를 기록하지 못했어요"),
         onSettled: () => setInvitingId(null),
       });
-      if (r === "shared") toast.success(`${c.display_name}님께 초대를 보냈어요 — 앱에 들어오면 챔피언 머니 1,000!`);
+      if (r === "shared") toast.success(`${c.display_name}님께 초대를 보냈어요${showGems ? " — 앱에 들어오면 챔피언 머니 1,000!" : ""}`);
       else toast.success("초대 문구를 복사했어요 — 카톡이나 문자에 붙여 넣어 보내 주세요");
     });
   };
@@ -290,9 +292,11 @@ const CornermanSheet = ({ open, onClose }: Props) => {
         <Gift className="h-3.5 w-3.5 text-amber-600" /> 아직 앱에 없는 우리 지점 회원
       </p>
       <p className="mb-2 text-label leading-relaxed text-muted-foreground">
-        초대 링크를 보내 보세요. 초대한 회원이 그 링크로 앱에 처음 들어오면 챔피언 머니 1,000을 드려요 (링크를 누른 초대 1명에게).
+        {showGems
+          ? "초대 링크를 보내 보세요. 초대한 회원이 그 링크로 앱에 처음 들어오면 챔피언 머니 1,000을 드려요 (링크를 누른 초대 1명에게)."
+          : "초대 링크를 보내 함께 운동해 보세요."}
         {inviteStats && inviteStats.invited > 0
-          ? ` 내 초대 ${inviteStats.invited}명 · 들어온 ${inviteStats.joined}명${inviteStats.reward > 0 ? ` · 받은 보상 ${inviteStats.reward.toLocaleString()}` : ""}`
+          ? ` 내 초대 ${inviteStats.invited}명 · 들어온 ${inviteStats.joined}명${showGems && inviteStats.reward > 0 ? ` · 받은 보상 ${inviteStats.reward.toLocaleString()}` : ""}`
           : ""}
       </p>
       <CornermanCandidateList

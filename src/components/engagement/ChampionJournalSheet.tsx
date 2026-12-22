@@ -8,6 +8,7 @@
  *   · ChatAssistant / 새 AI 챗박스 미사용
  */
 
+import { useShowGems } from "@/hooks/useShowGems";
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CheckCircle2, ChevronDown, AlertTriangle, X, ImagePlus, Users, Lock, Handshake, type LucideIcon } from "lucide-react";
@@ -110,6 +111,7 @@ function saveLastVisibility(uid: string | undefined, v: JournalVisibility, slot?
 }
 
 const ChampionJournalSheet = ({ open, onClose, defaultVisibility = "branch", rememberKey, maxPhotos = 1 }: Props) => {
+  const showGems = useShowGems();
   const submit = useSubmitChampionJournalEntry();
   const submitCondition = useSubmitBoxingCondition();
   // open=false 일 때는 SELECT 가 발사되지 않도록 enabled gate.
@@ -268,7 +270,7 @@ const ChampionJournalSheet = ({ open, onClose, defaultVisibility = "branch", rem
                   : visibility === "partners"
                     ? "올렸어요! 친구(복싱파트너 · 서로 응원한 동료)만 볼 수 있어요."
                     : "올렸어요! 나만 볼 수 있어요."
-                : "올렸어요! 오늘 보상은 이미 받았어요."}
+                : showGems ? "올렸어요! 오늘 보상은 이미 받았어요." : "올렸어요!"}
             </p>
           </div>
         </div>
@@ -282,6 +284,7 @@ const ChampionJournalSheet = ({ open, onClose, defaultVisibility = "branch", rem
           </p>
         </div>
 
+        {showGems && (
         <div className="grid grid-cols-2 gap-2">
           <div className="rounded-card border border-border bg-card p-3">
             <p className="text-label font-bold text-primary">
@@ -300,6 +303,7 @@ const ChampionJournalSheet = ({ open, onClose, defaultVisibility = "branch", rem
             </p>
           </div>
         </div>
+        )}
 
         <button
           type="button"
@@ -426,11 +430,13 @@ const ChampionJournalSheet = ({ open, onClose, defaultVisibility = "branch", rem
 
         <div>
           <p className="text-body font-bold text-foreground">{prompt}</p>
+          {showGems && (
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="badge-pill bg-reward/15 text-reward">
               오늘 첫 글 챔피언 머니 +50
             </span>
           </div>
+          )}
         </div>
 
         {/* 질문 목록은 접어 둔다 — 누르면 펼치고, 고르면 다시 접힌다 (2026-10-28 리디자인 — 설명 · 목록은 접기) */}

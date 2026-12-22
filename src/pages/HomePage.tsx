@@ -503,7 +503,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
         onCardClick={staffCard ? undefined : () => setNickEditOpen(true)}
         onPhotoClick={() => avatarInputRef.current?.click()}
         photoBusy={avatarUploading}
-        photoBadge={staffCard ? undefined : rewardHint(avatarReward, !!profile?.avatar_url) ?? undefined}
+        photoBadge={staffCard || !kids.on ? undefined : rewardHint(avatarReward, !!profile?.avatar_url) ?? undefined}
         branch={profile.branch_name}
         league={rank}
         level={onMasterTrack ? progress.overall_level : progress.current_level}

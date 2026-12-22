@@ -22,6 +22,7 @@
  * 안전 규칙: 하루에 한 사람이 한 건만(DB unique) — 다시 올리면 바뀐다. 지점 격리는 서버가 한다.
  */
 
+import { useShowGems } from "@/hooks/useShowGems";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -69,6 +70,7 @@ export const PartnerFace = ({ name, url, size = 44, ring = false }: { name: stri
 );
 
 const PartnerCallSheet = ({ open, onClose, example = null }: Props) => {
+  const showGems = useShowGems();
   useModalDismiss(open, onClose);
   const navigate = useNavigate();
   const { profile } = useAuth();
@@ -335,7 +337,7 @@ const PartnerCallSheet = ({ open, onClose, example = null }: Props) => {
     }
     return (
       <div className="mt-3 flex items-center gap-3 border-t border-border pt-3">
-        <span className="min-w-0 flex-1 text-label text-muted-foreground">둘 다 누르면 서로 153 · 머니 +30</span>
+        <span className="min-w-0 flex-1 text-label text-muted-foreground">둘 다 누르면 서로 153{showGems ? " · 머니 +30" : "을 보내요"}</span>
         <button
           type="button"
           disabled={busyId === `done:${c.id}`}
@@ -343,7 +345,7 @@ const PartnerCallSheet = ({ open, onClose, example = null }: Props) => {
             run(async () => {
               const r = await done.mutateAsync(c.id);
               if ((r.paired ?? 0) > 0) {
-                toast.success(r.reward ? "같이 운동 완료! 서로 153 · 챔피언 머니 +30" : "같이 운동 완료! 서로 153을 보냈어요");
+                toast.success(showGems && r.reward ? "같이 운동 완료! 서로 153 · 챔피언 머니 +30" : "같이 운동 완료! 서로 153을 보냈어요");
               } else {
                 toast.success("기록했어요 — 상대도 누르면 서로 153이 가요");
               }

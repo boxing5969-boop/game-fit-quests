@@ -9,6 +9,7 @@
  *   · grant_gems / wallet 직접 update 0
  */
 
+import { useShowGems } from "@/hooks/useShowGems";
 import { CheckCircle2, Circle, LogOut } from "lucide-react";
 
 import { CORNERMAN_COPY, RANK_KOREAN_LABEL } from "@/data/cornermanMessages";
@@ -50,6 +51,7 @@ const CornermanStatusPanel = ({
   claimPending,
   endingPairId,
 }: CornermanStatusPanelProps) => {
+  const showGems = useShowGems();
   const partners = partnersOf(status);
   if (partners.length === 0 || !status.today) return null;
 
@@ -61,7 +63,9 @@ const CornermanStatusPanel = ({
   const limit = status.partner_limit ?? 10;
 
   let statusHint: string;
-  if (claimed) {
+  if (!showGems && (claimed || both)) {
+    statusHint = "나와 파트너가 오늘 운동을 마쳤어요. 내일 또 같이 해요.";
+  } else if (claimed) {
     statusHint = CORNERMAN_COPY.bonusClaimedHint;
   } else if (both) {
     statusHint = CORNERMAN_COPY.bothCompletedHint;
@@ -138,6 +142,7 @@ const CornermanStatusPanel = ({
 
       <p className="text-label leading-relaxed text-muted-foreground">{statusHint}</p>
 
+      {showGems && (
       <button
         type="button"
         onClick={onClaimBonus}
@@ -156,6 +161,7 @@ const CornermanStatusPanel = ({
               ? "파트너 보너스 받기 (챔피언 머니 +100)"
               : "나와 파트너가 오늘 운동하면 열려요"}
       </button>
+      )}
     </div>
   );
 };

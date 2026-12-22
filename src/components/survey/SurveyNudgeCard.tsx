@@ -6,12 +6,14 @@
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { useAuth } from "@/contexts/AuthContext";
 import { SURVEY_REWARD, getBranchSurveyLinks, getMySurveyRewards } from "@/services/memberSurveyService";
 
 const SurveyNudgeCard = () => {
   const navigate = useNavigate();
   const { profile } = useAuth();
+  const child = useKidsMode().eligible;
   const branch = profile?.branch_name ?? null;
   const staff = (profile as { is_staff?: boolean } | null)?.is_staff === true;
   const links = useQuery({
@@ -37,7 +39,7 @@ const SurveyNudgeCard = () => {
       <span className="min-w-0 flex-1">
         <span className="block text-label font-extrabold text-foreground">이번 달 만족도 조사 (1분)</span>
         <span className="mt-0.5 block text-label text-muted-foreground">
-          익명으로 전달돼요 · 참여하면 💵 +{SURVEY_REWARD.satisfaction.toLocaleString()} 챔피언 머니
+          익명으로 전달돼요 · 참여하면 {child ? "챔피언 머니" : "마일리지"} +{SURVEY_REWARD.satisfaction.toLocaleString()}{child ? "" : "점"}
         </span>
       </span>
       <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />

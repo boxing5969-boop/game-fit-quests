@@ -7,6 +7,7 @@
  * 보낸 축하는 받은 사람에게 알림으로 가고, 라이브보드 생일 카드에 '🎉 N'으로 쌓인다 (TV 는 1분마다 읽는다).
  * 생년월일은 화면 어디에도 나오지 않는다 — DB 가 '오늘 생일인가'만 알려 준다.
  */
+import { useShowGems } from "@/hooks/useShowGems";
 import { toast } from "sonner";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -16,6 +17,7 @@ import birthdayCake from "@/assets/birthday/cake.webp";
 import { BIRTHDAY_CONGRATS_REWARD, useSendBirthdayCongrats, useTodayBirthdays } from "@/services/birthdayService";
 
 const BirthdayCongratsCard = () => {
+  const showGems = useShowGems();
   const { user, profile } = useAuth();
   const { data } = useTodayBirthdays(!!user);
   const send = useSendBirthdayCongrats();
@@ -77,7 +79,7 @@ const BirthdayCongratsCard = () => {
                 <p className="mt-0.5 text-label leading-relaxed text-muted-foreground">
                   {staff
                     ? "한 번 누르면 축하가 가고, 체육관 TV 생일 카드에 🎉 숫자가 올라가요"
-                    : `축하를 보내면 💵 +${BIRTHDAY_CONGRATS_REWARD} 챔피언 머니 · 체육관 TV 생일 카드에 🎉 숫자가 올라가요`}
+                    : `축하를 보내면 ${showGems ? `💵 +${BIRTHDAY_CONGRATS_REWARD} 챔피언 머니 · ` : ""}체육관 TV 생일 카드에 🎉 숫자가 올라가요`}
                 </p>
               </div>
             </div>
@@ -110,7 +112,7 @@ const BirthdayCongratsCard = () => {
                               toast.success(
                                 r?.already
                                   ? "이미 축하했어요"
-                                  : (r?.reward ?? 0) > 0
+                                  : showGems && (r?.reward ?? 0) > 0
                                     ? `${m.name}님께 생일 축하를 보냈어요 🎉 · 💵 +${(r?.reward ?? 0).toLocaleString("ko-KR")} 챔피언 머니`
                                     : `${m.name}님께 생일 축하를 보냈어요 🎉`,
                               ),

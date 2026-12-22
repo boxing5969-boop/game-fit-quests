@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261222-survey-mileage",
+    date: "2026-12-22",
+    title: "만족도 조사 · 성향 검사에 마일리지를 드려요",
+    lines: [
+      "만족도 조사에 참여하면 한 달에 한 번 마일리지가 쌓여요",
+      "성향 검사는 처음 한 번 마일리지를 드려요",
+      "마일리지는 수강권을 결제할 때 할인으로 써요",
+    ],
+    link: { to: "/survey", label: "만족도 조사 열기" },
+  },
+  {
     id: "20261222-plain-card",
     date: "2026-12-22",
     title: "인증 카드에 내 사진이 들어가요",

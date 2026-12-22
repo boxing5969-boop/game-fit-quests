@@ -9,6 +9,7 @@
  *   2026-11-12 동기부여 1단계(대표님 「추천대로」 · 선릉역점만): 켠 지점 회원은 5 · 10 · 20 · 30번째 이른 축하가 먼저
  *   (보상 없이 축하 편지 — get_my_motivation.early), 지나면 기존 50번마다. 계산은 lib/motivation153 nextCelebration.
  */
+import { useShowGems } from "@/hooks/useShowGems";
 import { PartyPopper } from "lucide-react";
 import { useAttendanceStats } from "@/hooks/useAttendanceStats";
 import { useMotivation } from "@/hooks/useMotivation";
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 const n = (v: number) => v.toLocaleString("ko-KR");
 
 const AttendanceMilestoneCard = ({ className }: { className?: string }) => {
+  const showGems = useShowGems();
   const { data } = useAttendanceStats();
   const { data: motivation } = useMotivation(!!data && !data.isStaff);
   // 불러오는 중 · 실패면 조용히 — 상세 화면의 다른 카드가 상태를 알려 준다
@@ -30,7 +32,7 @@ const AttendanceMilestoneCard = ({ className }: { className?: string }) => {
   const prog = { next: target.next, ...celebrationProgress(data.total, target) };
   // 이른 축하(5 · 10 · 20 · 30번째)는 편지만 — 챔피언 머니 · 마일리지는 50번마다 그대로
   const gift = [
-    !target.early && data.nextGems > 0 ? `챔피언 머니 +${n(data.nextGems)}` : "",
+    showGems && !target.early && data.nextGems > 0 ? `챔피언 머니 +${n(data.nextGems)}` : "",
     !target.early && data.nextMileage > 0 ? `마일리지 +${n(data.nextMileage)}점` : "",
     "축하 편지",
   ]

@@ -7,6 +7,7 @@
  *   · 켜기에 성공하면 바로 받는다
  *   · 이미 켜 둔 회원은 이 카드가 있는 화면(홈·알림함)을 열 때 한 번 받는다
  */
+import { useShowGems } from "@/hooks/useShowGems";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -60,6 +61,7 @@ export function usePushNotifications() {
   const uid = user?.id ?? null;
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState<PushBusy>(null);
+  const showGems = useShowGems();
   const qc = useQueryClient();
 
   // 알림 켜기 보상 상태 — 대상이 아니면 서버가 eligible=false · 금액 0 으로 답한다
@@ -83,7 +85,8 @@ export function usePushNotifications() {
       const r = !error && data && typeof data === "object" ? (data as { granted?: boolean; amount?: number; xp?: number }) : null;
       if (r?.granted) {
         const xp = Number(r.xp || 0);
-        toast.success(`🔔 알림 켜기 보상 · 챔피언 머니 +${Number(r.amount || 0).toLocaleString("ko-KR")}${xp > 0 ? ` · XP +${xp}` : ""}`, {
+        if (!showGems) toast.success("🔔 휴대폰 알림을 켰어요");
+        else toast.success(`🔔 알림 켜기 보상 · 챔피언 머니 +${Number(r.amount || 0).toLocaleString("ko-KR")}${xp > 0 ? ` · XP +${xp}` : ""}`, {
           description: "알림을 켜 두면 체육관 출석할 때마다 XP를 더 받아요 — 랭킹에 도움이 돼요",
         });
       }
@@ -92,7 +95,7 @@ export function usePushNotifications() {
     }
     void qc.invalidateQueries({ queryKey: [PUSH_REWARD_KEY] });
     void qc.invalidateQueries({ queryKey: ["wallet"] });
-  }, [qc]);
+  }, [qc, showGems]);
 
   // 이미 켜 둔 회원 — 화면을 열 때 한 번 받는다
   const autoClaimed = useRef(false);

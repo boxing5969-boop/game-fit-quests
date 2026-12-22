@@ -7,6 +7,7 @@
  *     refreshProfile() 로 홈 카드·내정보·헤더가 한 번에 새 사진을 보게 한다
  *   · 처음 올리면 챔피언 머니 보상 (claim_avatar_photo_reward — 한 사람 한 번, 서버가 판정·지급, 2026-10-14 대표님)
  */
+import { useShowGems } from "@/hooks/useShowGems";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -18,6 +19,7 @@ import { claimSettles, rewardText } from "@/lib/avatarReward";
 export const AVATAR_MAX_BYTES = 10 * 1024 * 1024;
 
 export function useAvatarUpload() {
+  const showGems = useShowGems();
   const { user, refreshProfile } = useAuth();
   const [uploading, setUploading] = useState(false);
   const invalidateReward = useInvalidateAvatarReward();
@@ -60,7 +62,7 @@ export function useAvatarUpload() {
         await refreshProfile();
         // 처음 올린 사진이면 챔피언 머니 — 서버가 한 번만 준다 (실패해도 사진은 이미 바뀌었다)
         const reward = await claimAvatarReward();
-        if (reward?.granted) {
+        if (reward?.granted && showGems) {
           toast.success(`프로필 사진 등록! ${rewardText(reward.amount)} 🎁`, {
             description: "캐릭터 꾸미기에서 쓸 수 있어요",
           });
@@ -77,7 +79,7 @@ export function useAvatarUpload() {
         setUploading(false);
       }
     },
-    [user, refreshProfile, invalidateReward],
+    [user, refreshProfile, invalidateReward, showGems],
   );
 
   return { upload, uploading };

@@ -14,6 +14,7 @@
  *   · 후보는 SECURITY DEFINER RPC get_cheer_candidates — 생일은 날짜가 아니라 '오늘 생일' 여부만
  */
 
+import { useShowGems } from "@/hooks/useShowGems";
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowLeft, ChevronRight, Search, X } from "lucide-react";
@@ -93,6 +94,7 @@ const SituationTags = ({ m }: { m: Pick<CheerCandidate, "birthday" | "promoted" 
 );
 
 const SecondCheerSheet = ({ open, onClose, initialTarget = null, stacked = false }: Props) => {
+  const showGems = useShowGems();
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   // 타이핑마다 RPC 를 부르지 않게 300ms 뒤에 반영 — 검색은 서버가 지점 전체(본사는 켜 둔 지점)에서 찾는다
@@ -212,7 +214,7 @@ const SecondCheerSheet = ({ open, onClose, initialTarget = null, stacked = false
           </p>
         </div>
 
-        {!!result.sender_gems_granted && result.sender_gems_granted > 0 && (
+        {showGems && !!result.sender_gems_granted && result.sender_gems_granted > 0 && (
           <div className="rounded-card border border-reward/40 bg-reward/10 px-3.5 py-3 text-center">
             <p className="text-label font-black text-foreground">
               오늘 첫 응원 · 챔피언 머니 +{result.sender_gems_granted.toLocaleString()}
@@ -327,7 +329,7 @@ const SecondCheerSheet = ({ open, onClose, initialTarget = null, stacked = false
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          {sentToday === 0 && (
+          {showGems && sentToday === 0 && (
             <p className="mt-0.5 text-label text-muted-foreground">오늘 첫 응원은 챔피언 머니 +30</p>
           )}
         </div>

@@ -125,12 +125,14 @@ const HomeEngagementSection = ({
             커뮤니티에 올라가고 동료들이 153으로 응원해요.
           </p>
         </div>
+        {kids.on && (
         <div className="shrink-0 text-right">
           <p className="text-label font-bold text-reward">
             보상
           </p>
           <p className="mt-0.5 text-micro font-bold text-reward">머니 +50</p>
         </div>
+        )}
         <span className="ml-1 shrink-0 text-micro font-bold text-primary">
           열기 →
         </span>

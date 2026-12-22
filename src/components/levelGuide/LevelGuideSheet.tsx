@@ -4,6 +4,7 @@
  *   · 옆으로 밀어 넘기기 · 휴대폰 뒤로가기 = 닫기 · 바깥을 눌러도 닫히지 않는다(처음 보는 회원이 실수로 놓치지 않게)
  *   · 닫을 때 { finished, step } — 기록(member_guide_mark)은 LevelGuideHost 가 한다
  */
+import { useShowGems } from "@/hooks/useShowGems";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, type PanInfo } from "framer-motion";
 import { ChevronLeft } from "lucide-react";
@@ -47,6 +48,7 @@ const GuideBody = ({ name, onClose }: Omit<Props, "open">) => {
   const reduce = useReducedMotion();
   const rulesQ = useLevelupRules(true);
   const mileageQ = useMileageRules(true);
+  const showGems = useShowGems();
   const push = usePushNotifications();
 
   const close = useCallback(
@@ -78,7 +80,7 @@ const GuideBody = ({ name, onClose }: Omit<Props, "open">) => {
   const pushOff = push.state?.kind === "off";
   const showPush = key === "start" && pushOff;
   const pushReward =
-    push.rewardClaimable && push.reward && push.reward.amount > 0 ? `챔피언 머니 +${push.reward.amount.toLocaleString("ko-KR")}` : null;
+    showGems && push.rewardClaimable && push.reward && push.reward.amount > 0 ? `챔피언 머니 +${push.reward.amount.toLocaleString("ko-KR")}` : null;
 
   const primary: { label: string; onClick: () => void } = demoLabel
     ? {

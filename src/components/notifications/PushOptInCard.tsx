@@ -7,6 +7,7 @@
  * 아이폰 사파리 탭에서는 켤 수 없다 → '홈 화면에 추가' 안내. 카카오톡 안 화면 → 다른 브라우저로 열기 안내.
  * 🔔 알림 켜기 보상 (2026-10-15) — 받을 수 있는 회원(시범 지점)에게만 '챔피언 머니 500' 문구를 보인다. 금액은 서버가 준 숫자.
  */
+import { useShowGems } from "@/hooks/useShowGems";
 import { useState } from "react";
 import { BellRing, Check, Share, Smartphone, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -56,6 +57,7 @@ interface Props {
 }
 
 const PushOptInCard = ({ variant, className }: Props) => {
+  const showGems = useShowGems();
   const { state, busy, enable, disable, test, signedIn, reward, rewardClaimable } = usePushNotifications();
   const hideKey = variant === "manager" ? HIDE_KEY_MANAGER : HIDE_KEY;
   const [hidden, setHidden] = useState(() => readHidden(hideKey));
@@ -85,7 +87,7 @@ const PushOptInCard = ({ variant, className }: Props) => {
     : "animate-slide-up rounded-2xl border border-border bg-card p-5 shadow-elev-1";
 
   // 알림 켜기 보상 문구 — 회원 화면에서, 아직 받을 수 있을 때만
-  const showReward = !manager && rewardClaimable && !!reward;
+  const showReward = showGems && !manager && rewardClaimable && !!reward;
   // 2026-10-15: 첫 켜기 XP + 켜 둔 동안 출석할 때마다 XP (랭킹에 도움)
   const rewardText = showReward
     ? `챔피언 머니 ${reward.amount.toLocaleString("ko-KR")}${reward.xp > 0 ? ` + ${reward.xp} XP` : ""}`

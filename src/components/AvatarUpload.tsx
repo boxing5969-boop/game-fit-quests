@@ -1,3 +1,4 @@
+import { useShowGems } from "@/hooks/useShowGems";
 import { useState, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
@@ -19,6 +20,7 @@ const sizeMap = {
 };
 
 const AvatarUpload = ({ size = "md", editable = true }: AvatarUploadProps) => {
+  const showGems = useShowGems();
   const { profile } = useAuth();
   // 올리기·바꾸기는 홈 라이센스 카드와 같은 함수 (hooks/useAvatarUpload)
   const { upload, uploading } = useAvatarUpload();
@@ -37,7 +39,7 @@ const AvatarUpload = ({ size = "md", editable = true }: AvatarUploadProps) => {
   };
 
   const displayUrl = avatarUrl || profile?.avatar_url;
-  const badge = editable ? rewardHint(reward, !!displayUrl) : null;
+  const badge = editable && showGems ? rewardHint(reward, !!displayUrl) : null;
 
   return (
     <div className="relative inline-block">

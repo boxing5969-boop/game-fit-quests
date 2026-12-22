@@ -53,10 +53,10 @@ export function useSaveMemberStyle() {
   const qc = useQueryClient();
   const { user } = useAuth();
   return useMutation({
-    mutationFn: async (answers: StyleAnswers): Promise<{ reward: number }> => {
+    mutationFn: async (answers: StyleAnswers): Promise<{ reward: number; currency: "mileage" | "gems" }> => {
       const { data, error } = await rpc("member_style_save", { p_answers: answers });
       if (error) throw new Error(error.message || "저장하지 못했어요");
-      return { reward: Number(data?.reward ?? 0) };
+      return { reward: Number(data?.reward ?? 0), currency: data?.currency === "mileage" ? "mileage" : "gems" };
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["153style", "me", user?.id] });

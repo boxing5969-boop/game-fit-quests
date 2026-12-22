@@ -1,3 +1,5 @@
+import { MILEAGE_KEY } from "@/hooks/useMileage";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -30,7 +32,7 @@ import {
 
 // ── 회원 설문 (2026-10-15 대표님: "일일경영리포트에서 QR로 하는 설문·만족도 조사를 앱에 넣어줘") ──
 // 만족도 조사 + 고객의 소리(경품 추첨). 응답은 경영리포트로 바로 간다 — memberSurveyService 참고.
-// 참여 보상: 만족도 조사 +3,000 · 고객의 소리 +5,000 챔피언 머니 (종류별 한 달 한 번, 2026-10-16 대표님).
+// 참여 보상(종류별 한 달 한 번): 만족도 조사 — 성인 마일리지 3,000 · 만 5~13세 챔피언 머니 3,000 (2026-12-22 대표님). 고객의 소리 — 챔피언 머니 5,000(성인 화면엔 글 없음).
 // 2026-10-18 대표님: "회원님들이 보낸 것 자세히 볼 수 있게" → 본사(super_admin·admin)에게 '받은 설문·고객의 소리'
 // (components/survey/MemberVoiceInbox — 경영리포트에서 서버로 읽어 온다). 주소: /survey?inbox=1 (&tab=voice).
 // 2026-10-30 대표님 "만족도 조사에도 답변을 달 수 있도록 · 쓴 사람이 확인할 수 있게": 앱에서 낸 만족도 조사는 응답 번호를
@@ -164,6 +166,8 @@ const SurveyPage = () => {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { profile, role } = useAuth();
+  // 서버(_is_kids_member)와 같은 기준 — 만 5~13세는 챔피언 머니, 그 밖은 마일리지
+  const child = useKidsMode().eligible;
   const isHq = role === "super_admin" || role === "admin";
   const [params] = useSearchParams();
   const branch = profile?.branch_name ?? null;
@@ -171,7 +175,8 @@ const SurveyPage = () => {
   const [busy, setBusy] = useState(false);
   const [doneInfo, setDoneInfo] = useState<{
     kind: SurveyRewardKind;
-    reward: number;
+    /** 보여 줄 보상 글 — 없으면 null */
+    reward: string | null;
     drawNote?: string | null;
     drawEntered?: boolean;
     /** 본사 답변이 나에게 온다(영수증을 남김) */
@@ -240,12 +245,12 @@ const SurveyPage = () => {
 
   async function afterSubmit(kind: SurveyRewardKind, extra?: { drawNote?: string | null; drawEntered?: boolean; replyable?: boolean }) {
     const r = await claimSurveyReward(kind);
-    if (r.granted) {
-      toast.success(`챔피언 머니 +${(r.amount ?? SURVEY_REWARD[kind]).toLocaleString()} 💵`);
-      void qc.invalidateQueries({ queryKey: ["wallet"] });
-    }
+    const amount = (r.amount ?? SURVEY_REWARD[kind]).toLocaleString();
+    const reward = !r.granted ? null : r.currency === "mileage" ? `마일리지 +${amount}점` : child ? `챔피언 머니 +${amount}` : null;
+    if (reward) toast.success(reward);
+    if (r.granted) void qc.invalidateQueries({ queryKey: r.currency === "mileage" ? MILEAGE_KEY : ["wallet"] });
     void qc.invalidateQueries({ queryKey: ["survey-rewards"] });
-    setDoneInfo({ kind, reward: r.granted ? (r.amount ?? SURVEY_REWARD[kind]) : 0, ...extra });
+    setDoneInfo({ kind, reward, ...extra });
     setView("done");
     window.scrollTo({ top: 0 });
   }
@@ -327,9 +332,9 @@ const SurveyPage = () => {
             <br />
             체육관을 더 좋게 만드는 데 쓰입니다.
           </p>
-          {doneInfo.reward > 0 && (
+          {doneInfo.reward && (
             <p className="mt-1 rounded-pill bg-amber-400/15 px-4 py-2 text-body font-bold text-amber-600 dark:text-amber-300">
-              💵 챔피언 머니 +{doneInfo.reward.toLocaleString()} 지급
+              {doneInfo.reward} 지급
             </p>
           )}
           {doneInfo.replyable && (
@@ -516,9 +521,9 @@ const SurveyPage = () => {
   const RewardTag = ({ kind }: { kind: SurveyRewardKind }) =>
     rewards.data?.[kind] ? (
       <span className="rounded-pill bg-primary/10 px-2 py-0.5 text-micro font-bold text-primary">이번 달 참여 완료 ✓</span>
-    ) : (
+    ) : !child && kind === "feedback" ? null : (
       <span className="rounded-pill bg-amber-400/15 px-2 py-0.5 text-micro font-bold text-amber-600 dark:text-amber-300">
-        💵 +{SURVEY_REWARD[kind].toLocaleString()}
+        {child ? "챔피언 머니" : "마일리지"} +{SURVEY_REWARD[kind].toLocaleString()}
       </span>
     );
 

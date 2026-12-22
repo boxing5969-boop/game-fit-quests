@@ -1,3 +1,4 @@
+import { useShowGems } from "@/hooks/useShowGems";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -181,6 +182,7 @@ const HubShell = ({
   children: React.ReactNode;
   onBack: () => void;
 }) => {
+  const showGems = useShowGems();
   const navigate = useNavigate();
   const { data: walletData } = useWallet();
   const gemsDisplay = (walletData?.gems_balance ?? 0).toLocaleString();
@@ -201,6 +203,7 @@ const HubShell = ({
             </button>
           }
           rightAction={
+            showGems ? (
             <button
               type="button"
               onClick={() => navigate("/character-studio")}
@@ -210,6 +213,7 @@ const HubShell = ({
               <Banknote className="h-3.5 w-3.5" />
               <span className="number-font">{gemsDisplay}</span>
             </button>
+            ) : undefined
           }
           sticky
         />
@@ -306,6 +310,7 @@ interface ActiveHomeProps {
 const COMPLETION_SHOWN_KEY = "diet_completion_shown_v1";
 
 const ActiveHome = (p: ActiveHomeProps) => {
+  const showGems = useShowGems();
   const navigate = useNavigate();
   const { user } = useAuth();
   const logDate = todayIso();
@@ -521,7 +526,7 @@ const ActiveHome = (p: ActiveHomeProps) => {
               오늘의 미션을 클릭하세요
             </p>
             <p className="mt-0.5 text-label leading-relaxed text-muted-foreground">
-              5가지 습관 체크 + 식단 사진 · 자가 기록 시 챔피언 머니 지급
+              5가지 습관 체크 + 식단 사진{showGems ? " · 자가 기록 시 챔피언 머니 지급" : ""}
             </p>
           </div>
           <ArrowRight className="h-5 w-5 text-primary" />

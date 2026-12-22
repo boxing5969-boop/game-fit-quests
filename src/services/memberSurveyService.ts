@@ -277,7 +277,8 @@ export async function submitFeedback(input: FeedbackInput): Promise<{ drawEntere
 
 // ── 참여 보상 (마이복서153 DB) ───────────────────────────────
 export type SurveyRewardKind = "satisfaction" | "feedback";
-/** 참여 보상 챔피언 머니 (2026-10-16 대표님: 만족도 조사 3,000 · 고객의 소리 5,000 — 서버 claim_survey_reward 와 같은 값) */
+/** 참여 보상 (서버 claim_survey_reward 와 같은 값). 만족도 조사 3,000 — 성인은 153 마일리지 · 만 5~13세는 챔피언 머니 (2026-12-22 대표님 「3000마일리지」).
+ *  고객의 소리 5,000 — 챔피언 머니 그대로(성인 화면에는 글을 안 보인다) */
 export const SURVEY_REWARD: Record<SurveyRewardKind, number> = { satisfaction: 3000, feedback: 5000 };
 
 export async function getMySurveyRewards(): Promise<Record<SurveyRewardKind, boolean>> {
@@ -285,8 +286,8 @@ export async function getMySurveyRewards(): Promise<Record<SurveyRewardKind, boo
   return { satisfaction: !!data?.satisfaction, feedback: !!data?.feedback };
 }
 
-export async function claimSurveyReward(kind: SurveyRewardKind): Promise<{ granted: boolean; amount?: number }> {
+export async function claimSurveyReward(kind: SurveyRewardKind): Promise<{ granted: boolean; amount?: number; currency?: "mileage" | "gems" }> {
   const { data, error } = await (supabase as any).rpc("claim_survey_reward", { p_kind: kind });
   if (error) return { granted: false };
-  return { granted: !!data?.granted, amount: data?.amount };
+  return { granted: !!data?.granted, amount: data?.amount, currency: data?.currency === "mileage" ? "mileage" : "gems" };
 }

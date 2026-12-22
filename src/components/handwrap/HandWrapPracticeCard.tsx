@@ -5,6 +5,7 @@
  *   · page — 붕대 감기 화면 안. 누구에게나 보이고, 다 채운 뒤에도 기록을 보여 준다.
  *   목표 일수·보상 숫자는 서버가 돌려준 값만 쓴다 (hooks/useHandWrap → DB 함수가 정본).
  */
+import { useShowGems } from "@/hooks/useShowGems";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, RotateCcw } from "lucide-react";
@@ -43,6 +44,7 @@ interface Props {
 }
 
 const HandWrapPracticeCard = ({ variant, className }: Props) => {
+  const showGems = useShowGems();
   const navigate = useNavigate();
   const { user, role, profile, progress } = useAuth();
   const home = variant === "home";
@@ -117,7 +119,7 @@ const HandWrapPracticeCard = ({ variant, className }: Props) => {
       onSuccess: (r) => {
         if (r.granted) {
           setJustDone(true);
-          toast.success(`🎉 집 연습 ${r.goal}일 완료! +${r.reward.toLocaleString()} 챔피언 머니를 받았어요`);
+          toast.success(`🎉 집 연습 ${r.goal}일 완료!${showGems ? ` +${r.reward.toLocaleString()} 챔피언 머니를 받았어요` : ""}`);
         } else if (r.alreadyToday) {
           toast("오늘은 이미 기록했어요 · 내일 또 감아 봐요");
         } else if (r.days >= r.goal) {
@@ -133,8 +135,8 @@ const HandWrapPracticeCard = ({ variant, className }: Props) => {
   const message = complete
     ? `${goal}일 다 채웠어요! 다음 수업 때 코치님 앞에서 혼자 감아 보여 주세요.`
     : claimable
-      ? `${goal}일 다 채웠어요! 아래 버튼을 눌러 +${reward.toLocaleString()} 챔피언 머니를 받아 가세요.`
-      : `집에서 혼자 감아 본 날 눌러 주세요 (하루 한 번)${reward > 0 ? ` · ${goal}일 채우면 +${reward.toLocaleString()} 챔피언 머니` : ""}`;
+      ? `${goal}일 다 채웠어요! 아래 버튼을 눌러 ${showGems ? `+${reward.toLocaleString()} 챔피언 머니를 받아 가세요` : "마무리해 주세요"}.`
+      : `집에서 혼자 감아 본 날 눌러 주세요 (하루 한 번)${showGems && reward > 0 ? ` · ${goal}일 채우면 +${reward.toLocaleString()} 챔피언 머니` : ""}`;
 
   return (
     <section aria-label="붕대 감기 집 연습 미션" className={shell}>
@@ -178,7 +180,7 @@ const HandWrapPracticeCard = ({ variant, className }: Props) => {
             {log.isPending ? (
               "기록 중…"
             ) : claimable ? (
-              "보상 받기"
+              showGems ? "보상 받기" : "연습 마치기"
             ) : today ? (
               <>
                 <Check className="h-4 w-4" strokeWidth={2.6} /> 오늘 완료 · 내일 또
