@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261222-manager-branch",
+    date: "2026-12-22",
+    title: "회원관리가 지점별로 바로 열려요",
+    lines: [
+      "회원 목록 위에서 지점을 고르면 그 지점 회원만 보여요",
+      "검색 · 거르기 · 다음 쪽도 기다림이 짧아졌어요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+  },
+  {
     id: "20261222-fast-start",
     date: "2026-12-22",
     title: "앱이 더 빨리 열려요",

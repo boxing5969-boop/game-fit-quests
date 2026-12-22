@@ -7,6 +7,7 @@
  *   · 로그아웃하면 지운다.  · 14일이 지나면 쓰지 않는다.  · 로그인하고 돌아오는 주소(카카오 등)에서는 쓰지 않는다.
  */
 import { readStoredUser } from "@/lib/firstLoad";
+import { clearHomeCache } from "@/lib/homeCache";
 
 const KEY = "153auth:last";
 export const SNAPSHOT_MAX_MS = 14 * 24 * 60 * 60_000;
@@ -43,6 +44,7 @@ export function saveAuthSnapshot(s: Omit<AuthSnapshot, "at">, now = Date.now(), 
 }
 
 export function clearAuthSnapshot(store = ls()): void {
+  clearHomeCache();
   try {
     store?.removeItem(KEY);
   } catch {

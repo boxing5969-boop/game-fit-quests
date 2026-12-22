@@ -1,6 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
-import { fetchAllRows, inChunks } from "@/lib/supabasePaging";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { TrendingUp, Users, Trophy, Zap } from "lucide-react";
 
@@ -19,50 +18,12 @@ const BranchCompareReport = () => {
   const { data: stats, isLoading } = useQuery({
     queryKey: ["branch-compare"],
     queryFn: async () => {
-      // 꺼진 지점(설정 > 지점 관리)은 비교하지 않는다 — 수천 명을 읽는 일 자체를 안 한다 (2026-10-15)
-      const { data: allBranches } = await supabase.from("branches").select("*").order("name");
-      const branches = (allBranches ?? []).filter((b) => (b as { is_visible?: boolean }).is_visible !== false);
-      if (!branches?.length) return [];
-
-      const results: BranchStat[] = [];
-
-      for (const branch of branches) {
-        // 지점 회원 id 를 1,000행씩 끝까지 읽고(칠금점 1,996명), 조인은 150명씩 나눠 부른다 —
-        // 한 번에 받으면 1,000명에서 잘리고, .in() 에 수천 개를 넣으면 URL 길이 한도에 걸린다.
-        // 지도진(코치님)은 회원 비교에서 뺀다 — 회원관리 "전체 회원" 카드와 같은 기준.
-        const branchIds = (await fetchAllRows((from, to) =>
-          supabase.from("profiles").select("user_id").eq("branch_name", branch.name).not("is_staff", "is", true)
-            .order("user_id", { ascending: true }).range(from, to),
-        )).map(p => p.user_id);
-        const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-
-        const [profilesRes, progData, weeklyXpRows, pendingRows] = await Promise.all([
-          supabase.from("profiles").select("user_id", { count: "exact", head: true }).eq("branch_name", branch.name).eq("is_approved", true).not("is_staff", "is", true),
-          inChunks(branchIds, ids =>
-            supabase.from("member_progress").select("user_id, current_rank, current_level, streak_days").in("user_id", ids)),
-          inChunks(branchIds, ids =>
-            supabase.from("xp_logs").select("amount").gte("created_at", weekAgo).in("user_id", ids)),
-          inChunks(branchIds, ids =>
-            supabase.from("mission_submissions").select("id").eq("status", "pending").in("user_id", ids)),
-        ]);
-
-        const RANK_ORDER: Record<string, number> = { white: 0, blue: 1, red: 2, black: 3 };
-        const globalLevels = progData.map(p => (RANK_ORDER[p.current_rank] || 0) * 10 + p.current_level);
-        const avgLevel = globalLevels.length ? Math.round(globalLevels.reduce((a, b) => a + b, 0) / globalLevels.length * 10) / 10 : 0;
-        const activeMembers = progData.filter(p => p.streak_days > 0).length;
-        const weeklyXp = weeklyXpRows.reduce((s, x) => s + x.amount, 0);
-
-        results.push({
-          branch_name: branch.name,
-          total_members: profilesRes.count || 0,
-          active_members: activeMembers,
-          weekly_xp: weeklyXp,
-          avg_level: avgLevel,
-          pending_count: pendingRows.length,
-        });
-      }
-
-      return results;
+      // 서버가 지점별로 한 번에 센다 — 전에는 회원 번호를 다 받아 150명씩 나눠 물었다(요청 약 60개 · 2026-12-22 문서 96).
+      // 꺼진 지점(설정 > 지점 관리) · 지도진은 빼는 기준은 그대로.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any).rpc("admin_branch_compare");
+      if (error) throw new Error(error.message);
+      return (data ?? []) as BranchStat[];
     },
   });
 

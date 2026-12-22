@@ -15,7 +15,7 @@ export const HOLD_MS = 15_000;
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 type Lane = "first" | "normal" | "heavy";
 
-const HEAVY = /\/rpc\/(admin_member_list_v2|get_body_info_entered|winback_candidates|winback_admin)\b/;
+const HEAVY = /\/rpc\/(admin_member_list_v2|admin_branch_compare|get_body_info_entered|winback_candidates|winback_admin)\b/;
 const FIRST = /\/rest\/v1\/(profiles\?.*user_id=eq\.|user_roles\?.*user_id=eq\.|member_progress\?.*user_id=eq\.|rpc\/get_my_marketing_consent\b)/;
 
 export function laneOf(url: string, method: string): Lane {

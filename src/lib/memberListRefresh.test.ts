@@ -31,10 +31,10 @@ describe("회원 목록 새로 받기", () => {
   });
   it("누른 회원만 바로 바뀐다", () => {
     const qc = new QueryClient();
-    qc.setQueryData(KEY, [{ user_id: "a", is_approved: false }, { user_id: "b", is_approved: false }]);
+    qc.setQueryData(KEY, { total: 2, rows: [{ user_id: "a", is_approved: false }, { user_id: "b", is_approved: false }] });
     patchMemberInList(qc, "a", { is_approved: true });
-    expect(qc.getQueryData(KEY)).toEqual([{ user_id: "a", is_approved: true }, { user_id: "b", is_approved: false }]);
+    expect(qc.getQueryData(KEY)).toEqual({ total: 2, rows: [{ user_id: "a", is_approved: true }, { user_id: "b", is_approved: false }] });
     patchMemberInList(qc, "b", null);
-    expect(qc.getQueryData<unknown[]>(KEY)?.length).toBe(1);
+    expect(qc.getQueryData(KEY)).toEqual({ total: 1, rows: [{ user_id: "a", is_approved: true }] });
   });
 });

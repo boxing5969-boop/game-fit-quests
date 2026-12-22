@@ -1,3 +1,5 @@
+import { readAuthSnapshot } from "@/lib/authSnapshot";
+import { restoreHomeCache, startHomeCache } from "@/lib/homeCache";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { peekPostLoginPath, rememberPostLoginPath } from "@/lib/postLoginRedirect";
@@ -178,6 +180,11 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// 로그인해 둔 회원은 지난번 홈 내용을 먼저 채운다 — TV · 카카오에서 돌아오는 주소 · 다른 계정이면 채우지 않는다 (문서 96)
+const lastUid = readAuthSnapshot()?.uid;
+if (lastUid) restoreHomeCache(queryClient, lastUid);
+startHomeCache(queryClient);
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, profile, loading } = useAuth();

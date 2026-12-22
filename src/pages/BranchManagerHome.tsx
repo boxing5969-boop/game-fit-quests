@@ -22,11 +22,10 @@ import StaffRosterPanel from "@/components/admin/StaffRosterPanel";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search, Users, User, ChevronRight, Inbox, UserCheck, UserX, AlertTriangle } from "lucide-react";
 import { formatRankShort, RANK_ICONS, isManagerRole } from "@/lib/rankLabels";
-import { fetchAllRows, inChunks } from "@/lib/supabasePaging";
-import { parseAdminMemberList } from "@/lib/adminMemberList";
+import { ALL_BRANCHES, fetchMemberPage, readManagerBranch, writeManagerBranch } from "@/lib/adminMemberPage";
 import { isStaffProfile, staffChampionLine } from "@/lib/staffDisplay";
 import { Input } from "@/components/ui/input";
 import ApprovalInbox from "@/components/ApprovalInbox";
@@ -39,12 +38,8 @@ import { QuickTile, QuickTileGrid } from "@/components/admin/QuickTile";
 import { toast } from "sonner";
 import { useCoachPhotoUrls, useMemberPhotoPaths } from "@/services/leaderHomeService";
 
-const RANK_ORDER_MAP: Record<string, number> = { white: 0, blue: 1, red: 2, black: 3 };
-
 type FilterType = "all" | "staff" | "pending" | "active" | "boss_ready" | "unapproved" | "body_info" | "body_missing";
 
-/** 신체 정보를 넣은 회원 — 마지막으로 넣은 때 · 키/몸무게 여부 (값은 받지 않는다) */
-type BodyEntered = { at: string; height: boolean; weight: boolean };
 const kstMonthDay = (iso: string) => {
   const k = new Date(new Date(iso).getTime() + 9 * 3600 * 1000);
   return `${k.getUTCMonth() + 1}/${k.getUTCDate()}`;
@@ -171,154 +166,58 @@ const BranchManagerHome = () => {
     },
   });
 
-  // Members list
-  const { data: members, isLoading, isError: membersError } = useQuery({
-    queryKey: ["branch-members", branchName, isSuperAdmin],
-    enabled: (!!branchName || isSuperAdmin) && isManagerRole(role),
-    // 회원 전체(3,600명) × 5종을 다시 받는 무거운 목록 — 5분 안에 다시 열면 받아 둔 것을 쓴다 (2026-12-09 문서 85).
-    // 승인 · 회원 수정 뒤에는 refreshMemberList 로 모아서 한 번 새로 받는다(문서 96).
-    staleTime: 5 * 60_000,
-    retryDelay: 6000,
+  // Members list — 고른 지점 · 보이는 10명만 (2026-12-22 대표님 「선릉은 선릉만 역삼은 역삼만」 · 문서 96)
+  //   거르기 · 검색 · 정렬 · 쪽 나누기는 서버(admin_member_page)가 한다. 지점장은 자기 지점만(서버 행 보안).
+  //   지점 칩은 꺼진 지점(역삼 · 잠실)도 — 앱에서 숨겼을 뿐 회원은 있다
+  const { data: branchOptions = [] } = useQuery({
+    queryKey: ["manager-branches"],
+    enabled: isSuperAdmin,
+    staleTime: 30 * 60_000,
     queryFn: async () => {
-      // 1순위: 서버 함수 하나(admin_member_list_v2) — 요청 1개로 회원 · 레벨 · 대기 · 역할 · 가입 경로를 함께 (2026-12-09 문서 85 2단계).
-      //   권한은 예전 조회와 같다(행 보안 그대로). 함수가 없을 때 · 모양이 다를 때만 아래 예전 길로 받는다.
-      //   (2026-12-22) 시간 초과 등으로 실패하면 예전 길(요청 약 125개)로 가지 않는다 — DB 가 바쁠 때 더 몰아붙여
-      //   1분에 1,800개까지 갔다. 그대로 실패로 두면 화면은 받아 둔 목록을 보여 주고 한 번 더 시도한다(문서 96).
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase as any).rpc("admin_member_list_v2", { _branch_name: isSuperAdmin ? null : branchName });
-      if (error && error.code !== "PGRST202" && error.code !== "42883") throw new Error(error.message);
-      const fast = error ? null : parseAdminMemberList(data);
-      if (fast) {
-        return fast.map(({ profile, prog, pendingCount, memberRole, signupProvider }) => ({
-          ...profile,
-          prog,
-          pendingCount,
-          globalLevel: prog ? RANK_ORDER_MAP[prog.current_rank] * 10 + prog.current_level : 0,
-          memberRole,
-          signupProvider,
-        }));
-      }
-
-      // 예전 길 — 1,000행씩 끝까지 읽는다 — 한 번에 받으면 1,000명에서 잘려 나머지 회원은 목록에 안 나왔다.
-      // 정렬은 created_at 동률(일괄등록 2,000명)이 많아 user_id 를 2차 키로 고정한다.
-      const profiles = await fetchAllRows((from, to) => {
-        // 지도진은 회원 목록에서 분리 — "지도진" 필터(StaffRosterPanel)에서 따로 본다.
-        // 쓰지 않는 예전 계정(merged_into — 같은 회원이 다른 번호로 새로 가입)도 목록에서 뺀다 (2026-10-26)
-        let q = supabase.from("profiles").select("*").not("is_staff", "is", true).is("merged_into", null)
-          .order("created_at", { ascending: false }).order("user_id", { ascending: true })
-          .range(from, to);
-        if (!isSuperAdmin) q = q.eq("branch_name", branchName);
-        return q;
-      });
-
-      const userIds = profiles.map(p => p.user_id);
-      if (!userIds.length) return [];
-
-      // .in() 은 URL 길이 한도가 있어 150명씩 나눠 부른다.
-      const [progressRows, missionPending, questPending, roleRows, providerRes] = await Promise.all([
-        inChunks(userIds, ids => supabase.from("member_progress").select("*").in("user_id", ids)),
-        inChunks(userIds, ids => supabase.from("mission_submissions").select("user_id").in("user_id", ids).eq("status", "pending")),
-        inChunks(userIds, ids => supabase.from("quest_submissions").select("user_id").in("user_id", ids).eq("status", "pending")),
-        inChunks(userIds, ids => supabase.from("user_roles").select("user_id, role").in("user_id", ids)),
-        // RPC 결과도 1,000행 상한에 걸린다 — 150명씩 나눠 부른다(3,000명이면 뒤 2,000명의 가입 경로가 비었다).
-        inChunks(userIds, ids => supabase.rpc("get_signup_providers", { _user_ids: ids }) as unknown as PromiseLike<{ data: { user_id: string; signup_provider: string }[] | null; error: { message: string } | null }>),
-      ]);
-
-      const progressMap = new Map<string, (typeof progressRows)[number]>();
-      progressRows.forEach(p => progressMap.set(p.user_id, p));
-
-      const pendingMap = new Map<string, number>();
-      [...missionPending, ...questPending].forEach(s => {
-        pendingMap.set(s.user_id, (pendingMap.get(s.user_id) || 0) + 1);
-      });
-
-      const roleMap = new Map<string, string>();
-      roleRows.forEach((r: any) => roleMap.set(r.user_id, r.role));
-      const providerMap = new Map<string, string>();
-      providerRes.forEach((r) => providerMap.set(r.user_id, r.signup_provider));
-
-      return profiles.map(p => {
-        const prog = progressMap.get(p.user_id) || null;
-        return {
-          ...p,
-          prog,
-          pendingCount: pendingMap.get(p.user_id) || 0,
-          globalLevel: prog ? RANK_ORDER_MAP[prog.current_rank] * 10 + prog.current_level : 0,
-          memberRole: roleMap.get(p.user_id) || "member",
-          signupProvider: providerMap.get(p.user_id) || "email",
-        };
-      });
-    },
-  });
-
-
-  // 신체 정보 넣은 회원 (2026-10-28 대표님 "회원님들이 신체정보 입력했는지 안했는지 내가 확인할수는 없나?")
-  //   서버 get_body_info_entered — 전체관리자 · 관리자 = 전 지점, 지점장 = 자기 지점 (회원 내정보와 같은 권한 · 같은 공개 기준)
-  //   안 넣음 (01:05 "입력안한건 안보이나?") — 앱에 들어온 적 있는 회원 중 아직 안 넣은 회원만 (명단으로만 만든 계정은 빼고)
-  const canSeeBody = isSuperAdmin || role === "branch_manager";
-  const { data: bodyInfo } = useQuery({
-    queryKey: ["body-info-entered", isSuperAdmin, branchName],
-    enabled: canSeeBody,
-    staleTime: 60_000,
-    queryFn: async () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase as any).rpc("get_body_info_entered");
+      const { data, error } = await supabase.from("branches").select("*").order("name");
       if (error) throw error;
-      const rows: { user_id: string; at: string; height: boolean; weight: boolean }[] = Array.isArray(data?.rows) ? data.rows : [];
-      const missing: { user_id: string }[] = Array.isArray(data?.missing) ? data.missing : [];
-      return {
-        entered: new Map<string, BodyEntered>(rows.map((r) => [r.user_id, { at: r.at, height: !!r.height, weight: !!r.weight }])),
-        missing: new Set<string>(missing.map((r) => r.user_id)),
-      };
+      const rows = ((data ?? []) as { name: string; is_visible?: boolean }[]).filter((b) => b.name !== "153본사");
+      return [...rows.filter((b) => b.is_visible !== false), ...rows.filter((b) => b.is_visible === false)].map((b) => b.name);
     },
   });
-  const bodyEntered = bodyInfo?.entered;
-  const bodyMissing = bodyInfo?.missing;
-  const bodyCount = useMemo(
-    () => (bodyEntered ? members?.filter((m) => bodyEntered.has(m.user_id)).length ?? 0 : 0),
-    [members, bodyEntered],
-  );
-  const bodyMissingCount = useMemo(
-    () => (bodyMissing ? members?.filter((m) => bodyMissing.has(m.user_id)).length ?? 0 : 0),
-    [members, bodyMissing],
-  );
+  const [pickedBranch, setPickedBranch] = useState<string | null>(() => readManagerBranch());
+  // 고른 적이 없으면 내 지점, 본사 계정이면 선릉역점부터
+  const listBranch = !isSuperAdmin
+    ? branchName
+    : pickedBranch ?? (branchName && branchName !== "153본사" ? branchName : "153복싱짐 선릉역점");
+  const pickBranch = (b: string) => {
+    setPickedBranch(b);
+    setPage(1);
+    writeManagerBranch(b);
+  };
+  const [searchQ, setSearchQ] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      setSearchQ(search.trim());
+      setPage(1);
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
+  const listArgs = { branch: listBranch === ALL_BRANCHES ? null : listBranch, search: searchQ, filter, sort };
+  const { data: memberPage, isLoading, isError: membersError } = useQuery({
+    queryKey: ["branch-members", listBranch, searchQ, filter, sort, page],
+    enabled: !!listBranch && isManagerRole(role) && filter !== "staff",
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: () => fetchMemberPage({ ...listArgs, offset: (page - 1) * PAGE_SIZE, limit: PAGE_SIZE }),
+  });
+  const total = memberPage?.total ?? 0;
+  const pageItems = memberPage?.rows ?? [];
+  const canSeeBody = isSuperAdmin || role === "branch_manager";
 
-  const filtered = useMemo(() => {
-    if (!members) return [];
-    let list = [...members];
-
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      list = list.filter(m =>
-        m.name?.toLowerCase().includes(q) ||
-        m.nickname?.toLowerCase().includes(q) ||
-        m.phone_number?.includes(q)
-      );
-    }
-
-    if (filter === "pending") list = list.filter(m => m.pendingCount > 0);
-    else if (filter === "unapproved") list = list.filter(m => !(m as any).is_approved);
-    else if (filter === "boss_ready") list = list.filter(m => m.prog?.current_level === 10);
-    else if (filter === "active") list = list.filter(m => m.prog && m.prog.streak_days > 0);
-    else if (filter === "body_info") list = list.filter(m => !!bodyEntered?.has(m.user_id));
-    else if (filter === "body_missing") list = list.filter(m => !!bodyMissing?.has(m.user_id));
-
-    if (sort === "level_desc") list.sort((a, b) => b.globalLevel - a.globalLevel);
-    else if (sort === "pending_count") list.sort((a, b) => b.pendingCount - a.pendingCount);
-
-    return list;
-  }, [members, search, filter, sort, bodyEntered, bodyMissing]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const pageItems = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  useEffect(() => { setPage(1); }, [search, filter, sort]);
   // 회원 확인 사진 — 보이는 줄(10명)만 · 볼 수 있는 회원만(그 지점 지도진 · 본사) · 없으면 프로필 사진
   // (2026-12-10 대표님 「마이복서153에서도 앞으로 사진 확인하게 해줘 얼굴을 알면 회원관리할때 더편할것같아」 · 문서 66)
   const { data: facePaths } = useMemberPhotoPaths(pageItems.filter((m) => !isStaffProfile(m)).map((m) => m.user_id));
   const { data: faceUrls } = useCoachPhotoUrls(Object.values(facePaths ?? {}));
 
-  const unapprovedCount = useMemo(() => members?.filter(m => !(m as any).is_approved).length || 0, [members]);
+  const unapprovedCount = memberPage?.unapproved ?? 0;
 
   const FILTERS: { key: FilterType; label: string }[] = [
     { key: "all", label: "전체" },
@@ -329,8 +228,8 @@ const BranchManagerHome = () => {
     { key: "active", label: "최근 활동" },
     ...(canSeeBody
       ? [
-          { key: "body_info" as FilterType, label: `신체 정보 넣음 (${bodyCount})` },
-          { key: "body_missing" as FilterType, label: `신체 정보 안 넣음 (${bodyMissingCount})` },
+          { key: "body_info" as FilterType, label: filter === "body_info" && memberPage ? `신체 정보 넣음 (${total})` : "신체 정보 넣음" },
+          { key: "body_missing" as FilterType, label: filter === "body_missing" && memberPage ? `신체 정보 안 넣음 (${total})` : "신체 정보 안 넣음" },
         ]
       : []),
   ];
@@ -365,10 +264,18 @@ const BranchManagerHome = () => {
     }
   };
 
-  const handleExportCsv = () => {
+  const handleExportCsv = async () => {
     // 지도진 필터는 회원 목록(filtered)과 따로 그려진다 — 그대로 내보내면 지도진이 아니라 회원 전체가 나간다.
     if (filter === "staff") { toast.info("지도진은 CSV로 내보내지 않아요. 회원 필터에서 내보내 주세요."); return; }
-    if (!filtered?.length) { toast.info("내보낼 데이터가 없습니다"); return; }
+    // 화면에는 10명만 있으니 내보낼 때만 고른 지점 · 거르기 그대로 전부 받는다
+    let filtered: Awaited<ReturnType<typeof fetchMemberPage>>["rows"];
+    try {
+      filtered = (await fetchMemberPage({ ...listArgs, offset: 0, limit: 5000 })).rows;
+    } catch {
+      toast.error("명단을 받지 못했어요. 잠시 후 다시 눌러 주세요.");
+      return;
+    }
+    if (!filtered.length) { toast.info("내보낼 데이터가 없습니다"); return; }
     const RANK_LABELS: Record<string, string> = { white: "화이트", blue: "블루", red: "레드", black: "블랙" };
     const header = "이름,닉네임,지점,리그,레벨,XP,연속일,승인\n";
     const rows = filtered.map(m => [
@@ -409,12 +316,30 @@ const BranchManagerHome = () => {
         />
       </div>
 
+      {/* 지점 — 고른 지점 회원만 받는다 (본사 계정만 보임) */}
+      {isSuperAdmin && (
+        <div className="mb-2 flex gap-1.5 overflow-x-auto scrollbar-hide" role="group" aria-label="지점 고르기">
+          {[...branchOptions, ALL_BRANCHES].map((b) => (
+            <button
+              key={b}
+              onClick={() => pickBranch(b)}
+              aria-pressed={listBranch === b}
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ${
+                listBranch === b ? "border-primary bg-primary/10 text-primary" : "border-border bg-card text-muted-foreground"
+              }`}
+            >
+              {b === ALL_BRANCHES ? "전체 지점" : b.replace(/^153복싱짐\s*/, "")}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Filters */}
       <div className="mb-3 flex gap-1.5 overflow-x-auto scrollbar-hide">
         {FILTERS.map(f => (
           <button
             key={f.key}
-            onClick={() => setFilter(f.key)}
+            onClick={() => { setFilter(f.key); setPage(1); }}
             className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition-all active:scale-95 ${
               filter === f.key ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground"
             }`}
@@ -444,7 +369,7 @@ const BranchManagerHome = () => {
         ]).map(s => (
           <button
             key={s.key}
-            onClick={() => setSort(s.key)}
+            onClick={() => { setSort(s.key); setPage(1); }}
             className={`rounded-lg px-2.5 py-1 text-[10px] font-medium transition-all ${
               sort === s.key ? "bg-primary/10 text-primary" : "text-muted-foreground"
             }`}
@@ -456,8 +381,8 @@ const BranchManagerHome = () => {
 
       {/* 총 인원 + 페이지 */}
       <div className="mb-2 flex items-center justify-between px-1">
-        <span className="text-xs font-bold text-foreground">총 {filtered.length}명</span>
-        {filtered.length > PAGE_SIZE && (
+        <span className="text-xs font-bold text-foreground">총 {total}명</span>
+        {total > PAGE_SIZE && (
           <span className="text-[11px] text-muted-foreground">{safePage} / {totalPages} 페이지</span>
         )}
       </div>
@@ -470,7 +395,7 @@ const BranchManagerHome = () => {
           <div className="rounded-2xl border border-dashed border-destructive/40 p-8 text-center">
             <p className="text-sm text-destructive">회원 목록을 불러오지 못했어요. 잠시 후 다시 열어 주세요.</p>
           </div>
-        ) : filtered.length === 0 ? (
+        ) : pageItems.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-border p-8 text-center">
             <span className="text-3xl">👥</span>
             <p className="mt-2 text-sm text-muted-foreground">
@@ -531,11 +456,11 @@ const BranchManagerHome = () => {
                       )}
                       {/* 신체 정보 넣음 (2026-10-28) — 마지막으로 넣은 날, 값은 회원 상세 '내정보'에서 */}
                       {(() => {
-                        const b = bodyEntered?.get(m.user_id);
-                        if (!b) return null;
+                        const at = memberPage?.body[m.user_id];
+                        if (!at) return null;
                         return (
                           <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-micro font-bold text-emerald-700 dark:text-emerald-400">
-                            신체 {kstMonthDay(b.at)}
+                            신체 {kstMonthDay(at)}
                           </span>
                         );
                       })()}
@@ -592,7 +517,7 @@ const BranchManagerHome = () => {
         )}
       </div>
 
-      {filtered.length > PAGE_SIZE && (
+      {total > PAGE_SIZE && (
         <div className="mt-3 flex items-center justify-center gap-3">
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
