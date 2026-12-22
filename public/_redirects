@@ -33,6 +33,10 @@
 /boxraw   /boxraw/index.html   200
 /boxraw/  /boxraw/index.html   200
 
+# 출입문 얼굴 사진 링크 — 문자 개인 링크 ?t= 로 로그인 없이 찍기 · 올리기 (2026-12-22 · 정적 HTML · 문서 97)
+/photo   /photo/index.html   200
+/photo/  /photo/index.html   200
+
 # 앱 밖 공개 링크 — 회원이 연 영상 (2026-12-03 · 정적 HTML → Edge sparvid-public · 문서 64)
 # 대상은 /watch/ (끝 '/') — /watch/index.html 로 쓰면 Pages 가 그 주소를 /watch/ 로 308 보내 버려 이 줄이 안 먹고 SPA 로 떨어진다(12/3 확인)
 /watch/*   /watch/   200

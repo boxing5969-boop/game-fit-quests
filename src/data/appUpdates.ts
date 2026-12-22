@@ -34,6 +34,19 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261222-photo-link-sms",
+    date: "2026-12-22",
+    title: "출입문 사진을 문자 링크로 받아요",
+    lines: [
+      "회원 상세 「사진 찍기」 창에서 「문자로 사진 링크 보내기」를 눌러요",
+      "회원님이 로그인 없이 찍어 올리면 프로필 · 출입문 · 확인 사진에 함께 들어가요",
+      "앱으로 수강권을 결제하고 2시간이 지나도 사진이 없으면 문자가 자동으로 한 번 가요",
+    ],
+    link: { to: "/manager", label: "회원관리 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261222-manager-branch",
     date: "2026-12-22",
     title: "회원관리가 지점별로 바로 열려요",

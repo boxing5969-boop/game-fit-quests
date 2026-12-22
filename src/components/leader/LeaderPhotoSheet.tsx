@@ -10,6 +10,7 @@ import { Camera } from "lucide-react";
 import { toast } from "sonner";
 
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
+import PhotoLinkSmsButton from "@/components/leader/PhotoLinkSmsButton";
 import { COACH_PHOTO_CONSENT_LINES } from "@/lib/leaderHome";
 import { cn } from "@/lib/utils";
 import { useRemoveCoachPhoto, useSaveCoachPhoto } from "@/services/leaderHomeService";
@@ -157,6 +158,8 @@ const LeaderPhotoSheet = ({ open, onOpenChange, target, photoUrl, layer }: Props
               >
                 다음에 할게요
               </button>
+              {/* 회원님이 안 계실 때 — 로그인 없는 사진 링크 문자 (2026-12-22 · 문서 97) */}
+              <PhotoLinkSmsButton memberId={target.userId} name={target.name} />
               {target.photoPath && (
                 <button
                   type="button"
