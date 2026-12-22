@@ -13,6 +13,9 @@
  *     - 코치님 · 전체 관리자는 미트를 「누구 미트?」로 회원을 골라 그 회원 영상으로(지금 찍기 · 끝나고 받기 모두).
  *     - 소리 동의 · 자동 받기 · 설명은 맨 아래 「설정」에 접어 둔다.
  *     - 끝나고 받은 영상은 처음엔 「나만」(서버 _sparvid_rec_done) — 다른 회원이 같이 찍혔을 수 있어서.
+ *   2026-12-22 대표님 「조금더 심플하고 쉽게 영상촬영하고 확인할수있도록하자」:
+ *     - 첫 화면 = 큰 단추 둘 「미트 찍기」(회원은 누르면 바로) · 「스파링 찍기」(이름을 누르면 바로). 아래 「시작」 단추 · 위 두 칸 · 잡아 주는 코치님 고르기는 뺐다.
+ *     - 「끝나고 받기」는 아래 한 줄로. 링 카메라가 꺼져 있으면(sparvid_ring_ready) 처음부터 「휴대폰으로 찍기」.
  *   · 상태(sparvid_self_status)는 SparringVideoEntry 가 불러 넘긴다 · 덩어리(sparvid_after_blocks)는 「끝나고 받기」를 연 동안 1분마다.
  *   · 코치님이 기록 중인 경기 · 옛 앱이 시작한 라운드 촬영 · 옛 3분 요청도 그대로 보여 준다(LiveCard · IncomingCard · 기다림 카드).
  */
@@ -20,7 +23,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import * as SliderPrimitive from "@radix-ui/react-slider";
-import { Check, ChevronDown, CircleHelp, Loader2, RefreshCw, Search, Video, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Loader2, RefreshCw, Search, Smartphone, Video, X } from "lucide-react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
@@ -87,22 +90,6 @@ export type RecMode = "live" | "after";
 type Pick = { user_id: string; name: string; coach?: boolean; audio_all?: boolean };
 /** 코치님 「누구 미트?」 — user_id null = 나(코치님 본인 미트) */
 type Target = { user_id: string | null; name: string };
-
-const MODE_KEY = "153sparvid.rec-mode";
-const readMode = (): RecMode => {
-  try {
-    return window.localStorage.getItem(MODE_KEY) === "live" ? "live" : "after";
-  } catch {
-    return "after";
-  }
-};
-const saveMode = (m: RecMode) => {
-  try {
-    window.localStorage.setItem(MODE_KEY, m);
-  } catch {
-    /* 저장이 안 되는 기기면 이번에만 */
-  }
-};
 
 const errText = (e: unknown) => (e instanceof Error && e.message ? e.message : "다시 눌러 주세요");
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -514,11 +501,11 @@ const SpanBar = ({
 const HowTo = ({ staff, onClose }: { staff: boolean; onClose: () => void }) => {
   const steps = [
     {
-      t: "미트 · 스파링 고르기",
-      d: staff ? "미트는 「누구 미트예요?」에서 회원을 골라요 · 스파링은 같이 할 사람을 골라요" : "스파링이면 같이 할 사람도 골라요",
+      t: "「미트 찍기」 · 「스파링 찍기」 누르기",
+      d: staff ? "이름을 누르면 링 카메라가 바로 찍어요" : "미트는 바로 · 스파링은 상대 이름을 누르면 링 카메라가 찍어요",
     },
-    { t: "「● 찍기 시작」 누르기", d: "링 카메라가 찍어요 · 폰은 내려놓고 운동하세요" },
-    { t: "다 하면 「끝」", d: "몇 분 뒤 「훈련 영상 › 내 영상」에 와요 · 볼 수 있는 시각을 알려 드리고, 다 되면 알림이 가요" },
+    { t: "폰은 내려놓고 운동하기", d: "쉬는 동안에도 그대로 찍어요" },
+    { t: "다 하면 「끝」", d: "몇 분 뒤 「내 영상」에 와요 · 볼 수 있는 시각을 알려 드리고, 다 되면 알림이 가요" },
   ];
   return (
     <Card>
@@ -650,6 +637,8 @@ const Body = ({
   onRefresh,
   onClose,
   onOpenVideos,
+  onPhone,
+  ringReady,
 }: {
   status: SelfStatus | undefined;
   loading: boolean;
@@ -661,16 +650,19 @@ const Body = ({
   onRefresh: () => Promise<unknown>;
   onClose: () => void;
   onOpenVideos: () => void;
+  /** 휴대폰으로 찍기(올리기 창) */
+  onPhone: () => void;
+  /** 링 카메라가 지금 찍고 있나 — 꺼져 있으면 휴대폰으로 안내 */
+  ringReady: boolean;
 }) => {
   useModalDismiss(true, onClose, { back: true });
   const qc = useQueryClient();
   const s = status;
   // 미트가 먼저 — 고를 사람 없이 「● 찍기 시작」 한 번이면 된다(12-03 밤 「촬영 버튼 누르고 촬영하고」)
   const [kind, setKindState] = useState<Kind>("mitt");
-  const [mode, setModeState] = useState<RecMode>(() => initialMode ?? (s?.outgoing?.status === "pending" ? "live" : readMode()));
-  const [livePartner, setLivePartner] = useState<Pick | null>(null);
-  const [liveHolder, setLiveHolder] = useState<SelfCoach | null>(null);
-  const [liveTarget, setLiveTarget] = useState<Target | null>(null);
+  const [mode, setModeState] = useState<RecMode>(initialMode ?? "live");
+  // 지금 찍기 — 사람을 고르는 중인 칸(스파링 상대 · 코치님 「누구 미트?」). 이름을 누르면 바로 찍는다 (2026-12-22 「조금더 심플하고 쉽게」)
+  const [choosing, setChoosing] = useState<Kind | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [span, setSpan] = useState<AfterSpan>(null);
   const [partner, setPartner] = useState<Pick | null>(null);
@@ -705,7 +697,7 @@ const Body = ({
   const waiting = s?.outgoing?.status === "pending" ? s.outgoing : null;
   const setMode = (m: RecMode) => {
     setModeState(m);
-    saveMode(m);
+    setChoosing(null);
     setQ("");
   };
   const setKind = (k: Kind) => {
@@ -735,7 +727,7 @@ const Body = ({
     [coaches, q],
   );
   // 지금 찍기 — 오늘 출석한 회원 · 우리 지점 코치님(코치님은 출석 없이)
-  const livePartnersQ = useSelfPartners(picking && liveMode && canLive);
+  const livePartnersQ = useSelfPartners(picking && liveMode && canLive && !!choosing);
   const livePeople = useMemo(() => livePartnersQ.data?.people ?? [], [livePartnersQ.data]);
   const liveCoaches = useMemo(() => livePartnersQ.data?.coaches ?? [], [livePartnersQ.data]);
   const liveShown = useMemo(() => livePeople.filter((p) => !q.trim() || p.name.includes(q.trim())), [livePeople, q]);
@@ -744,7 +736,7 @@ const Body = ({
     [liveCoaches, q],
   );
   // 코치님이 회원 미트를 찍으면 소리는 그 회원도 동의했을 때만(회원 미트 소리 동의는 목록에 없어 서버가 정한다)
-  const staffTarget = liveMode ? liveTarget : afterTarget;
+  const staffTarget = liveMode ? null : afterTarget;
   // 12-04 링 소리 스위치(서버 app_settings sparvid_ring_audio · 처음엔 꺼짐)가 꺼진 지점 — 소리 줄 · 🔊 표시를 다 숨긴다
   const ringAudio = s?.ring_audio !== false;
   const audioPreview = !ringAudio
@@ -753,13 +745,9 @@ const Body = ({
       ? s?.audio_me
         ? { on: false, text: `${staffTarget.name} 님도 「영상 소리」를 켰으면 미트 소리도 담겨요` }
         : mittAudioPreview(false, null)
-      : liveMode
-        ? kind === "mitt"
-          ? mittAudioPreview(s?.audio_me, staff ? null : liveHolder)
-          : sparAudioPreview(s?.audio_all_me, livePartner ? { name: livePartner.name, audio_all: livePartner.audio_all } : null)
-        : kind === "mitt"
-          ? mittAudioPreview(s?.audio_me, staff ? null : holder)
-          : sparAudioPreview(s?.audio_all_me, partner ? { name: partner.name, audio_all: partner.audio_all } : null);
+      : kind === "mitt"
+        ? mittAudioPreview(s?.audio_me, staff || liveMode ? null : holder)
+        : sparAudioPreview(s?.audio_all_me, partner ? { name: partner.name, audio_all: partner.audio_all } : null);
 
   // 덩어리를 바꾸거나 받은 구간이 늘면 처음 구간을 다시(가장 많이 움직인 10분)
   const curKey = cur?.start ?? "";
@@ -783,22 +771,6 @@ const Body = ({
     }
     if (afterTarget?.user_id && !people.some((x) => x.user_id === afterTarget.user_id)) setAfterTarget(null);
   }, [partner, holder, afterTarget, partnersQ.data, people, coaches]);
-
-  // 지금 찍기 — 고른 사람이 오늘 목록에서 빠지면 풀기 · 소리 동의가 바뀌면 새 값으로
-  useEffect(() => {
-    if (!livePartnersQ.data) return;
-    if (livePartner) {
-      const p = livePeople.find((x) => x.user_id === livePartner.user_id) ?? liveCoaches.find((x) => x.user_id === livePartner.user_id);
-      if (!p) setLivePartner(null);
-      else if (!!p.audio_all !== !!livePartner.audio_all) setLivePartner({ ...livePartner, audio_all: !!p.audio_all });
-    }
-    if (liveHolder) {
-      const c = liveCoaches.find((x) => x.user_id === liveHolder.user_id);
-      if (!c) setLiveHolder(null);
-      else if (c.audio_ok !== liveHolder.audio_ok) setLiveHolder(c);
-    }
-    if (liveTarget?.user_id && !livePeople.some((x) => x.user_id === liveTarget.user_id)) setLiveTarget(null);
-  }, [livePartner, liveHolder, liveTarget, livePartnersQ.data, livePeople, liveCoaches]);
 
   // 수락을 기다리는 옛 요청이 있으면 「지금 찍기」 칸을 보여 준다(띠 「보기」로 들어왔을 때)
   const waitingId = waiting?.id ?? null;
@@ -916,25 +888,19 @@ const Body = ({
     }
   };
 
-  // 지금 찍기 — 미트는 바로(코치님은 고른 회원) · 스파링은 상대를 고르고 바로(끝난 뒤 상대 확인)
-  const startLive = async () => {
+  // 지금 찍기 — 미트는 누르면 바로 · 스파링과 코치님 미트는 이름을 누르면 바로(끝난 뒤 상대 확인)
+  const startLive = async (k: Kind, who: string | null) => {
     if (busy || !canLive || waiting) return;
-    if (kind === "sparring" && !livePartner) return;
-    if (kind === "mitt" && staff && !liveTarget) return;
-    setBusy("start");
+    setKindState(k);
+    setBusy(`start:${who ?? "me"}`);
     try {
-      const r = await liveStart(
-        kind,
-        kind === "sparring" ? { partner: livePartner!.user_id } : staff ? { member: liveTarget!.user_id } : { holder: liveHolder?.user_id ?? null },
-      );
+      const r = await liveStart(k, k === "sparring" ? { partner: who! } : staff ? { member: who } : { holder: null });
       if (!r.ok) {
-        askConsent(() => void startLive());
+        askConsent(() => void startLive(k, who));
         return;
       }
       setEnded(null);
-      toast.success("찍기 시작! 다 하면 「끝」을 눌러 주세요");
-      setLivePartner(null);
-      setLiveTarget(null);
+      setChoosing(null);
     } catch (e) {
       toast.error(errText(e));
     } finally {
@@ -1031,8 +997,6 @@ const Body = ({
   };
 
   const canSend = picking && !liveMode && check.ok && !busy && (kind === "sparring" ? !!partner : !staff || !!afterTarget);
-  const canStart =
-    picking && liveMode && canLive && !waiting && !busy && (kind === "sparring" ? !!livePartner : !staff || !!liveTarget);
   const hasWindows = (bd?.windows?.length ?? 0) > 0 || !!bd?.staff;
   const waitLeft = waiting ? secondsLeft(waiting.expires_at, now) : 0;
   const curLen = cur ? blockLenSec(cur) : 0;
@@ -1043,11 +1007,12 @@ const Body = ({
     target: Target | null,
     setTarget: (t: Target | null) => void,
     emptyText: string,
+    title = "누구 미트예요?",
   ) => {
     const shownList = list.filter((p) => match(p.name));
     return (
       <div>
-        <p className="mb-1.5 text-body font-bold text-foreground">누구 미트예요?</p>
+        <p className="mb-1.5 text-body font-bold text-foreground">{title}</p>
         {list.length > 8 && <div className="mb-1.5"><SearchBox q={q} setQ={setQ} placeholder="회원 이름으로 찾기" /></div>}
         <ul className="space-y-1.5">
           <PersonRow
@@ -1149,20 +1114,6 @@ const Body = ({
     </div>
   );
 
-  const startLabel =
-    busy === "start"
-      ? "시작하는 중…"
-      : kind === "sparring"
-        ? livePartner
-          ? `● ${livePartner.name} ${livePartner.coach ? "코치님" : "님"}과 찍기 시작`
-          : "같이 찍을 사람을 골라 주세요"
-        : staff
-          ? liveTarget
-            ? liveTarget.user_id === null
-              ? "● 내 미트 찍기 시작"
-              : `● ${liveTarget.name} 님 미트 찍기 시작`
-            : "누구 미트인지 골라 주세요"
-          : "● 미트 찍기 시작";
   const sendLabel =
     busy === "send"
       ? "보내는 중…"
@@ -1179,10 +1130,10 @@ const Body = ({
           : `미트 영상 받기 · ${range ? minutesText(range.sec) : ""}`;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="링 영상 찍기 · 받기" className="fixed inset-0 z-[124] flex flex-col bg-background">
+    <div role="dialog" aria-modal="true" aria-label="영상 찍기" className="fixed inset-0 z-[124] flex flex-col bg-background">
       <div className="flex items-center gap-2 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+12px)]">
         <Video className="h-5 w-5 shrink-0 text-primary" aria-hidden />
-        <p className="min-w-0 flex-1 text-heading text-foreground">링 영상 찍기 · 받기</p>
+        <p className="min-w-0 flex-1 text-heading text-foreground">{liveMode ? "영상 찍기" : "끝나고 받기"}</p>
         {s?.available && (
           <button
             type="button"
@@ -1362,30 +1313,17 @@ const Body = ({
               </Card>
             ) : picking ? (
               <>
-                <div className="grid grid-cols-2 gap-1 rounded-full bg-secondary p-1" role="tablist" aria-label="찍기 · 받기">
-                  {(
-                    [
-                      ["live", "● 지금 찍기"],
-                      ["after", "끝나고 받기"],
-                    ] as const
-                  ).map(([m, label]) => (
-                    <button
-                      key={m}
-                      type="button"
-                      role="tab"
-                      aria-selected={mode === m}
-                      onClick={() => setMode(m)}
-                      className={cn(
-                        "h-11 rounded-full text-body font-bold transition-all",
-                        mode === m ? "bg-card text-foreground shadow-elev-1" : "text-muted-foreground",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                {(!liveMode || choosing) && (
+                  <button
+                    type="button"
+                    onClick={() => (choosing ? setChoosing(null) : setMode("live"))}
+                    className="flex h-10 items-center gap-1 rounded-full bg-secondary pl-2 pr-4 text-label font-bold text-foreground active:scale-95"
+                  >
+                    <ChevronLeft className="h-4 w-4" aria-hidden /> 뒤로
+                  </button>
+                )}
 
-                <div className="grid grid-cols-2 gap-2">
+                {!liveMode && (<div className="grid grid-cols-2 gap-2">
                   {(["mitt", "sparring"] as const).map((k) => (
                     <button
                       key={k}
@@ -1402,48 +1340,87 @@ const Body = ({
                       </span>
                       <span className="block text-label text-muted-foreground">
                         {k === "sparring"
-                          ? liveMode
-                            ? "상대를 고르면 바로"
-                            : "같이 한 분이 확인하면 두 분 영상"
+                          ? "같이 한 분이 확인하면 두 분 영상"
                           : staff
                             ? "회원을 고르면 그 회원 영상"
-                            : liveMode
-                              ? "누르면 바로"
-                              : "고르면 바로 내 영상"}
+                            : "고르면 바로 내 영상"}
                       </span>
                     </button>
                   ))}
-                </div>
+                </div>)}
 
                 {liveMode ? (
                   !canLive ? (
                     <Card tone="warn">
                       <p className="text-body font-bold text-foreground">오늘 출석 체크를 먼저 해 주세요</p>
-                      <p className="mt-1 text-label leading-relaxed text-muted-foreground">
-                        출석한 뒤에 링 카메라로 찍을 수 있어요 · 운동이 끝났으면 「끝나고 받기」에서 받아도 돼요
-                      </p>
+                      <p className="mt-1 text-label leading-relaxed text-muted-foreground">출석하면 링 카메라로 바로 찍을 수 있어요</p>
                     </Card>
+                  ) : !ringReady ? (
+                    <Card tone="warn">
+                      <p className="text-body font-bold text-foreground">지금은 링 카메라가 꺼져 있어요</p>
+                      <p className="mt-1 text-label leading-relaxed text-muted-foreground">휴대폰으로 찍으면 똑같이 「내 영상」에 모여요 · 60초까지</p>
+                      <button
+                        type="button"
+                        onClick={onPhone}
+                        className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-primary text-heading text-primary-foreground active:scale-[0.99]"
+                      >
+                        <Smartphone className="h-5 w-5" aria-hidden /> 휴대폰으로 찍기
+                      </button>
+                    </Card>
+                  ) : !choosing ? (
+                    !waiting && (
+                      <div className="space-y-2">
+                        {(["mitt", "sparring"] as const).map((k) => {
+                          const direct = k === "mitt" && !staff;
+                          return (
+                            <button
+                              key={k}
+                              type="button"
+                              disabled={!!busy}
+                              onClick={() => {
+                                if (direct) return void startLive("mitt", null);
+                                setQ("");
+                                setKindState(k);
+                                setChoosing(k);
+                              }}
+                              className="flex min-h-[88px] w-full items-center gap-4 rounded-2xl border border-primary/40 bg-card p-4 text-left active:scale-[0.99] disabled:opacity-50"
+                            >
+                              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-red-500/10" aria-hidden>
+                                <span className="h-5 w-5 rounded-full bg-red-500" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-heading text-foreground">{busy === "start:me" && direct ? "시작하는 중…" : `${kindLabel(k)} 찍기`}</span>
+                                <span className="block text-label text-muted-foreground">
+                                  {direct ? "누르면 바로 찍어요" : k === "mitt" ? "회원 이름을 누르면 바로 찍어요" : "상대 이름을 누르면 바로 찍어요"}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                        <p className="px-1 text-label leading-relaxed text-muted-foreground">
+                          휴대폰은 내려놓고 운동하세요 · 다 하면 「끝」 · 최대 {SELF_LIVE_MAX_MIN}분
+                        </p>
+                      </div>
+                    )
                   ) : livePartnersQ.isLoading ? (
                     <div className="h-14 animate-pulse rounded-2xl bg-muted" />
                   ) : livePartnersQ.isError ? (
                     <p className="rounded-2xl border border-dashed border-border p-4 text-center text-label text-muted-foreground">
                       {errText(livePartnersQ.error)}
                     </p>
-                  ) : kind === "sparring" ? (
+                  ) : choosing === "sparring" ? (
                     partnerList(
-                      "누구랑 해요?",
+                      "누구랑 해요? 누르면 바로 찍어요",
                       liveShown,
                       liveShownCoaches,
                       livePeople.length + liveCoaches.length,
-                      livePartner,
-                      setLivePartner,
+                      null,
+                      (p) => p && void startLive("sparring", p.user_id),
                       "오늘 출석한 다른 회원님이 아직 없어요",
-                      `누르면 바로 찍어요 · 끝나면 상대가 한 번 확인해요(「자동으로 받기」를 켠 분은 바로)${ringAudio ? " · 🔊 = 소리 동의" : ""}`,
+                      `끝나면 상대가 한 번 확인해요${ringAudio ? " · 🔊 = 소리 동의" : ""}`,
                     )
-                  ) : staff ? (
-                    targetList(livePeople, liveTarget, setLiveTarget, "오늘 출석한 회원님이 아직 없어요")
                   ) : (
-                    holderChips(liveShownCoaches, liveHolder, setLiveHolder, "잡아 주는 코치님")
+                    targetList(livePeople, null, (t) => t && void startLive("mitt", t.user_id), "오늘 출석한 회원님이 아직 없어요", "누구 미트예요? 누르면 바로 찍어요")
                   )
                 ) : (
                   <>
@@ -1571,6 +1548,24 @@ const Body = ({
                   </>
                 )}
 
+                {liveMode && !choosing && (
+                  <div className="divide-y divide-border rounded-2xl border border-border bg-card">
+                    <button type="button" onClick={() => setMode("after")} className="flex min-h-[52px] w-full items-center gap-2 px-4 text-left">
+                      <span className="min-w-0 flex-1 text-body text-foreground">깜빡하고 못 찍었어요</span>
+                      <span className="shrink-0 text-label font-bold text-primary">끝나고 받기</span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                    </button>
+                    {ringReady && (
+                      <button type="button" onClick={onPhone} className="flex min-h-[52px] w-full items-center gap-2 px-4 text-left">
+                        <span className="min-w-0 flex-1 text-body text-foreground">링 밖에서 찍을래요</span>
+                        <span className="shrink-0 text-label font-bold text-primary">휴대폰으로 찍기</span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {!choosing && (
                 <section className="rounded-2xl border border-border bg-card">
                   <button
                     type="button"
@@ -1580,11 +1575,16 @@ const Body = ({
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-label font-bold text-foreground">설정 · 소리 · 자동 받기</span>
+                      {/* 첫 화면(지금 찍기)은 한 줄만 */}
+                      {!liveMode && (
+                        <>
                       {/* 소리 미리 보기 첫 마디(「🔊 미트 소리도 담겨요」 · 「소리 없이 와요」 · 「○○ 님도 … 켰으면」) */}
                       <span className={cn("block truncate text-micro", audioPreview.on ? "text-primary" : "text-muted-foreground")}>
                         {audioPreview.text.split(" · ")[0]}
                       </span>
                       <span className="block truncate text-micro text-muted-foreground">같이 찍힌 영상 자동으로 받기 {autoOn ? "켬" : "끔"}</span>
+                        </>
+                      )}
                     </span>
                     <ChevronDown className={cn("h-5 w-5 shrink-0 text-muted-foreground transition-transform", settingsOpen && "rotate-180")} aria-hidden />
                   </button>
@@ -1609,27 +1609,12 @@ const Body = ({
                     </div>
                   )}
                 </section>
+                )}
               </>
             ) : null}
           </>
         )}
       </div>
-
-      {picking && liveMode && canLive && !waiting && (
-        <div className="border-t border-border bg-background px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-          <button
-            type="button"
-            onClick={() => void startLive()}
-            disabled={!canStart}
-            className="h-14 w-full rounded-2xl bg-primary text-heading text-primary-foreground transition-all active:scale-[0.99] disabled:opacity-40"
-          >
-            {startLabel}
-          </button>
-          <p className="mt-2 text-center text-label text-muted-foreground">
-            다 하면 「끝」 · 끝나고 몇 분 뒤 「내 영상」에서 봐요(최대 {SELF_LIVE_MAX_MIN}분)
-          </p>
-        </div>
-      )}
 
       {picking && !liveMode && cur && check.ok && (
         <div className="border-t border-border bg-background px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
@@ -1683,6 +1668,10 @@ const SelfRecordSheet = ({
   onRefresh: () => Promise<unknown>;
   onClose: () => void;
   onOpenVideos: () => void;
+  /** 휴대폰으로 찍기(올리기 창) */
+  onPhone: () => void;
+  /** 링 카메라가 지금 찍고 있나 — 꺼져 있으면 휴대폰으로 안내 */
+  ringReady: boolean;
 }) => {
   if (!open || typeof document === "undefined") return null;
   return createPortal(<Body initialMode={initialMode} {...rest} />, document.body);

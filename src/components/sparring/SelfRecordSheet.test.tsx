@@ -55,7 +55,7 @@ const coach: SelfStatus = { ...base, checked_in: false, staff: true };
 
 const renderSheet = (
   status: SelfStatus,
-  extra: { onOpenVideos?: () => void; focusId?: string | null; initialMode?: "live" | "after" | null } = {},
+  extra: { onOpenVideos?: () => void; onPhone?: () => void; ringReady?: boolean; focusId?: string | null; initialMode?: "live" | "after" | null } = {},
 ) => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -73,6 +73,8 @@ const renderSheet = (
           onRefresh={async () => undefined}
           onClose={() => undefined}
           onOpenVideos={extra.onOpenVideos ?? (() => undefined)}
+          onPhone={extra.onPhone ?? (() => undefined)}
+          ringReady={extra.ringReady ?? true}
         />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -118,9 +120,8 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
   });
 
   it("끝나고 받기 — 미트가 먼저 · 손잡이 두 개 · 처음엔 가장 많이 움직인 10분 · 볼 수 있는 시각 · 설정은 접혀 있다", () => {
-    renderSheet(base);
-    expect(screen.getByRole("dialog", { name: "링 영상 찍기 · 받기" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "끝나고 받기" })).toHaveAttribute("aria-selected", "true");
+    renderSheet(base, { initialMode: "after" });
+    expect(screen.getByRole("dialog", { name: "영상 찍기" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^🥊 미트/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByRole("slider")).toHaveLength(2);
     expect(picked()).toHaveTextContent("10분");
@@ -134,24 +135,23 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
   });
 
   it("링 소리 스위치가 꺼진 지점(ring_audio false) — 「소리 없이 와요」 · 사람 줄 🔊 없음 (12-04)", () => {
-    const { unmount } = renderSheet(base, { initialMode: "live" });
-    fireEvent.click(screen.getByRole("button", { name: /^🥊 스파링/ }));
+    const { unmount } = renderSheet(base);
+    fireEvent.click(screen.getByRole("button", { name: /스파링 찍기/ }));
     expect(screen.getByRole("button", { name: /김지온/ })).toHaveTextContent("🔊");
     unmount();
-    renderSheet({ ...base, ring_audio: false }, { initialMode: "live" });
-    expect(screen.getByRole("button", { name: /설정 · 소리 · 자동 받기/ })).toHaveTextContent("소리 없이 와요");
-    fireEvent.click(screen.getByRole("button", { name: /^🥊 스파링/ }));
+    renderSheet({ ...base, ring_audio: false });
+    fireEvent.click(screen.getByRole("button", { name: /스파링 찍기/ }));
     expect(screen.getByRole("button", { name: /김지온/ })).not.toHaveTextContent("🔊");
     expect(screen.queryByText(/🔊 = 소리 동의/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "뒤로" }));
     fireEvent.click(screen.getByRole("button", { name: /설정 · 소리 · 자동 받기/ }));
-    snap("live-sound-off");
     expect(screen.getByText(/지금은 링 영상에 소리를 넣지 않아요/)).toBeInTheDocument();
     expect(screen.getByText(/지금은 소리 없이 와요/)).toBeInTheDocument();
   });
 
   it("스파링 — 누구랑 했는지 고르고 받기 → 서버에 그 10분 · 상대", async () => {
     mocks.afterRequest.mockResolvedValue({ ok: true, status: "pending", request_id: "r1", partner_name: "함은미", expires_at: "", when: "오늘 12:08~12:18" });
-    renderSheet(base);
+    renderSheet(base, { initialMode: "after" });
     fireEvent.click(screen.getByRole("button", { name: /^🥊 스파링/ }));
     fireEvent.click(screen.getByRole("button", { name: /함은미/ }));
     snap("after-sparring");
@@ -167,7 +167,7 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
 
   it("미트 — 손잡이를 밀면(처음 → 맨 앞) 구간이 바뀌고 코치님 없이도 바로 · 처음엔 나만", async () => {
     mocks.afterRequest.mockResolvedValue({ ok: true, status: "done", match: { id: "m1", film_ok: true, audio: true }, when: "오늘" });
-    renderSheet(base);
+    renderSheet(base, { initialMode: "after" });
     const [first] = screen.getAllByRole("slider");
     fireEvent.focus(first);
     fireEvent.keyDown(first, { key: "Home" });
@@ -189,7 +189,7 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
     (mocks.blocks as { mine: unknown[] }).mine = [
       { start: new Date((T0 + 600) * 1000).toISOString(), end: new Date((T0 + 900) * 1000).toISOString(), kind: "mitt", state: "making" },
     ];
-    const { unmount } = renderSheet(base);
+    const { unmount } = renderSheet(base, { initialMode: "after" });
     expect(picked()).toHaveTextContent("10분");
     fireEvent.click(screen.getByRole("button", { name: "전체 20분" }));
     expect(picked()).toHaveTextContent("20분");
@@ -197,18 +197,18 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
     (mocks.blocks as { mine: unknown[] }).mine = [
       { start: new Date(T0 * 1000).toISOString(), end: new Date((T0 + 1200) * 1000).toISOString(), kind: "mitt", state: "ready" },
     ];
-    renderSheet(base);
+    renderSheet(base, { initialMode: "after" });
     expect(screen.getByText("이 시간은 이미 받았어요")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /영상 받기/ })).toBeNull();
   });
 
   it("출석이 없으면 안내 · 움직임이 없으면 안내", () => {
     mocks.blocks = { available: true, windows: [], blocks: [], mine: [] };
-    const { unmount } = renderSheet(base);
+    const { unmount } = renderSheet(base, { initialMode: "after" });
     expect(screen.getByText(/출석한 기록이 없어요/)).toBeInTheDocument();
     unmount();
     mocks.blocks = { available: true, windows: [{ start: "2026-12-03T00:00:00Z", end: "2026-12-03T01:00:00Z" }], blocks: [], mine: [] };
-    renderSheet(base);
+    renderSheet(base, { initialMode: "after" });
     expect(screen.getByText(/링에서 움직임이 아직 없어요/)).toBeInTheDocument();
   });
 
@@ -269,7 +269,7 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
           },
         ],
       },
-      { onOpenVideos: open },
+      { onOpenVideos: open, initialMode: "after" },
     );
     expect(screen.getByText(/미트 · 박성현 코치님/)).toBeInTheDocument();
     expect(screen.getByText(/영상이 왔어요/)).toBeInTheDocument();
@@ -277,44 +277,52 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
     expect(open).toHaveBeenCalled();
   });
 
-  it("지금 찍기 — 미트는 시작 한 번(잡아 주는 코치님은 골라도 되고 안 골라도 됨) · 고른 칸은 기억", async () => {
+  it("영상 찍기 — 미트는 한 번 누르면 바로 (12-22 「조금더 심플하고 쉽게」)", async () => {
     mocks.liveStart.mockResolvedValue({ ok: true, status: "live", id: "k1", started_at: new Date().toISOString() });
-    const { unmount } = renderSheet(base);
-    fireEvent.click(screen.getByRole("tab", { name: "● 지금 찍기" }));
-    expect(screen.queryByText(/링에서 움직인 시간/)).toBeNull();
-    expect(screen.getByText(/다 하면 「끝」 · 끝나고 몇 분 뒤 「내 영상」에서 봐요/)).toBeInTheDocument();
-    snap("live-mitt");
-    fireEvent.click(screen.getByRole("button", { name: /박성현/ }));
-    fireEvent.click(screen.getByRole("button", { name: "● 미트 찍기 시작" }));
-    await waitFor(() => expect(mocks.liveStart).toHaveBeenCalledWith("mitt", { holder: "c1" }));
-    unmount();
     renderSheet(base);
-    expect(screen.getByRole("tab", { name: "● 지금 찍기" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText(/링에서 움직인 시간/)).toBeNull();
+    expect(screen.queryByText("박성현")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /미트 찍기/ }));
+    await waitFor(() => expect(mocks.liveStart).toHaveBeenCalledWith("mitt", { holder: null }));
+    expect(mocks.liveStart).toHaveBeenCalledTimes(1);
   });
 
-  it("지금 찍기 — 스파링은 상대만 고르면 바로 시작(수락 기다림 없음)", async () => {
+  it("영상 찍기 — 스파링은 상대 이름을 누르면 바로(두 번)", async () => {
     mocks.liveStart.mockResolvedValue({ ok: true, status: "live", id: "k2", started_at: new Date().toISOString() });
-    renderSheet(base, { initialMode: "live" });
-    fireEvent.click(screen.getByRole("button", { name: /^🥊 스파링/ }));
-    expect(screen.getByRole("button", { name: "같이 찍을 사람을 골라 주세요" })).toBeDisabled();
+    renderSheet(base);
+    fireEvent.click(screen.getByRole("button", { name: /스파링 찍기/ }));
+    expect(mocks.liveStart).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /김지온/ }));
-    snap("live-sparring");
-    fireEvent.click(screen.getByRole("button", { name: "● 김지온 님과 찍기 시작" }));
     await waitFor(() => expect(mocks.liveStart).toHaveBeenCalledWith("sparring", { partner: "p2" }));
   });
 
-  it("코치님 지금 찍기 — 출석 없이 · 미트는 회원을 골라서(동의 전 회원은 못 고름) · 나도 고를 수 있다", async () => {
+  it("링 카메라가 꺼져 있으면 사람을 고르기 전에 「휴대폰으로 찍기」", () => {
+    const phone = vi.fn();
+    renderSheet(base, { ringReady: false, onPhone: phone });
+    expect(screen.getByText("지금은 링 카메라가 꺼져 있어요")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /미트 찍기|스파링 찍기/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "휴대폰으로 찍기" }));
+    expect(phone).toHaveBeenCalledTimes(1);
+  });
+
+  it("「깜빡하고 못 찍었어요」 → 끝나고 받기 · 뒤로 오면 다시 찍기", () => {
+    renderSheet(base);
+    fireEvent.click(screen.getByRole("button", { name: /깜빡하고 못 찍었어요/ }));
+    expect(picked()).toHaveTextContent("10분");
+    fireEvent.click(screen.getByRole("button", { name: "뒤로" }));
+    expect(screen.getByRole("button", { name: /미트 찍기/ })).toBeInTheDocument();
+  });
+
+  it("코치님 — 출석 없이 · 회원 이름을 누르면 그 회원 미트(동의 전 회원은 못 고름) · 나도 된다", async () => {
     mocks.liveStart.mockResolvedValue({ ok: true, status: "live", id: "k3", started_at: new Date().toISOString() });
-    renderSheet(coach, { initialMode: "live" });
-    expect(screen.queryByText("오늘 출석 체크를 먼저 해 주세요")).toBeNull();
-    expect(screen.getByRole("button", { name: "누구 미트인지 골라 주세요" })).toBeDisabled();
+    renderSheet(coach);
+    fireEvent.click(screen.getByRole("button", { name: /미트 찍기/ }));
+    expect(mocks.liveStart).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /이서준/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: /김지온/ }));
-    snap("live-coach-mitt");
-    fireEvent.click(screen.getByRole("button", { name: "● 김지온 님 미트 찍기 시작" }));
     await waitFor(() => expect(mocks.liveStart).toHaveBeenCalledWith("mitt", { member: "p2" }));
+    fireEvent.click(await screen.findByRole("button", { name: /미트 찍기/ }));
     fireEvent.click(screen.getByRole("button", { name: /나 · 내 미트/ }));
-    fireEvent.click(screen.getByRole("button", { name: "● 내 미트 찍기 시작" }));
     await waitFor(() => expect(mocks.liveStart).toHaveBeenLastCalledWith("mitt", { member: null }));
   });
 
@@ -325,7 +333,7 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
       outgoing: { id: "q1", partner_name: "김지온", status: "pending", created_at: "", expires_at: new Date(Date.now() + 150_000).toISOString(), match_id: null },
     });
     expect(screen.getByText(/김지온 님 수락을 기다려요/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /찍기 시작/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /미트 찍기/ })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "요청 취소" }));
     await waitFor(() => expect(mocks.selfCancel).toHaveBeenCalledWith("q1"));
   });
@@ -333,7 +341,7 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
   it("지금 찍기 — 출석 전 회원은 안내만 · 시작 단추 없음", () => {
     renderSheet({ ...base, checked_in: false }, { initialMode: "live" });
     expect(screen.getByText("오늘 출석 체크를 먼저 해 주세요")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /찍기 시작|골라 주세요/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /미트 찍기|스파링 찍기/ })).toBeNull();
   });
 
   it("지금 찍기 촬영 중(표시) — 지난 시간 · 끝 → 상대 확인 기다림 카드", async () => {
@@ -379,15 +387,15 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
 
   it("「사용법」 — 처음엔 접혀 있고, 누르면 3단계 · 끝나고 받기 · 알아 두기", () => {
     renderSheet(base, { initialMode: "live" });
-    expect(screen.queryByText("「● 찍기 시작」 누르기")).toBeNull();
+    expect(screen.queryByText("폰은 내려놓고 운동하기")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /사용법/ }));
-    expect(screen.getByText("미트 · 스파링 고르기")).toBeInTheDocument();
-    expect(screen.getByText("「● 찍기 시작」 누르기")).toBeInTheDocument();
+    expect(screen.getByText("「미트 찍기」 · 「스파링 찍기」 누르기")).toBeInTheDocument();
+    expect(screen.getByText("폰은 내려놓고 운동하기")).toBeInTheDocument();
     expect(screen.getByText("다 하면 「끝」")).toBeInTheDocument();
     expect(screen.getByText(/운동 중에 폰을 안 꺼냈다면/)).toBeInTheDocument();
     snap("live-guide");
     fireEvent.click(screen.getByRole("button", { name: "사용법 닫기" }));
-    expect(screen.queryByText("「● 찍기 시작」 누르기")).toBeNull();
+    expect(screen.queryByText("폰은 내려놓고 운동하기")).toBeNull();
   });
 
   it("코치님이 기록 중인 경기는 지난 시간 · 끝은 코치님", () => {

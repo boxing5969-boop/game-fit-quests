@@ -10,7 +10,7 @@
 import { useCallback, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Flag, MessageSquarePlus, SlidersHorizontal, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Flag, MessageSquarePlus, SlidersHorizontal, X } from "lucide-react";
 import { toast } from "sonner";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { cn } from "@/lib/utils";
@@ -110,6 +110,8 @@ const Body = ({ video, onClose }: Props) => {
   const [share, setShare] = useState<boolean>(!!video.my_share_ok);
   // 다운로드 · 공유 설정 (2026-12-02 대표님 「누구나 · 파트너만 · 본인만」) — 내가 나온 영상만
   const [rightsOpen, setRightsOpen] = useState(false);
+  // 공개 · 다운로드 · 지우기는 접어 둔다 — 영상과 피드백이 먼저 (12-22 「조금더 심플하고 쉽게」)
+  const [manage, setManage] = useState(false);
   const [draftAt, setDraftAt] = useState<number | null | undefined>(undefined); // undefined = 글쓰기 닫힘
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -373,6 +375,20 @@ const Body = ({ video, onClose }: Props) => {
         {video.is_mine === true && (
           <button
             type="button"
+            onClick={() => setManage((v) => !v)}
+            aria-expanded={manage}
+            className="flex min-h-[48px] w-full items-center gap-2 rounded-2xl border border-border bg-card px-3 text-left"
+          >
+            <span className="min-w-0 flex-1 text-body font-bold text-foreground">공개 · 다운로드{video.is_upload ? " · 지우기" : ""}</span>
+            <span className="shrink-0 text-label text-muted-foreground">{share ? "우리 지점에 공개" : "나만 보기"}</span>
+            <ChevronDown className={cn("h-5 w-5 shrink-0 text-muted-foreground transition-transform", manage && "rotate-180")} aria-hidden />
+          </button>
+        )}
+        {manage && video.is_mine === true && (
+          <div className="space-y-3">
+        {video.is_mine === true && (
+          <button
+            type="button"
             onClick={toggleShare}
             className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 text-left"
           >
@@ -411,6 +427,27 @@ const Body = ({ video, onClose }: Props) => {
             </span>
             <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
           </button>
+        )}
+
+        {video.is_upload &&
+          (confirm === "delete" ? (
+            <Confirm
+              text="이 영상을 지워요. 지운 영상은 되살릴 수 없어요."
+              yes="지우기"
+              busy={busy}
+              onNo={() => setConfirm(null)}
+              onYes={() => run(() => deleteMyVideo(video.video_id), "영상을 지웠어요")}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirm("delete")}
+              className="w-full py-2 text-center text-label font-bold text-destructive"
+            >
+              내 영상 지우기
+            </button>
+          ))}
+          </div>
         )}
         <VideoRightsSheet videoId={rightsOpen ? video.video_id : null} kind={video.kind} onClose={() => setRightsOpen(false)} />
 
@@ -475,25 +512,6 @@ const Body = ({ video, onClose }: Props) => {
                 others ? " 다른 회원님 영상이니 캡처해서 퍼 나르지 말아 주세요." : " 영상을 내리고 싶으면 코치님께 말씀해 주세요."
               }`}
         </p>
-
-        {video.is_upload &&
-          (confirm === "delete" ? (
-            <Confirm
-              text="이 영상을 지워요. 지운 영상은 되살릴 수 없어요."
-              yes="지우기"
-              busy={busy}
-              onNo={() => setConfirm(null)}
-              onYes={() => run(() => deleteMyVideo(video.video_id), "영상을 지웠어요")}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirm("delete")}
-              className="w-full py-2 text-center text-label font-bold text-destructive"
-            >
-              내 영상 지우기
-            </button>
-          ))}
 
         {staff &&
           !hidden &&

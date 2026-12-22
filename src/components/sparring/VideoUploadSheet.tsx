@@ -6,11 +6,12 @@
  *   · 「영상에 나온 다른 회원에게 허락받았어요」 확인이 있어야 올린다(서버도 막음) · 만 14세 미만은 서버가 나만 보기로
  *   · 2026-12-02 대표님 「안전한 방법으로 진행하자」(미트 소리) — 링 카메라는 소리를 녹음하지 않고(개인정보보호법 25조 5항),
  *     소리까지 남기는 길은 이 올리기(휴대폰 영상 · 소리 그대로). 「소리도 함께」 안내 · 허락 확인에 「목소리가 담긴 사람」을 넣었다.
+ *   · 2026-12-22 「조금더 심플하고 쉽게」: 「카메라 열기」 먼저 · 영상을 고른 뒤에만 나머지 칸 · 처음엔 나만 보기(공개는 아래 접은 칸에서).
  */
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Film, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, Film, Video, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
@@ -58,11 +59,12 @@ const Toggle = ({ on, onClick, title, sub }: { on: boolean; onClick: () => void;
   </button>
 );
 
-const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: string) => void }) => {
+const Body = ({ camera, onClose, onDone }: { camera: boolean; onClose: () => void; onDone: (videoId: string) => void }) => {
   const { user } = useAuth();
   const qc = useQueryClient();
   useModalDismiss(true, onClose, { back: true });
   const inputRef = useRef<HTMLInputElement>(null);
+  const camRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -70,7 +72,8 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
   const [dur, setDur] = useState<number | null>(null);
   const [kind, setKind] = useState<VideoKind>("mitt");
   const [caption, setCaption] = useState("");
-  const [share, setShare] = useState(true);
+  const [share, setShare] = useState(false);
+  const [more, setMore] = useState(false);
   const [feedback, setFeedback] = useState(false);
   const [othersOk, setOthersOk] = useState(false);
   const [busy, setBusy] = useState<null | { step: string; pct: number }>(null);
@@ -162,7 +165,7 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
   return (
     <div role="dialog" aria-modal="true" aria-label="영상 올리기" className="fixed inset-0 z-[122] flex flex-col bg-background">
       <div className="flex items-center gap-2 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+12px)]">
-        <p className="min-w-0 flex-1 text-heading text-foreground">영상 올리기</p>
+        <p className="min-w-0 flex-1 text-heading text-foreground">{camera ? "휴대폰으로 찍기" : "영상 올리기"}</p>
         <button
           type="button"
           onClick={onClose}
@@ -175,6 +178,8 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4">
         <input ref={inputRef} type="file" accept="video/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+        {/* capture = 휴대폰 카메라가 바로 열린다(PC 에서는 파일 고르기) */}
+        <input ref={camRef} type="file" accept="video/*" capture="environment" className="hidden" aria-label="휴대폰 카메라로 찍기" onChange={(e) => pick(e.target.files?.[0])} />
         {url ? (
           <div className="space-y-2">
             <div className="flex justify-center overflow-hidden rounded-2xl bg-black">
@@ -193,28 +198,45 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
               <p className={cn("text-label", tooLong ? "font-bold text-destructive" : "text-muted-foreground")}>
                 {dur == null ? `${UPLOAD_MAX_SEC}초까지 올릴 수 있어요` : tooLong ? `${Math.round(dur)}초 — ${UPLOAD_MAX_SEC}초까지 올릴 수 있어요. 사진첩에서 잘라 주세요` : `${Math.round(dur)}초`}
               </p>
+              {/* 앱에서 바로 찍은 영상은 사진첩에 안 남는 휴대폰이 있다 — 길어서 못 올려도 잃지 않게 */}
+              {tooLong && (
+                <a href={url} download={file?.name || "153-video.mp4"} className="shrink-0 pl-3 text-label font-bold text-primary">
+                  휴대폰에 저장
+                </a>
+              )}
               <button
                 type="button"
                 disabled={!!busy}
-                onClick={() => inputRef.current?.click()}
-                className="text-label font-bold text-primary disabled:opacity-40"
+                onClick={() => (camera ? camRef : inputRef).current?.click()}
+                className="shrink-0 pl-3 text-label font-bold text-primary disabled:opacity-40"
               >
-                다른 영상
+                {camera ? "다시 찍기" : "다른 영상"}
               </button>
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="flex h-44 w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border bg-secondary/30 text-foreground active:scale-[0.99]"
-          >
-            <Film className="h-8 w-8 text-primary" />
-            <span className="text-body font-bold">영상 고르기</span>
-            <span className="text-label text-muted-foreground">{UPLOAD_MAX_SEC}초까지 · 소리도 함께 · 휴대폰에서 알맞게 줄여서 올려요</span>
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => camRef.current?.click()}
+              className="flex h-44 w-full flex-col items-center justify-center gap-2 rounded-2xl bg-primary text-primary-foreground active:scale-[0.99]"
+            >
+              <Video className="h-9 w-9" aria-hidden />
+              <span className="text-heading">카메라 열기</span>
+              <span className="text-label">{UPLOAD_MAX_SEC}초까지 · 소리도 함께</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-border bg-card text-body font-bold text-foreground active:scale-[0.99]"
+            >
+              <Film className="h-5 w-5 text-primary" aria-hidden /> 사진첩에서 고르기
+            </button>
+          </div>
         )}
 
+        {url && (
+        <>
         <div>
           <p className="mb-2 text-label font-bold text-foreground">어떤 영상인가요</p>
           <div className="grid grid-cols-3 gap-2">
@@ -234,20 +256,6 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
           </div>
         </div>
 
-        <input
-          value={caption}
-          onChange={(e) => setCaption(e.target.value)}
-          maxLength={100}
-          placeholder="한 줄 글 (예: 원투 미트 30초 · 오늘 처음 맞춰 봤어요)"
-          className="h-12 w-full rounded-xl border border-border bg-background px-3 text-body text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-        />
-
-        <Toggle
-          on={share}
-          onClick={() => setShare((v) => !v)}
-          title={share ? "우리 지점 회원에게 공개" : "나만 보기"}
-          sub={share ? "같은 지점 회원들이 「우리 지점」에서 봐요 · 나중에 바꿀 수 있어요" : "나와 코치님만 봐요"}
-        />
         <Toggle
           on={feedback}
           onClick={() => setFeedback((v) => !v)}
@@ -267,11 +275,41 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
             영상에 나오거나 목소리가 담긴 다른 사람이 있다면 올려도 된다고 허락받았어요 <span className="text-muted-foreground">(필수 · 허락 없이 찍힌 영상은 신고되면 바로 가려져요)</span>
           </span>
         </button>
+        <button
+          type="button"
+          onClick={() => setMore((v) => !v)}
+          aria-expanded={more}
+          className="flex min-h-[44px] w-full items-center gap-1 px-1 text-left text-label font-bold text-muted-foreground"
+        >
+          한 줄 글 · 우리 지점에 공개
+          <ChevronDown className={cn("h-4 w-4 transition-transform", more && "rotate-180")} aria-hidden />
+        </button>
+        {more && (
+          <div className="space-y-4">
+        <input
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          maxLength={100}
+          placeholder="한 줄 글 (예: 원투 미트 30초 · 오늘 처음 맞춰 봤어요)"
+          className="h-12 w-full rounded-xl border border-border bg-background px-3 text-body text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+        />
+
+        <Toggle
+          on={share}
+          onClick={() => setShare((v) => !v)}
+          title={share ? "우리 지점 회원에게 공개" : "나만 보기"}
+          sub={share ? "같은 지점 회원들이 「우리 지점」에서 봐요 · 나중에 바꿀 수 있어요" : "나와 코치님만 봐요"}
+        />
+          </div>
+        )}
         <p className="text-micro leading-relaxed text-muted-foreground">
-          올린 영상은 90일 뒤 저절로 지워져요. 언제든 내 영상에서 지울 수 있어요.
+          처음엔 나와 코치님만 봐요. 90일 뒤 저절로 지워지고 언제든 지울 수 있어요.
         </p>
+        </>
+        )}
       </div>
 
+      {url && (
       <div className="border-t border-border bg-background px-4 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
         <button
           type="button"
@@ -282,13 +320,25 @@ const Body = ({ onClose, onDone }: { onClose: () => void; onDone: (videoId: stri
           {busy ? `${busy.step}${busy.pct > 0 && busy.pct < 100 ? ` ${busy.pct}%` : "…"}` : !file ? "영상을 골라 주세요" : !othersOk ? "허락 확인을 눌러 주세요" : "올리기"}
         </button>
       </div>
+      )}
     </div>
   );
 };
 
-const VideoUploadSheet = ({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: (videoId: string) => void }) => {
+const VideoUploadSheet = ({
+  open,
+  camera = false,
+  onClose,
+  onDone,
+}: {
+  open: boolean;
+  /** 「휴대폰으로 찍기」로 열었나 — 제목과 「다시 찍기」 */
+  camera?: boolean;
+  onClose: () => void;
+  onDone: (videoId: string) => void;
+}) => {
   if (!open || typeof document === "undefined") return null;
-  return createPortal(<Body onClose={onClose} onDone={onDone} />, document.body);
+  return createPortal(<Body camera={camera} onClose={onClose} onDone={onDone} />, document.body);
 };
 
 export default VideoUploadSheet;

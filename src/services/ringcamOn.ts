@@ -32,6 +32,28 @@ export const useRingRecOn = (enabled = true): boolean => {
   return enabled && data === true;
 };
 
+/**
+ * 링 카메라가 「지금」 찍고 있나 (2026-12-22 대표님 「조금더 심플하고 쉽게 영상촬영하고 확인할수있도록」)
+ *   서버 sparvid_ring_ready() — sparvid_live_start 가 막는 기준(녹화 중 · 5분 안 연락)과 같다. 꺼져 있으면 사람을 고르기 전에 휴대폰 촬영으로 안내한다.
+ *   함수가 없거나 못 물어보면 켜진 것으로 본다(시작을 누를 때 서버가 다시 본다).
+ */
+export const useRingReady = (enabled = true): boolean => {
+  const { user } = useAuth();
+  const { data } = useQuery({
+    queryKey: ["ringcam", "ready", user?.id ?? "anon"],
+    enabled: enabled && !!user,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    retry: false,
+    queryFn: async (): Promise<boolean> => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase.rpc as any)("sparvid_ring_ready", {});
+      return error ? true : data !== false;
+    },
+  });
+  return data !== false;
+};
+
 export const useRingCamOn = (enabled: boolean): boolean => {
   const { user } = useAuth();
   const { data } = useQuery({

@@ -13,13 +13,15 @@
  *   · 2026-12-03 저녁: [찍기·받기] — 창 위 칸 「지금 찍기」(시작 · 끝 · 라운드 없이) · 「끝나고 받기」(대표님 「예전처럼 수동으로도」).
  *     밤(대표님 「간편하게 … 직관적이고」): 작은 [찍기·받기] 대신 큰 단추 「● 지금 찍기」 · 「끝나고 받기」(줄 아래 · 목록 창 위) → 그 칸으로 바로.
  *     전체 관리자는 첫 칸이 「전체」 — 모든 지점 · 공개 안 된 영상까지(「관리자만」 · 대표님 「관리자인나는 모든 영상을 볼수있게」).
+ *   · 2026-12-22 대표님 「조금더 심플하고 쉽게 영상촬영하고 확인할수있도록」: 단추 하나 「● 영상 찍기」(링 카메라가 없거나 꺼졌으면 「휴대폰으로 찍기」 ·
+ *     ?selfrec=phone) · 「내 영상」이 첫 칸 · 찍은 것은 「만드는 중」으로 바로 보인다 · 보관 · 소리는 아래 「영상 설정」에 접음.
  *   · 2026-12-02 유튜브 자동 보관(대표님 「이거진행하자」): 링 카메라 지점의 「내 영상」 맨 위 YoutubeKeepRow(켜기 · 끄기).
  *   · 2026-12-02 미트 소리(대표님 「미트트레이닝도 소리 동의서 받고 소리 나오게」): 그 아래 MittSoundRow(소리 동의 켜기 · 끄기).
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import { ChevronRight, Film, Plus, Video, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Film, Loader2, Plus, Video, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { isManagerRole } from "@/lib/rankLabels";
@@ -39,6 +41,8 @@ import {
   type SelfStatus,
   type SharedVideo,
 } from "@/services/sparringVideoService";
+import { useRingReady } from "@/services/ringcamOn";
+import type { AfterItem } from "@/lib/sparvidAfter";
 import SelfRecordSheet, { type RecMode } from "./SelfRecordSheet";
 import YoutubeKeepRow from "./YoutubeKeepRow";
 import MittSoundRow from "./MittSoundRow";
@@ -162,29 +166,32 @@ const Row = ({
   </li>
 );
 
-/**
- * 큰 단추 두 개 「● 지금 찍기」 · 「끝나고 받기」 — 링 카메라가 있는 지점만
- * (12-02 [● 촬영] → 12-03 낮 끝나고 받기 → 저녁 「지금 찍기」 다시 → 밤 대표님 「간편하게 … 직관적이고」: 작은 [찍기·받기] 대신 바로 그 칸으로)
- */
-const RecButtons = ({ onOpen }: { onOpen: (mode: RecMode) => void }) => (
-  <div className="grid grid-cols-2 gap-2">
-    <button
-      type="button"
-      onClick={() => onOpen("live")}
-      className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-primary text-body font-bold text-primary-foreground active:scale-[0.99]"
-    >
-      <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-500 ring-2 ring-primary-foreground/70" aria-hidden />
-      지금 찍기
-    </button>
-    <button
-      type="button"
-      onClick={() => onOpen("after")}
-      className="flex h-12 items-center justify-center gap-2 rounded-2xl border border-primary/40 bg-card text-body font-bold text-foreground active:scale-[0.99]"
-    >
-      <Video className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-      끝나고 받기
-    </button>
-  </div>
+/** 큰 단추 하나 「● 영상 찍기」 — 링 카메라 지점은 링 카메라로(꺼져 있으면 휴대폰), 없는 지점은 휴대폰으로 (12-22 「조금더 심플하고 쉽게」) */
+const RecButton = ({ onOpen, phone }: { onOpen: () => void; phone: boolean }) => (
+  <button
+    type="button"
+    onClick={onOpen}
+    className="flex h-14 w-full items-center justify-center gap-2.5 rounded-2xl bg-primary text-heading text-primary-foreground active:scale-[0.99]"
+  >
+    <span className="h-3 w-3 shrink-0 rounded-full bg-red-500 ring-2 ring-primary-foreground/70" aria-hidden />
+    {phone ? "휴대폰으로 찍기" : "영상 찍기"}
+  </button>
+);
+
+/** 찍었는데 아직 안 온 영상 — 「내 영상」 맨 위에 「만드는 중」으로 (12-22 · 어디까지 됐는지 여기서 확인) */
+const MakingRow = ({ it }: { it: AfterItem }) => (
+  <li className="flex items-center gap-3 rounded-2xl border border-dashed border-primary/40 bg-primary/5 p-3">
+    <Loader2 className={cn("h-5 w-5 shrink-0 text-primary", it.status === "accepted" && "animate-spin")} aria-hidden />
+    <span className="min-w-0 flex-1">
+      <span className="block truncate text-body font-bold text-foreground">
+        {kindLabel(it.kind)}
+        {it.other_name ? ` · ${it.other_name}` : ""} · {whenLabel(it.start_at)}
+      </span>
+      <span className="block text-label text-muted-foreground">
+        {it.status === "pending" ? `${it.other_name ?? "상대"} 님이 확인하면 만들어요` : "영상을 만들고 있어요 · 다 되면 알림이 가요"}
+      </span>
+    </span>
+  </li>
 );
 
 /** 「153복싱짐 선릉역점」 → 「선릉역점」 */
@@ -205,7 +212,10 @@ const ListSheet = ({
   setTab,
   onPick,
   onUpload,
-  onSelfRec,
+  onRec,
+  recPhone,
+  ring,
+  making,
   myName,
   adminAll,
   onClose,
@@ -222,8 +232,14 @@ const ListSheet = ({
   setTab: (t: Tab) => void;
   onPick: (v: SheetVideo) => void;
   onUpload: () => void;
-  /** 있으면 「● 지금 찍기」 · 「끝나고 받기」 (링 카메라 지점) */
-  onSelfRec?: (mode: RecMode) => void;
+  /** 「● 영상 찍기」 */
+  onRec: () => void;
+  /** 휴대폰으로 찍기(링 카메라가 없거나 꺼짐) */
+  recPhone: boolean;
+  /** 링 카메라가 있는 지점 — 유튜브 보관 · 소리 설정 */
+  ring: boolean;
+  /** 찍었는데 아직 안 온 영상 */
+  making: AfterItem[];
   myName: string;
   onClose: () => void;
 }) => {
@@ -232,8 +248,8 @@ const ListSheet = ({
     provider === "storage" ? (poster ? (posters[poster] ?? null) : null) : thumbOf(provider, externalId);
   const waiting = requests.filter((r) => r.comment_count === 0).length;
   const tabs: [Tab, string][] = [
-    ["branch", `${adminAll ? "전체" : "우리 지점"} ${shared.length}`],
     ["mine", `내 영상 ${mine.length}`],
+    ["branch", `${adminAll ? "전체" : "우리 지점"} ${shared.length}`],
   ];
   if (coach) tabs.push(["coach", `코치 확인 ${reported.length + waiting}`]);
 
@@ -245,10 +261,7 @@ const ListSheet = ({
         <button
           type="button"
           onClick={onUpload}
-          className={cn(
-            "flex h-10 items-center gap-1 rounded-full px-3.5 text-label font-bold active:scale-95",
-            onSelfRec ? "bg-secondary text-foreground" : "bg-primary text-primary-foreground",
-          )}
+          className="flex h-10 items-center gap-1 rounded-full bg-secondary px-3.5 text-label font-bold text-foreground active:scale-95"
         >
           <Plus className="h-4 w-4" /> 올리기
         </button>
@@ -261,11 +274,9 @@ const ListSheet = ({
           <X className="h-5 w-5" />
         </button>
       </div>
-      {onSelfRec && (
-        <div className="mx-4 mb-3">
-          <RecButtons onOpen={onSelfRec} />
-        </div>
-      )}
+      <div className="mx-4 mb-3">
+        <RecButton onOpen={onRec} phone={recPhone} />
+      </div>
       <div
         className={cn("mx-4 mb-3 grid gap-1 rounded-full bg-secondary p-1", coach ? "grid-cols-3" : "grid-cols-2")}
         role="tablist"
@@ -318,15 +329,16 @@ const ListSheet = ({
           </>
         )}
 
-        {tab === "mine" && onSelfRec && <YoutubeKeepRow />}
-        {tab === "mine" && onSelfRec && <MittSoundRow className="mb-3" />}
+        {tab === "mine" && making.length > 0 && (
+          <ul className="mb-2 space-y-2">
+            {making.map((it) => (
+              <MakingRow key={it.id} it={it} />
+            ))}
+          </ul>
+        )}
         {tab === "mine" &&
           (mine.length === 0 ? (
-            <Empty>
-              {onSelfRec
-                ? "아직 내 영상이 없어요 · 위 「● 지금 찍기」로 찍으면 몇 분 뒤 여기로 와요"
-                : "아직 내 영상이 없어요 · 미트 · 스파링 영상을 올리고 코치님 피드백을 받아 보세요"}
-            </Empty>
+            making.length === 0 && <Empty>아직 내 영상이 없어요 · 위 단추로 찍으면 여기에 모여요</Empty>
           ) : (
             <ul className="space-y-2">
               {mine.map((v) => {
@@ -358,6 +370,16 @@ const ListSheet = ({
               })}
             </ul>
           ))}
+        {tab === "mine" && ring && (
+          <details className="group mt-4">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1 px-1 text-label font-bold text-muted-foreground">
+              영상 설정 · 보관 · 소리
+              <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden />
+            </summary>
+            <YoutubeKeepRow />
+            <MittSoundRow className="mb-3" />
+          </details>
+        )}
 
         {tab === "coach" && (
           <div className="space-y-5">
@@ -444,8 +466,8 @@ const SparringVideoEntry = () => {
   const posters = useMemo(() => postersQ.data ?? {}, [postersQ.data]);
 
   const [listOpen, setListOpen] = useState(false);
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const [tab, setTab] = useState<Tab>("branch");
+  const [uploadOpen, setUploadOpen] = useState<false | "pick" | "camera">(false);
+  const [tab, setTab] = useState<Tab>("mine");
   const [openVideo, setOpenVideo] = useState<SheetVideo | null>(null);
 
   // 🎥 셀프 촬영 상태 (2026-12-02) — 링 카메라가 없는 지점은 첫 한 번만 묻고 멈춘다.
@@ -470,6 +492,16 @@ const SparringVideoEntry = () => {
   const self = selfQ.data;
   const selfOn = SPARRING_CAMERA_ON && !!self?.available;
   const refetchSelf = selfQ.refetch;
+  const ringReady = useRingReady(selfOn);
+  const recPhone = !selfOn || !ringReady;
+  // 찍었는데 아직 안 온 영상(하루 안) — 동의가 없어 안 만드는 것 · 취소한 것은 뺀다
+  const making = useMemo(
+    () =>
+      (self?.after ?? []).filter(
+        (r) => !r.video_id && (r.status === "pending" ? r.mine : r.status === "accepted" && r.film_ok !== false && r.match_status !== "cancelled"),
+      ),
+    [self?.after],
+  );
   const myName = String(profile?.nickname || profile?.name || "").trim();
   const openSelf = useCallback((focus: string | null, mode: RecMode | null = null) => {
     setSelfFocus(focus);
@@ -481,6 +513,13 @@ const SparringVideoEntry = () => {
   // 홈 · 전체 메뉴 「영상 찍기」(12-03 밤) = ?selfrec=live(지금 찍기) · ?selfrec=after(끝나고 받기) → 그 칸으로
   useEffect(() => {
     if (!wantSelf || !user) return;
+    if (wantSelf === "phone") {
+      setUploadOpen("camera");
+      const next = new URLSearchParams(params);
+      next.delete("selfrec");
+      setParams(next, { replace: true });
+      return;
+    }
     const mode: RecMode | null = wantSelf === "live" || wantSelf === "after" ? wantSelf : null;
     openSelf(wantSelf === "1" || mode ? null : wantSelf, mode);
     void refetchSelf();
@@ -490,7 +529,7 @@ const SparringVideoEntry = () => {
   }, [wantSelf, user, openSelf, refetchSelf, params, setParams]);
 
   const firstTab = useCallback(
-    (): Tab => (coach && reported.length > 0 ? "coach" : shared.length > 0 ? "branch" : mine.length > 0 ? "mine" : "branch"),
+    (): Tab => (coach && reported.length > 0 ? "coach" : mine.length > 0 || shared.length === 0 ? "mine" : "branch"),
     [coach, reported.length, shared.length, mine.length],
   );
 
@@ -517,6 +556,8 @@ const SparringVideoEntry = () => {
     next.delete("sparvid");
     setParams(next, { replace: true });
   }, [want, ready, mine, shared, requests, reported, coach, firstTab, params, setParams]);
+
+  const rec = () => (recPhone ? setUploadOpen("camera") : openSelf(null, "live"));
 
   if (!user) return null;
 
@@ -557,12 +598,10 @@ const SparringVideoEntry = () => {
               <span className="block text-body font-bold text-foreground">훈련 영상</span>
               <span className="block truncate text-label text-muted-foreground">
                 {empty && todo === 0
-                  ? selfOn
-                    ? "링 카메라로 찍거나 운동 끝나고 받아서 코치님 피드백까지"
-                    : "미트 · 스파링 영상을 올리고 코치님 피드백을 받아요"
+                  ? "찍고 · 보고 · 코치님 피드백까지"
                   : [
-                      `${adminAll ? "전체" : "우리 지점"} ${shared.length}`,
                       `내 영상 ${mine.length}`,
+                      `${adminAll ? "전체" : "우리 지점"} ${shared.length}`,
                       fb > 0 ? `피드백 온 영상 ${fb}` : "",
                       todo > 0 ? `확인할 영상 ${todo}` : "",
                     ]
@@ -571,19 +610,11 @@ const SparringVideoEntry = () => {
               </span>
             </span>
           </button>
-          <button
-            type="button"
-            onClick={() => setUploadOpen(true)}
-            className={cn(
-              "flex h-10 shrink-0 items-center gap-1 rounded-full px-3.5 text-label font-bold active:scale-95",
-              // 링 카메라 지점은 아래 큰 단추가 먼저 — 올리기는 한 단계 낮게
-              selfOn ? "bg-secondary text-foreground" : "bg-primary text-primary-foreground",
-            )}
-          >
-            <Plus className="h-4 w-4" /> 올리기
-          </button>
+          <span className="flex shrink-0 items-center pr-2 text-label font-bold text-primary">
+            보기 <ChevronRight className="h-4 w-4" aria-hidden />
+          </span>
         </div>
-        {selfOn && <RecButtons onOpen={(m) => openSelf(null, m)} />}
+        <RecButton onOpen={rec} phone={recPhone} />
         {strip && (
           <button
             type="button"
@@ -608,8 +639,11 @@ const SparringVideoEntry = () => {
           tab={tab}
           setTab={setTab}
           onPick={setOpenVideo}
-          onUpload={() => setUploadOpen(true)}
-          onSelfRec={selfOn ? (m) => openSelf(null, m) : undefined}
+          onUpload={() => setUploadOpen("pick")}
+          onRec={rec}
+          recPhone={recPhone}
+          ring={selfOn}
+          making={making}
           myName={myName}
           adminAll={adminAll}
           onClose={() => setListOpen(false)}
@@ -625,6 +659,12 @@ const SparringVideoEntry = () => {
         myName={myName}
         defaultName={String(profile?.name ?? "")}
         onRefresh={refetchSelf}
+        ringReady={ringReady}
+        onPhone={() => {
+          setSelfOpen(false);
+          setSelfFocus(null);
+          setUploadOpen("camera");
+        }}
         onClose={() => {
           setSelfOpen(false);
           setSelfFocus(null);
@@ -640,7 +680,8 @@ const SparringVideoEntry = () => {
         }}
       />
       <VideoUploadSheet
-        open={uploadOpen}
+        open={!!uploadOpen}
+        camera={uploadOpen === "camera"}
         onClose={() => setUploadOpen(false)}
         onDone={() => {
           setUploadOpen(false);

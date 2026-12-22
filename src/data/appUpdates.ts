@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261222-simple-video",
+    date: "2026-12-22",
+    title: "훈련 영상 찍고 보기가 쉬워졌어요",
+    lines: [
+      "「영상 찍기」를 누르고 미트를 고르면 바로 찍어요",
+      "링 카메라가 쉬는 날에는 휴대폰으로 찍어요",
+      "찍은 영상은 「내 영상」에 모여요",
+    ],
+    link: { to: "/missions?sparvid=mine", label: "내 영상 보기" },
+  },
+  {
     id: "20261222-manager-branch",
     date: "2026-12-22",
     title: "회원관리가 지점별로 바로 열려요",
