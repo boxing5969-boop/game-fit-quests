@@ -87,8 +87,11 @@ type AppProfile = {
   membership_end: string | null;
   payment_total: number | null;
   phone_number: string;
+  name: string | null;
+  nickname: string | null;
+  branch_name: string | null;
 };
-const PROFILE_COLS = "user_id, is_staff, gender, birth_date, membership_end, payment_total, phone_number";
+const PROFILE_COLS = "user_id, is_staff, gender, birth_date, membership_end, payment_total, phone_number, name, nickname, branch_name";
 const PHONE_CHUNK = 100;
 
 // CRM 값 중 앱 값과 다른 수강권 · 결제 칸만 남긴다(날짜는 'YYYY-MM-DD' 글자, 금액은 숫자로 비교).
@@ -153,7 +156,7 @@ Deno.serve(async (req) => {
       for (const p of (found || []) as AppProfile[]) byPhone.set(String(p.phone_number), p);
     }
 
-    let created = 0, updated = 0, linked = 0, dupSkipped = 0, genderFilled = 0, birthFilled = 0;
+    let created = 0, updated = 0, linked = 0, dupSkipped = 0, genderFilled = 0, birthFilled = 0, nameFixed = 0;
     let written = 0, unchanged = 0;
     const failed: Array<{ member_id?: string; name: string; phone: string; reason: string }> = [];
 
@@ -191,6 +194,14 @@ Deno.serve(async (req) => {
         // 생년월일 — 앱 값이 비어 있을 때만(회원이 직접 넣은 값은 덮지 않는다).
         const fillBirth = birth !== null && isBlank(dup.birth_date);
         if (fillBirth) patch.birth_date = birth;
+        // 2026-12-23 대표님 「시작」 — 관리자 화면에서 아이디 · 별명 대신 브로제이 실명이 보이게.
+        //   같은 지점 · 같은 번호의 브로제이 이름(153OS 뷰 broj_name)이 앱 이름과 다르면 앱 이름(profiles.name)을 바꾼다.
+        //   회원이 고른 별명(nickname)은 그대로 두고, 별명이 비어 있으면 예전 앱 이름을 별명으로 남긴다.
+        const brojName = String(m.broj_name ?? "").trim();
+        if (brojName && (dup.branch_name ?? "") === branch && normName(dup.name) !== normName(brojName)) {
+          patch.name = brojName;
+          if (isBlank(dup.nickname) && !isBlank(dup.name)) patch.nickname = dup.name;
+        }
         if (Object.keys(patch).length > 0) {
           const { error: pErr } = await app.from("profiles").update(patch).eq("user_id", dup.user_id);
           if (!pErr) {
@@ -199,6 +210,7 @@ Deno.serve(async (req) => {
             Object.assign(dup, patch);
           }
           if (!pErr && fillGender) genderFilled++;
+          if (!pErr && patch.name !== undefined) nameFixed++;
           if (!pErr && fillBirth) birthFilled++;
         } else {
           unchanged++;
@@ -267,7 +279,7 @@ Deno.serve(async (req) => {
     // dup_skipped 는 정상 상황이므로 실패가 아니다. next_offset 은 호출자가 커서를 넘길 때 쓴다.
     return json({
       ok: true, scanned: members.length, created, updated, linked,
-      dup_skipped: dupSkipped, gender_filled: genderFilled, birth_filled: birthFilled, written, unchanged, offset, limit,
+      dup_skipped: dupSkipped, gender_filled: genderFilled, birth_filled: birthFilled, name_fixed: nameFixed, written, unchanged, offset, limit,
       next_offset: members.length < limit ? null : offset + members.length,
       failed,
     });

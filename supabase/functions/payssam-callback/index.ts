@@ -48,6 +48,7 @@
 //   ③ 수험생 할인 두 번 — 행사 상품 주문이 paid 가 될 때 같은 회원 · 같은 행사의 다른 paid 주문이 있으면 raw._promo_dup 표시 + 경고 로그
 //      (돈은 이미 결제됐으니 막지 않고 관장님이 환불 · 정리).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { cancelAppSale, recordAppSale } from "../_shared/appSale.ts";
 
 type OrderItem = { kind: string; product_name: string; months: number; amount: number; duration_days: number };
 
@@ -360,6 +361,16 @@ Deno.serve(async (req) => {
         } catch (e) {
           console.error("153OS sync-paid error:", e);
         }
+
+        // 153OS 매출(sales_entries · source='app')에 바로 — 2026-12-23. 못 넣으면 payssam-sync-cancels 가 다시.
+        {
+          const mark = await recordAppSale(admin, { ...order, paid_at: order.paid_at || new Date().toISOString() }, items);
+          if (mark !== "ok" && mark !== "already") console.error("[payssam-callback] 153OS 매출 넣기:", `order_id=${order.id}`, mark);
+          const { data: cur } = await admin.from("payment_orders").select("raw").eq("id", order.id).maybeSingle();
+          await admin.from("payment_orders")
+            .update({ raw: { ...((cur?.raw ?? safeRaw) as Record<string, unknown>), _os_sale: mark, _os_sale_at: new Date().toISOString() } })
+            .eq("id", order.id);
+        }
       }
     } else if (apprState === "C") {
       // ── 취소 ─────────────────────────────────────────────────────────────
@@ -441,6 +452,10 @@ Deno.serve(async (req) => {
         } catch (e) {
           console.error("[payssam-callback] ⚠️ CRM 취소 반영 오류 — 수동 해지 필요:", `order_id=${order.id}`, e);
         }
+
+        // 153OS 매출 — 아직 브로제이로 바뀌지 않은 앱 줄을 지운다(브로제이 줄은 데스크 환불 기록이 맡는다)
+        const cmark = await cancelAppSale(String(order.id));
+        if (cmark !== "ok") console.error("[payssam-callback] 153OS 앱 매출 지우기 실패:", `order_id=${order.id}`, cmark);
       }
     }
 
