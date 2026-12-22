@@ -175,8 +175,10 @@ describe("도구 결과 정리", () => {
     expect(n.attendance.range_text).toBe("11/21~11/27");
     expect(n.renew.last_month.label).toBe("10월");
     expect(n.renew.last_month.rate_text).toBe("32.6%");
-    expect(n.renew.last_month.complete).toBe(false);
-    expect(n.renew.last_month.settles_on).toBe("12/1");
+    expect(n.renew.last_month.rate_30d_settled).toBe(false);
+    expect(n.renew.last_month).not.toHaveProperty("complete"); // 재등록률은 확정이 없다 — 30일 안만 확정(12/22)
+    expect(n.renew.this_month).toMatchObject({ ending_members: 34, not_yet_ended: 7, ended_waiting_30d: 22 });
+    expect(n.renew.last_month.rate_30d_settles_on).toBe("12/1");
     expect(n.renew.last_month_vs_before_text).toBe("9월(38%)보다 5.4%p 낮음");
     expect(n.renew.new_members_6mo.vs_target_text).toBe("목표(70%)보다 46.9%p 낮음");
     expect(n.sales.to_date_text).toBe("2,156만 원");
