@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   selfCancel: vi.fn(),
 }));
 
+// 영상 촬영 동의 「동의하고 찍기」(12-22)
+const film = vi.hoisted(() => ({ my: null as unknown, set: vi.fn(async () => ({ ok: true, on: true, removed: 0 })) }));
 vi.mock("@/services/sparringVideoService", () => ({
   SPARVID_KEY: ["153sparvid"],
   useAfterBlocks: () => ({ data: mocks.blocks, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
@@ -44,6 +46,8 @@ vi.mock("@/services/sparringVideoService", () => ({
   selfCancel: (...a: unknown[]) => mocks.selfCancel(...a),
   selfEnd: vi.fn(),
   setAfterAuto: (...a: unknown[]) => mocks.setAfterAuto(...a),
+  useFilmMy: () => ({ data: film.my, isLoading: false }),
+  setFilmConsent: (...a: unknown[]) => film.set(...a),
 }));
 vi.mock("./RingPowerButton", () => ({ default: () => null }));
 vi.mock("./MittSoundRow", () => ({ default: () => <div>영상 소리 줄</div> }));
@@ -295,6 +299,54 @@ describe("SelfRecordSheet — 지금 찍기 · 끝나고 받기", () => {
     expect(mocks.liveStart).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /김지온/ }));
     await waitFor(() => expect(mocks.liveStart).toHaveBeenCalledWith("sparring", { partner: "p2" }));
+  });
+
+  it("동의 전인 어른 회원 — 막지 않고 「미트 찍기」 → 「동의하고 찍기」 한 번이면 바로 찍는다 (12-22)", async () => {
+    film.my = { on: false, block: "동의서 없음", quick: true, need_adult: false };
+    film.set.mockClear();
+    mocks.liveStart.mockResolvedValueOnce({ ok: false, need_consent: true, reason: "동의서 없음" });
+    renderSheet({ ...base, my_block: "동의서 없음" });
+    fireEvent.click(screen.getByRole("button", { name: /미트 찍기/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "동의하고 찍기" }));
+    await waitFor(() => expect(film.set).toHaveBeenCalledWith(true, false));
+    await waitFor(() => expect(mocks.liveStart).toHaveBeenCalledTimes(2));
+    film.my = null;
+  });
+
+  it("생년월일이 없으면 만 18세 이상인지 눌러야 동의할 수 있다", async () => {
+    film.my = { on: false, block: "동의서 없음", quick: true, need_adult: true };
+    mocks.liveStart.mockResolvedValueOnce({ ok: false, need_consent: true, reason: "동의서 없음" });
+    renderSheet({ ...base, my_block: "동의서 없음" });
+    fireEvent.click(screen.getByRole("button", { name: /미트 찍기/ }));
+    const go = await screen.findByRole("button", { name: "동의하고 찍기" });
+    expect(go).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("만 18세 이상이에요"));
+    expect(go).toBeEnabled();
+    film.my = null;
+  });
+
+  it("18세 미만은 보호자와 함께 쓰는 동의서로", () => {
+    film.my = { on: false, block: "보호자 동의 없음", quick: false, need_adult: false };
+    renderSheet({ ...base, my_block: "보호자 동의 없음" });
+    expect(screen.getByText(/보호자와 함께 동의서를 쓰면/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /미트 찍기/ })).toBeNull();
+    film.my = null;
+  });
+
+  it("스파링 상대 — 카드 단추 하나로 동의와 확인을 같이 한다", async () => {
+    film.my = { on: false, block: "동의서 없음", quick: true, need_adult: false };
+    film.set.mockClear();
+    mocks.selfRespond.mockResolvedValueOnce({ ok: true, status: "done" });
+    const t = Date.now();
+    renderSheet({
+      ...base,
+      my_block: "동의서 없음",
+      incoming: [{ id: "r9", from_name: "김복싱", kind: "sparring", mode: "after", origin: "live", start_at: new Date(t - 600_000).toISOString(), end_at: new Date(t - 60_000).toISOString(), rounds: 1, round_sec: 540, rest_sec: 0, created_at: new Date(t).toISOString(), expires_at: new Date(t + 86_400_000).toISOString() }],
+    } as never);
+    fireEvent.click(screen.getByRole("button", { name: "동의하고 같이 받기" }));
+    await waitFor(() => expect(film.set).toHaveBeenCalledWith(true, false));
+    await waitFor(() => expect(mocks.selfRespond).toHaveBeenCalledWith("r9", true));
+    film.my = null;
   });
 
   it("링 카메라가 꺼져 있으면 사람을 고르기 전에 「휴대폰으로 찍기」", () => {

@@ -45,6 +45,18 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     link: { to: "/settings?focus=ad-consent", label: "광고 수신 설정 열기" },
   },
   {
+    id: "20261222-film-consent",
+    date: "2026-12-22",
+    title: "처음 한 번만 동의하면 바로 찍어요",
+    lines: [
+      "긴 동의서 없이 「동의하고 찍기」를 한 번 누르면 돼요",
+      "링 카메라는 이제 소리 없이 영상만 녹화해요",
+      "만 18세 미만은 보호자와 함께 동의서를 써요",
+    ],
+    link: { to: "/missions?selfrec=live", label: "영상 찍기 열기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261222-ring-power",
     date: "2026-12-22",
     title: "링 카메라를 앱에서 켜요",

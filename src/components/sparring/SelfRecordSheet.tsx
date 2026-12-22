@@ -30,6 +30,7 @@ import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { clockText } from "@/lib/boxingTimer";
 import { cn } from "@/lib/utils";
 import SparringConsentModal from "@/components/SparringConsentModal";
+import FilmConsentSheet, { AdultCheck, FilmPoints } from "./FilmConsentSheet";
 import MittSoundRow from "./MittSoundRow";
 import RingPowerButton from "./RingPowerButton";
 import {
@@ -75,8 +76,10 @@ import {
   selfEnd,
   selfRespond,
   setAfterAuto,
+  setFilmConsent,
   useAfterBlocks,
   useAfterPartners,
+  useFilmMy,
   useSelfPartners,
   type AfterCoach,
   type SelfCoach,
@@ -336,14 +339,18 @@ const AfterIncomingCard = ({
   r,
   autoOn,
   busy,
+  consent,
   onAnswer,
 }: {
   r: SelfIncoming;
   autoOn: boolean;
   busy: boolean;
-  onAnswer: (accept: boolean, auto: boolean) => void;
+  /** 아직 촬영 동의 전 — 이 카드의 단추 하나로 동의와 확인을 같이 한다(12-22) */
+  consent: { needAdult: boolean } | null;
+  onAnswer: (accept: boolean, auto: boolean, agree?: { adult: boolean }) => void;
 }) => {
   const [auto, setAuto] = useState(false);
+  const [adult, setAdult] = useState(false);
   const sec = r.start_at && r.end_at ? (Date.parse(r.end_at) - Date.parse(r.start_at)) / 1000 : 0;
   return (
     <Card tone="primary">
@@ -358,8 +365,14 @@ const AfterIncomingCard = ({
         </p>
       )}
       <p className="mt-2 text-label leading-relaxed text-foreground">
-        확인하면 두 분 「내 영상」에 들어와요. 나와 같이 나온 사람 · 우리 지점 코치님만 봐요.
+        확인하면 두 분 「내 영상」에 들어와요.{consent ? "" : " 나와 같이 나온 사람 · 우리 지점 코치님만 봐요."}
       </p>
+      {consent && (
+        <div className="mt-2">
+          <FilmPoints />
+          {consent.needAdult && <AdultCheck checked={adult} onChange={setAdult} />}
+        </div>
+      )}
       {!autoOn && (
         <label className="mt-3 flex items-center gap-2 text-label text-foreground">
           <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} className="h-5 w-5 accent-primary" />
@@ -377,11 +390,11 @@ const AfterIncomingCard = ({
         </button>
         <button
           type="button"
-          disabled={busy}
-          onClick={() => onAnswer(true, auto)}
+          disabled={busy || (!!consent?.needAdult && !adult)}
+          onClick={() => onAnswer(true, auto, consent ? { adult } : undefined)}
           className="col-span-3 h-12 rounded-2xl bg-primary text-body font-bold text-primary-foreground active:scale-[0.99] disabled:opacity-40"
         >
-          {busy ? "확인하는 중…" : "확인 · 같이 받기"}
+          {busy ? "확인하는 중…" : consent ? "동의하고 같이 받기" : "확인 · 같이 받기"}
         </button>
       </div>
     </Card>
@@ -676,6 +689,7 @@ const Body = ({
   const [done, setDone] = useState<Done | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [askOff, setAskOff] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
 
   // 내가 끝낸 촬영은 늦게 온 상태(아직 live)로 다시 살아나지 않게
@@ -689,7 +703,11 @@ const Body = ({
   // 코치님 · 전체 관리자 — 출석 없이 찍고, 미트는 「누구 미트?」
   const staff = !!s?.staff;
   const canLive = checkedIn || staff;
-  const block = s?.my_block ?? null;
+  // 영상 촬영 동의(12-22) — 만 18세 이상은 막지 않고, 찍기를 누를 때 「동의하고 찍기」 한 번. 18세 미만 · 옛 서버는 동의서 카드 그대로
+  const filmQ = useFilmMy(!!s?.available);
+  const film = filmQ.data ?? null;
+  const quickConsent = consentFixable(s?.my_block) && !!film?.quick;
+  const block = quickConsent ? null : (s?.my_block ?? null);
   const autoOn = !!s?.auto_accept;
   const afterList = s?.after ?? [];
   const picking = !!s?.available && !live && !block && !done && !ended;
@@ -815,6 +833,20 @@ const Body = ({
     await onRefresh();
   };
   const askConsent = (retry: (() => void) | null) => setConsent({ retry });
+  const filmOff = async () => {
+    setBusy("film-off");
+    try {
+      const r = await setFilmConsent(false);
+      toast.success(r.removed > 0 ? `촬영 동의를 거뒀어요 · 영상 ${r.removed}개를 지웠어요` : "촬영 동의를 거뒀어요");
+      setAskOff(false);
+      void qc.invalidateQueries({ queryKey: SPARVID_KEY });
+    } catch (e) {
+      toast.error(errText(e));
+    } finally {
+      setBusy(null);
+      await refreshAll();
+    }
+  };
 
   // 끝나고 받기 — 미트(나 · 코치님은 고른 회원) · 스파링(같이 한 사람 확인)
   const submit = async () => {
@@ -871,10 +903,11 @@ const Body = ({
     }
   };
 
-  const answerAfter = async (r: SelfIncoming, accept: boolean, auto: boolean) => {
+  const answerAfter = async (r: SelfIncoming, accept: boolean, auto: boolean, agree?: { adult: boolean }) => {
     if (busy) return;
     setBusy(r.id);
     try {
+      if (accept && agree) await setFilmConsent(true, agree.adult);
       if (accept && auto) await setAfterAuto(true);
       const res = await selfRespond(r.id, accept);
       if (!res.ok && "need_consent" in res) askConsent(() => void answerAfter(r, true, false));
@@ -1188,7 +1221,7 @@ const Body = ({
           <>
             {incoming.map((r) =>
               (r.mode ?? "live") === "after" ? (
-                <AfterIncomingCard key={r.id} r={r} autoOn={autoOn} busy={busy === r.id} onAnswer={(a, au) => void answerAfter(r, a, au)} />
+                <AfterIncomingCard key={r.id} r={r} autoOn={autoOn} busy={busy === r.id} consent={quickConsent ? { needAdult: !!film?.need_adult } : null} onAnswer={(a, au, ag) => void answerAfter(r, a, au, ag)} />
               ) : (
                 <IncomingCard key={r.id} r={r} now={now} checkedIn={checkedIn} busy={busy === r.id} onAnswer={(a) => void answerLive(r, a)} />
               ),
@@ -1299,7 +1332,7 @@ const Body = ({
                 </p>
                 <p className="mt-1 text-label leading-relaxed text-muted-foreground">
                   {consentFixable(block)
-                    ? `지금: ${block} · 스파링 동의서에서 「영상 촬영」에 동의하면 바로 찍고 받을 수 있어요`
+                    ? `지금: ${block} · 만 18세 미만은 보호자와 함께 동의서를 쓰면 찍을 수 있어요`
                     : "스파링 · 미트는 그대로 하고 영상만 만들지 않아요"}
                 </p>
                 {consentFixable(block) && (
@@ -1603,6 +1636,32 @@ const Body = ({
                         </div>
                         <Switch checked={autoOn} disabled={busy === "auto"} onCheckedChange={(v) => void toggleAuto(v)} aria-label="같이 찍힌 영상 자동으로 받기" />
                       </div>
+                      {film?.on && (
+                        <div className="flex items-center gap-3">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-body font-bold text-foreground">영상 촬영 동의</p>
+                            <p className="text-label leading-relaxed text-muted-foreground">
+                              {askOff ? "거두면 링 카메라로 찍은 내 영상도 지워요 · 같이 나온 분에게서도 사라져요" : "동의했어요"}
+                            </p>
+                          </div>
+                          {askOff && (
+                            <button type="button" onClick={() => setAskOff(false)} className="h-9 shrink-0 rounded-full bg-secondary px-3.5 text-label font-bold text-foreground">
+                              아니요
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy === "film-off"}
+                            onClick={() => (askOff ? void filmOff() : setAskOff(true))}
+                            className={cn(
+                              "h-9 shrink-0 rounded-full px-3.5 text-label font-bold disabled:opacity-40",
+                              askOff ? "bg-destructive text-destructive-foreground" : "bg-secondary text-foreground",
+                            )}
+                          >
+                            {askOff ? "거두고 지우기" : "거두기"}
+                          </button>
+                        </div>
+                      )}
                       <p className="text-micro leading-relaxed text-muted-foreground">
                         영상은 나와 같이 나온 사람 · 우리 지점 코치님만 봐요 · 끝나고 받은 영상은 처음엔 나만 보여요 · 30일 뒤 저절로 지워져요 ·
                         {ringAudio ? " 소리는 같이 나온 사람이 모두 「영상 소리」를 켰을 때만" : " 지금은 소리 없이 와요"}
@@ -1636,7 +1695,21 @@ const Body = ({
         </div>
       )}
 
-      {consent && (
+      {consent && film?.quick && (
+        <FilmConsentSheet
+          needAdult={!!film.need_adult}
+          actionLabel={liveMode ? "동의하고 찍기" : "동의하고 받기"}
+          onClose={() => setConsent(null)}
+          onAgreed={() => {
+            const retry = consent.retry;
+            setConsent(null);
+            void qc.invalidateQueries({ queryKey: [...SPARVID_KEY, "film-me"] });
+            void onRefresh();
+            retry?.();
+          }}
+        />
+      )}
+      {consent && !film?.quick && (
         <SparringConsentModal
           participantDefaultName={defaultName}
           onClose={() => setConsent(null)}

@@ -275,6 +275,14 @@ export function myVideoTitle(
   return me ? `${me} · ${kindLabel(v.kind)}` : `${kindLabel(v.kind)} 영상`;
 }
 
+/** 촬영 동의 짧은 글(판 fc1 · 2026-12-22 「동의하고 찍기」) — 무엇을 · 누가 · 언제까지 · 거절과 거두기. 바꾸면 서버 terms 판도 올린다 */
+export const FILM_POINTS: readonly string[] = [
+  "링 카메라로 찍은 내 미트 · 스파링 영상을 「내 영상」에 넣어요 · 소리는 없어요",
+  "나와 같이 나온 사람 · 우리 지점 코치님만 봐요",
+  "영상은 30일 뒤, 원본은 7일 안에 저절로 지워요",
+  "동의 안 해도 운동은 그대로 해요 · 찍기 화면 「설정」에서 언제든 거둬요",
+];
+
 /** 동의서로 풀 수 있는 막힘인가 (만 14세 미만은 찍지 않는다) */
 export function consentFixable(block: string | null | undefined): boolean {
   return !!block && block !== "14세 미만";

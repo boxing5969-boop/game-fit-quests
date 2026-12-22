@@ -6,7 +6,7 @@
  *   주소만 듣는다(훈련 영상 · 타이머 칸과 같은 방식). 볼 수 있는 사람은 서버가 정한다(ringcam_can_view — 처음엔 대표님).
  *   [경기 영상 보기] = 노트북이 경기마다 잘라 올린 영상 → 「스파링 기록 › 오늘 경기」(`?timer=spar` — 12-02 대표님 승인 ③ ·
  *   전에는 「훈련 영상」 `?sparvid=1` 이었는데 그 창은 내 영상 · 우리 지점 공개 영상이라 오늘 경기 영상이 바로 안 보였다).
- *   12-02 미트 소리(대표님 「소리 일단 켜지게 해줘」): 링 카메라는 소리도 녹음 · 코치님 소리 동의 줄(MittSoundRow coach).
+ *   12-02 미트 소리(대표님 「소리 일단 켜지게 해줘」): 코치님 소리 동의 줄(MittSoundRow coach) · 12-22 소리 녹음을 끔(대표님 「그렇게하자」).
  */
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -46,11 +46,9 @@ const RingCameraWindow = ({ onClose, onMatches }: { onClose: () => void; onMatch
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
         </button>
-        {/* 2026-12-02 대표님 「소리 일단 켜지게 해줘 cctv도 소리까지 모두 녹음되고있으니까 괜찮아」 — 링 카메라 소리 녹음을 켬 */}
         <MittSoundRow who="coach" />
         <p className="px-1 text-micro leading-relaxed text-muted-foreground">
-          링 카메라는 소리도 녹음해요(원본은 노트북에서 7일 안에 지워요). 회원 영상에 소리가 들어가는 건 미트 영상뿐이에요 · 회원님과 잡아 주는
-          코치님이 모두 소리 동의를 켰을 때만요. 스파링 영상 · 10초 영상은 소리 없이 와요.
+          링 카메라는 소리 없이 영상만 녹화해요 · 원본은 노트북에서 7일 안에 지워요.
         </p>
       </div>
     </div>,

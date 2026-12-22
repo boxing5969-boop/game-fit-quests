@@ -12,7 +12,7 @@
 | 카메라 | USB 유선 광각 웹캠 · 1080p 30fps(MJPEG) · 링 옆 가슴 높이 · 링 전체가 들어오게 |
 | 노트북 | 윈도우 10/11 · 남은 디스크 100GB 이상(하루 5시간 ≈ 10GB, 원본 7일 보관) · 전원 꽂아 두기 · 절전 끄기 |
 | 프로그램 | Python 3.9 이상 `winget install Python.Python.3.12` · FFmpeg `winget install Gyan.FFmpeg` (설치 뒤 새 창) |
-| 소리 | **녹음합니다**(2026-12-02 밤 대표님 「소리 일단 켜지게 해줘」 · config `audio: true` · `audio_device` = OBSBOT 마이크 · 같은 dshow 입력 · AAC 96k 모노). 회원 영상에 소리를 넣는 건 서버가 경기마다 정한 `audio=true`(소리 동의한 회원의 미트 · 잡아 주는 코치님도 동의)만 · 스파링 영상 · 10초 영상 · 사진은 늘 소리 없음. 끄기 = `audio: false` 뒤 녹화 다시 켜기 · 마이크 시험 = 도우미 probe `audio_test.py list | rec 5 "<마이크>" | seg` |
+| 소리 | **녹음하지 않습니다**(2026-12-22 `audio: false` · 법 때문에 끔). 전에는 녹음(2026-12-02 밤 대표님 「소리 일단 켜지게 해줘」 · config `audio: true` · `audio_device` = OBSBOT 마이크 · 같은 dshow 입력 · AAC 96k 모노). 회원 영상에 소리를 넣는 건 서버가 경기마다 정한 `audio=true`(소리 동의한 회원의 미트 · 잡아 주는 코치님도 동의)만 · 스파링 영상 · 10초 영상 · 사진은 늘 소리 없음. 끄기 = `audio: false` 뒤 녹화 다시 켜기 · 마이크 시험 = 도우미 probe `audio_test.py list | rec 5 "<마이크>" | seg` |
 
 ## 처음 한 번
 

@@ -747,6 +747,25 @@ export const setAudioConsent = (ok: boolean) =>
     ok ? "소리 동의를 켜지 못했어요" : "소리 동의를 끄지 못했어요",
   );
 
+/** 내 촬영 동의(2026-12-22) — quick = 「동의하고 찍기」 한 번으로 되는 회원(만 18세 이상) · need_adult = 생년월일이 없어 나이를 물어야 함 */
+export type FilmMy = { on: boolean; block: string | null; quick: boolean; need_adult: boolean };
+
+export const useFilmMy = (enabled: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "film-me"],
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: () => call<FilmMy>("sparvid_film_my", undefined, "촬영 동의를 읽지 못했어요"),
+  });
+
+export const setFilmConsent = (ok: boolean, adult = false) =>
+  call<{ ok: boolean; on: boolean; removed: number }>(
+    "sparvid_film_set",
+    { _ok: ok, _adult: adult },
+    ok ? "동의하지 못했어요 · 다시 눌러 주세요" : "동의를 거두지 못했어요 · 다시 눌러 주세요",
+  );
+
 export const selfRespond = (requestId: string, accept: boolean) =>
   call<SelfRespondResult>("sparvid_self_respond", { _request: requestId, _accept: accept }, "답하지 못했어요");
 
