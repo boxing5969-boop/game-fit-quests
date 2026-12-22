@@ -10,7 +10,7 @@
 //     답이 없고 아직 알리지 않은 것을 대표님께 알림 하나로 묶어 보낸다(8~22시 · 1건이면 그 글 앞부분, 여러 건이면 건수).
 //     자동 답변은 하지 않는다. 처리 기록 survey_auto_watch kind 'voice'.
 //   · 2026-12-22: 153OS 운동 후 설문(qr_type 'after_workout' · 이름 없이 받는 설문)은 읽지 않는다 — 코치 고르기 문항 때문에
-//     응답마다 '의견'으로 잡혀 대표님께 알림이 한 통씩 갔다(12/22 08:05). 0~6점은 153OS 가 대표님 휴대폰으로 문자를 보내고,
+//     응답마다 '의견'으로 잡혀 대표님께 알림이 한 통씩 갔다(12/22 08:05). 0~6점은 153OS 가 os-owner-alert 로 대표님께 앱 알림을 보내고,
 //     모든 응답은 받은 설문함 「운동 후 설문」에서 본다(member-voice-inbox workouts). 하루 수십 건이 14일 200건 창도 채우지 않게.
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";

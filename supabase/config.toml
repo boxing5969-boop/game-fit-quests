@@ -70,6 +70,11 @@ verify_jwt = false
 [functions.os-consent]
 verify_jwt = false
 
+# 153OS 워커 → 대표님(본사) 앱 알림 — 운동 후 설문 낮은 점수(문자 대신 · 2026-12-22 · 문서 34). X-Partner-Key 로 함수 안에서 확인
+#   선언이 없으면 다시 배포할 때 JWT 검사가 켜져 워커 호출이 401 → 낮은 점수 알림이 오지 않는다
+[functions.os-owner-alert]
+verify_jwt = false
+
 # 153운영본부 「매출」 탭 — 돈을 보는 분 토큰(ops_sales_scope) 또는 점검 x-auto-key (2026-11-03)
 [functions.ops-sales]
 verify_jwt = true
