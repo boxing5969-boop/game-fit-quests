@@ -2,29 +2,24 @@
  * 🔴 링 카메라 녹화 켜기 (2026-12-22 대표님 「링카메라 켜줘 … 앱에서도 킬수있게 해주고」 · 문서 64)
  *
  *   서버에 record_on 요청 → 노트북 도우미(1.9)가 가져가 녹화를 켜고 결과를 적는다(보통 10~60초).
- *   링 카메라 창과 「영상 찍기」의 「꺼져 있어요」 카드에 같이 쓴다. 볼 수 있는 카메라가 없는 사람(회원 · 코치님)이나
- *   이미 녹화 중이면 아무것도 안 그린다 — 누가 켤 수 있는지는 서버가 정한다(ringcam_can_view).
+ *   링 카메라 창과 「영상 찍기」의 「꺼져 있어요」 카드에 같이 쓴다. 켤 수 없는 사람(회원)이나 이미 녹화 중이면
+ *   아무것도 안 그린다 — 누가 켤 수 있는지는 서버가 정한다(ringcam_can_power: 그 지점 코치님 · 지점장님 · 전체관리자.
+ *   카메라 화면 보기는 따로 ringcam_can_view = 전체관리자만). 상태는 사진 · 영상이 없는 ringcam_power_view 로만 받는다.
  */
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { agentOnline, agentWorking, ringWaitResult, type RingWait } from "@/lib/ringCamera";
-import { SPARVID_KEY, requestRingRecord, useRingCameras, watchRingCameras } from "@/services/sparringVideoService";
+import { SPARVID_KEY, requestRingRecord, useRingPower } from "@/services/sparringVideoService";
 
 const RingPowerButton = ({ branch }: { branch?: string }) => {
   const qc = useQueryClient();
   const [wait, setWait] = useState<RingWait | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  const q = useRingCameras(true, !!wait);
+  const q = useRingPower(!!wait);
   const cams = q.data?.cameras ?? [];
   const cam = branch ? cams.find((c) => c.branch === branch) : (cams.find((c) => c.branch === wait?.branch) ?? cams.find((c) => !c.recording));
-  const has = !!cam;
-
-  // 노트북이 요청을 빨리 가져가게(평소 30초 → 4초) 「보는 중」을 알린다
-  useEffect(() => {
-    if (has) void watchRingCameras();
-  }, [has]);
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), wait ? 1_000 : 10_000);

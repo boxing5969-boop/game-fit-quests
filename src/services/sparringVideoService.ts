@@ -512,6 +512,16 @@ export const requestRingClip = (branch: string) =>
     "10초 영상을 요청하지 못했어요",
   );
 
+/** 「링 카메라 켜기」 단추가 보는 상태 — 켤 수 있는 지점만 · 사진과 영상은 없음(코치님도 받는다). 못 받으면 단추를 안 그린다. */
+export const useRingPower = (waiting: boolean) =>
+  useQuery({
+    queryKey: [...SPARVID_KEY, "ringcam", "power"],
+    staleTime: 5_000,
+    refetchInterval: waiting ? 2_000 : 20_000,
+    retry: false,
+    queryFn: () => call<{ cameras: RingCamera[]; now: string }>("ringcam_power_view", {}, "링 카메라를 불러오지 못했어요"),
+  });
+
 /** 녹화 켜기(2026-12-22) — 도우미 1.9 가 가져가 켠다 */
 export const requestRingRecord = (branch: string) =>
   call<{ id: number; kind: RingRequestKind; status: RingRequestStatus; requested_at: string; reused: boolean }>(

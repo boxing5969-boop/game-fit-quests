@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 //    → 링 영상 창을 그 칸으로 바로 연다 (docs/features/64-스파링-영상.md)
 
 const state = vi.hoisted(() => ({
-  ready: true,
+  ready: true, power: false,
   self: { available: true, checked_in: true } as Record<string, unknown> | null,
   mine: [] as Record<string, unknown>[],
 }));
@@ -26,7 +26,7 @@ vi.mock("@/services/sparringVideoService", () => {
     useSelfStatus: () => ({ data: state.self, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
   };
 });
-vi.mock("@/services/ringcamOn", () => ({ useRingReady: () => state.ready }));
+vi.mock("@/services/ringcamOn", () => ({ useRingReady: () => state.ready, useRingCanPower: (off: boolean) => off && state.power }));
 vi.mock("./SelfRecordSheet", () => ({
   default: ({ open, initialMode }: { open: boolean; initialMode: string | null }) =>
     open ? <div data-testid="rec-sheet">{initialMode ?? "none"}</div> : null,
@@ -71,6 +71,16 @@ describe("SparringVideoEntry — 단추 하나", () => {
     renderEntry();
     fireEvent.click(screen.getByRole("button", { name: "휴대폰으로 찍기" }));
     expect(screen.getByTestId("upload")).toHaveTextContent("camera");
+  });
+
+  it("꺼져 있어도 켤 수 있는 코치님은 찍기 창(「링 카메라 켜기」)으로 (12/22)", () => {
+    state.ready = false;
+    state.power = true;
+    renderEntry();
+    expect(screen.queryByRole("button", { name: "휴대폰으로 찍기" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /영상 찍기/ }));
+    expect(screen.getByTestId("rec-sheet")).toHaveTextContent("live");
+    state.power = false;
   });
 
   it("홈에서 ?selfrec=phone 으로 들어오면 휴대폰 카메라 창", () => {

@@ -54,6 +54,27 @@ export const useRingReady = (enabled = true): boolean => {
   return data !== false;
 };
 
+/**
+ * 내가 링 카메라를 켤 수 있나 (2026-12-22 · 그 지점 코치님 · 지점장님 · 전체관리자 — 서버 ringcam_can_power)
+ *   꺼져 있을 때만 묻는다. 켤 수 있으면 「찍기」가 휴대폰으로 건너뛰지 않고 「링 카메라 켜기」가 있는 화면으로 간다.
+ */
+export const useRingCanPower = (enabled: boolean): boolean => {
+  const { user } = useAuth();
+  const { data } = useQuery({
+    queryKey: ["ringcam", "can-power", user?.id ?? "anon"],
+    enabled: enabled && !!user,
+    staleTime: 300_000,
+    retry: false,
+    queryFn: async (): Promise<boolean> => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase.rpc as any)("ringcam_power_view", {});
+      const cams = (data as { cameras?: unknown } | null)?.cameras;
+      return !error && Array.isArray(cams) && cams.length > 0;
+    },
+  });
+  return enabled && data === true;
+};
+
 export const useRingCamOn = (enabled: boolean): boolean => {
   const { user } = useAuth();
   const { data } = useQuery({

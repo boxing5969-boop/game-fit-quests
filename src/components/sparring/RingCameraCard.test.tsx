@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
 vi.mock("@/services/sparringVideoService", () => ({
   SPARVID_KEY: ["153sparvid"],
   useRingCameras: () => ({ data: { cameras: state.cameras, now: new Date().toISOString() }, isError: state.isError }),
+  useRingPower: () => ({ data: { cameras: state.cameras, now: new Date().toISOString() } }),
   useRingSnapshot: () => ({ data: state.snapshot, isLoading: false }),
   useRingClipUrl: () => ({ data: state.clipUrl, isError: false, refetch: vi.fn() }),
   // 「지금 보는 중」 알리기(2026-12-09 문서 85) — 카드가 열리면 바로 한 번
@@ -205,7 +206,7 @@ describe("링 카메라 카드", () => {
   it("카드를 열면 도우미에게 「보는 중」을 알린다(보는 동안만 4초마다 연락 · 12/09)", () => {
     state.watched = 0;
     show();
-    expect(state.watched).toBeGreaterThanOrEqual(1);
+    expect(state.watched).toBe(1);
   });
 
   it("영상을 찍는 동안(가져간 요청)은 연락이 늦어도 켜진 것으로 본다", () => {

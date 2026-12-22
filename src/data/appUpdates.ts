@@ -45,6 +45,18 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     link: { to: "/settings?focus=ad-consent", label: "광고 수신 설정 열기" },
   },
   {
+    id: "20261222-ring-power",
+    date: "2026-12-22",
+    title: "링 카메라를 앱에서 켜요",
+    lines: [
+      "링 카메라가 꺼져 있으면 「영상 찍기」에 「링 카메라 켜기」가 보여요",
+      "누르고 1분쯤 기다리면 켜져요 · 노트북은 켜져 있어야 해요",
+    ],
+    link: { to: "/missions?selfrec=live", label: "영상 찍기 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261222-simple-video",
     date: "2026-12-22",
     title: "훈련 영상 찍고 보기가 쉬워졌어요",

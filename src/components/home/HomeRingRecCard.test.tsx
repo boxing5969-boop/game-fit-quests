@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // 🎥 홈 「링 영상」 — 우리 지점에 링 카메라가 있으면 「● 지금 찍기」 · 「끝나고 받기」 (2026-12-03 밤 · 문서 64)
 
-const state = vi.hoisted(() => ({ on: true, ready: true }));
+const state = vi.hoisted(() => ({ power: false, on: true, ready: true }));
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" } }) }));
-vi.mock("@/services/ringcamOn", () => ({ useRingRecOn: () => state.on, useRingReady: () => state.ready }));
+vi.mock("@/services/ringcamOn", () => ({ useRingRecOn: () => state.on, useRingReady: () => state.ready, useRingCanPower: (off: boolean) => off && state.power }));
 
 import HomeRingRecCard from "./HomeRingRecCard";
 
@@ -30,6 +30,7 @@ describe("HomeRingRecCard", () => {
   beforeEach(() => {
     state.on = true;
     state.ready = true;
+    state.power = false;
   });
 
   it("링 카메라 지점이면 「찍기」 → 훈련 탭 찍기 창", () => {
@@ -53,6 +54,15 @@ describe("HomeRingRecCard", () => {
     expect(screen.getByText(/지금은 휴대폰으로 찍어요/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "찍기" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/missions?selfrec=phone");
+  });
+
+  it("꺼져 있어도 켤 수 있는 코치님은 「링 카메라 켜기」가 있는 찍기 창으로 (12/22)", () => {
+    state.ready = false;
+    state.power = true;
+    renderCard();
+    expect(screen.getByText(/링 카메라가 꺼져 있어요/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "찍기" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/missions?selfrec=live");
   });
 
   it("링 카메라가 없는 지점은 아무것도 안 그린다", () => {

@@ -11,13 +11,14 @@ import { useNavigate } from "react-router-dom";
 import { Play, Video } from "lucide-react";
 
 import { useAuth } from "@/contexts/AuthContext";
-import { useRingReady, useRingRecOn } from "@/services/ringcamOn";
+import { useRingCanPower, useRingReady, useRingRecOn } from "@/services/ringcamOn";
 
 const HomeRingRecCard = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const on = useRingRecOn(!!user);
   const ready = useRingReady(on);
+  const canPower = useRingCanPower(on && !ready); // 코치님 — 꺼져 있으면 「링 카메라 켜기」가 있는 찍기 창으로
   if (!on) return null;
   return (
     <section className="rounded-2xl border border-border bg-card p-3 shadow-elev-1" aria-label="훈련 영상">
@@ -25,13 +26,13 @@ const HomeRingRecCard = () => {
         <Video className="h-4 w-4 shrink-0 text-primary" aria-hidden />
         <p className="min-w-0 flex-1 truncate text-label font-bold text-foreground">
           훈련 영상{" "}
-          <span className="font-normal text-muted-foreground">{ready ? "· 찍고 3~7분 뒤에 봐요" : "· 지금은 휴대폰으로 찍어요"}</span>
+          <span className="font-normal text-muted-foreground">{ready ? "· 찍고 3~7분 뒤에 봐요" : canPower ? "· 링 카메라가 꺼져 있어요" : "· 지금은 휴대폰으로 찍어요"}</span>
         </p>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => navigate(ready ? "/missions?selfrec=live" : "/missions?selfrec=phone")}
+          onClick={() => navigate(ready || canPower ? "/missions?selfrec=live" : "/missions?selfrec=phone")}
           className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-primary text-body font-bold text-primary-foreground transition-transform active:scale-[0.99]"
         >
           <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-500 ring-2 ring-primary-foreground/70" aria-hidden />

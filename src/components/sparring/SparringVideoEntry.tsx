@@ -41,7 +41,7 @@ import {
   type SelfStatus,
   type SharedVideo,
 } from "@/services/sparringVideoService";
-import { useRingReady } from "@/services/ringcamOn";
+import { useRingCanPower, useRingReady } from "@/services/ringcamOn";
 import type { AfterItem } from "@/lib/sparvidAfter";
 import SelfRecordSheet, { type RecMode } from "./SelfRecordSheet";
 import YoutubeKeepRow from "./YoutubeKeepRow";
@@ -493,7 +493,8 @@ const SparringVideoEntry = () => {
   const selfOn = SPARRING_CAMERA_ON && !!self?.available;
   const refetchSelf = selfQ.refetch;
   const ringReady = useRingReady(selfOn);
-  const recPhone = !selfOn || !ringReady;
+  const canPower = useRingCanPower(selfOn && !ringReady); // 켤 수 있는 코치님은 꺼져 있어도 찍기 창(「링 카메라 켜기」)으로
+  const recPhone = !selfOn || (!ringReady && !canPower);
   // 찍었는데 아직 안 온 영상(하루 안) — 동의가 없어 안 만드는 것 · 취소한 것은 뺀다
   const making = useMemo(
     () =>
