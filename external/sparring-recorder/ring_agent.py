@@ -39,6 +39,8 @@
   남아 있는 조각 목록 전체는 30분마다 — 지운 조각을 서버가 알게). 회원이 끝나고 앱에서 링에서 움직인 구간을 고르면 서버가
   경기를 만들고(started_via 'after' · 상태 done), 4단계 자동 올리기가 그 시간을 원본에서 잘라 「내 영상」에 넣는다.
   스파링 소리는 서버 경기 목록 audio=true(같이 나온 사람이 모두 소리 동의)일 때 4단계가 그대로 넣는다.
+9단계(1.9 · 12-22 대표님 「링카메라 켜줘 … 앱에서도 킬수있게」): 앱 「녹화 켜기」 요청(kind record_on)을 가져가 녹화를 켠다.
+  USB 를 다른 구멍에 꽂아 마이크 이름이 바뀌어도 찾고, 없으면 소리 없이라도 찍는다. 카메라가 빠져 있으면 3분마다 보다가 꽂히면 켠다.
 
 켜기: 5_agent.bat (창 없이 뜸 · 한 번에 하나만 — 127.0.0.1:47153 자리 잡기 · --wait 면 자리가 빌 때까지 2분 기다림)
 끄기: 이 폴더에 agent_stop 파일을 만들면 몇 초 안에 꺼진다(또는 작업 관리자에서 pythonw).
@@ -68,7 +70,7 @@ sys.path.insert(0, str(HERE))
 import sparring_recorder as sr  # noqa: E402
 import match_upload as mu  # noqa: E402  1.3 경기 영상 자동 올리기
 
-VERSION = "1.8.0 · 2026-12-09"
+VERSION = "1.9.0 · 2026-12-22"
 PORT = 47153
 REQ = HERE / "requests"
 DONE = REQ / "done"
@@ -168,6 +170,33 @@ def newest_raw(cfg: dict) -> Path | None:
     return best
 
 
+DEVS: dict = {"at": 0.0, "camera": None, "mic": None}
+DEVS_EVERY = 60       # 1.9 카메라 · 마이크가 꽂혀 있는지 — 녹화 중엔 안 본다
+
+
+def check_devices(cfg: dict, force: bool = False) -> dict:
+    """지금 카메라 · 마이크가 잡히는지(1.9). 목록을 못 읽으면 None(모름)."""
+    if force or time.time() - DEVS["at"] > DEVS_EVERY:
+        d = sr.dshow_devices()
+        if d["video"] or d["audio"]:
+            DEVS.update(camera=bool(sr.match_device(cfg.get("camera") or "", d["video"])),
+                        mic=bool(sr.match_device(cfg.get("audio_device") or "", d["audio"])))
+        else:
+            DEVS.update(camera=None, mic=None)
+        DEVS["at"] = time.time()
+    return DEVS
+
+
+def record_audio(cfg: dict, rec: bool) -> bool:
+    """녹화 중이면 그 녹화에 소리가 실제로 들어가는지 · 아니면 설정값."""
+    if rec and sr.audio_on(cfg):
+        try:
+            return bool(json.loads(sr.RECORD_STATE.read_text(encoding="utf-8")).get("audio", True))
+        except (OSError, ValueError, AttributeError):
+            return True
+    return sr.audio_on(cfg)
+
+
 def recording(cfg: dict) -> tuple[bool, Path | None]:
     f = newest_raw(cfg)
     try:
@@ -211,10 +240,16 @@ def status_payload(cfg: dict) -> dict:
             d["light"] = {"error": repr(e)[:120]}
         d["camera_app_open"] = sr.camera_app_running()
         DETAIL.update(at=t, data=d)
+    if not rec:
+        was = DEVS["camera"]
+        check_devices(cfg)
+        if DEVS["camera"] and not was:
+            CAMVALS["at"] = 0.0      # 카메라가 막 꽂혔으면 값을 바로 다시 읽는다(옛 오류가 앱에 10분 남지 않게)
     if not rec and t - CAMVALS["at"] > DUMP_EVERY:
         CAMVALS.update(at=t, data=camera_values())
     p = {"agent": VERSION, "recording": rec, **DETAIL["data"], "camera": CAMVALS["data"], "agent_started": STATE["started"], "pc_time": now(),
-         "audio": sr.audio_on(cfg)}   # 1.6 녹화 조각에 소리를 남기는 중인지
+         "audio": record_audio(cfg, rec),
+         "devices": {"camera": True if rec else DEVS["camera"], "mic": DEVS["mic"]}}   # 1.6 녹화 조각에 소리를 남기는 중인지
     if f is not None:
         try:
             p["segment"] = f.name
@@ -572,6 +607,9 @@ def activity_tick(cfg: dict) -> None:
         ACT["err"] = str(e)[:200]
 
 
+NO_CAMERA = "카메라가 노트북에 안 잡혀요 · 카메라 USB를 다시 꽂아 주세요"
+
+
 def schedule_tick(cfg: dict) -> None:
     """매일 녹화 켜기(1.5): start ~ end 사이인데 녹화가 꺼져 있으면 end 까지 켠다(끊겼으면 다시 · 하루 6번까지).
     그날 손으로 끄면(record off) 그날은 다시 켜지 않는다."""
@@ -592,10 +630,17 @@ def schedule_tick(cfg: dict) -> None:
         return
     if not (start <= now_l.time() < end):
         return
-    if recording(cfg)[0] or time.time() - SCHED["last_try"] < 180 or SCHED["tries"] >= 6:
+    # 여섯 번 안 되면 포기하지 않고 30분마다 다시(1.9 — 전엔 07:06 에 그만둬 낮에 USB 를 꽂아도 그날은 안 켜졌다)
+    if recording(cfg)[0] or time.time() - SCHED["last_try"] < (180 if SCHED["tries"] < 6 else 1800):
+        return
+    SCHED["last_try"] = time.time()
+    if check_devices(cfg, force=True)["camera"] is False:   # 카메라가 빠져 있으면 횟수를 쓰지 않고 3분 뒤 다시 본다
+        SCHED["tries"] = 0
+        if (SCHED["result"] or {}).get("text") != NO_CAMERA:
+            log(f"schedule {NO_CAMERA}")
+        SCHED["result"] = {"at": now(), "ok": False, "text": NO_CAMERA}
         return
     SCHED["tries"] += 1
-    SCHED["last_try"] = time.time()
     r = cmd_record_ctl(cfg, {"on": True, "until": sc.get("end", "23:10")}, by="schedule")
     SCHED["result"] = {"at": now(), "ok": r.get("ok"), "text": r.get("text")}
     log(f"schedule 녹화 켜기 ok={r.get('ok')} · {r.get('text')}")
@@ -802,6 +847,36 @@ def handle_cloud_request(cfg: dict, req: dict) -> None:
         write_status()
 
 
+def record_until(cfg: dict) -> str:
+    """앱에서 켠 녹화를 언제 끝낼까 — 매일 녹화 시간 안이면 그 끝(23:10) · 밖이면 2시간 뒤."""
+    sc = cfg.get("record_schedule") or {}
+    start, end, n = str(sc.get("start") or "06:50"), str(sc.get("end") or "23:10"), dt.datetime.now(sr.KST)
+    if start.zfill(5) <= n.strftime("%H:%M") < end.zfill(5):
+        return end
+    return (n + dt.timedelta(hours=2)).strftime("%H:%M")
+
+
+def handle_cloud_record(cfg: dict, req: dict) -> None:
+    """앱 「녹화 켜기」(1.9)"""
+    rid = req.get("id")
+    STATE["busy"] = f"app-rec-{rid}"
+    write_status()
+    try:
+        res = cmd_record_ctl(cfg, {"on": True, "until": record_until(cfg)})
+        ok = bool(res.get("ok"))
+        note = str(res.get("text")) if ok or res.get("text") == NO_CAMERA else "노트북에서 녹화가 시작되지 않았어요 · 1분 뒤 다시 눌러 주세요"
+        log(f"app-{rid} record_on ok={ok} · {res.get('text')}")
+    except Exception as e:
+        ok, note = False, "노트북에서 녹화를 켜지 못했어요 · 1분 뒤 다시 눌러 주세요"
+        log(f"app-{rid} record_on 오류 {e!r}")
+    try:
+        rpc(cfg, "ringcam_agent_done", {"_token": cfg["recorder_token"], "_request_id": rid, "_ok": ok, "_note": note[:280]})
+    except Exception as e:
+        log(f"app-{rid} record_on 알리기 오류 {e!r}")
+    STATE.update(busy=None, last={"id": f"app-{rid}", "cmd": "app record_on", "ok": ok, "at": now()})
+    write_status()
+
+
 def upload_clip(cfg: dict, rid, res: dict, path: Path) -> dict:
     """10초 영상 → Edge Function ring-clip (열쇠는 머리글 x-recorder-token · 몸통 = mp4)"""
     q = urllib.parse.urlencode({"request_id": rid, "seconds": res.get("seconds") or CLIP_SECONDS, "source": res.get("source") or "",
@@ -888,6 +963,8 @@ def cloud_tick(cfg: dict, force: bool = False) -> None:
                 handle_cloud_request(cfg, q)
             elif q.get("kind") == "clip":
                 handle_cloud_clip(cfg, q)
+            elif q.get("kind") == "record_on":
+                handle_cloud_record(cfg, q)
     except Exception as e:
         CLOUD["fails"] += 1
         CLOUD["err"] = str(e)[:200]
@@ -944,6 +1021,8 @@ def cmd_record_ctl(cfg: dict, a: dict, by: str = "manual") -> dict:
         return {"ok": done, "text": "녹화를 멈췄어요(조각 마무리)" if done else "멈춤 요청을 넣었는데 아직 녹화 중이에요", "log": tail(read_tail(RECLOG), 1200)}
     if rec:
         return {"ok": True, "text": f"이미 녹화 중이에요 · {f.name if f else ''}"}
+    if by != "schedule" and check_devices(cfg, force=True)["camera"] is False:
+        return {"ok": False, "text": NO_CAMERA}
     until = str(a.get("until") or "").strip()
     if until and not re.fullmatch(r"\d{1,2}:\d{2}", until):
         return {"ok": False, "text": f"until 은 HH:MM 이어야 해요: {until!r}"}

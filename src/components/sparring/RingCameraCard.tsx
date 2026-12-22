@@ -40,6 +40,7 @@ import {
   useRingSnapshot,
   type RingCamera,
 } from "@/services/sparringVideoService";
+import RingPowerButton from "./RingPowerButton";
 import YoutubeLinkBlock from "./YoutubeLinkBlock";
 
 const CameraBlock = ({
@@ -75,13 +76,14 @@ const CameraBlock = ({
         <span
           className={cn(
             "shrink-0 rounded-full px-2 py-0.5 text-micro font-bold",
-            online ? (cam.recording ? "bg-red-50 text-red-600" : "bg-emerald-50 text-emerald-700") : "bg-amber-50 text-amber-700",
+            online ? (cam.recording ? "bg-red-50 text-red-600" : "bg-amber-50 text-amber-700") : "bg-amber-50 text-amber-700",
           )}
         >
-          {online ? (cam.recording ? "● 녹화 중" : "도우미 켜짐") : `도우미 꺼짐 · ${agoLabel(secondsSince(cam.seen_at, now))}`}
+          {online ? (cam.recording ? "● 녹화 중" : "녹화 꺼짐") : `도우미 꺼짐 · ${agoLabel(secondsSince(cam.seen_at, now))}`}
         </span>
       </div>
 
+      <RingPowerButton branch={cam.branch} />
       <div className="mt-2 overflow-hidden rounded-xl bg-muted">
         {show === "clip" && clip ? (
           clipUrl.data ? (
@@ -172,7 +174,6 @@ const CameraBlock = ({
           {waiting === "clip" ? "노트북이 10초를 찍어서 올려요 · 20초쯤 걸려요" : "노트북에서 찍어서 올려요"}
         </p>
       )}
-      {!online && <p className="mt-1 text-micro text-amber-700">노트북 도우미가 꺼져 있어요 · 노트북을 켜면 저절로 켜져요</p>}
       <p className="mt-1 text-micro text-muted-foreground">사진과 영상은 최신 1개씩만 남고 하루 지나면 지워져요 · 지금은 대표님만 보여요</p>
     </div>
   );
@@ -240,7 +241,7 @@ const RingCameraCard = () => {
   return (
     <div className="space-y-2">
       {cams.map((c) => (
-        <CameraBlock key={c.branch} cam={c} now={now} waiting={wait?.branch === c.branch ? (wait.what ?? "snapshot") : null} onAsk={ask} />
+        <CameraBlock key={c.branch} cam={c} now={now} waiting={wait?.branch === c.branch ? (wait.what === "clip" ? "clip" : "snapshot") : null} onAsk={ask} />
       ))}
       <YoutubeLinkBlock />
     </div>

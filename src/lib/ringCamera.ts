@@ -81,7 +81,7 @@ export const clipIsNewer = (cam: Pick<RingCamera, "clip" | "snapshot_at">): bool
 };
 
 export type RingAsk = "snapshot" | "clip";
-export type RingWait = { branch: string; id: number; requestedAt: string; startedMs: number; what?: RingAsk };
+export type RingWait = { branch: string; id: number; requestedAt: string; startedMs: number; what?: RingAsk | "record" };
 export type RingWaitResult = { kind: "waiting" } | { kind: "done" } | { kind: "fail"; note: string } | { kind: "timeout" };
 
 /** 누른 뒤: 같은 요청 번호가 done 이거나 새 사진(영상) 시각이 요청 시각 뒤면 끝 · 실패 · 사진 30초 · 영상 75초 넘으면 그만 */
@@ -89,6 +89,11 @@ export const ringWaitResult = (cam: RingCamera | undefined, w: RingWait, nowMs: 
   const clip = w.what === "clip";
   const req = requestsOf(cam).find((r) => r.id === w.id);
   if (req?.status === "done") return { kind: "done" };
+  if (w.what === "record") {
+    if (cam?.recording) return { kind: "done" };
+    if (req && (req.status === "fail" || req.status === "expired")) return { kind: "fail", note: req.note || "노트북에서 녹화를 켜지 못했어요" };
+    return nowMs - w.startedMs > (limitMs ?? RING_CLIP_WAIT_MS) ? { kind: "timeout" } : { kind: "waiting" };
+  }
   const madeAt = clip ? cam?.clip?.at : cam?.snapshot_at;
   if (madeAt && new Date(madeAt).getTime() >= new Date(w.requestedAt).getTime()) return { kind: "done" };
   if (req && (req.status === "fail" || req.status === "expired")) {

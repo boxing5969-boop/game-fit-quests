@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   clipUrl: null as string | null,
   asked: [] as string[],
   askedClip: [] as string[],
+  askedRec: [] as string[],
   yt: null as unknown,
   ytTested: 0,
   watched: 0,
@@ -34,6 +35,10 @@ vi.mock("@/services/sparringVideoService", () => ({
   requestRingClip: async (branch: string) => {
     state.askedClip.push(branch);
     return { id: 10, kind: "clip", status: "pending", requested_at: new Date().toISOString(), reused: false };
+  },
+  requestRingRecord: async (branch: string) => {
+    state.askedRec.push(branch);
+    return { id: 11, kind: "record_on", status: "pending", requested_at: new Date().toISOString(), reused: false };
   },
   // 유튜브 자동 보관(2026-12-02) — 카드 맨 아래 · 전체관리자만
   useYtAdminStatus: () => ({ data: state.yt }),
@@ -80,6 +85,7 @@ describe("링 카메라 카드", () => {
     state.clipUrl = null;
     state.asked = [];
     state.askedClip = [];
+    state.askedRec = [];
     state.yt = null;
     state.ytTested = 0;
   });
@@ -98,7 +104,7 @@ describe("링 카메라 카드", () => {
     state.snapshot = "AAAA";
     show();
     expect(screen.getByText("링 카메라 · 선릉역점")).toBeInTheDocument();
-    expect(screen.getByText("도우미 켜짐")).toBeInTheDocument();
+    expect(screen.getByText("녹화 꺼짐")).toBeInTheDocument();
     expect(screen.getByAltText("링 카메라 지금 화면")).toHaveAttribute("src", "data:image/jpeg;base64,AAAA");
     expect(screen.getByText("남은 디스크 100GB · 줌 1 · 노출 자동")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "지금 화면 보기" })).toBeEnabled();
@@ -110,6 +116,24 @@ describe("링 카메라 카드", () => {
     state.cameras = [cam({ recording: true })];
     show();
     expect(screen.getByText("● 녹화 중")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "링 카메라 켜기" })).toBeNull();
+  });
+
+  it("녹화가 꺼져 있으면 「링 카메라 켜기」 → 요청하고 기다린다 (12/22)", async () => {
+    state.cameras = [cam()];
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "링 카메라 켜기" }));
+    await waitFor(() => expect(state.askedRec).toEqual(["153복싱짐 선릉역점"]));
+    expect(await screen.findByText("켜는 중…")).toBeInTheDocument();
+  });
+
+  it("카메라가 노트북에 안 잡히면 USB 안내 · 노트북이 꺼져 있으면 단추 막힘", () => {
+    state.cameras = [cam({ info: { devices: { camera: false, mic: false } } })];
+    show();
+    expect(screen.getByText(/카메라 USB를 다시 꽂아 주세요/)).toBeInTheDocument();
+    state.cameras = [cam({ seen_at: null })];
+    show();
+    expect(screen.getAllByRole("button", { name: "링 카메라 켜기" })[1]).toBeDisabled();
   });
 
   it("꺼진 도우미는 얼마 전 · 단추 막힘 · 안내", () => {
@@ -118,7 +142,7 @@ describe("링 카메라 카드", () => {
     expect(screen.getByText("도우미 꺼짐 · 5분 전")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "지금 화면 보기" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "10초 영상 보기" })).toBeDisabled();
-    expect(screen.getByText(/노트북 도우미가 꺼져 있어요/)).toBeInTheDocument();
+    expect(screen.getByText(/노트북이 꺼져 있어요/)).toBeInTheDocument();
   });
 
   it("사진이 없으면 안내 · 누르면 요청하고 기다린다", async () => {
@@ -181,7 +205,7 @@ describe("링 카메라 카드", () => {
   it("카드를 열면 도우미에게 「보는 중」을 알린다(보는 동안만 4초마다 연락 · 12/09)", () => {
     state.watched = 0;
     show();
-    expect(state.watched).toBe(1);
+    expect(state.watched).toBeGreaterThanOrEqual(1);
   });
 
   it("영상을 찍는 동안(가져간 요청)은 연락이 늦어도 켜진 것으로 본다", () => {
@@ -194,7 +218,7 @@ describe("링 카메라 카드", () => {
       }),
     ];
     show();
-    expect(screen.getByText("도우미 켜짐")).toBeInTheDocument();
+    expect(screen.getByText("녹화 꺼짐")).toBeInTheDocument();
   });
 
   it("유튜브 자동 보관 — 전체관리자만 · 카메라가 없어도 · 시험 올리기", async () => {

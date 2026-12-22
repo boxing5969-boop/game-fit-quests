@@ -87,6 +87,7 @@ DEFAULTS = {
 MOTION_RE = re.compile(r"^motion-(\d{8})-(\d{6})\.log$")
 LIGHT_FORCE = HERE / "light_force.txt"   # 시험용: 첫 줄이 day 또는 night 면 시각과 상관없이 그 값
 RECORD_STOP = HERE / "record_stop"       # 있으면 녹화를 마무리하고 끝낸다
+RECORD_STATE = HERE / "record_state.json"   # 12-22 지금 녹화에 소리가 들어가는지
 LIGHT_CHECK_SEC = 60                     # 녹화 중 낮/밤 확인 간격(초)
 
 
@@ -386,6 +387,49 @@ def audio_on(cfg: dict) -> bool:
     return platform.system() == "Windows" and bool(cfg.get("audio")) and bool(str(cfg.get("audio_device") or "").strip())
 
 
+def dshow_devices() -> dict:
+    """윈도우에 지금 잡히는 카메라 · 마이크 이름 {"video": […], "audio": […]}. 못 읽으면 빈 목록."""
+    out: dict = {"video": [], "audio": []}
+    if platform.system() != "Windows":
+        return out
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"], capture_output=True,
+                           text=True, encoding="utf-8", errors="replace", timeout=30, creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        return out
+    for m in re.finditer(r'"([^"]+)"\s*\((video|audio)\)', r.stderr or ""):
+        out[m.group(2)].append(m.group(1))
+    return out
+
+
+def match_device(want: str, names: list[str]) -> str:
+    """같은 이름이 있으면 그대로 · 없으면 윈도우가 붙인 번호를 떼고 찾는다. 없으면 빈 글.
+    USB 를 다른 구멍에 꽂으면 「마이크(OBSBOT …)」가 「마이크(2- OBSBOT …)」로 바뀐다(2026-12-08 ~ 22 녹화가 이것 때문에 멈췄다)."""
+    want = str(want or "").strip()
+    if not want or want in names or want.startswith("@device"):
+        return want
+    plain = lambda x: re.sub(r"(^|\()\d+-\s*", r"\1", x).strip().lower()  # noqa: E731
+    return next((n for n in names if plain(n) == plain(want)), "")
+
+
+def resolve_devices(cfg: dict, devs: dict | None = None) -> tuple[dict, str]:
+    """설정의 카메라 · 마이크 이름을 지금 잡히는 이름으로 바꾼 설정과 알림 글. 마이크가 없으면 소리 없이라도 찍는다(audio 끔).
+    카메라가 없으면 camera 가 빈 글이 된다. 목록을 못 읽었으면 그대로 둔다."""
+    devs = devs if devs is not None else dshow_devices()
+    if not devs["video"] and not devs["audio"]:
+        return cfg, ""
+    c, note = dict(cfg), ""
+    c["camera"] = match_device(cfg.get("camera") or "", devs["video"])
+    if audio_on(cfg):
+        mic = match_device(cfg["audio_device"], devs["audio"])
+        if mic:
+            c["audio_device"] = mic
+        else:
+            c["audio"] = False
+            note = "마이크를 찾지 못해 소리 없이 찍어요"
+    return c, note
+
+
 def camera_input(cfg: dict, with_audio: bool = False) -> list[str]:
     """with_audio = 같은 dshow 입력에서 카메라 + 마이크(한 그래프 · 같은 시계라 소리와 화면이 맞는다). 녹화만 쓴다."""
     size, fps, fmt, cam = cfg["video_size"], str(cfg["framerate"]), cfg.get("input_format") or "", cfg["camera"]
@@ -628,6 +672,11 @@ def cmd_record(args: argparse.Namespace) -> int:
     need_ffmpeg()
     if not cfg.get("camera") and platform.system() == "Windows":
         sys.exit("[멈춤] 카메라가 정해지지 않았어요. setup 을 먼저 해 주세요.")
+    cfg, dev_note = resolve_devices(cfg)
+    if not cfg.get("camera") and platform.system() == "Windows":
+        sys.exit("[멈춤] 카메라가 노트북에 잡히지 않아요. USB 를 다시 꽂아 주세요.")
+    if dev_note:
+        print(f"[알림] {dev_note}", flush=True)
     raw = dir_of(cfg, "raw_dir")
     raw.mkdir(parents=True, exist_ok=True)
     clean(cfg, quiet=False)
@@ -653,6 +702,22 @@ def cmd_record(args: argparse.Namespace) -> int:
     if sys.stderr is None or not sys.stderr.isatty():
         rargs.insert(1, "-nostats")   # 도우미가 켠 녹화(record.log)에는 진행 줄을 쌓지 않는다
     proc = subprocess.Popen(rargs, cwd=raw, stdin=subprocess.PIPE)
+    if audio_on(cfg):   # 마이크 때문에 바로 꺼지면 소리 없이 한 번 더 — 소리 하나로 하루 영상을 잃지 않게(12-22)
+        try:
+            quick = proc.wait(timeout=6)
+        except subprocess.TimeoutExpired:
+            quick = 0
+        if quick:
+            print("[알림] 소리와 함께는 시작되지 않아 소리 없이 다시 켜요", flush=True)
+            cfg = dict(cfg, audio=False)
+            rargs = record_args(cfg, enc, seconds, motion_log=mlog)
+            if sys.stderr is None or not sys.stderr.isatty():
+                rargs.insert(1, "-nostats")
+            proc = subprocess.Popen(rargs, cwd=raw, stdin=subprocess.PIPE)
+    try:   # 도우미가 앱 상태에 적는다 — 지금 녹화에 소리가 실제로 들어가는지
+        RECORD_STATE.write_text(json.dumps({"audio": audio_on(cfg)}), encoding="utf-8")
+    except OSError:
+        pass
     mode, quarter, checked = light["mode"], None, time.time()
     try:
         while True:
@@ -696,6 +761,7 @@ def cmd_record(args: argparse.Namespace) -> int:
 def cmd_test_camera(args: argparse.Namespace) -> int:
     cfg = load_config()
     need_ffmpeg()
+    cfg, _ = resolve_devices(cfg)
     test_dir = HERE / "camera_test"
     test_dir.mkdir(exist_ok=True)
     enc = pick_encoder(cfg)

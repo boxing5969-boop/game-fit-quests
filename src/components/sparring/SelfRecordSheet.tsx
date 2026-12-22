@@ -31,6 +31,7 @@ import { clockText } from "@/lib/boxingTimer";
 import { cn } from "@/lib/utils";
 import SparringConsentModal from "@/components/SparringConsentModal";
 import MittSoundRow from "./MittSoundRow";
+import RingPowerButton from "./RingPowerButton";
 import {
   SELF_LIVE_MAX_MIN,
   UPLOAD_WAIT_TEXT,
@@ -1366,6 +1367,7 @@ const Body = ({
                       >
                         <Smartphone className="h-5 w-5" aria-hidden /> 휴대폰으로 찍기
                       </button>
+                      <RingPowerButton />
                     </Card>
                   ) : !choosing ? (
                     !waiting && (

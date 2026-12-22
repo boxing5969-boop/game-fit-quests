@@ -45,6 +45,7 @@ vi.mock("@/services/sparringVideoService", () => ({
   selfEnd: vi.fn(),
   setAfterAuto: (...a: unknown[]) => mocks.setAfterAuto(...a),
 }));
+vi.mock("./RingPowerButton", () => ({ default: () => null }));
 vi.mock("./MittSoundRow", () => ({ default: () => <div>영상 소리 줄</div> }));
 vi.mock("@/components/SparringConsentModal", () => ({ default: () => <div>동의서</div> }));
 

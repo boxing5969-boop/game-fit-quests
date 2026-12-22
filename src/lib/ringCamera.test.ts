@@ -110,3 +110,15 @@ describe("링 카메라 카드", () => {
     expect(clipIsNewer({ clip: null, snapshot_at: null })).toBe(false);
   });
 });
+
+describe("녹화 켜기 기다림 (12/22)", () => {
+  const at = new Date(1_000_000).toISOString();
+  const w = { branch: "b", id: 7, requestedAt: at, startedMs: 1_000_000, what: "record" as const };
+  const c = (o: object) => ({ recording: false, snapshot_at: new Date(1_005_000).toISOString(), requests: [], ...o }) as never;
+  it("새 사진이 와도 끝나지 않고 · 녹화 중이 되면 끝 · 실패 이유 · 시간 넘김", () => {
+    expect(ringWaitResult(c({}), w, 1_010_000).kind).toBe("waiting");
+    expect(ringWaitResult(c({ recording: true }), w, 1_010_000).kind).toBe("done");
+    expect(ringWaitResult(c({ requests: [{ id: 7, status: "fail", note: "USB" }] }), w, 1_010_000)).toEqual({ kind: "fail", note: "USB" });
+    expect(ringWaitResult(c({}), w, 1_200_000).kind).toBe("timeout");
+  });
+});

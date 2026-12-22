@@ -414,7 +414,7 @@ export const attachVideo = (matchId: string, ref: string) =>
 // 10초 영상(같은 날 · 20261201165115_ring_camera_clip.sql): 「10초 영상」 요청 → 도우미 1.2 가 720p mp4 를
 // Edge Function ring-clip 에 올림(비공개 저장소 ring-clips · 지점마다 최신 1개 · 하루 뒤 지움) → 앱은 ring-clip 에서 15분 주소를 받아 재생.
 export type RingRequestStatus = "pending" | "working" | "done" | "fail" | "expired";
-export type RingRequestKind = "snapshot" | "clip";
+export type RingRequestKind = "snapshot" | "clip" | "record_on";
 
 export interface RingRequest {
   id: number;
@@ -449,6 +449,8 @@ export interface RingCamera {
     segment_age_s?: number;
     last_error?: string;
     camera?: { zoom?: string; focus?: string; exposure?: string; wb?: string; gain?: string; error?: string };
+    /** 도우미 1.9 — 카메라 · 마이크가 노트북에 잡히나(null = 모름) */
+    devices?: { camera?: boolean | null; mic?: boolean | null };
   } | null;
   snapshot_at: string | null;
   snapshot_source: string | null;
@@ -508,6 +510,14 @@ export const requestRingClip = (branch: string) =>
     "ringcam_request",
     { _branch: branch, _kind: "clip" },
     "10초 영상을 요청하지 못했어요",
+  );
+
+/** 녹화 켜기(2026-12-22) — 도우미 1.9 가 가져가 켠다 */
+export const requestRingRecord = (branch: string) =>
+  call<{ id: number; kind: RingRequestKind; status: RingRequestStatus; requested_at: string; reused: boolean }>(
+    "ringcam_request",
+    { _branch: branch, _kind: "record_on" },
+    "링 카메라를 켜지 못했어요",
   );
 
 /** 10초 영상 볼 주소 — 영상 시각이 열쇠. 주소는 15분 동안만 열려서 10분 지나면 새로 받는다. */
