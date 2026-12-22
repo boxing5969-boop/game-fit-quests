@@ -29,7 +29,7 @@ import {
   type SalesRow,
 } from "@/lib/opsSales";
 import type { SavedCosts } from "@/lib/opsCosts";
-import { useOpsSales } from "@/services/opsSalesService";
+import { useOpsSales, useOpsSalesViewOnly } from "@/services/opsSalesService";
 import { useOpsCosts } from "@/services/opsCostService";
 import { useOpsLaborCost } from "@/hooks/useOpsLabor";
 import type { LaborCost } from "@/lib/opsProfit";
@@ -83,11 +83,15 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
       { replace: true },
     );
   const linkedBook = branch ? bizQ.data?.linked[branch] : undefined;
-  const q = useOpsSales(branch, ym);
-  // 순이익 — 가계부에서 올린 사업 비용(최근 6개월, 흐름과 같은 기간)
-  const costsQ = useOpsCosts(branch, shiftMonth(month, -5).slice(0, 7), ym);
+  // 흐름은 1년 1개월(13달) — 작년 같은 달과 비교 (2026-12-22 대표님 「1년 1개월 매달 집계」)
+  const q = useOpsSales(branch, ym, 13);
+  // 역삼 · 잠실 — 매출만 보는 지점(운영본부 근무 · 비용 · 가계부 없음, 본사만 · 2026-12-22)
+  const viewOnlyQ = useOpsSalesViewOnly();
+  const viewOnly = !!branch && (viewOnlyQ.data ?? []).includes(branch);
+  // 순이익 — 가계부에서 올린 사업 비용(최근 6개월)
+  const costsQ = useOpsCosts(viewOnly ? null : branch, shiftMonth(month, -5).slice(0, 7), ym);
   // 순이익 인건비 — 근무 탭과 같은 그 달 인건비(세전 + 사업주 4대보험 + 퇴직금 적립, 2026-12-04 대표님 「인건비 세금 모두 합산」)
-  const laborQ = useOpsLaborCost(branch, month, !ledgerView);
+  const laborQ = useOpsLaborCost(viewOnly ? null : branch, month, !ledgerView && !viewOnly);
   const progress = ym === today.slice(0, 7) ? `${Number(today.slice(8, 10))}일까지 · 진행 중` : null;
   const [importOpen, setImportOpen] = useState(false);
   const [filter, setFilter] = useState<SalesFilter>("all");
@@ -166,7 +170,7 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
         )}
         <div className="flex items-center gap-2">
           <MonthSwitcher month={month} onChange={setMonth} max={monthOf(today)} />
-          {q.data && (
+          {q.data && !viewOnly && (
             <button
               type="button"
               onClick={() => void exportXlsx()}
@@ -219,9 +223,10 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
           progress={progress}
           onImport={() => setImportOpen(true)}
           onLedger={linkedBook ? () => setView("ledger", { book: linkedBook, m: ym }) : null}
+          showProfit={!viewOnly}
         />
       )}
-      {branch && (
+      {branch && !viewOnly && (
         <OpsCostImportSheet
           open={importOpen}
           onClose={() => setImportOpen(false)}
@@ -248,6 +253,7 @@ const Report = ({
   progress,
   onImport,
   onLedger,
+  showProfit = true,
 }: {
   data: NonNullable<ReturnType<typeof useOpsSales>["data"]>;
   monthNum: number;
@@ -263,6 +269,8 @@ const Report = ({
   onImport: () => void;
   /** 순이익에 이어진 사업자 가계부 열기 (이어진 지점만) */
   onLedger: (() => void) | null;
+  /** 순이익 카드 — 매출만 보는 지점(역삼 · 잠실)은 끔 */
+  showProfit?: boolean;
 }) => {
   const costOf = new Map((costs?.months ?? []).map((m) => [m.month, m.total]));
   const s = data.summary;
@@ -285,6 +293,9 @@ const Report = ({
     for (const r of shown) m.set(r.day, [...(m.get(r.day) ?? []), r]);
     return [...m.entries()];
   }, [shown]);
+
+  // 작년 같은 달 (흐름 13달의 맨 앞) — 이번 달은 아직 진행 중이라 금액만, 지난 달은 몇 % 늘었는지까지
+  const yoy = yoyOf(data.trend, data.month, progress !== null);
 
   const maxTrend = Math.max(1, ...data.trend.map((t) => Math.max(0, t.membership) + Math.max(0, t.pt) + Math.max(0, t.other)));
 
@@ -326,11 +337,24 @@ const Report = ({
             환불 {s.refunds}건 · {fmtWon(Math.abs(s.refund))} — 위 금액에서 뺐어요
           </p>
         )}
+        {yoy && (
+          <p className="mt-1 text-label text-muted-foreground">
+            작년 {monthNum}월 {fmtMan(yoy.last)}
+            {yoy.pct !== null && (
+              <span className={cn("font-bold", yoy.pct >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-destructive")}>
+                {" "}
+                · {yoy.pct >= 0 ? "▲" : "▼"}
+                {Math.abs(yoy.pct)}%
+              </span>
+            )}
+            {yoy.pct === null && " (그 달 전체)"}
+          </p>
+        )}
         {data.app_added > 0 && <p className="mt-1 text-label text-muted-foreground">앱 결제 {data.app_added}건은 브로제이에 없어 더했어요</p>}
       </section>
 
       {/* ② 순이익 — 매출 − 인건비(근무 탭) − 가계부 비용 · 매출 100원 중 (2026-12-04) */}
-      <OpsProfitCard
+      {showProfit && <OpsProfitCard
         month={data.month}
         monthNum={monthNum}
         sales={s.total}
@@ -340,9 +364,9 @@ const Report = ({
         progress={progress}
         onImport={onImport}
         onLedger={onLedger}
-      />
+      />}
 
-      {/* ② 최근 6개월 */}
+      {/* ② 최근 13개월 (1년 1개월 · 작년 같은 달까지) */}
       {data.trend.length > 1 && (
         <section className={card}>
           <h2 className="text-heading font-black text-foreground">최근 {data.trend.length}개월</h2>
@@ -511,3 +535,13 @@ const Legend = ({ cls, label }: { cls: string; label: string }) => (
 );
 
 export default OpsSalesTab;
+
+/** 작년 같은 달 — 흐름에 그 달이 있고 금액이 있을 때만. 진행 중인 달은 %를 내지 않는다(작년은 한 달 전체라) */
+function yoyOf(trend: Array<{ month: string; total: number }>, month: string, inProgress: boolean): { last: number; pct: number | null } | null {
+  const y = Number(month.slice(0, 4));
+  const key = `${y - 1}${month.slice(4, 7)}`;
+  const last = trend.find((t) => t.month === key)?.total ?? 0;
+  const cur = trend.find((t) => t.month === month.slice(0, 7))?.total ?? 0;
+  if (!last) return null;
+  return { last, pct: inProgress ? null : Math.round(((cur - last) / Math.abs(last)) * 100) };
+}

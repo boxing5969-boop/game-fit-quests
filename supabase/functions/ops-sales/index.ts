@@ -6,7 +6,7 @@
 //      다짐은 153OS 함수 ops_sales_dagym(표를 서버 키로도 직접 못 읽게 막아 둠) — 함수가 없으면 다짐 지점만 DAGYM_NOT_READY.
 //      앱 DB 에서 앱 결제(payment_orders · payment_order_items, paid) — 브로제이에 이미 적힌 것은 뺀다(dedupeApp).
 //   3) 나누기 · 합치기는 logic.ts — 일반 수강권 · PT · 일일권 · 락카/운동복 · 용품 · 기타. 고른 달 합계 · 줄, 지난 n달 흐름.
-//   body { branch, month: 'YYYY-MM', months?: 1~12 (흐름, 기본 6) }
+//   body { branch, month: 'YYYY-MM', months?: 1~13 (흐름, 기본 6 · 화면은 13 = 1년 1개월 · 2026-12-22) }
 //   점검(probe): x-auto-key(internal_sync_config.auto_sync_key)면 사람 확인 없이 합계 · 흐름만(이름 · 줄 없음) — 서버에서 시험할 때.
 // 읽기 전용. 로그에는 지점 · 결과 코드만(이름 · 금액 안 찍음).
 // deno-lint-ignore-file no-explicit-any
@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
   const body: any = await req.json().catch(() => ({}));
   const branch = String(body?.branch ?? "").trim();
   const month = String(body?.month ?? "").trim();
-  const n = Math.min(12, Math.max(1, Math.round(Number(body?.months ?? 6)) || 6));
+  const n = Math.min(13, Math.max(1, Math.round(Number(body?.months ?? 6)) || 6));
   if (!branch || branch.length > 60 || !MONTH.test(month)) return json({ ok: false, code: "INVALID_REQUEST" });
 
   // 1) 누가 — 점검(서버 열쇠) 또는 돈을 보는 분

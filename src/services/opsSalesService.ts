@@ -10,20 +10,28 @@ import { OPS_KEY } from "./opsService";
 
 const KEY = [...OPS_KEY, "sales"] as const;
 
-export const useOpsSalesScope = (enabled = true) =>
-  useQuery({
-    queryKey: [...KEY, "scope"],
-    enabled,
-    staleTime: 300_000,
-    retry: false,
-    queryFn: async (): Promise<string[]> => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data, error } = await (supabase.rpc as any)("ops_sales_scope");
-      if (error) return []; // 함수가 아직 없거나 권한이 없으면 탭을 숨긴다
-      const b = (data as { branches?: unknown } | null)?.branches;
-      return Array.isArray(b) ? (b as string[]) : [];
-    },
-  });
+interface SalesScope {
+  branches: string[];
+  /** 매출만 보는 지점(역삼 · 잠실 — 운영본부 근무 · 비용은 없음 · 본사만 · 2026-12-22) */
+  viewOnly: string[];
+}
+const strs = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).map(String) : []);
+const scopeQuery = (enabled: boolean) => ({
+  queryKey: [...KEY, "scope"],
+  enabled,
+  staleTime: 300_000,
+  retry: false,
+  queryFn: async (): Promise<SalesScope> => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabase.rpc as any)("ops_sales_scope");
+    if (error) return { branches: [], viewOnly: [] }; // 함수가 아직 없거나 권한이 없으면 탭을 숨긴다
+    const d = (data as { branches?: unknown; view_only?: unknown } | null) ?? {};
+    return { branches: strs(d.branches), viewOnly: strs(d.view_only) };
+  },
+});
+
+export const useOpsSalesScope = (enabled = true) => useQuery({ ...scopeQuery(enabled), select: (d: SalesScope) => d.branches });
+export const useOpsSalesViewOnly = () => useQuery({ ...scopeQuery(true), select: (d: SalesScope) => d.viewOnly });
 
 export const useOpsSales = (branch: string | null, month: string, months = 6) =>
   useQuery({

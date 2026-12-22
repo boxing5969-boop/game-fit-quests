@@ -191,11 +191,11 @@ describe("buildMenuView", () => {
     expect(v.kind === "item" && [v.label, v.defaultLabel, v.path, v.glyph]).toEqual(["지도", "로드맵", "/rank-up", "roadmap"]);
   });
   it("권한이 생기면 그 자리에 나타난다", () => {
-    const e = addEntry(defaultEntries(), "/office?tab=sales", ROOT);
+    // 「지점 매출」(2026-12-22 기본 메뉴) — 돈을 보는 분에게만
+    const e = defaultEntries();
     expect(buildMenuView(e, member).some((x) => x.id === "/office?tab=sales")).toBe(false);
     expect(buildMenuView(e, { ...member, staff: true, manager: true }).some((x) => x.id === "/office?tab=sales")).toBe(false);
-    const b = buildMenuView(e, boss);
-    expect(b[b.length - 1].id).toBe("/office?tab=sales");
+    expect(JSON.stringify(buildMenuView(e, { ...boss, money: true }))).toContain("/office?tab=sales");
   });
   it("모든 바로가기 목록 칸은 그릴 수 있다(그림 이름 · 이름 12자 안)", () => {
     for (const c of menuCatalog().list) {
