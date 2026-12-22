@@ -32,7 +32,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // 영상 촬영 동의 「동의하고 찍기」(12-22)
-const film = vi.hoisted(() => ({ my: null as unknown, set: vi.fn(async () => ({ ok: true, on: true, removed: 0 })) }));
+const film = vi.hoisted(() => ({ my: null as unknown, set: vi.fn(async (..._a: unknown[]) => ({ ok: true, on: true, removed: 0 })) }));
 vi.mock("@/services/sparringVideoService", () => ({
   SPARVID_KEY: ["153sparvid"],
   useAfterBlocks: () => ({ data: mocks.blocks, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
