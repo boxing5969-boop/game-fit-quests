@@ -9,6 +9,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 import { AppPage, PageHeader } from "@/components/ui/rankingup";
 import MemberVoiceInbox from "@/components/survey/MemberVoiceInbox";
+import { clearPostLoginPath } from "@/lib/postLoginRedirect";
 import {
   SURVEY_REWARD,
   VOICE_CATEGORY_LABEL,
@@ -172,6 +173,10 @@ const SurveyPage = () => {
   const [params] = useSearchParams();
   const branch = profile?.branch_name ?? null;
   const [view, setView] = useState<View>(() => (params.get("inbox") === "1" ? "inbox" : "hub"));
+  // 로그인을 거쳐 받은 설문함으로 왔으면(153OS 낮은 점수 문자의 「결과 보기」 · 2026-12-22) 적어 둔 주소는 여기서 지운다
+  useEffect(() => {
+    if (params.get("inbox") === "1") clearPostLoginPath();
+  }, [params]);
   const [busy, setBusy] = useState(false);
   const [doneInfo, setDoneInfo] = useState<{
     kind: SurveyRewardKind;
