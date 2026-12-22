@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMemberPage } from "./adminMemberPage";
+import { parseMemberPage } from "./adminMemberList";
 
 describe("회원관리 목록 한 쪽", () => {
   it("서버 답을 화면 모양으로", () => {

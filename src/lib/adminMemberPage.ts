@@ -3,7 +3,7 @@
  * 전 지점 3,654명을 받아 화면이 10명씩 잘라 보이던 것(6MB) → 10명만(18KB).
  */
 import { supabase } from "@/integrations/supabase/client";
-import { parseAdminMemberList } from "@/lib/adminMemberList";
+import { parseMemberPage } from "@/lib/adminMemberList";
 
 export const ALL_BRANCHES = "__all__";
 const PICK_KEY = "153manager:branch";
@@ -31,19 +31,6 @@ export interface MemberPageArgs {
   sort: string;
   offset: number;
   limit: number;
-}
-
-export function parseMemberPage(data: unknown) {
-  const d = data as { total?: unknown; unapproved?: unknown; body?: unknown; rows?: unknown } | null;
-  const rows = parseAdminMemberList(d?.rows);
-  if (!rows || typeof d?.total !== "number") return null;
-  return {
-    total: d.total,
-    unapproved: typeof d.unapproved === "number" ? d.unapproved : 0,
-    /** 회원 번호 → 신체 정보를 마지막으로 넣은 때 */
-    body: (d.body && typeof d.body === "object" ? d.body : {}) as Record<string, string>,
-    rows: rows.map(({ profile, prog, pendingCount, memberRole, signupProvider }) => ({ ...profile, prog, pendingCount, memberRole, signupProvider })),
-  };
 }
 
 export async function fetchMemberPage(a: MemberPageArgs) {

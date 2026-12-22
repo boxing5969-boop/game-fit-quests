@@ -42,3 +42,17 @@ export function parseAdminMemberList(data: unknown): AdminMemberParsed[] | null 
   }
   return out;
 }
+
+/** 회원관리 목록 한 쪽(admin_member_page) — 모양이 다르면 null */
+export function parseMemberPage(data: unknown) {
+  const d = data as { total?: unknown; unapproved?: unknown; body?: unknown; rows?: unknown } | null;
+  const rows = parseAdminMemberList(d?.rows);
+  if (!rows || typeof d?.total !== "number") return null;
+  return {
+    total: d.total,
+    unapproved: typeof d.unapproved === "number" ? d.unapproved : 0,
+    /** 회원 번호 → 신체 정보를 마지막으로 넣은 때 */
+    body: (d.body && typeof d.body === "object" ? d.body : {}) as Record<string, string>,
+    rows: rows.map(({ profile, prog, pendingCount, memberRole, signupProvider }) => ({ ...profile, prog, pendingCount, memberRole, signupProvider })),
+  };
+}
