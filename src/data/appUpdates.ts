@@ -45,6 +45,19 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     link: { to: "/home", label: "홈에서 보기" },
   },
   {
+    id: "20261222-renew-rate",
+    date: "2026-12-22",
+    title: "재등록률을 새 기준으로 세요",
+    lines: [
+      "다시 결제한 회원은 며칠 만에 돌아왔든 재등록으로 세요",
+      "끝나고 30일 안에 재등록한 비율은 아래 작은 줄에 있어요",
+      "지도자 홈 「관장님 숫자」에서 칸을 누르면 계산 방법이 나와요",
+    ],
+    link: { to: "/home", label: "지도자 홈 열기" },
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261217-wear-gift",
     date: "2026-12-17",
     title: "5개월 등록하면 운동복은 결제하지 않아도 돼요",

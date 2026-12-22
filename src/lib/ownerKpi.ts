@@ -13,7 +13,10 @@ export interface OwnerRenewMonth {
   open: number;
   waiting: number;
   lost: number;
+  /** 끝나고 30일 안 다시 결제 (%) */
   rate: number | null;
+  /** 얼마 만이든 다시 결제 (%) — 큰 숫자 (2026-12-22 대표님 「변경하자」) */
+  rateAny: number | null;
   complete: boolean;
   settleOn: string | null;
 }
@@ -94,15 +97,18 @@ function readMonth(v: unknown): OwnerRenewMonth | null {
   const o = obj(v);
   const month = str(o.month);
   if (!month) return null;
+  const n = num(o.n);
   return {
     month,
-    n: num(o.n),
+    n,
     renewed30: num(o.renewed30),
     renewed: num(o.renewed),
     open: num(o.open),
     waiting: num(o.waiting),
     lost: num(o.lost),
     rate: numOrNull(o.rate),
+    // 옛 서버 숫자에는 rateAny 가 없다 — 같은 뜻으로 여기서 나눈다
+    rateAny: numOrNull(o.rateAny) ?? (n > 0 ? Math.round((num(o.renewed) / n) * 1000) / 10 : null),
     complete: o.complete === true,
     settleOn: str(o.settleOn),
   };
@@ -236,14 +242,15 @@ export function ownerTiles(d: OwnerHomeData): OwnerTile[] {
   const p = d.renew?.prev ?? null;
   const p2 = d.renew?.prev2 ?? null;
   if (p) {
-    const diff = p.rate !== null && p2 && p2.rate !== null ? Math.round(p.rate - p2.rate) : null;
+    const diff = p.rateAny !== null && p2 && p2.rateAny !== null ? Math.round(p.rateAny - p2.rateAny) : null;
+    const in30 = p.rate === null ? null : `30일 안 ${Math.round(p.rate)}%${p.complete ? "" : ` · ${mdOf(p.settleOn)} 확정`}`;
     out.push({
       key: "renew",
       label: "재등록률",
-      value: p.rate === null ? "—" : `${Math.round(p.rate)}%`,
-      sub: p.n > 0 ? `${monthName(p.month)} ${p.n}명 중 ${p.renewed30}명` : `${monthName(p.month)} 끝난 회원 없음`,
+      value: p.rateAny === null ? "—" : `${Math.round(p.rateAny)}%`,
+      sub: p.n > 0 ? `${monthName(p.month)} ${p.n}명 중 ${p.renewed}명` : `${monthName(p.month)} 끝난 회원 없음`,
       delta: diff === null || !p2 ? null : { text: `${monthName(p2.month)}보다 ${signed(diff, "%p")}`, tone: toneOf(diff) },
-      note: p.complete ? "추정 · 매출 이름 대조" : `추정 · ${mdOf(p.settleOn)} 확정`,
+      note: in30,
     });
   } else {
     out.push({ key: "renew", label: "재등록률", value: "—", sub: "계산하는 중이에요", delta: null, note: null });
@@ -361,20 +368,22 @@ export function ownerTileHelp(key: OwnerTileKey, d: OwnerHomeData): OwnerTileHel
   if (key === "renew") {
     const p = d.renew?.prev;
     const c = d.renew?.current;
-    const lines = ["수강권이 끝난 회원 중 끝나고 30일 안에 다시 결제한 회원 ÷ 끝난 회원", "끝나기 전에 미리 결제한 회원도 재등록으로 셉니다"];
+    const lines = [
+      "수강권이 끝난 회원 중 다시 결제한 회원 ÷ 끝난 회원",
+      "한 번이라도 결제했던 회원이 다시 결제하면 며칠 만이든 재등록이에요 · 끝나기 전에 미리 결제한 회원도 셉니다",
+    ];
     if (p) {
-      lines.push(
-        `${monthName(p.month)}: 끝난 ${p.n}명 · 30일 안 재등록 ${p.renewed30}명 · 놓침 ${p.lost}명${p.waiting > 0 ? ` · 기다리는 중 ${p.waiting}명` : ""}`,
-      );
-      lines.push(p.complete ? "결과가 정해진 달이에요" : `${mdOf(p.settleOn)}에 확정돼요 · 끝나고 30일이 다 지나야 해서요`);
+      lines.push(`${monthName(p.month)}: 끝난 ${p.n}명 · 다시 결제 ${p.renewed}명 · 아직 안 돌아옴 ${p.n - p.renewed}명`);
+      lines.push(`그중 끝나고 30일 안에 다시 결제 ${p.renewed30}명(${p.rate ?? "—"}%)${p.complete ? "" : ` · ${mdOf(p.settleOn)}에 확정`}`);
+      lines.push("늦게 돌아온 회원이 생기면 지난달 숫자도 올라요");
     }
     if (c) {
-      lines.push(`이번 달(${monthName(c.month)}): 끝나는 ${c.n}명 중 재등록 ${c.renewed30} · 아직 안 끝남 ${c.open} · 끝나고 기다리는 중 ${c.waiting}`);
+      lines.push(`이번 달(${monthName(c.month)}): 끝나는 ${c.n}명 중 다시 결제 ${c.renewed} · 아직 안 끝남 ${c.open} · 끝나고 기다리는 중 ${c.waiting}`);
     }
     return {
       title: "재등록률 · 계산 방법",
       lines,
-      foot: "153OS 매출 기록의 이름으로 맞춘 추정이에요. 결제마다 이름이 다르게 적히면 재등록을 놓쳐 조금 낮게 나올 수 있어요.",
+      foot: "브로제이의 「신규」 표시는 틀릴 때가 있어 쓰지 않아요. 결제 기록의 이름 · 가입일로 맞춘 추정이고, PT · 일일권 · 전액 환불은 뺐어요.",
     };
   }
   if (key === "attendance") {
@@ -448,9 +457,9 @@ export const OWNER_DEMO: OwnerHomeData = normalizeOwnerHome({
   owner_at: "2026-11-26T14:47:19Z",
   owner_stale: false,
   renew: {
-    prev: { month: "2026-10", n: 46, renewed30: 15, renewed: 17, open: 0, waiting: 3, lost: 28, rate: 32.6, complete: false, settleOn: "2026-12-01" },
-    prev2: { month: "2026-09", n: 50, renewed30: 19, renewed: 20, open: 0, waiting: 0, lost: 31, rate: 38, complete: true, settleOn: "2026-10-31" },
-    current: { month: "2026-11", n: 34, renewed30: 5, renewed: 5, open: 7, waiting: 22, lost: 0, rate: 14.7, complete: false, settleOn: "2026-12-31" },
+    prev: { month: "2026-10", n: 46, renewed30: 15, renewed: 17, open: 0, waiting: 3, lost: 28, rate: 32.6, rateAny: 37, complete: false, settleOn: "2026-12-01" },
+    prev2: { month: "2026-09", n: 50, renewed30: 19, renewed: 20, open: 0, waiting: 0, lost: 31, rate: 38, rateAny: 40, complete: true, settleOn: "2026-10-31" },
+    current: { month: "2026-11", n: 34, renewed30: 5, renewed: 5, open: 7, waiting: 22, lost: 0, rate: 14.7, rateAny: 14.7, complete: false, settleOn: "2026-12-31" },
   },
   renew_at: "2026-11-26T14:47:15Z",
   renew_stale: false,

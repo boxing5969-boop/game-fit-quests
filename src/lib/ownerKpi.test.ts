@@ -54,8 +54,8 @@ describe("ownerTiles — 네 칸", () => {
     const tiles = ownerTiles(OWNER_DEMO);
     expect(tiles.map((t) => t.key)).toEqual(["renew", "attendance", "active", "sales"]);
     const [renew, att, active, sales] = tiles;
-    expect(renew).toMatchObject({ value: "33%", sub: "10월 46명 중 15명", note: "추정 · 12/1 확정" });
-    expect(renew.delta).toEqual({ text: "9월보다 −5%p", tone: "down" });
+    expect(renew).toMatchObject({ value: "37%", sub: "10월 46명 중 17명", note: "30일 안 33% · 12/1 확정" });
+    expect(renew.delta).toEqual({ text: "9월보다 −3%p", tone: "down" });
     expect(att).toMatchObject({ value: "71%", sub: "최근 7일 94/133명 · 목표 80%", note: "주 평균 1.6회" });
     expect(att.delta).toEqual({ text: "지난주보다 −1%p", tone: "down" });
     expect(active).toMatchObject({ value: "133명", sub: "홀딩 5명 따로", delta: null, note: "새로 25 · 끝남 24" });
@@ -104,9 +104,9 @@ describe("ownerTodos · ownerStamp · 계산 방법", () => {
 
   it("칸을 누르면 — 정의 · 숫자 · 출처", () => {
     const renew = ownerTileHelp("renew", OWNER_DEMO);
-    expect(renew.lines[0]).toContain("끝나고 30일 안에 다시 결제한 회원 ÷ 끝난 회원");
-    expect(renew.lines).toContain("10월: 끝난 46명 · 30일 안 재등록 15명 · 놓침 28명 · 기다리는 중 3명");
-    expect(renew.lines).toContain("12/1에 확정돼요 · 끝나고 30일이 다 지나야 해서요");
+    expect(renew.lines[0]).toContain("다시 결제한 회원 ÷ 끝난 회원");
+    expect(renew.lines).toContain("10월: 끝난 46명 · 다시 결제 17명 · 아직 안 돌아옴 29명");
+    expect(renew.lines).toContain("그중 끝나고 30일 안에 다시 결제 15명(32.6%) · 12/1에 확정");
     const att = ownerTileHelp("attendance", OWNER_DEMO);
     expect(att.lines).toContain("11/20~11/26: 94명 ÷ 133명 = 70.7%");
     expect(att.foot).toContain("7일 방문");

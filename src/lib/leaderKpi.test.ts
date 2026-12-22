@@ -34,6 +34,8 @@ describe("productMonths · isPassProduct", () => {
     expect(isPassProduct("개인락커 1개월권")).toBe(false);
     expect(isPassProduct("운동복 1개월권")).toBe(false);
     expect(isPassProduct("153복싱짐 1개월 주3회 기간권")).toBe(true);
+    expect(isPassProduct("153복싱짐 프리미엄 무제한 5개월 수강권+운동복5개월 서비스")).toBe(true);
+    expect(productMonths("153복싱짐 프리미엄 무제한 5개월 수강권+운동복5개월 서비스")).toBe(5);
   });
   it("이름 · 달 계산", () => {
     expect(normName(" 김 철수 ")).toBe("김철수");
@@ -112,7 +114,7 @@ describe("computeAllRenew — 재등록률(전체 회원 · 관장님 홈)", () 
     // 빼는 것 — PT · 다른 지점 · 환불
     row("2026-09-05", "기", "퍼스널 트레이닝 20회권", "new", 1000000),
     row("2026-09-05", "을", P1, "renew", 220000, "153복싱짐 칠금점"),
-    row("2026-10-01", "을", P1, "refund", -220000),
+    row("2026-10-01", "을", P1, "refund", -100000),
   ];
   const all = computeAllRenew(rows, A, "2026-11-26");
   const by = Object.fromEntries(all.months.map((m) => [m.month, m]));
@@ -132,6 +134,56 @@ describe("computeAllRenew — 재등록률(전체 회원 · 관장님 홈)", () 
     for (const m of all.months) expect(m.renewed30 + m.open + m.waiting + m.lost).toBe(m.n);
     expect(all.months).toHaveLength(7);
     expect(all.months[0].month).toBe("2026-05");
+  });
+});
+
+describe("computeAllRenew — 다시 결제하면 며칠 만이든 재등록 (2026-12-22)", () => {
+  const P1 = "153복싱짐 1개월 주3회 기간권";
+  const P3 = "153복싱짐 프리미엄 무제한 3개월 수강권";
+  const T = "2026-12-22";
+  const month = (rows: RegRow[], m: string, opts = {}) => computeAllRenew(rows, A, T, opts).months.find((x) => x.month === m);
+  const person = (name: string, joined: string, lastBuy: string, end: string, birth: string | null = null) => ({ name, joined, lastBuy, start: joined, end, birth });
+
+  it("30일 넘어 돌아와도 rateAny 에는 센다", () => {
+    const rows = [row("2026-07-01", "갑", P1, "new"), row("2026-12-01", "갑", P1, "renew"), row("2026-07-02", "을", P1, "new")];
+    expect(month(rows, "2026-07")).toMatchObject({ n: 1, renewed: 1, renewed30: 0, rate: 0, rateAny: 100 });
+    expect(month(rows, "2026-08")).toMatchObject({ n: 1, renewed: 0, rateAny: 0 });
+  });
+
+  it("전액 환불은 빼고, 7일 안 결제는 한 번으로 합친다", () => {
+    const rows = [
+      row("2026-08-03", "갑", P1, "new"),
+      row("2026-08-04", "갑", P1, "refund", -220000),
+      row("2026-09-01", "을", P1, "new"),
+      row("2026-09-06", "을", P1, "renew"),
+    ];
+    expect(month(rows, "2026-09")).toMatchObject({ n: 0, rateAny: null });
+    expect(month(rows, "2026-10")).toMatchObject({ n: 1, renewed: 0 });
+  });
+
+  it("마지막 수강권은 명부의 실제 끝나는 날(홀딩 포함) · 1년권도 센다", () => {
+    const rows = [row("2026-08-01", "갑", P1, "new"), row("2025-10-01", "을", "153  복싱짐 프리미엄  1년 무제한 회원권", "new")];
+    expect(month(rows, "2026-10", { roster: [person("갑", "2026-08-01", "2026-08-01", "2026-10-05")] })).toMatchObject({ n: 1 });
+    expect(month(rows, "2026-09")).toMatchObject({ n: 1 });
+  });
+
+  it("같은 이름 두 사람은 나누고, 생년월일까지 같으면 한 사람", () => {
+    const rows = [row("2026-07-01", "김하나", P1, "new"), row("2026-10-01", "김하나", P3, "renew")];
+    const one = person("김하나", "2026-07-01", "2026-07-01", "2026-07-31", "1990-01-01");
+    expect(month(rows, "2026-07", { roster: [one, person("김하나", "2026-10-01", "2026-10-01", "2026-12-31", "2001-02-02")] })).toMatchObject({ n: 1, renewed: 0 });
+    expect(month(rows, "2026-07", { roster: [one, person("김하나", "2026-10-01", "2026-10-01", "2026-12-31", "1990-01-01")] })).toMatchObject({ n: 1, renewed: 1 });
+  });
+
+  it("본사 이름 · 겹친 손 입력 줄은 빼기", () => {
+    const rows = [
+      row("2026-07-01", "대표", P1, "new"),
+      { ...row("2026-09-10", "갑", P1, "new", 230000), id: "b:1" },
+      { ...row("2026-09-10", "갑", P1, "renew"), id: "b:2" },
+      row("2026-10-14", "갑", P3, "renew"),
+    ];
+    const opts = { skipNames: ["대표"], manualIds: ["b:1"] };
+    expect(month(rows, "2026-07", opts)).toMatchObject({ n: 0 });
+    expect(month(rows, "2026-10", opts)).toMatchObject({ n: 1, renewed: 1 });
   });
 });
 

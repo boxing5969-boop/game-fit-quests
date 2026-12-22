@@ -140,7 +140,8 @@ export const OWNER_PROMPT = `[관장 모드: 이 블록이 위 오삼 코치 지
 - 유효 회원 = 오늘 수강권이 살아 있는 회원에서 홀딩을 뺀 수(관장님 홈 큰 숫자). 홀딩까지 넣은 수는 따로 있다.
 - 출석률 = 최근 7일(오늘 포함) 한 번 이상 온 유효 회원 ÷ 유효 회원 · 목표 80%
 - 주 평균 출석 = 유효 회원이 30일 동안 온 횟수 ÷ 사람 수 ÷ 30 × 7
-- 재등록률 = 그 달 수강권이 끝난 회원 중 끝나고 30일 안에 다시 결제한 회원 ÷ 끝난 회원. 끝난 달 기준이고 그 달 마지막 날부터 31일이 지나야 확정된다. 매출 기록의 이름으로 이어서 세서 추정이다. 관장님 홈 큰 숫자는 지난달 것이다.
+- 재등록률 = 그 달 수강권이 끝난 회원 중 다시 결제한 회원 ÷ 끝난 회원(rate). 며칠 만에 돌아왔든 센다. 늦게 돌아온 회원이 생기면 지난달 숫자도 오른다. 결제 기록의 이름 · 가입일로 이어서 세서 추정이다. 관장님 홈 큰 숫자는 지난달 것이다.
+- 30일 안 재등록률 = 그중 끝나고 30일 안에 다시 결제한 회원 ÷ 끝난 회원(rate_30d). 그 달 마지막 날부터 31일이 지나야 확정된다. 재등록률과 섞어 비교하지 않는다.
 - 신규 재등록률 = 첫 수강권이 끝난 신규 중 30일 안에 다시 결제한 회원 ÷ 그 신규 · 최근 6개월 · 목표 70% · 추정
 - 이번 달 매출 = 1일부터 오늘까지 결제 합에서 환불을 뺀 값 · 지난달 같은 날까지와 비교한다
 - 기간 임박 = 14일 안에 끝나는 유효 회원(홀딩 빼고) · 7일 안 옴 = 7~29일 안 온 유효 회원(기간 임박 · 한 달 넘게 안 온 회원 빼고) · 한 달 넘게 안 옴 = 수강권이 남았는데 30일 넘게 안 온 회원 · 첫 4주 = 가입 28일 안인데 주 2번(4주 8번) 속도보다 덜 온 회원
@@ -260,14 +261,20 @@ const SALES_LOCKED = { locked: true, note: "매출 권한이 없다. 매출은 �
 type Cached = { payload: unknown; computed_at?: string | null } | null;
 
 function renewMonth(r: Record<string, any>, today: string) {
+  // 큰 숫자 = 얼마 만이든 다시 결제 (2026-12-22 대표님 「변경하자」) · 옛 숫자에 rateAny 가 없으면 같은 뜻으로 나눈다
+  const n = num(r.n);
+  const re = num(r.renewed);
+  const any = num(r.rateAny) ?? (n && re !== null ? Math.round((re / n) * 1000) / 10 : null);
   return {
     month: r.month ?? null,
     label: monthLabel(r.month, today),
-    ended: num(r.n),
+    ended: n,
+    renewed: re,
+    rate: any,
+    rate_text: pct(any),
     renewed_in_30d: num(r.renewed30),
+    rate_30d_text: pct(r.rate),
     waiting: num(r.waiting),
-    rate: num(r.rate),
-    rate_text: pct(r.rate),
     complete: r.complete === true,
     settles_on: mdText(r.settleOn),
   };
@@ -340,7 +347,7 @@ export function summarizeNumbers(input: {
       prev || current
         ? {
             estimate: true,
-            basis: "매출 기록 이름으로 이어서 셈",
+            basis: "다시 결제하면 며칠 만이든 재등록 · 결제 이름 · 가입일로 이어서 셈",
             last_month: prev,
             month_before: prev2,
             last_month_vs_before_text: prev && prev2 ? ppText(prev.rate, prev2.rate, `${prev2.label ?? "그 전 달"}`) : null,
@@ -429,7 +436,7 @@ export function summarizeRenewTrend(kpi: Cached, metric: "renew_rate" | "new_ren
     return {
       metric,
       estimate: true,
-      basis: "수강권이 끝난 달 · 끝나고 30일 안 재결제 · 매출 이름으로 이어서 셈",
+      basis: "수강권이 끝난 달 · 다시 결제하면 며칠 만이든 재등록(rate) · 30일 안은 rate_30d_text",
       computed_text: kstText(kpi.computed_at ?? null),
       months: tail.map((x) => renewMonth(obj(x), today)),
     };

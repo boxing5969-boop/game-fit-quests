@@ -8,13 +8,14 @@
 //         _shared/leaderKpi.ts 로 재등록률을 낸다 → leader_kpi(숫자만) · leader_member_flags(「첫 수강권」 — 같은 이름이 하나뿐인 회원만).
 //   사진 정리: leader_photo_cleanup_targets → 저장소 coach-photos 에서 지우기(SQL 로는 못 지운다) → leader_photo_mark_purged.
 //   관장님 숫자(2026-11-26 대표님 「추천대로」 · docs/features/69 · 마이그레이션 20261126234059_owner_home.sql):
-//     · 재등록률(전체) = 같은 줄로 computeAllRenew → leader_kpi.payload.all
+//     · 재등록률(전체) = 같은 줄 + 브로제이 명부(실제 끝나는 날) 로 computeAllRenew → leader_kpi.payload.all
+//       (2026-12-22 대표님 「변경하자」 — 큰 숫자 = 얼마 만이든 다시 결제 · 1년권까지 보려고 800일을 읽는다)
 //     · 출석 · 유효 회원 · 매출 · 할 일 = 153OS owner_home_kpi(지점 이름) → leader_owner_kpi(지금) · leader_owner_kpi_days(오늘 날짜)
 //     · 크론은 둘 다 · 화면은 body.owner = true 일 때 관장님 숫자만(관장 · 지점장 · 본사 — 코치는 못 부른다 · 10분 안 계산은 건너뜀)
 //   verify_jwt = false (config.toml) — 크론 키 또는 아래에서 직접 로그인 확인.
 // deno-lint-ignore-file no-explicit-any
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
-import { addDays, computeAllRenew, computeLeaderKpi, matchMembers, type RegRow } from "../_shared/leaderKpi.ts";
+import { addDays, computeAllRenew, computeLeaderKpi, matchMembers, type RegRow, type RenewOptions } from "../_shared/leaderKpi.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -26,8 +27,10 @@ const json = (b: unknown, s = 200) =>
 const BUCKET = "coach-photos";
 const FRESH_MINUTES = 30;
 const OWNER_FRESH_MINUTES = 10;
-const WINDOWS = 4;
+/** 신규 재등록률 = 최근 400일(그대로) · 전체 재등록률 = 800일 */
+const WINDOWS = 8;
 const WINDOW_DAYS = 100;
+const NEW_KPI_DAYS = 400;
 
 const kstToday = (): string => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
@@ -47,6 +50,7 @@ async function readRegistrations(os: SupabaseClient, today: string): Promise<{ r
         product: r.product ?? null,
         amount: r.amount ?? null,
         kind: String(r.kind ?? ""),
+        id: r.id ? String(r.id) : undefined,
       });
     }
     if (data?.truncated) truncated = true;
@@ -54,7 +58,46 @@ async function readRegistrations(os: SupabaseClient, today: string): Promise<{ r
   return { rows, truncated };
 }
 
-async function refreshBranch(app: SupabaseClient, rows: RegRow[], branch: string, today: string, truncated: boolean) {
+/** 전체 재등록률에 쓰는 브로제이 명부 · 손으로 넣은 매출 줄 · 본사 계정 이름 (계산에만 쓰고 저장하지 않는다) */
+async function readRenewOptions(app: SupabaseClient, os: SupabaseClient, branch: string): Promise<RenewOptions> {
+  const { data: br, error: bErr } = await os
+    .from("branches").select("id").eq("name", branch).is("deleted_at", null).order("created_at").limit(1).maybeSingle();
+  if (bErr || !br?.id) throw new Error(`branch: ${bErr?.message ?? "not_found"}`);
+  const roster: NonNullable<RenewOptions["roster"]>[number][] = [];
+  const day = (v: unknown): string | null => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await os
+      .from("member_snapshots")
+      .select("id, member_name, start_date, end_date, raw_payload")
+      .eq("branch_id", br.id).order("id").range(from, from + 999);
+    if (error) throw new Error(`roster: ${error.message}`);
+    for (const m of (data ?? []) as any[]) {
+      roster.push({
+        name: m.member_name ?? null,
+        joined: day(m.raw_payload?.joined_at),
+        lastBuy: day(m.raw_payload?.last_ticket_purchased_at),
+        start: day(m.start_date),
+        end: day(m.end_date),
+        birth: day(m.raw_payload?.birth_date),
+      });
+    }
+    if ((data ?? []).length < 1000) break;
+  }
+  const { data: manual, error: mErr } = await os
+    .from("sales_entries").select("id").eq("branch_id", br.id).eq("source", "manual").limit(1000);
+  if (mErr) throw new Error(`manual: ${mErr.message}`);
+  const { data: hq } = await app.from("user_roles").select("user_id").eq("role", "super_admin");
+  const ids = ((hq ?? []) as { user_id: string }[]).map((r) => r.user_id);
+  const { data: hqNames } = ids.length ? await app.from("profiles").select("name").in("user_id", ids) : { data: [] };
+  return {
+    roster,
+    manualIds: ((manual ?? []) as { id: string }[]).map((r) => `b:${r.id}`),
+    skipNames: ((hqNames ?? []) as { name: string | null }[]).map((r) => r.name ?? "").filter(Boolean),
+  };
+}
+
+async function refreshBranch(app: SupabaseClient, os: SupabaseClient, allRows: RegRow[], branch: string, today: string, truncated: boolean) {
+  const rows = allRows.filter((r) => r.day >= addDays(today, -(NEW_KPI_DAYS - 1)));
   const { kpi, members } = computeLeaderKpi(rows, branch, today);
   const runStart = new Date().toISOString();
 
@@ -81,13 +124,13 @@ async function refreshBranch(app: SupabaseClient, rows: RegRow[], branch: string
   }
   await app.from("leader_member_flags").delete().eq("branch_name", branch).lt("updated_at", runStart);
 
-  const all = computeAllRenew(rows, branch, today);
+  const all = computeAllRenew(allRows, branch, today, await readRenewOptions(app, os, branch));
   const payload = { ...kpi, all, source: "153OS registration_report", truncated, matched: matched.length, members: members.length };
   const { error: kErr } = await app
     .from("leader_kpi")
     .upsert({ branch_name: branch, payload, computed_at: new Date().toISOString() }, { onConflict: "branch_name" });
   if (kErr) throw new Error(`kpi: ${kErr.message}`);
-  return { branch, rate: kpi.recent.rate, n: kpi.recent.n, matched: matched.length, allRate: all.prev.rate };
+  return { branch, rate: kpi.recent.rate, n: kpi.recent.n, matched: matched.length, allRate: all.prev.rateAny };
 }
 
 /** 관장님 숫자 — 153OS owner_home_kpi(숫자만) → leader_owner_kpi · leader_owner_kpi_days */
@@ -190,7 +233,7 @@ Deno.serve(async (req) => {
     if (targets.length > 0) {
       try {
         const { rows, truncated } = await readRegistrations(os, today);
-        for (const b of targets) results.push(await refreshBranch(app, rows, b, today, truncated));
+        for (const b of targets) results.push(await refreshBranch(app, os, rows, b, today, truncated));
       } catch (e) {
         console.error("leader-kpi", (e as Error).message);
         if (!cron) return json({ error: "kpi_failed", detail: (e as Error).message }, 502);

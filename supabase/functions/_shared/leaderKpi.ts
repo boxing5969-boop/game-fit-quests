@@ -13,6 +13,8 @@ export interface RegRow {
   product: string | null;
   amount: number | string | null;
   kind: string;
+  /** registration_report 줄 id ('b:<매출 id>') — 손으로 넣은 줄 겹침 확인에만 */
+  id?: string;
 }
 
 export interface KpiMonth {
@@ -62,9 +64,12 @@ export function productMonths(product: string | null | undefined): number | null
   return null;
 }
 
-/** PT · 락커 · 운동복은 수강권 재등록으로 보지 않는다 */
+/**
+ * PT · 락커 · 운동복은 수강권 재등록으로 보지 않는다.
+ *   「… 5개월 수강권+운동복5개월 서비스」는 수강권이다 — 덤 글자를 떼고 본다(2026-12-22 · 그전엔 운동복으로 보고 빠졌다).
+ */
 export const isPassProduct = (product: string | null | undefined): boolean =>
-  !/(PT|퍼스널|트레이닝|락커|락카|운동복)/i.test(product ?? "");
+  !/(PT|퍼스널|트레이닝|락커|락카|운동복)/i.test((product ?? "").replace(/\+\s*운동복\s*\d*\s*개월\s*서비스/g, ""));
 
 const toMs = (d: string): number => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
 const toDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -185,11 +190,33 @@ export function computeLeaderKpi(rows: readonly RegRow[], branch: string, today:
 }
 
 // ─── 재등록률(전체) — 관장님 홈 숫자 (2026-11-26 대표님 「추천대로」 · docs/features/69) ───────────
-//   · 같은 회원 · 같은 날 결제는 하나로 합친다(개월 합).
+//   ★ 2026-12-22 대표님 「수강권을 한번이상 결제한 사람들은 모두 재등록 회원이야」 → 「변경하자」:
+//     큰 숫자 = rateAny(다시 결제했으면 얼마 만이든 재등록). 끝나고 30일 안(rate · renewed30)은 작게 함께 둔다.
+//   · 7일 안에 이어진 결제는 한 번으로 합친다(개월 합 · 나눠 냄 · 상품 바꿈).
+//   · 전액 환불한 결제는 없던 것으로 본다. 손으로 넣은 줄은 같은 날 브로제이 줄이 있으면 뺀다.
 //   · 끝나는 날 = 시작 + 개월 × 30일. 앞 수강권이 아직 안 끝났을 때 산 것은 그 끝 다음부터 이어 붙인다(브로제이 연장과 같게).
-//   · 재등록 = 그 결제 다음 결제가 끝나는 날 + 30일 안(끝나기 전에 미리 산 것 포함).
+//     마지막 수강권은 브로제이 명부(roster)의 실제 끝나는 날 — 홀딩 · 늘려 드린 날이 들어 있다.
+//   · 같은 이름이 둘이면 명부의 가입일 · 마지막 구매일로 나눈다. 이름 · 생년월일이 같으면 한 사람(새로 만든 계정).
 //   · 한 회원이 같은 달에 두 번 끝나면 그 달 마지막 것 하나만 센다.
-//   · 그 달 마지막 날 + 31일부터 확정(complete). 이름 대조라 추정 — 신규 재등록률과 같은 기준.
+//   · 그 달 마지막 날 + 31일부터 「30일 안」이 확정(complete). rateAny 는 늦게 돌아온 회원이 생기면 뒤에도 오른다.
+
+/** 브로제이 명부 한 줄(153OS member_snapshots) — 계산에만 쓰고 저장하지 않는다 */
+export interface RosterRow {
+  name: string | null;
+  joined: string | null;
+  lastBuy: string | null;
+  start: string | null;
+  end: string | null;
+  birth: string | null;
+}
+
+export interface RenewOptions {
+  roster?: readonly RosterRow[];
+  /** 세지 않는 이름(본사 계정 — 시험 결제) */
+  skipNames?: readonly string[];
+  /** 153OS 에 손으로 넣은 매출 줄 id */
+  manualIds?: readonly string[];
+}
 
 export interface RenewMonth {
   /** 수강권이 끝나는 달 'YYYY-MM' */
@@ -208,6 +235,8 @@ export interface RenewMonth {
   lost: number;
   /** renewed30 ÷ n (%) */
   rate: number | null;
+  /** renewed ÷ n (%) — 관장님 홈 큰 숫자 (2026-12-22) */
+  rateAny: number | null;
   /** 결과가 정해진 달인가 */
   complete: boolean;
   /** 확정되는 날 */
@@ -230,42 +259,118 @@ export interface AllRenew {
 /** 'YYYY-MM' 의 마지막 날 */
 const monthEnd = (month: string): string => addDays(`${addMonths(month, 1)}-01`, -1);
 
+const MERGE_DAYS = 7;
+
+/** 재등록률(전체)에 쓰는 개월 수 — '1년' = 12 · 창립 멤버십 = 8 · 모르면 1(마지막 수강권은 명부 날짜를 쓴다) */
+function termMonths(product: string | null): number {
+  const m = productMonths(product);
+  if (m) return m;
+  if (/1\s*년/.test(product ?? "")) return 12;
+  if (/vip/i.test(product ?? "")) return 8;
+  return 1;
+}
+
+interface Person {
+  joined: string | null;
+  last: string | null;
+  end: string | null;
+  birth: string | null;
+}
+
+/** 이름 → 명부의 사람들(수강권이 있었던 사람만 · 이름과 생년월일이 같으면 한 사람) */
+function rosterByName(roster: readonly RosterRow[]): Map<string, Person[]> {
+  const max = (a: string | null, b: string | null) => (a && b ? (a > b ? a : b) : a ?? b);
+  const out = new Map<string, Person[]>();
+  for (const r of roster) {
+    const k = normName(r.name);
+    if (!k || !(r.lastBuy || r.start)) continue;
+    const list = out.get(k) ?? [];
+    out.set(k, list);
+    const same = r.birth ? list.find((p) => p.birth === r.birth) : undefined;
+    const last = r.lastBuy ?? r.end;
+    if (same) {
+      if (r.joined && (!same.joined || r.joined < same.joined)) same.joined = r.joined;
+      same.last = max(same.last, last);
+      same.end = max(same.end, r.end);
+    } else {
+      list.push({ joined: r.joined, last, end: r.end, birth: r.birth });
+    }
+  }
+  return out;
+}
+
+/** 전액 환불한 결제 · 겹친 손 입력 줄을 뺀 결제 목록 */
+function cleanPasses(rows: readonly RegRow[], branch: string, opts: RenewOptions): RegRow[] {
+  const skip = new Set((opts.skipNames ?? []).map(normName));
+  const manual = new Set(opts.manualIds ?? []);
+  const isManual = (r: RegRow) => !!r.id && manual.has(r.id);
+  let paid = rows.filter((r) => isCountedPass(r, branch) && !skip.has(normName(r.member)));
+  if (manual.size > 0) {
+    const real = new Set(paid.filter((r) => !isManual(r)).map((r) => `${normName(r.member)}|${r.day}`));
+    paid = paid.filter((r) => !isManual(r) || !real.has(`${normName(r.member)}|${r.day}`));
+  }
+  const refunds = rows.filter((r) => r.branch === branch && r.kind === "refund" && isPassProduct(r.product) && amountOf(r.amount) < 0);
+  for (const f of refunds) {
+    const c = paid
+      .filter((r) => normName(r.member) === normName(f.member) && r.day <= f.day && amountOf(r.amount) === -amountOf(f.amount))
+      .sort((a, b) => Number(a.product === f.product) - Number(b.product === f.product) || (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+    const hit = c[c.length - 1];
+    if (hit) paid.splice(paid.indexOf(hit), 1);
+  }
+  return paid.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
 /** 한 지점의 줄로 재등록률(전체 회원) */
-export function computeAllRenew(rows: readonly RegRow[], branch: string, today: string): AllRenew {
-  const byName = new Map<string, RegRow[]>();
-  for (const r of rows) {
-    if (!isCountedPass(r, branch)) continue;
-    const k = normName(r.member);
-    const list = byName.get(k);
-    if (list) list.push(r);
-    else byName.set(k, [r]);
+export function computeAllRenew(rows: readonly RegRow[], branch: string, today: string, opts: RenewOptions = {}): AllRenew {
+  const people = rosterByName(opts.roster ?? []);
+  interface Term {
+    day: string;
+    lastDay: string;
+    months: number;
+    end: string;
+  }
+  const chains = new Map<string, { terms: Term[]; person: Person | null }>();
+
+  for (const r of cleanPasses(rows, branch, opts)) {
+    const name = normName(r.member);
+    const list = people.get(name) ?? [];
+    let idx = list.length === 1 ? 0 : -1;
+    if (list.length > 1) {
+      const near = list
+        .map((p, i) => ({ p, i }))
+        .filter(({ p }) => p.joined && p.last && r.day >= addDays(p.joined, -3) && r.day <= addDays(p.last, 3));
+      const exact = near.filter(({ p }) => p.joined === r.day || p.last === r.day);
+      const pool = exact.length === 1 ? exact : near;
+      // 그래도 둘이면 — 앞 수강권이 끝날 무렵인 사람
+      const away = (i: number) => {
+        const t = chains.get(`${name}#${i}`)?.terms;
+        return t?.length ? Math.abs(toMs(t[t.length - 1].end) - toMs(r.day)) : Number.MAX_SAFE_INTEGER;
+      };
+      idx = pool.length > 0 ? pool.reduce((a, b) => (away(b.i) < away(a.i) ? b : a)).i : -1;
+    }
+    const key = `${name}#${idx}`;
+    const chain = chains.get(key) ?? { terms: [], person: idx >= 0 ? list[idx] : null };
+    chains.set(key, chain);
+    const months = termMonths(r.product);
+    const prev = chain.terms[chain.terms.length - 1];
+    if (prev && r.day <= addDays(prev.lastDay, MERGE_DAYS)) {
+      prev.months += months;
+      prev.lastDay = r.day;
+      prev.end = addDays(prev.end, months * 30);
+    } else {
+      const start = prev && prev.end > r.day ? prev.end : r.day;
+      chain.terms.push({ day: r.day, lastDay: r.day, months, end: addDays(start, months * 30) });
+    }
   }
 
   const ends: { end: string; renewDay: string | null }[] = [];
-  for (const list of byName.values()) {
-    list.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-    const days: { day: string; months: number | null }[] = [];
-    for (const r of list) {
-      const m = productMonths(r.product);
-      const last = days[days.length - 1];
-      if (last && last.day === r.day) {
-        if (m && m > 0) last.months = (last.months ?? 0) + m;
-      } else {
-        days.push({ day: r.day, months: m && m > 0 ? m : null });
-      }
-    }
+  for (const { terms, person } of chains.values()) {
     const best = new Map<string, { end: string; renewDay: string | null }>();
-    let prevEnd: string | null = null;
-    for (let i = 0; i < days.length; i++) {
-      const d = days[i];
-      if (!d.months) continue;
-      const start = prevEnd && prevEnd > d.day ? prevEnd : d.day;
-      const end = addDays(start, d.months * 30);
-      prevEnd = end;
-      const key = end.slice(0, 7);
-      const cur = best.get(key);
-      if (!cur || end >= cur.end) best.set(key, { end, renewDay: i + 1 < days.length ? days[i + 1].day : null });
-    }
+    terms.forEach((t, i) => {
+      const next = terms[i + 1];
+      const end = !next && person?.end ? person.end : t.end;
+      best.set(end.slice(0, 7), { end, renewDay: next?.day ?? null });
+    });
     for (const v of best.values()) ends.push(v);
   }
 
@@ -274,16 +379,18 @@ export function computeAllRenew(rows: readonly RegRow[], branch: string, today: 
     const list = ends.filter((e) => e.end.slice(0, 7) === month);
     const n = list.length;
     const renewed30 = list.filter(r30).length;
+    const renewed = list.filter((e) => e.renewDay !== null).length;
     const settleOn = addDays(monthEnd(month), GRACE_DAYS + 1);
     return {
       month,
       n,
       renewed30,
-      renewed: list.filter((e) => e.renewDay !== null).length,
+      renewed,
       open: list.filter((e) => e.renewDay === null && e.end >= today).length,
       waiting: list.filter((e) => e.renewDay === null && e.end < today && addDays(e.end, GRACE_DAYS) >= today).length,
       lost: list.filter((e) => !r30(e) && addDays(e.end, GRACE_DAYS) < today).length,
       rate: n > 0 ? Math.round((renewed30 / n) * 1000) / 10 : null,
+      rateAny: n > 0 ? Math.round((renewed / n) * 1000) / 10 : null,
       complete: settleOn <= today,
       settleOn,
     };
