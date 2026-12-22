@@ -138,7 +138,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const { data: myCharacter } = useMemberCharacterAssignment();
   const { data: ranking } = useDivisionRanking();
   const attendance = useRecordAttendance();
-  const { onboardingDone } = useOnboardingState();
+  const { markFirstVisit } = useOnboardingState();
   const { totalXp, metrics } = useLocalProgress();
   // 승급 진행도 — 홈 카드 막대의 단일 출처 (서버 계산). 대표님 결정(2026-09-22): 막대 = 승급 진행도.
   const { data: levelCycle } = useLevelCycleProgress();
@@ -204,9 +204,13 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   // ───── Data side-effects (unchanged behavior) ─────
   // (오늘 출석 여부는 위 useMyWorkoutToday 가 담당 — 기기 자정·지점 필터 로컬 조회는 2026-09-22 제거)
 
+  // (2026-12-22) 처음 온 회원을 소개 슬라이드(/onboarding)로 먼저 보내던 것은 뺐다 — 홈이 바로 뜨고, 안내는 레벨업 안내(LevelGuideHost) 하나만.
+  //   새 휴대폰으로 들어온 기존 회원에게도 매번 뜨던 것. 슬라이드는 가이드 · 설정에서 다시 볼 수 있다 (문서 96)
+  const firstVisitUid = profile && (profile as { onboarding_done?: boolean | null }).onboarding_done !== true ? profile.user_id : null;
   useEffect(() => {
-    if (!onboardingDone) navigate("/onboarding", { replace: true });
-  }, [onboardingDone, navigate]);
+    // 「회원으로 보기」 등 남의 계정을 건드리지 않게 — 로그인한 내 계정일 때만
+    if (firstVisitUid && firstVisitUid === user?.id) void markFirstVisit(firstVisitUid);
+  }, [firstVisitUid, user?.id, markFirstVisit]);
 
   useEffect(() => {
     if (!progress) return;

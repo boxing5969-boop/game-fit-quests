@@ -25,6 +25,19 @@ export function useOnboardingState() {
     }
   }, [profile]);
 
+  /**
+   * 처음 온 회원 표시만 남긴다 — 이번 접속의 onboardingDone 은 그대로 false 라 굿즈 · 대회 팝업은 다음 접속부터 뜬다
+   * (첫날은 레벨업 안내 하나만 · 2026-12-22 · 문서 96).
+   */
+  const markFirstVisit = useCallback(async (userId: string) => {
+    localStorage.setItem(ONBOARDING_KEY, "true");
+    await supabase
+      .from("profiles")
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .update({ onboarding_done: true } as any)
+      .eq("user_id", userId);
+  }, []);
+
   const completeOnboarding = useCallback(async () => {
     localStorage.setItem(ONBOARDING_KEY, "true");
     setOnboardingDone(true);
@@ -53,6 +66,7 @@ export function useOnboardingState() {
 
   return {
     onboardingDone,
+    markFirstVisit,
     safetyDone: true,        // 안전 체크 제거 — 항상 통과
     starterMode,
     completeOnboarding,

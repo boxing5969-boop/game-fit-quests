@@ -34,6 +34,16 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261222-fast-start",
+    date: "2026-12-22",
+    title: "앱이 더 빨리 열려요",
+    lines: [
+      "앱을 켤 때 로고 화면을 기다리지 않고 바로 홈이 떠요",
+      "처음 오신 분도 소개 화면을 넘기지 않고 바로 시작해요",
+    ],
+    link: { to: "/home", label: "홈 열기" },
+  },
+  {
     id: "20261222-survey-mileage",
     date: "2026-12-22",
     title: "만족도 조사 · 성향 검사에 마일리지를 드려요",

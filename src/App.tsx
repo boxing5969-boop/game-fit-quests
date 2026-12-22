@@ -27,7 +27,8 @@ import GlobalMemberCard from "@/components/license/GlobalMemberCard";
 import InviteRewardBridge from "@/components/InviteRewardBridge";
 import RouteLoader from "@/components/splash/RouteLoader";
 import { useOverlaysReady } from "@/hooks/useOverlaysReady";
-import { canPrefetch, whenIdle } from "@/lib/firstLoad";
+import { useMyConsent } from "@/services/marketingConsentService";
+import { canPrefetch, startsAtHome, whenIdle } from "@/lib/firstLoad";
 import { isStaffProfile } from "@/lib/staffDisplay";
 import ExitConfirm from "@/components/ExitConfirm";
 import PushBridge from "@/components/notifications/PushBridge";
@@ -324,6 +325,9 @@ const AppRoutes = () => {
 
   // 지도진 표시(is_staff)나 관리 권한이 있는 사람 — 지점 회의실 신호 파일은 이 사람들만 받는다
   const maybeStaff = !!user && (isStaffProfile(profile) || (!!realRole && realRole !== "member"));
+
+  // 홈에 들어가기 전에 이용 동의를 회원 정보와 같이 묻는다 — 답은 ConsentGate 가 같은 캐시로 쓴다 (문서 96)
+  useMyConsent(user?.id ?? null, !!user && !profile && startsAtHome(pathname));
 
   // 안내 창은 로그인 뒤 회원 화면에 처음 들어왔을 때부터 (지점 고르기 · 승인 대기에서는 아직).
   // (2026-12-22) 켤 때마다 1.75초 홈을 가리던 로고 화면은 뺐다 — 대표님 「바로바로 될수있도록」 (문서 96)

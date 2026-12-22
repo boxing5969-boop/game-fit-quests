@@ -529,10 +529,12 @@ const SignupApply = () => {
           .update({ birth_date: toIsoBirth(birth) } as never)
           .eq("user_id", user.id)
           .is("birth_date", null);
-        await refreshProfile();
-        await refreshProgress();
+        const [{ data: me }] = await Promise.all([
+          supabase.from("profiles").select("membership_end").eq("user_id", user.id).maybeSingle(),
+          refreshProfile(),
+          refreshProgress(),
+        ]);
         void queryClient.invalidateQueries();
-        const { data: me } = await supabase.from("profiles").select("membership_end").eq("user_id", user.id).maybeSingle();
         const end = (me as { membership_end?: string | null } | null)?.membership_end;
         finishExisting(!!end && end.slice(0, 10) >= kstToday());
         return;
