@@ -211,23 +211,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
     if (data.user) {
       // Check if user has a pending coach request — block login
-      const { data: pendingReq } = await supabase
-        .from("coach_requests")
-        .select("status")
-        .eq("user_id", data.user.id)
-        .eq("status", "pending")
-        .maybeSingle();
+      // 승인 여부와 함께 한 번에 묻는다 — 차례로 기다리지 않게 (2026-12-22 · 문서 96)
+      const [{ data: pendingReq }, { data: profileData }] = await Promise.all([
+        supabase.from("coach_requests").select("status").eq("user_id", data.user.id).eq("status", "pending").maybeSingle(),
+        supabase.from("profiles").select("is_approved").eq("user_id", data.user.id).single(),
+      ]);
       if (pendingReq) {
         await supabase.auth.signOut();
         return { error: new Error("관장님 가입 승인 대기 중입니다. 관리자 승인 후 로그인 가능합니다.") };
       }
 
       // Check if member is approved by branch manager
-      const { data: profileData } = await supabase
-        .from("profiles")
-        .select("is_approved")
-        .eq("user_id", data.user.id)
-        .single();
       if (profileData && !profileData.is_approved) {
         await supabase.auth.signOut();
         return { error: new Error("가입 승인 대기 중입니다. 관장님이 승인하면 로그인할 수 있습니다.") };

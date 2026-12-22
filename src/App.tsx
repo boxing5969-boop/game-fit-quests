@@ -23,17 +23,12 @@ import { isSignageRoute } from "@/lib/displayMode";
 import { GUARDIAN_JOIN_PATH, GUARDIAN_SELF_PATH, isGuardianOnlyProfile, readGuardianSelf, readGuardianToken } from "@/lib/guardian";
 import { guardianDemo } from "@/services/guardianService";
 import { isNaverPay } from "@/lib/naverPay";
-import WelcomeLetter from "@/components/WelcomeLetter";
-import LevelGuideHost from "@/components/levelGuide/LevelGuideHost";
-import PostActionReflectionSheet from "@/components/home/PostActionReflectionSheet";
-import CredentialChangePrompt from "@/components/CredentialChangePrompt";
 import GlobalMemberCard from "@/components/license/GlobalMemberCard";
 import InviteRewardBridge from "@/components/InviteRewardBridge";
-import OfficePresenceBridge from "@/components/office/OfficePresenceBridge";
-import LinkAccountPrompt from "@/components/LinkAccountPrompt";
-import AppLaunchSplash from "@/components/splash/AppLaunchSplash";
 import RouteLoader from "@/components/splash/RouteLoader";
-import { useAppLaunchSplash } from "@/hooks/useAppLaunchSplash";
+import { useOverlaysReady } from "@/hooks/useOverlaysReady";
+import { canPrefetch, whenIdle } from "@/lib/firstLoad";
+import { isStaffProfile } from "@/lib/staffDisplay";
 import ExitConfirm from "@/components/ExitConfirm";
 import PushBridge from "@/components/notifications/PushBridge";
 import { ViewAsMemberBar } from "@/components/admin/ViewAsMember";
@@ -49,6 +44,11 @@ const TvBranchPicker = lazyWithRetry(() => import("@/pages/TvBranchPicker"));
 // 떠 있는 보조 버튼이라 받기에 실패해도 화면을 새로고침하지 않고 조용히 숨긴다 (lazyWithRetry 를 쓰지 않는 이유).
 const ChatAssistant = lazy(() =>
   import("@/components/ChatAssistant").catch(() => ({ default: () => null })),
+);
+// 안내 창 · 지점 회의실 접속 신호 — 못 받아도 화면은 그대로 쓴다(새로고침하지 않음)
+const MemberOverlays = lazy(() => import("@/components/MemberOverlays").catch(() => ({ default: () => null })));
+const OfficePresenceBridge = lazy(() =>
+  import("@/components/office/OfficePresenceBridge").catch(() => ({ default: () => null })),
 );
 const HomePage = lazyWithRetry(() => import("@/pages/HomePage"));
 
@@ -307,7 +307,7 @@ const NaverEntry = () => {
 };
 
 const AppRoutes = () => {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, realRole, loading } = useAuth();
   const { pathname, search } = useLocation();
 
   // 사이니지(TV)·키오스크에서는 앱 UI를 통째로 끈다. 아래 전역 크롬 전부가 이 한 줄에 걸린다.
@@ -322,17 +322,28 @@ const AppRoutes = () => {
 
   // (2026-11-27) 옛 7일 캠프 글로벌 튜토리얼 오버라이드 부팅은 뺐다 — 레벨업 안내(LevelGuideHost)로 바뀌어 쓰는 곳이 없다.
 
-  // Splash gate.
-  //   • 쿨드 스타트 시 1회만 재생 (sessionStorage 키 'rankingup_splash_seen_v1').
-  //   • auth loading 중이거나 user 가 없으면 gated=true — waiting 유지.
-  //   • 로그인·셋업·퍼블릭 라우트에서는 hook 내부에서 bypass.
-  //   • 새로고침은 같은 세션으로 간주 → 재생 안 함. 탭 완전 종료 후 새로 열면 재생.
-  //   • 튜토리얼 오버레이는 splashDone 이 될 때까지 mount 금지 (아래 {splashDone && ...}).
-  const splashGated = loading || !user;
-  const { shouldShow: showSplash, splashDone, markFinished } = useAppLaunchSplash(
-    pathname,
-    splashGated,
-  );
+  // 지도진 표시(is_staff)나 관리 권한이 있는 사람 — 지점 회의실 신호 파일은 이 사람들만 받는다
+  const maybeStaff = !!user && (isStaffProfile(profile) || (!!realRole && realRole !== "member"));
+
+  // 안내 창은 로그인 뒤 회원 화면에 처음 들어왔을 때부터 (지점 고르기 · 승인 대기에서는 아직).
+  // (2026-12-22) 켤 때마다 1.75초 홈을 가리던 로고 화면은 뺐다 — 대표님 「바로바로 될수있도록」 (문서 96)
+  const overlaysReady = useOverlaysReady(pathname, loading || !user);
+
+  // 오삼코치 단추는 첫 화면을 다 그린 뒤에 받는다 — 지식 파일이 첫 화면과 통신을 다투지 않게 (문서 96)
+  const [chatReady, setChatReady] = useState(false);
+  useEffect(() => {
+    if (loading || !memberChrome || chatReady) return;
+    return whenIdle(() => setChatReady(true), 2000);
+  }, [loading, memberChrome, chatReady]);
+
+  // 로그인 화면이 뜨면 한가할 때 가입 · 홈 파일을 미리 받아 둔다 — 누르면 바로 넘어가게 (문서 96)
+  const atLogin = !loading && !user && pathname === "/";
+  useEffect(() => {
+    if (!atLogin || !canPrefetch()) return;
+    return whenIdle(() => {
+      void import("@/pages/SignupApply").then(() => import("@/pages/HomePage")).catch(() => undefined);
+    }, 1200);
+  }, [atLogin]);
 
   // 안드로이드 뒤로가기 — 더 갈 곳이 없을 때 앱을 바로 끄지 않고 물어본다.
   // (하위 화면에서의 뒤로가기는 라우터가 그대로 처리 — 여기서 가로채지 않는다)
@@ -503,31 +514,27 @@ const AppRoutes = () => {
       {/* 👀 회원으로 보기 중 — 아래 띠 (대표님 계정 · 누르면 관리자 화면으로, 2026-10-21) */}
       {user && memberChrome && <ViewAsMemberBar />}
       {/* 로그인한 회원은 profile(생년월일)을 받은 뒤에 — 아이 화면에 코치봇이 잠깐 떴다 사라지지 않게 (2026-12-15 검수) */}
-      {memberChrome && !kids.on && (!user || !!profile) && (
+      {memberChrome && chatReady && !kids.on && (!user || !!profile) && (
         <Suspense fallback={null}>
           <ChatAssistant />
         </Suspense>
       )}
-      {/* 🥊 레벨업 안내 — 새 튜토리얼 5장 (2026-11-27 대표님 「7일 캠프는 이제 빼자 … 어떻게 레벨이 올라가는지 왜 하는지 알려주는
-          듀토리얼으로」). 옛 오삼 마스코트 5단계 · 환영 모달 · 7일 캠프 · 캠프 편집 도구 자리 (파일은 남겨 둠).
-          회원에게 계정당 한 번 · 다시 보기는 설정 · 내정보 · 홈 레벨 카드 ? · ?guide=level */}
-      {user && splashDone && memberChrome && <LevelGuideHost />}
-      {/* 감동편지 — 웰컴 1통 + 리그 승급(블루/레드/블랙) 3통, localStorage 1회 노출. 레벨업 안내를 띄운 접속에는 다음 접속에 */}
-      {user && splashDone && memberChrome && <WelcomeLetter />}
-      {/* 활동 후 30초 마무리 sheet — 글로벌 trigger 이벤트 listen, 하루 1회 큰 sheet */}
-      {user && splashDone && memberChrome && <PostActionReflectionSheet />}
-      {/* 최초 로그인 아이디·비번 변경 권장(스킵 가능) — 일괄등록 회원 must_change_credentials */}
-      {user && splashDone && memberChrome && <CredentialChangePrompt />}
+      {/* 레벨업 안내 · 편지 · 마무리 · 비밀번호 바꾸기 · 전화번호 연동 — 따로 받는 묶음 (문서 96) */}
+      {user && overlaysReady && memberChrome && (
+        <Suspense fallback={null}>
+          <MemberOverlays />
+        </Suspense>
+      )}
       {/* 회원 이름·카드를 누르면 어디서든 회원 카드 (좋아요·메시지·복싱파트너 신청·응원) — openMemberCard(userId) */}
       {user && memberChrome && <GlobalMemberCard />}
       {/* 초대받아 처음 들어온 회원이면 초대한 사람에게 챔피언 머니 1,000 (2026-10-18) */}
       {user && memberChrome && <InviteRewardBridge />}
       {/* 지점 회의실 접속 신호 — 지도진이 앱을 열면 사무실 자기 자리에 앉고, 닫으면 30초 뒤 일어난다 (2026-10-27) */}
-      {user && memberChrome && <OfficePresenceBridge />}
-      {/* 소셜 첫 로그인 전화번호 연동(권장·스킵) — phone 없는 소셜 회원 */}
-      {user && splashDone && memberChrome && <LinkAccountPrompt />}
-      {/* 쿨드 스타트 스플래시 (z-[80] · 포털). 세션 1회. */}
-      {showSplash && !signage && <AppLaunchSplash onFinished={markFinished} />}
+      {user && memberChrome && maybeStaff && (
+        <Suspense fallback={null}>
+          <OfficePresenceBridge />
+        </Suspense>
+      )}
       {/* 안드로이드 뒤로가기로 앱이 그냥 꺼지지 않게 — 홈에서 한 번 물어본다 */}
       <ExitConfirm open={exitAsk} onClose={() => setExitAsk(false)} />
     </>

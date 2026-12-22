@@ -359,7 +359,7 @@ const ChatAssistant = () => {
           aria-label="오삼 코치에게 물어보기"
         >
           <div className="flex flex-col items-center gap-0.5 rounded-l-2xl bg-gradient-to-b from-red-600 to-orange-500 px-1.5 py-2 shadow-[0_3px_14px_rgba(232,85,58,0.4)] transition-transform active:scale-95 group-hover:-translate-x-0.5">
-            <img src="/assets/mascot/osami_wink.png" alt="오삼 코치" className="h-8 w-8 object-contain drop-shadow-[0_1px_4px_rgba(0,0,0,0.3)]" draggable={false} />
+            <img src="/assets/mascot/osami_wink_s.webp" alt="오삼 코치" className="h-8 w-8 object-contain drop-shadow-[0_1px_4px_rgba(0,0,0,0.3)]" draggable={false} />
             <span className="rounded-full bg-white px-1 text-micro font-black leading-[14px] text-red-600">AI</span>
           </div>
         </button>

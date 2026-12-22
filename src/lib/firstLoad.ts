@@ -1,0 +1,41 @@
+/**
+ * ⚡ 첫 진입 빠르게 (2026-12-22 대표님 「회원가입부터 진입까지 바로바로」 · 문서 96)
+ *   · 로그인해 둔 회원이 앱을 켜면 홈 파일을 앱 파일과 함께 받는다(로그인 확인 → 회원 정보를 기다린 뒤에 받지 않게).
+ *   · 로그인 화면이 뜬 뒤 한가할 때 가입 · 홈 파일을 미리 받는다.
+ */
+
+/** 이 기기에 로그인 기록이 남아 있나 — supabase-js 저장 이름 sb-<프로젝트>-auth-token. 받을 파일만 정한다(권한 판단 아님) */
+export function hasStoredSession(storage?: Pick<Storage, "getItem">): boolean {
+  try {
+    const ref = /^https?:\/\/([^.]+)\./.exec(import.meta.env.VITE_SUPABASE_URL ?? "")?.[1];
+    return !!ref && !!(storage ?? window.localStorage).getItem(`sb-${ref}-auth-token`);
+  } catch {
+    return false;
+  }
+}
+
+/** 켜자마자 홈이 필요한 주소 */
+export const startsAtHome = (pathname: string): boolean => pathname === "/" || pathname === "/home" || pathname === "/myboxer";
+
+/** 데이터 아끼기를 켰거나 아주 느린 통신이면 미리 받지 않는다 */
+export function canPrefetch(nav: Navigator = navigator): boolean {
+  const c = (nav as unknown as { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  return !c?.saveData && !/(^|-)2g$/.test(c?.effectiveType ?? "");
+}
+
+/** 화면이 뜬 뒤 한가할 때 한 번 — 되돌림 함수를 준다 */
+export function whenIdle(run: () => void, afterMs: number): () => void {
+  let idle = 0;
+  const w = window as unknown as {
+    requestIdleCallback?: (f: () => void, o: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  const t = window.setTimeout(() => {
+    if (w.requestIdleCallback) idle = w.requestIdleCallback(run, { timeout: 2000 });
+    else run();
+  }, afterMs);
+  return () => {
+    window.clearTimeout(t);
+    if (idle) w.cancelIdleCallback?.(idle);
+  };
+}

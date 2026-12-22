@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef, Fragment } from "react";
+import { useEffect, useState, useCallback, useRef, Fragment, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -81,12 +81,10 @@ import HomeNoticeBoard from "@/components/home/HomeNoticeBoard";
 import BirthdayCongratsCard from "@/components/home/BirthdayCongratsCard";
 import GrowthLessonCard from "@/components/home/GrowthLessonCard";
 import HomeAffirmLine from "@/components/home/HomeAffirmLine";
-import KidsHome from "@/components/kids/KidsHome";
 import { useKidsMode } from "@/hooks/useKidsMode";
 import OfficeEntryCard from "@/components/office/OfficeEntryCard";
 import HomeCleanCard from "@/components/home/HomeCleanCard";
 import HomeRingRecCard from "@/components/home/HomeRingRecCard";
-import LeaderHome from "@/components/leader/LeaderHome";
 import CommunityTodayStrip from "@/components/home/CommunityTodayStrip";
 import HomePullToRefresh from "@/components/home/HomePullToRefresh";
 import { useTodayBirthdays } from "@/services/birthdayService";
@@ -116,6 +114,10 @@ import {
   NotificationBanner,
 } from "@/components/ui/rankingup";
 
+// 아이 홈 · 지도자 홈은 그 사람만 받는다 — 회원 홈이 먼저 뜨게 (2026-12-22 · 문서 96)
+const KidsHome = lazy(() => import("@/components/kids/KidsHome").catch(() => ({ default: () => null })));
+const LeaderHome = lazy(() => import("@/components/leader/LeaderHome").catch(() => ({ default: () => null })));
+
 /**
  * 2026-09-29 대표님: "로그인해서 들어가면 전체 메뉴만 보이게 · 1번 메뉴 MY복서에 기존 홈 화면".
  *   · view="menu"    (/home)    — 머리글 + 전체 메뉴만. 로그인·하단 '홈' 탭이 여기로 온다.
@@ -125,7 +127,7 @@ import {
  */
 const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const navigate = useNavigate();
-  const { user, profile, progress, role, viewAsMember, refreshProgress, refreshProfile } = useAuth();
+  const { user, profile, progress, role, realRole, viewAsMember, refreshProgress, refreshProfile } = useAuth();
   // 👦 키즈 모드 — 만 13세 이하 회원은 키즈 홈(오늘의 미션 스티커 · 큰 타일) · 아이에게 안 맞는 칸은 숨김 (2026-12-14 · 문서 89)
   const kids = useKidsMode();
   const queryClient = useQueryClient();
@@ -154,6 +156,8 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const { data: workoutToday } = useMyWorkoutToday();
   const checkedInToday = !!workoutToday?.checked_in;
   // 지도진(profiles.is_staff)은 리그·레벨 대신 "이름 직함님" + 챔피언 · Lv.77 로 — 승급 막대도 없다 (2026-09-22, 09-23).
+  // 지도자 홈 파일은 지도진 · 관리 권한이 있는 사람만 받는다(화면을 보일지는 LeaderHome 이 서버에 묻는다 · 문서 96)
+  const maybeStaff = isStaffProfile(profile) || (!!realRole && realRole !== "member");
   const staffCard = isStaffProfile(profile) ? { title: staffTitleLabel(profile ?? {}) } : null;
   // 🥊 153 대표선수 — 입금 확인된 대회 출전 회원이면 내 카드 머리줄이 민트 · 금빛 띠 + D-day (2026-12-10 · 문서 86).
   //   홈 카드 · 메뉴 칸과 같은 캐시(team153_me 한 번). ?demo=team153 이면 예시
@@ -688,11 +692,16 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {/* 🧭 지도자 홈 — 코치 · 관장 · 관리자 홈 맨 위 (2026-11-26 대표님 「코치님용 관장님용 관리자용 홈화면 · 신규 회원 재등록률 70%」
               · 1순위 기간 임박 · 2순위 재미 위험 신규). 켠 지점 지도진 · 본사에게만 — 회원에게는 아무것도 그리지 않는다.
               키즈 화면(운영진 「키즈 화면으로 보기」 포함)에서는 아이가 보는 홈 그대로 보이게 뺀다 */}
-          {!kids.on && <LeaderHome />}
+          {!kids.on && maybeStaff && (
+            <Suspense fallback={null}>
+              <LeaderHome />
+            </Suspense>
+          )}
           {renderHero(true, showLevelQuest)}
           {/* 👦 키즈 홈 — 오늘의 미션 스티커 + 큰 타일(금고 탈출 · 복싱 게임 · 타이머 · 레벨 지도 · 캐릭터 · 붕대 · 엄마 아빠 연결 · 달력).
               키즈 모드일 때만 · 아래 어른용 칸(리뷰 미션 · 링 영상 · 커뮤니티 · 확언 · 1분 성장 · 순위 · 설문 · 굿즈)은 숨긴다 (문서 89) */}
           {kids.on && user && (
+            <Suspense fallback={null}>
             <KidsHome
               uid={user.id}
               name={profile?.nickname || profile?.name || "복서"}
@@ -701,6 +710,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               demo={kids.canPreview}
               onStopPreview={kids.canPreview ? () => kids.setPreview(false) : undefined}
             />
+            </Suspense>
           )}
           {/* 🎨 카드 꾸미기 · ⭐ 리뷰 미션 (2026-11-21 대표님 「구글 · 네이버 · 당근 리뷰를 미션으로 · 리뷰를 달면 마일리지와 선물 ·
               선물은 프로필 카드를 꾸밀 수 있는 것 · 꾸민 카드는 사이니지에」). 회원 카드에만 */}

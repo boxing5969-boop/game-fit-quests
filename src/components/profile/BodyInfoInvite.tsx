@@ -122,7 +122,7 @@ export const BodyInfoCoachNote = ({ open, note, onClose, onFill }: { open: boole
         <div className="flex items-start gap-2.5 px-4 pb-6" aria-hidden>
           <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-[16px] bg-[#FFE4E8]" aria-hidden>
             <img
-              src="/assets/mascot/osami_wink.png"
+              src="/assets/mascot/osami_wink_s.webp"
               alt=""
               draggable={false}
               className="absolute max-w-none select-none"

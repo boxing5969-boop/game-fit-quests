@@ -1,8 +1,37 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
+
+/**
+ * 앱 파일을 HTML 에서 바로 받기 시작하게 한다 (2026-12-22 · 문서 96) — index 를 받고 실행한 뒤에야 App 을 찾던 한 번의 왕복을 없앤다.
+ * TV 는 창 크기에 따라 앱을 아예 안 받기도 해서(src/lib/tvShell.ts) 뺀다.
+ */
+const preloadApp = (): Plugin => ({
+  name: "mb153-preload-app",
+  apply: "build",
+  enforce: "post",
+  transformIndexHtml: {
+    order: "post",
+    handler(html, ctx) {
+      const chunks = Object.values(ctx.bundle ?? {}).filter((c) => c.type === "chunk");
+      const byFile = new Map(chunks.map((c) => [c.fileName, c]));
+      const app = chunks.find((c) => Object.keys(c.modules).some((m) => m.endsWith("/src/App.tsx")));
+      if (!app) throw new Error("mb153-preload-app: App 묶음을 못 찾음");
+      const files = new Set<string>();
+      const walk = (f: string) => {
+        if (files.has(f) || !byFile.has(f)) return;
+        files.add(f);
+        byFile.get(f)!.imports.forEach(walk);
+      };
+      walk(app.fileName);
+      const list = JSON.stringify([...files].filter((f) => !html.includes(f)).map((f) => `/${f}`));
+      const code = `if(!/^\\/tv(\\/|$)/.test(location.pathname))${list}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})`;
+      return [{ tag: "script", children: code, injectTo: "head-prepend" as const }];
+    },
+  },
+});
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -17,6 +46,7 @@ export default defineConfig(({ mode }) => ({
     // 앱 JSX 를 src/lib/emoji3d/jsx-runtime 으로 컴파일 — 글자 속 이모지를 153 입체 아이콘으로 바꾼다 (2026-10-16 대표님)
     react({ jsxImportSource: "@/lib/emoji3d" }),
     mode === "development" && componentTagger(),
+    preloadApp(),
     // Re-compress PNG/JPG/SVG at build time. Format is preserved so
     // existing imports keep working; browsers just download smaller
     // bytes. Character sprites typically shrink 40–60%.
@@ -58,8 +88,8 @@ export default defineConfig(({ mode }) => ({
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
           if (id.includes("@supabase") || id.includes("@lovable.dev")) return "supabase";
-          if (id.includes("html5-qrcode") || id.includes("qrcode")) return "qr";
-          if (id.includes("recharts") || id.includes("d3-")) return "charts";
+          // qr · charts 는 따로 이름 붙이지 않는다 (2026-12-22): 이름을 붙이면 Rollup 이 react · react-dom 까지 그 묶음에 넣어서
+          // 첫 화면이 차트 · QR 파일을 통째로 기다렸다. 그냥 두면 그 화면을 열 때만 받는 파일로 알아서 나뉜다.
         },
       },
     },

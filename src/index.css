@@ -690,47 +690,11 @@
  *   1450~1750ms 전체 fade out
  * ────────────────────────────────────────────────────────────── */
 
-@keyframes splashBgIn {
-  0%   { opacity: 0; }
-  100% { opacity: 1; }
-}
 
-@keyframes splashLogoIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.92);
-    filter: blur(10px);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-    filter: blur(0);
-  }
-}
 
-@keyframes splashGlowPulse {
-  /* alpha 0.55 → 0.38 로 더 은은하게. 최종 잔광도 0.22 → 0.14. */
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.85);
-  }
-  55% {
-    opacity: 0.38;
-    transform: translate(-50%, -50%) scale(1.08);
-  }
-  100% {
-    opacity: 0.14;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
 
 /* hold 구간 미세 pulse — 1150~1450ms 에 로고가 아주 조금 호흡하듯 커졌다
    줄어든다. scale 2.5% 이내 — "살아있다" 정도로만. */
-@keyframes splashLogoHoldPulse {
-  0%   { transform: scale(1); }
-  50%  { transform: scale(1.025); }
-  100% { transform: scale(1); }
-}
 
 /* RouteLoader — 라우트 전환·Auth 로딩 시 은은한 breathe.
    기존 0.72↔1.0 (28% range, 1800ms) 의 깜빡임을 0.9↔1.0 (10% range, 2600ms)
@@ -750,7 +714,7 @@
   /* 라우터 전환·chunk 로드 시 갑자기 번뜩이지 않게 fade-in.
      400ms ease-out — 짧은 chunk 로드 (200ms 미만) 에서는 거의 안 보이고,
      긴 로드에서는 자연스럽게 등장. */
-  animation: routeLoaderRootFadeIn 400ms ease-out both;
+  animation: routeLoaderRootFadeIn 120ms ease-out both;
 }
 
 .route-loader-logo {
@@ -758,55 +722,9 @@
   animation: routeLoaderBreathe 2600ms ease-in-out infinite;
 }
 
-@keyframes splashRootFadeOut {
-  0%   { opacity: 1; }
-  100% { opacity: 0; }
-}
 
-@keyframes splashReducedFadeIn {
-  0%   { opacity: 0; }
-  100% { opacity: 1; }
-}
-
-/* 요소별 애니메이션. animation-delay 로 타이밍 편성. */
-.splash-bg-anim {
-  animation: splashBgIn 250ms ease-out forwards;
-}
-.splash-glow-anim {
-  opacity: 0;
-  animation: splashGlowPulse 450ms ease-out 700ms forwards;
-}
-.splash-logo-anim {
-  opacity: 0;
-  /* 두 애니메이션 연쇄:
-       ① splashLogoIn    150~900ms  — entrance, forwards 로 최종 scale(1)·opacity(1) 유지
-       ② splashLogoHoldPulse 1150~1450ms — hold 구간 미세 pulse (forwards 없이 자동 해제)
-     forwards 가 붙은 ① 이 전역 상태 유지, ② 는 일시적으로 transform 오버라이드. */
-  animation:
-    splashLogoIn 750ms cubic-bezier(0.22, 0.61, 0.36, 1) 150ms forwards,
-    splashLogoHoldPulse 300ms ease-in-out 1150ms;
-  /* GPU 힌트 — 저사양 기기에서도 blur/scale 전환이 부드럽게. */
-  will-change: transform, opacity, filter;
-}
-.splash-exiting {
-  animation: splashRootFadeOut 300ms ease-in forwards;
-}
 
 @media (prefers-reduced-motion: reduce) {
-  /* 장식성 모션 제거 — 단순 fade in/out 만 유지.
-     scale/blur/glow-pulse 모두 생략. */
-  .splash-logo-anim,
-  .splash-bg-anim {
-    animation: splashReducedFadeIn 300ms ease forwards !important;
-    filter: none !important;
-    transform: none !important;
-  }
-  .splash-glow-anim {
-    display: none !important;
-  }
-  .splash-exiting {
-    animation: splashRootFadeOut 200ms ease-in forwards !important;
-  }
   /* RouteLoader — breathe 도 비활성. 정적으로 전체 불투명 표시. */
   .route-loader-logo {
     animation: none !important;
