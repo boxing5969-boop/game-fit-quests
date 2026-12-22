@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 //    → 링 영상 창을 그 칸으로 바로 연다 (docs/features/64-스파링-영상.md)
 
 const state = vi.hoisted(() => ({
+  ready: true,
   self: { available: true, checked_in: true } as Record<string, unknown> | null,
   mine: [] as Record<string, unknown>[],
 }));
@@ -25,6 +26,7 @@ vi.mock("@/services/sparringVideoService", () => {
     useSelfStatus: () => ({ data: state.self, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
   };
 });
+vi.mock("@/services/ringcamOn", () => ({ useRingReady: () => state.ready }));
 vi.mock("./SelfRecordSheet", () => ({
   default: ({ open, initialMode }: { open: boolean; initialMode: string | null }) =>
     open ? <div data-testid="rec-sheet">{initialMode ?? "none"}</div> : null,
@@ -32,7 +34,9 @@ vi.mock("./SelfRecordSheet", () => ({
 vi.mock("./YoutubeKeepRow", () => ({ default: () => null }));
 vi.mock("./MittSoundRow", () => ({ default: () => null }));
 vi.mock("./SparringVideoSheet", () => ({ default: () => null }));
-vi.mock("./VideoUploadSheet", () => ({ default: () => null }));
+vi.mock("./VideoUploadSheet", () => ({
+  default: ({ open, camera }: { open: boolean; camera?: boolean }) => (open ? <div data-testid="upload">{camera ? "camera" : "pick"}</div> : null),
+}));
 
 import SparringVideoEntry from "./SparringVideoEntry";
 
@@ -48,31 +52,45 @@ const renderEntry = (url = "/missions") =>
     </MemoryRouter>,
   );
 
-describe("SparringVideoEntry — 큰 단추 두 개", () => {
+describe("SparringVideoEntry — 단추 하나", () => {
   beforeEach(() => {
     state.self = { available: true, checked_in: true };
     state.mine = [];
+    state.ready = true;
   });
 
-  it("링 카메라 지점이면 「● 지금 찍기」 · 「끝나고 받기」 — 누르면 그 칸으로 연다", () => {
+  it("링 카메라 지점이면 「영상 찍기」 하나 — 누르면 찍기 창", () => {
     renderEntry();
     snap("entry");
-    fireEvent.click(screen.getByRole("button", { name: /지금 찍기/ }));
+    fireEvent.click(screen.getByRole("button", { name: "영상 찍기" }));
     expect(screen.getByTestId("rec-sheet")).toHaveTextContent("live");
   });
 
-  it("「끝나고 받기」는 받기 칸으로", () => {
+  it("링 카메라가 꺼져 있으면 「휴대폰으로 찍기」 → 휴대폰 카메라 창", () => {
+    state.ready = false;
     renderEntry();
-    fireEvent.click(screen.getByRole("button", { name: /끝나고 받기/ }));
-    expect(screen.getByTestId("rec-sheet")).toHaveTextContent("after");
+    fireEvent.click(screen.getByRole("button", { name: "휴대폰으로 찍기" }));
+    expect(screen.getByTestId("upload")).toHaveTextContent("camera");
   });
 
-  it("목록 창 위에도 같은 단추", () => {
+  it("홈에서 ?selfrec=phone 으로 들어오면 휴대폰 카메라 창", () => {
+    renderEntry("/missions?selfrec=phone");
+    expect(screen.getByTestId("upload")).toHaveTextContent("camera");
+  });
+
+  it("목록 창 위에도 같은 단추 · 찍은 것은 「만드는 중」으로 바로 보인다", () => {
+    const row = { kind: "mitt", start_at: "2026-12-22T17:00:00+09:00", end_at: "", status: "accepted", mine: true, other_name: null, holder_name: null, created_at: "", expires_at: "", film_ok: true, match_status: "done", audio: null };
+    state.self = { available: true, checked_in: true, after: [
+      { ...row, id: "a1", video_id: null },
+      { ...row, id: "a2", video_id: "v1" },
+      { ...row, id: "a3", video_id: null, film_ok: false },
+    ] };
     renderEntry();
     fireEvent.click(screen.getByRole("button", { name: /훈련 영상/ }));
     const dialog = screen.getByRole("dialog", { name: "훈련 영상" });
     snap("entry-list");
-    fireEvent.click(within(dialog).getByRole("button", { name: /지금 찍기/ }));
+    expect(within(dialog).getAllByText(/영상을 만들고 있어요/)).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole("button", { name: "영상 찍기" }));
     expect(screen.getByTestId("rec-sheet")).toHaveTextContent("live");
   });
 
@@ -93,7 +111,7 @@ describe("SparringVideoEntry — 큰 단추 두 개", () => {
     renderEntry("/missions?sparvid=mine");
     const dialog = screen.getByRole("dialog", { name: "훈련 영상" });
     expect(within(dialog).getByRole("tab", { name: /내 영상/ })).toHaveAttribute("aria-selected", "true");
-    expect(within(dialog).getByText(/지금 찍기」로 찍으면 몇 분 뒤 여기로 와요/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/위 단추로 찍으면 여기에 모여요/)).toBeInTheDocument();
   });
 
   it("내 영상이 있으면 그 목록 — 링 영상 · 피드백 수가 보인다", () => {
@@ -111,10 +129,10 @@ describe("SparringVideoEntry — 큰 단추 두 개", () => {
     expect(within(dialog).getByText("코치 피드백 2")).toBeInTheDocument();
   });
 
-  it("링 카메라가 없는 지점은 큰 단추 없이 「+ 올리기」만", () => {
+  it("링 카메라가 없는 지점도 「휴대폰으로 찍기」", () => {
     state.self = { available: false };
     renderEntry();
-    expect(screen.queryByRole("button", { name: /지금 찍기/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /올리기/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "휴대폰으로 찍기" }));
+    expect(screen.getByTestId("upload")).toHaveTextContent("camera");
   });
 });
