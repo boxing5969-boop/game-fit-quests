@@ -35,13 +35,13 @@ export const REVIEW_DISCLOSURE = "153 마일리지를 받고 쓴 솔직 후기�
 interface Props {
   open: boolean;
   onClose: () => void;
-  /** 다 마쳤거나 선물을 받았을 때 — 카드 꾸미기 시트 열기 */
+  /** 이미 카드를 꾸민 회원만 — 카드 꾸미기 시트 열기. 없으면(성인 기본 · 2026-12-22) 카드 선물 이야기를 하지 않고 마일리지만 */
   onOpenDeco?: () => void;
 }
 
 const fmt = (n: number) => n.toLocaleString("ko-KR");
 
-const MissionRow = ({ m, onUploaded }: { m: ReviewMission; onUploaded: () => void }) => {
+const MissionRow = ({ m, onUploaded, gifts }: { m: ReviewMission; onUploaded: () => void; gifts: boolean }) => {
   const { user } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -65,7 +65,7 @@ const MissionRow = ({ m, onUploaded }: { m: ReviewMission; onUploaded: () => voi
     setBusy(true);
     try {
       await submitReviewMission(user.id, m.platform, f);
-      toast.success(`${label} 리뷰 인증을 보냈어요`, { description: "지점장님이 확인하면 마일리지와 선물이 바로 들어와요" });
+      toast.success(`${label} 리뷰 인증을 보냈어요`, { description: `지점장님이 확인하면 ${gifts ? "마일리지와 선물이" : "마일리지가"} 바로 들어와요` });
       onUploaded();
     } catch (e) {
       toast.error((e as Error).message || "보내지 못했어요");
@@ -109,7 +109,7 @@ const MissionRow = ({ m, onUploaded }: { m: ReviewMission; onUploaded: () => voi
         <div className="min-w-0 flex-1">
           <p className="text-body font-black text-foreground">{label} 리뷰</p>
           <p className="truncate text-label font-bold text-reward">
-            +{fmt(m.mileage)}점{m.gifts.length ? ` · ${giftLine(m.gifts)}` : ""}
+            +{fmt(m.mileage)}점{gifts && m.gifts.length ? ` · ${giftLine(m.gifts)}` : ""}
           </p>
         </div>
         {done && (
@@ -120,7 +120,7 @@ const MissionRow = ({ m, onUploaded }: { m: ReviewMission; onUploaded: () => voi
       </div>
 
       {m.status !== "none" && (
-        <p className={`mt-2 text-label ${m.status === "rejected" ? "font-bold text-destructive" : "text-muted-foreground"}`}>{statusText(m)}</p>
+        <p className={`mt-2 text-label ${m.status === "rejected" ? "font-bold text-destructive" : "text-muted-foreground"}`}>{statusText(m, gifts)}</p>
       )}
 
       {!done && (
@@ -209,7 +209,7 @@ const ReviewMissionSheet = ({ open, onClose, onOpenDeco }: Props) => {
                 <div className="min-w-0">
                   <h2 className="text-body font-bold text-foreground">리뷰 미션</h2>
                   <p className="mt-0.5 text-label text-muted-foreground">
-                    {data?.on && data.total > 0 ? `${data.done}/${data.total} 완료 · 한 곳마다 마일리지 + 카드 선물` : "솔직한 후기 한 줄이면 충분해요"}
+                    {data?.on && data.total > 0 ? `${data.done}/${data.total} 완료 · 한 곳마다 마일리지${onOpenDeco ? " + 카드 선물" : ""}` : "솔직한 후기 한 줄이면 충분해요"}
                   </p>
                 </div>
               </div>
@@ -235,7 +235,7 @@ const ReviewMissionSheet = ({ open, onClose, onOpenDeco }: Props) => {
               ) : (
                 <>
                   {/* 보상 미션(네이버 · 당근)을 다 하면 — 2곳 이상 열렸을 때만 */}
-                  {data.allGifts.length > 0 && (
+                  {!!onOpenDeco && data.allGifts.length > 0 && (
                   <div className="flex items-center gap-3 rounded-2xl border border-reward/40 bg-reward/10 px-4 py-3">
                     <Gift className="h-5 w-5 shrink-0 text-reward" />
                     <p className="min-w-0 text-label leading-snug text-foreground">
@@ -252,7 +252,7 @@ const ReviewMissionSheet = ({ open, onClose, onOpenDeco }: Props) => {
 
                   <ul className="mt-3 space-y-2.5">
                     {missions.map((m) => (
-                      <MissionRow key={m.platform as ReviewPlatform} m={m} onUploaded={refresh} />
+                      <MissionRow key={m.platform as ReviewPlatform} m={m} onUploaded={refresh} gifts={!!onOpenDeco} />
                     ))}
                   </ul>
 

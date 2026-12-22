@@ -101,10 +101,10 @@ export const remainingMileage = (d: MyReviewMissions | null | undefined) =>
   (d?.missions ?? []).filter((m) => m.status !== "approved").reduce((s, m) => s + m.mileage, 0);
 
 /** 상태 글 */
-export function statusText(m: ReviewMission): string {
+export function statusText(m: ReviewMission, gifts = true): string {
   switch (m.status) {
     case "approved":
-      return "완료 · 선물 받았어요";
+      return gifts ? "완료 · 선물 받았어요" : "완료 · 마일리지 받았어요";
     case "submitted":
       return "확인 중 · 보통 하루 안에 확인해요";
     case "rejected":

@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { PREBUILT_CHARACTERS, getCharacterImage } from "@/data/characterPresets";
 import { useAttendanceHistory } from "@/hooks/useAttendanceHistory";
 import { useMemberCharacterAssignment } from "@/hooks/useCharacterData";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { useLessonToday } from "@/hooks/useLessonDays";
 import { stableHash } from "@/lib/characterGrowth";
 import { isIosApp } from "@/lib/iosApp";
@@ -27,6 +28,8 @@ export interface TrainingCardSheetProps {
 }
 
 const TrainingCardSheet = ({ open, onOpenChange, minutes }: TrainingCardSheetProps) => {
+  // 캐릭터는 아이 화면에만 — 성인은 내 사진 · 운동 시간 (2026-12-22 대표님)
+  const plain = !useKidsMode().on;
   const { user, profile, progress } = useAuth();
   const lessonQ = useLessonToday(open);
   const historyQ = useAttendanceHistory(null, open);
@@ -41,7 +44,7 @@ const TrainingCardSheet = ({ open, onOpenChange, minutes }: TrainingCardSheetPro
     return free.length ? free[stableHash(user?.id ?? "guest") % free.length].image : null;
   }, [style, user?.id]);
 
-  const p = profile as { nickname?: string | null; name?: string | null; branch_name?: string | null } | null;
+  const p = profile as { nickname?: string | null; name?: string | null; branch_name?: string | null; avatar_url?: string | null } | null;
   const model = useMemo(
     () =>
       trainingCardModel({
@@ -52,9 +55,11 @@ const TrainingCardSheet = ({ open, onOpenChange, minutes }: TrainingCardSheetPro
         minutes,
         weekStreak: historyQ.data?.weekStreak ?? 0,
         characterUrl,
+        plain,
+        photoUrl: p?.avatar_url ?? null,
         branch: p?.branch_name ?? null,
       }),
-    [lessonQ.data?.dayNo, p?.nickname, p?.name, p?.branch_name, progress?.current_rank, progress?.current_level, minutes, historyQ.data?.weekStreak, characterUrl],
+    [lessonQ.data?.dayNo, p?.nickname, p?.name, p?.branch_name, progress?.current_rank, progress?.current_level, minutes, historyQ.data?.weekStreak, characterUrl, plain, p?.avatar_url],
   );
 
   const [img, setImg] = useState<{ url: string; blob: Blob } | null>(null);
@@ -99,7 +104,9 @@ const TrainingCardSheet = ({ open, onOpenChange, minutes }: TrainingCardSheetPro
       <DrawerContent className="max-h-[94vh]">
         <DrawerHeader className="pb-2 text-left">
           <DrawerTitle className="text-heading">오늘의 인증 카드</DrawerTitle>
-          <DrawerDescription className="text-label">내 캐릭터와 트레이닝 일차가 들어간 이미지예요 · 스토리에 올려 보세요</DrawerDescription>
+          <DrawerDescription className="text-label">
+            {plain ? "오늘 운동과" : "내 캐릭터와"} 트레이닝 일차가 들어간 이미지예요 · 스토리에 올려 보세요
+          </DrawerDescription>
         </DrawerHeader>
         <div className="space-y-4 overflow-y-auto px-4 pb-[calc(env(safe-area-inset-bottom,0px)+16px)]">
           {img ? (
@@ -133,7 +140,7 @@ const TrainingCardSheet = ({ open, onOpenChange, minutes }: TrainingCardSheetPro
                   : "이미지 파일로 내려받아요"}
             </p>
           )}
-          {!style && img && (
+          {!plain && !style && img && (
             <p className="text-center text-micro text-muted-foreground">캐릭터 스튜디오에서 복서를 고르면 내 캐릭터로 바뀌어요</p>
           )}
         </div>

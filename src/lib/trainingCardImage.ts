@@ -30,6 +30,9 @@ export interface TrainingCardInput {
   minutes: number | null | undefined;
   weekStreak: number | null | undefined;
   characterUrl: string | null | undefined;
+  /** 성인 카드 — 캐릭터 대신 내 사진, 없으면 오늘 운동 시간을 크게 (2026-12-22 대표님 「성인들에게는 모두빼」) */
+  plain?: boolean;
+  photoUrl?: string | null;
   branch: string | null | undefined;
   /** 그리는 날 (한국 날짜로 적는다) */
   now?: Date;
@@ -42,6 +45,8 @@ export interface TrainingCardModel {
   chips: string[];
   nameLine: string | null;
   characterUrl: string | null;
+  /** 성인 카드 가운데 — 사진(있으면) · 글 두 줄(사진이 없거나 못 받으면) */
+  center: { photoUrl: string | null; label: string; value: string } | null;
   league: ReturnType<typeof asGrowthLeague>;
   dateText: string;
   branchShort: string | null;
@@ -57,8 +62,10 @@ export function trainingCardModel(i: TrainingCardInput): TrainingCardModel {
   const level = Math.max(1, Math.min(10, Math.floor(Number(i.level) || 1)));
   const k = new Date((i.now ?? new Date()).getTime() + 9 * 3600_000);
   const dateText = `${k.getUTCFullYear()}.${String(k.getUTCMonth() + 1).padStart(2, "0")}.${String(k.getUTCDate()).padStart(2, "0")}`;
+  const hasMinutes = typeof i.minutes === "number" && i.minutes > 0;
   const chips: string[] = [];
-  if (typeof i.minutes === "number" && i.minutes > 0) chips.push(`오늘 ${formatMinutes(i.minutes)}`);
+  // 성인 카드에 사진이 없으면 시간은 가운데 크게 — 같은 숫자는 한 번만
+  if (hasMinutes && !(i.plain && !i.photoUrl)) chips.push(`오늘 ${formatMinutes(i.minutes as number)}`);
   const flame = streakFlame(i.weekStreak);
   if (flame.on) chips.push(`🔥 ${flame.text}`);
   const name = (i.name ?? "").trim() || null;
@@ -70,7 +77,14 @@ export function trainingCardModel(i: TrainingCardInput): TrainingCardModel {
     rankText: formatRank(league, level),
     chips,
     nameLine: name ? `${name}님의 153 트레이닝` : null,
-    characterUrl: i.characterUrl || null,
+    characterUrl: i.plain ? null : i.characterUrl || null,
+    center: i.plain
+      ? {
+          photoUrl: i.photoUrl || null,
+          label: hasMinutes ? "오늘 운동" : "오늘도",
+          value: hasMinutes ? formatMinutes(i.minutes as number) : "한 라운드 더",
+        }
+      : null,
     league,
     dateText,
     branchShort,
@@ -94,6 +108,17 @@ const FONT = '"Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFo
 const font = (weight: number, px: number) => `${weight} ${px}px ${FONT}`;
 const PAD = 72;
 
+/** 내 사진 — 다른 주소의 그림이라 허락(CORS)을 받고 받아야 PNG 로 내보낼 수 있다. 화면에 먼저 뜬 같은 주소의 캐시를 피하려고 꼬리표를 붙인다 */
+const loadPhoto = (url: string): Promise<HTMLImageElement | null> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.decoding = "async";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = /^(data|blob):/.test(url) ? url : `${url}${url.includes("?") ? "&" : "?"}card=1`;
+  });
+
 /** 카드 한 장 그리기 → PNG */
 export async function renderTrainingCard(m: TrainingCardModel): Promise<Blob> {
   const canvas = document.createElement("canvas");
@@ -101,10 +126,11 @@ export async function renderTrainingCard(m: TrainingCardModel): Promise<Blob> {
   canvas.height = CARD_H;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("이 기기에서는 카드를 만들 수 없어요");
-  const [logo, character] = await Promise.all([
+  const [logo, character, photo] = await Promise.all([
     loadImage(logoUrl),
     m.characterUrl ? loadImage(m.characterUrl) : Promise.resolve(null),
-    loadFonts([m.headline, m.big, m.rankText, ...m.chips, m.nameLine ?? "", m.sign, m.dateText, m.branchShort ?? "", "오늘도 완료 주 연속 시간 분"]),
+    m.center?.photoUrl ? loadPhoto(m.center.photoUrl) : Promise.resolve(null),
+    loadFonts([m.center?.label ?? "", m.center?.value ?? "", m.headline, m.big, m.rankText, ...m.chips, m.nameLine ?? "", m.sign, m.dateText, m.branchShort ?? "", "오늘도 완료 주 연속 시간 분"]),
   ]);
   const color = GROWTH_COLOR[m.league];
 
@@ -144,27 +170,58 @@ export async function renderTrainingCard(m: TrainingCardModel): Promise<Blob> {
   ctx.font = font(800, m.big.length > 5 ? 150 : 190);
   ctx.fillText(m.big, CARD_W / 2, 610);
 
-  // ③ 캐릭터 — 리그 색 동그라미 위
-  const cx = CARD_W / 2;
-  const cy = 990;
-  const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, 340);
-  grad.addColorStop(0, color.glow);
-  grad.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 340, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = color.ring;
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.ellipse(cx, 1300, 230, 34, 0, 0, Math.PI * 2);
-  ctx.stroke();
-  if (character) {
-    const box = 620;
-    const scale = Math.min(box / character.width, box / character.height);
-    const w = character.width * scale;
-    const h = character.height * scale;
-    ctx.drawImage(character, cx - w / 2, 1300 - h + 10, w, h);
+  // ③ 가운데 — 성인: 내 사진(없으면 오늘 운동 시간) · 아이: 캐릭터
+  if (m.center) {
+    const cx = CARD_W / 2;
+    const cy = 1000;
+    const r = 290;
+    ctx.lineWidth = 12;
+    ctx.strokeStyle = C.mint;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 14, 0, Math.PI * 2);
+    ctx.stroke();
+    if (photo) {
+      const side = Math.min(photo.width, photo.height);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(photo, (photo.width - side) / 2, (photo.height - side) / 2, side, side, cx - r, cy - r, r * 2, r * 2);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = C.muted;
+      ctx.font = font(700, 50);
+      ctx.fillText(m.center.label, cx, cy - 50);
+      ctx.fillStyle = C.ink;
+      let px = 130;
+      do {
+        ctx.font = font(800, px);
+        px -= 6;
+      } while (ctx.measureText(m.center.value).width > r * 1.75 && px > 50);
+      ctx.fillText(m.center.value, cx, cy + 80);
+    }
+  } else {
+    const cx = CARD_W / 2;
+    const cy = 990;
+    const grad = ctx.createRadialGradient(cx, cy, 40, cx, cy, 340);
+    grad.addColorStop(0, color.glow);
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 340, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = color.ring;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(cx, 1300, 230, 34, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    if (character) {
+      const box = 620;
+      const scale = Math.min(box / character.width, box / character.height);
+      const w = character.width * scale;
+      const h = character.height * scale;
+      ctx.drawImage(character, cx - w / 2, 1300 - h + 10, w, h);
+    }
   }
 
   // ④ 리그 · 레벨

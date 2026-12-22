@@ -997,7 +997,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
       />
 
       <LevelUpModal
-        isOpen={levelUpModal.show}
+        isOpen={levelUpModal.show && kids.on}
         onClose={() => {
           setLevelUpModal({ show: false, level: 0, rank: "", xp: 0 });
           refreshProgress();

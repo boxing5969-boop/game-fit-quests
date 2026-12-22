@@ -34,4 +34,16 @@ describe("운동 끝 인증 카드 모델", () => {
     expect(m.rankText).toBe("화이트 리그 · 레벨 1");
     expect(m.fileName).toContain("today");
   });
+
+  it("성인 카드 — 캐릭터 없이 사진, 사진이 없으면 운동 시간을 가운데 한 번만 (2026-12-22)", () => {
+    const base = { dayNo: 11, name: "봄", league: "white", level: 4, minutes: 66, weekStreak: 0, characterUrl: "/c.png", branch: "153복싱짐 선릉역점", plain: true };
+    const withPhoto = trainingCardModel({ ...base, photoUrl: "https://x/p.jpg" });
+    expect(withPhoto.characterUrl).toBeNull();
+    expect(withPhoto.center?.photoUrl).toBe("https://x/p.jpg");
+    expect(withPhoto.chips).toContain("오늘 1시간 6분");
+    const noPhoto = trainingCardModel({ ...base, photoUrl: null });
+    expect(noPhoto.center).toEqual({ photoUrl: null, label: "오늘 운동", value: "1시간 6분" });
+    expect(noPhoto.chips).toEqual([]);
+    expect(trainingCardModel({ ...base, plain: false }).center).toBeNull();
+  });
 });

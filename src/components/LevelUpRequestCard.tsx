@@ -207,7 +207,8 @@ const LevelUpRequestCard = ({
   );
   const onceBurst = useOncePerDevice(missions && !demo && user?.id && upToday ? `153lvq:up:${user.id}:${globalLevel}` : null);
   const railRef = useRef<HTMLDivElement>(null);
-  useLevelUpBurst(demo ? upToday : onceBurst, railRef);
+  // 성인 화면은 꽃가루 없이 (2026-12-22 대표님 「성인들에게는 모두빼」)
+  useLevelUpBurst(!plain && (demo ? upToday : onceBurst), railRef);
 
   if (!cycle) return null;
 

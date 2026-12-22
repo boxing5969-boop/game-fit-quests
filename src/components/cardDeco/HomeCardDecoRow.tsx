@@ -1,6 +1,7 @@
 /**
  * 홈 내 카드 바로 아래 한 줄 — 「카드 꾸미기」 · 「리뷰 미션 +n점」 (2026-11-21).
  * 두 시트(CardDecoSheet · ReviewMissionSheet)를 여기서 연다. 알림에서 온 주소 ?sheet=review · ?sheet=card-deco 도 여기서 열고 지운다.
+ * 2026-12-22 대표님(성인 화면 게임 요소 빼기): 「카드 꾸미기」는 이미 꾸민 회원에게만 — 바꾸거나 뺄 수 있어야 해서. 리뷰 미션은 마일리지라 그대로.
  * 회원 카드에만(지도진 카드는 지도진 모양이 먼저라 꾸미기가 보이지 않는다).
  */
 import { useEffect, useState } from "react";
@@ -45,7 +46,9 @@ const HomeCardDecoRow = ({ preview }: { preview: CardDecoPreview }) => {
 
   return (
     <>
-      <div className={`grid gap-2 ${showReview ? "grid-cols-2" : "grid-cols-1"}`}>
+      {(decorated || showReview) && (
+      <div className={`grid gap-2 ${decorated && showReview ? "grid-cols-2" : "grid-cols-1"}`}>
+        {decorated && (
         <button
           type="button"
           onClick={() => setDecoOpen(true)}
@@ -53,10 +56,11 @@ const HomeCardDecoRow = ({ preview }: { preview: CardDecoPreview }) => {
         >
           <Palette className="h-4 w-4 shrink-0 text-primary" />
           <span className="min-w-0 flex-1 truncate text-label font-black text-foreground">
-            {decorated ? "내 카드 꾸미기" : "카드 꾸미기 · TV에도 떠요"}
+            내 카드 꾸미기
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
+        )}
         {showReview && (
           <button
             type="button"
@@ -71,6 +75,7 @@ const HomeCardDecoRow = ({ preview }: { preview: CardDecoPreview }) => {
           </button>
         )}
       </div>
+      )}
 
       <CardDecoSheet
         open={decoOpen}
@@ -88,10 +93,14 @@ const HomeCardDecoRow = ({ preview }: { preview: CardDecoPreview }) => {
       <ReviewMissionSheet
         open={reviewOpen}
         onClose={() => setReviewOpen(false)}
-        onOpenDeco={() => {
-          setReviewOpen(false);
-          setDecoOpen(true);
-        }}
+        onOpenDeco={
+          decorated
+            ? () => {
+                setReviewOpen(false);
+                setDecoOpen(true);
+              }
+            : undefined
+        }
       />
     </>
   );

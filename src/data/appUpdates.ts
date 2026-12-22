@@ -34,6 +34,16 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261222-plain-card",
+    date: "2026-12-22",
+    title: "인증 카드에 내 사진이 들어가요",
+    lines: [
+      "운동을 끝내고 만드는 인증 카드에 프로필 사진이 들어가요",
+      "사진이 없으면 오늘 운동 시간이 크게 보여요",
+    ],
+    link: { to: "/home", label: "홈 열기" },
+  },
+  {
     id: "20261222-today-goal",
     date: "2026-12-22",
     title: "홈에서 오늘의 목표를 정해요",
