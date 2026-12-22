@@ -5,8 +5,9 @@
 import type { SurveyInboxItem, VoiceInboxItem } from "@/components/survey/MemberVoiceInbox";
 import type { SurveyReplyInfo } from "@/services/memberSurveyService";
 
-/** 거르기 — 답변 대기 = 앱에서 보낸 것 중 아직 답변이 없는 것(답하면 그 회원에게 간다) */
-export type InboxFilter = "all" | "wait" | "survey" | "voice";
+/** 거르기 — 답변 대기 = 앱에서 보낸 것 중 아직 답변이 없는 것(답하면 그 회원에게 간다)
+ *  workout = 153OS 운동 후 설문(입장 90분 뒤 문자 · 이름 없이) — 전체 목록에는 섞지 않고 요약 카드로 따로 연다 (2026-12-22) */
+export type InboxFilter = "all" | "wait" | "survey" | "voice" | "workout";
 
 export type InboxItem =
   | { kind: "survey"; id: string; at: string; s: SurveyInboxItem }
@@ -27,3 +28,16 @@ export function mergeInbox(surveys: SurveyInboxItem[], voices: VoiceInboxItem[])
 
 /** 답변 대기 — 앱에서 보낸 것(답이 그 회원에게 간다)인데 아직 답변이 없는 것 */
 export const isWaiting = (info: SurveyReplyInfo | undefined): boolean => !!info?.from_app && !info.reply;
+
+/** 운동 후 설문 낮은 점수 — 153OS 낮은 점수 알림 문자(AWS_LOW_MAX)와 같은 기준 */
+export const WORKOUT_LOW_MAX = 6;
+
+/** 운동 후 설문 요약 — 건수 · 추천 점수(0~10) 평균(소수 첫째 자리) · 0~6점 건수 */
+export function workoutSummary(items: { nps?: number | null }[]): { count: number; npsAvg: number | null; low: number } {
+  const xs = items.map((i) => i.nps).filter((n): n is number => typeof n === "number" && Number.isFinite(n));
+  const npsAvg = xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null;
+  return { count: items.length, npsAvg, low: xs.filter((n) => n <= WORKOUT_LOW_MAX).length };
+}
+
+/** 추천 점수 구간 — 0~6 낮음 · 7~8 보통 · 9~10 높음 */
+export const npsTone = (n: number): "low" | "mid" | "high" => (n <= WORKOUT_LOW_MAX ? "low" : n <= 8 ? "mid" : "high");

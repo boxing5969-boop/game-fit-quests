@@ -155,7 +155,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [31 마음 능력치 — 자신감 · 힘(활력) · 운동 습관](docs/features/31-마음-능력치.md) — `src/data/mindScales.ts`
 - [32 내 몸이 좋아진 정도 — 몇 % · 숫자로 몇 · 얼마나 ·…](docs/features/32-내-몸이-좋아진-정도.md) — `src/lib/bodyGains153.ts`
 - [33 붕대 감기 — 실제 영상 + 12단계 설명서](docs/features/33-붕대-감기.md) — `src/pages/HandWrapGuidePage.tsx`
-- [34 만족도 조사 답변](docs/features/34-만족도-조사-답변.md) — `src/lib/memberVoiceReceipt.test.ts`
+- [34 만족도 조사 답변 · 받은 설문함 · 153OS 운동 후 설문 보기(&tab=workout · 12/22)](docs/features/34-만족도-조사-답변.md) — `src/lib/memberVoiceReceipt.test.ts` · `src/lib/memberVoiceInbox.ts`
 - [35 오류 신고 댓글 · 내 신고 · 사진 붙이기](docs/features/35-오류-신고-댓글-내-신고.md) — `supabase/migrations/20261119110848_app_feedback_comments.sql` · `src/lib/feedbackShots.ts`
 - [36 타이틀미션 「왜 미트를 잡아 줄까」 탭 · 레벨 10 3일 …](docs/features/36-타이틀미션-왜-미트를-잡아-줄까-탭-레벨-10-3일-이야기.md) — `src/lib/titleTeachLessons.ts`
 - [37 영상 올리기 — 50MB 넘으면 휴대폰에서 자동으로 줄이기](docs/features/37-영상-올리기.md) — `src/lib/videoCompress.ts`

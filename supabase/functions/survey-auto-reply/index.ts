@@ -9,6 +9,9 @@
 //   · 2026-11-03 대표님 "고객의 소리에도 답변 달수있게해줘": 고객의 소리(153OS member_feedback · 서키트 설문 빼고)도 읽어
 //     답이 없고 아직 알리지 않은 것을 대표님께 알림 하나로 묶어 보낸다(8~22시 · 1건이면 그 글 앞부분, 여러 건이면 건수).
 //     자동 답변은 하지 않는다. 처리 기록 survey_auto_watch kind 'voice'.
+//   · 2026-12-22: 153OS 운동 후 설문(qr_type 'after_workout' · 이름 없이 받는 설문)은 읽지 않는다 — 코치 고르기 문항 때문에
+//     응답마다 '의견'으로 잡혀 대표님께 알림이 한 통씩 갔다(12/22 08:05). 0~6점은 153OS 가 대표님 휴대폰으로 문자를 보내고,
+//     모든 응답은 받은 설문함 「운동 후 설문」에서 본다(member-voice-inbox workouts). 하루 수십 건이 14일 200건 창도 채우지 않게.
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { classify, composeReply, kstHour, voiceNotice, type AnswerIn } from "./logic.ts";
@@ -39,15 +42,19 @@ Deno.serve(async (req) => {
   // 1) 153OS 최근 응답
   const os = createClient(OS_URL, OS_KEY, { auth: { persistSession: false } });
   const since = new Date(now.getTime() - LOOKBACK_DAYS * DAY).toISOString();
+  // 운동 후 설문은 빼고 읽는다(위 2026-12-22)
+  const aw = await os.from("survey_qr_codes").select("survey_template_id").eq("qr_type", "after_workout");
+  if (aw.error) return json({ error: "os_read_failed", detail: aw.error.message }, 500);
+  const awIds = [...new Set((aw.data ?? []).map((q: any) => String(q.survey_template_id)).filter(Boolean))];
+  let sq = os
+    .from("survey_responses")
+    .select(
+      "id, submitted_at, branches(name), survey_templates(title), survey_answers(answer_text, answer_score, survey_questions(question_text, question_type, order_index, options))",
+    )
+    .gte("submitted_at", since);
+  if (awIds.length) sq = sq.not("survey_template_id", "in", `(${awIds.join(",")})`);
   const [{ data: rows, error }, { data: vrows, error: verr }] = await Promise.all([
-    os
-      .from("survey_responses")
-      .select(
-        "id, submitted_at, branches(name), survey_templates(title), survey_answers(answer_text, answer_score, survey_questions(question_text, question_type, order_index, options))",
-      )
-      .gte("submitted_at", since)
-      .order("submitted_at", { ascending: true })
-      .limit(200),
+    sq.order("submitted_at", { ascending: true }).limit(200),
     os
       .from("member_feedback")
       .select("id, created_at, category, content, branches(name)")

@@ -34,7 +34,7 @@ import {
 // 만족도 조사 + 고객의 소리(경품 추첨). 응답은 경영리포트로 바로 간다 — memberSurveyService 참고.
 // 참여 보상(종류별 한 달 한 번): 만족도 조사 — 성인 마일리지 3,000 · 만 5~13세 챔피언 머니 3,000 (2026-12-22 대표님). 고객의 소리 — 챔피언 머니 5,000(성인 화면엔 글 없음).
 // 2026-10-18 대표님: "회원님들이 보낸 것 자세히 볼 수 있게" → 본사(super_admin·admin)에게 '받은 설문·고객의 소리'
-// (components/survey/MemberVoiceInbox — 경영리포트에서 서버로 읽어 온다). 주소: /survey?inbox=1 (&tab=voice).
+// (components/survey/MemberVoiceInbox — 경영리포트에서 서버로 읽어 온다). 주소: /survey?inbox=1 (&tab=voice · 153OS 운동 후 설문 &tab=workout).
 // 2026-10-30 대표님 "만족도 조사에도 답변을 달 수 있도록 · 쓴 사람이 확인할 수 있게": 앱에서 낸 만족도 조사는 응답 번호를
 // 남겨 두고(recordMySurveyReceipt), 본사 답변은 첫 화면 '내가 보낸 만족도 조사'에 — 알림 주소 /survey?mine=1.
 // 2026-11-03 대표님 "고객의 소리에도 답변 · 두가지 모두 한탭으로 합쳐줘 … 고객 여정에 더 도움이 되게 니가 추천해줘":
@@ -313,7 +313,9 @@ const SurveyPage = () => {
   if (view === "inbox" && isHq) {
     return (
       <AppPage header={header("받은 설문·고객의 소리", "회원님이 보낸 응답 · 전체관리자만 봐요", () => setView("hub"))}>
-        <MemberVoiceInbox initialFilter={params.get("tab") === "voice" ? "voice" : "all"} />
+        <MemberVoiceInbox
+          initialFilter={params.get("tab") === "voice" ? "voice" : params.get("tab") === "workout" ? "workout" : "all"}
+        />
       </AppPage>
     );
   }

@@ -9,15 +9,18 @@
  *     QR · 예전 설문은 보낸 사람을 몰라 답변은 저장만 된다. (memberSurveyService — survey_replies)
  *   · 2026-11-03 대표님 "고객의 소리에도 답변 · 두가지 모두 한탭으로 합쳐줘": 탭 두 개 → 한 목록(최근 것부터).
  *     고객의 소리 카드에도 '답변 달기'. 거르기 전체 · 답변 대기(앱에서 보낸 것 중 답이 없는 것) · 만족도 조사 · 고객의 소리.
+ *   · 2026-12-22 대표님 「마이복서153 설문에도 연결해줘 거기서 확인할게」: 153OS 운동 후 설문(입장 90분 뒤 문자 · 이름 없이)은
+ *     거르기 아래 요약 카드(건수 · 추천 점수 평균 · 0~6점 건수)를 눌러 따로 본다(&tab=workout). 전체 목록에는 섞지 않는다
+ *     (하루 수십 건). 이름 없는 설문이라 답변 달기는 없다.
  */
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Gift, Loader2, MessageCircleReply, RotateCcw, Star } from "lucide-react";
+import { ChevronRight, Gift, Loader2, MessageCircleReply, RotateCcw, Star } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { getSurveyReplies, replySurveyResponse, type SurveyReplyInfo } from "@/services/memberSurveyService";
-import { isWaiting, mergeInbox, type InboxFilter } from "@/lib/memberVoiceInbox";
+import { isWaiting, mergeInbox, npsTone, workoutSummary, type InboxFilter } from "@/lib/memberVoiceInbox";
 
 export interface SurveyInboxAnswer {
   q: string;
@@ -34,6 +37,8 @@ export interface SurveyInboxItem {
   anonymous: boolean;
   who: string | null;
   avg: number | null;
+  /** 0~10 추천 점수(운동 후 설문 session_nps) — 없으면 null */
+  nps?: number | null;
   answers: SurveyInboxAnswer[];
 }
 export interface VoiceInboxItem {
@@ -52,6 +57,8 @@ export interface VoiceInboxItem {
 export interface MemberVoiceInboxData {
   surveys: SurveyInboxItem[];
   voices: VoiceInboxItem[];
+  /** 153OS 운동 후 설문 — 최근 것부터 */
+  workouts: SurveyInboxItem[];
 }
 
 export function useMemberVoiceInbox(enabled: boolean) {
@@ -64,7 +71,11 @@ export function useMemberVoiceInbox(enabled: boolean) {
       const { data, error } = await supabase.functions.invoke("member-voice-inbox", { body: {} });
       if (error) throw error;
       const d = (data ?? {}) as Partial<MemberVoiceInboxData>;
-      return { surveys: Array.isArray(d.surveys) ? d.surveys : [], voices: Array.isArray(d.voices) ? d.voices : [] };
+      return {
+        surveys: Array.isArray(d.surveys) ? d.surveys : [],
+        voices: Array.isArray(d.voices) ? d.voices : [],
+        workouts: Array.isArray(d.workouts) ? d.workouts : [],
+      };
     },
   });
 }
@@ -239,11 +250,31 @@ const KindChip = ({ category }: { category?: string }) => {
   return <span className={cn("min-w-0 truncate rounded-full px-2 py-0.5 text-micro font-bold", cat.cls)}>💬 고객의 소리 · {cat.label}</span>;
 };
 
+const NPS_TONE = {
+  low: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
+  mid: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  high: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+} as const;
+const NPS_WORD = { low: "낮음", mid: "보통", high: "높음" } as const;
+
+/** 운동 후 설문 추천 점수 — 숫자 + 구간 글(색만으로 알리지 않게) */
+const NpsBadge = ({ n }: { n: number }) => {
+  const tone = npsTone(n);
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-label font-bold tabular-nums", NPS_TONE[tone])}>
+      추천 {n}
+      <span className="text-micro font-semibold opacity-80">/ 10 · {NPS_WORD[tone]}</span>
+    </span>
+  );
+};
+
 const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilter }) => {
   const inbox = useMemberVoiceInbox(true);
   const [filter, setFilter] = useState<InboxFilter>(initialFilter);
   const surveys = useMemo(() => inbox.data?.surveys ?? [], [inbox.data?.surveys]);
   const voices = useMemo(() => inbox.data?.voices ?? [], [inbox.data?.voices]);
+  const workouts = useMemo(() => inbox.data?.workouts ?? [], [inbox.data?.workouts]);
+  const ws = useMemo(() => workoutSummary(workouts), [workouts]);
   const allIds = useMemo(() => [...surveys.map((x) => x.id), ...voices.map((x) => x.id)], [surveys, voices]);
   const replies = useQuery({
     queryKey: ["survey-replies", allIds],
@@ -255,9 +286,11 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
   const waitCount = useMemo(() => items.filter((it) => isWaiting(replies.data?.[it.id])).length, [items, replies.data]);
   const shown = useMemo(
     () =>
-      items.filter((it) =>
-        filter === "all" ? true : filter === "wait" ? isWaiting(replies.data?.[it.id]) : it.kind === filter,
-      ),
+      filter === "workout"
+        ? []
+        : items.filter((it) =>
+            filter === "all" ? true : filter === "wait" ? isWaiting(replies.data?.[it.id]) : it.kind === filter,
+          ),
     [items, filter, replies.data],
   );
   const avgAll = useMemo(() => {
@@ -299,7 +332,9 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
         ? "최근 6개월 동안 들어온 만족도 조사가 없어요"
         : filter === "voice"
           ? "최근 6개월 동안 들어온 고객의 소리가 없어요"
-          : "최근 6개월 동안 들어온 응답이 없어요";
+          : filter === "workout"
+            ? "아직 들어온 운동 후 설문이 없어요"
+            : "최근 6개월 동안 들어온 응답이 없어요";
 
   return (
     <div className="space-y-3">
@@ -329,13 +364,75 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
         ))}
       </div>
 
+      {(workouts.length > 0 || filter === "workout") && (
+        <button
+          type="button"
+          aria-pressed={filter === "workout"}
+          onClick={() => setFilter(filter === "workout" ? "all" : "workout")}
+          className={cn(
+            "flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3 text-left shadow-elev-1 ring-1 active:scale-[0.99]",
+            filter === "workout" ? "ring-primary/60" : "ring-border/60",
+          )}
+        >
+          <span className="text-heading leading-none" aria-hidden>
+            🥊
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-label font-bold text-foreground">
+              운동 후 설문 <span className="tabular-nums">{ws.count}</span>건
+            </span>
+            <span className="mt-0.5 block text-label text-muted-foreground">
+              추천 점수 평균 <span className="font-bold text-foreground tabular-nums">{ws.npsAvg ?? "-"}</span>점 · 0~6점{" "}
+              <span className={cn("font-bold tabular-nums", ws.low > 0 ? "text-rose-600 dark:text-rose-400" : "text-foreground")}>{ws.low}</span>건
+            </span>
+          </span>
+          <ChevronRight
+            className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", filter === "workout" && "rotate-90")}
+            aria-hidden
+          />
+        </button>
+      )}
+
       {(filter === "all" || filter === "survey") && avgAll != null && (
         <p className="px-1 text-label text-muted-foreground">
           만족도 조사 최근 {surveys.length}건 평균 <span className="font-bold text-foreground tabular-nums">{avgAll}</span>점
         </p>
       )}
 
-      {shown.length === 0 ? (
+      {filter === "workout" ? (
+        workouts.length === 0 ? (
+          <Empty text={emptyText} />
+        ) : (
+          <ul className="space-y-2.5">
+            {workouts.map((s) => (
+              <li key={s.id} className="rounded-2xl bg-card p-4 shadow-elev-1 ring-1 ring-border/60">
+                <div className="flex items-center gap-2">
+                  <span className="min-w-0 truncate rounded-full bg-sky-500/15 px-2 py-0.5 text-micro font-bold text-sky-700 dark:text-sky-300">
+                    🥊 운동 후 설문
+                  </span>
+                  <span className="ml-auto shrink-0 text-label tabular-nums text-muted-foreground">{whenText(s.at)}</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-label text-muted-foreground">{[shortBranch(s.branch), "익명"].filter(Boolean).join(" · ")}</p>
+                  {typeof s.nps === "number" && <NpsBadge n={s.nps} />}
+                </div>
+                <ol className="mt-3 space-y-2.5 border-t border-border/60 pt-3">
+                  {s.answers.map((a, i) => (
+                    <li key={i}>
+                      <p className="text-label font-semibold leading-snug text-muted-foreground">
+                        {i + 1}. {a.q}
+                      </p>
+                      <div className="mt-0.5">
+                        <AnswerValue a={a} />
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : shown.length === 0 ? (
         <Empty text={emptyText} />
       ) : (
         <ul className="space-y-2.5">
@@ -411,7 +508,9 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
       )}
 
       <p className="px-1 pt-1 text-center text-label leading-relaxed text-muted-foreground">
-        일일경영리포트에 저장된 최근 6개월 응답이에요 (전체관리자만 볼 수 있어요). 답변은 앱에서 보낸 회원에게만 보여요. 처리 상태 바꾸기와 경품 추첨은 경영리포트에서 해요.
+        {filter === "workout"
+          ? "운동 후 설문은 입장 90분 뒤 문자로 받는 이름 없는 설문이에요. 그래서 답변은 달 수 없어요. 0~6점이 나오면 대표님 휴대폰으로 문자가 가요 (전체관리자만 볼 수 있어요)."
+          : "일일경영리포트에 저장된 최근 6개월 응답이에요 (전체관리자만 볼 수 있어요). 답변은 앱에서 보낸 회원에게만 보여요. 처리 상태 바꾸기와 경품 추첨은 경영리포트에서 해요."}
       </p>
     </div>
   );
