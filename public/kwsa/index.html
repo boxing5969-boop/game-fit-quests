@@ -12,7 +12,9 @@
 <!-- 생활건강체육진흥회 × 153복싱짐(선릉역점) 진흥회 3개월 회원 안내 (2026-12-07 대표님 · 문서 80)
      가입 단추 → /signup?partner=kwsa (결제 단계 없음 · 명단에 없는 번호는 막힘) → /membership?kwsa=1 (얼굴 사진 · MOU 용품).
      가격 · 날짜를 바꾸면 src/lib/kwsaPromo.ts 와 DB membership_products(promo='kwsa_2026')도 같이 바꾼다.
-     링크 미리보기 그림을 바꾸면 og.jpg?v= 를 올리고 카카오 공유 디버거에서 '초기화'. -->
+     링크 미리보기 그림을 바꾸면 og.jpg?v= 를 올리고 카카오 공유 디버거에서 '초기화'.
+     ?t=<열쇠 12자> = 안내 문자 개인 링크 → 맨 위에 「첫 방문 시간 고르기」 · 출입문 얼굴 등록 상태 · 첫날 오는 길 (2026-12-22 대표님).
+     ?admin=1 = 선릉 운영진 「진흥회 첫 방문」 명단(앱 로그인이 남아 있는 브라우저). 서버 함수 kwsa_visit_get · kwsa_visit_set · kwsa_visit_admin_list. -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="마이복서153">
 <meta property="og:title" content="생활건강체육진흥회 × 153복싱짐 · 진흥회 회원 안내">
@@ -152,6 +154,46 @@ section.block{padding:34px 0;border-bottom:8px solid var(--bg)}
   background:rgba(255,255,255,.96);border-top:1px solid var(--line)}
 .bar .in{max-width:528px;margin:0 auto}
 .bar .btn{margin:0;height:52px}
+
+/* 첫 방문 시간 고르기(?t=) · 운영진 명단(?admin=1) — 2026-12-22 · 문서 80 */
+.visit{padding-top:24px;padding-bottom:30px;border-bottom:8px solid var(--bg)}
+.visit h1{font-size:28px}
+.visit h2{margin:28px 0 0;font-size:20px;line-height:1.4;font-weight:800;letter-spacing:-.02em}
+.pick{margin-top:20px;padding:16px;border:1.5px solid var(--ink);border-radius:18px}
+.pick-h{margin:0 0 8px;font-size:15px;font-weight:800}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-width:64px;height:44px;padding:0 12px;border:1.5px solid var(--line2);border-radius:12px;background:var(--panel);
+  color:var(--ink);font:inherit;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer}
+.chips button[aria-checked="true"]{border-color:var(--ink);background:var(--ink);color:#fff}
+#v-days{margin-bottom:18px}
+.tg{margin-top:12px}
+.tg-h{margin:0 0 6px;font-size:14px;font-weight:800;color:var(--ink2)}
+.tg-h span{margin-left:6px;font-weight:600;color:var(--ink3);font-variant-numeric:tabular-nums}
+.pick .note{margin:12px 0 0}
+.pick .btn{margin-top:16px}
+.pick .btn:disabled{background:var(--line2)}
+.saved{margin:12px 0 0;padding:12px 14px;border-radius:14px;background:var(--mintSoft);color:var(--mint);font-size:15px;font-weight:800;text-align:center}
+.face{margin-top:16px;padding:16px;border-radius:18px;background:var(--sunk)}
+.face.ok{background:var(--mintSoft)}
+.face b{display:block;font-size:17px;font-weight:800}
+.face p{margin:4px 0 0;font-size:15px;color:var(--ink2)}
+.face .btn{margin-top:12px;height:52px}
+.visit .steps{margin:16px 0 0}
+.visit .tip{margin:18px 0 0}
+body.staff-mode .page > section:not(#staff){display:none}
+body.staff-mode .bar{display:none}
+.staff{padding-top:24px;padding-bottom:40px}
+.sday{margin:24px 0 6px;font-size:17px;font-weight:800}
+.sday span{margin-left:6px;font-size:14px;color:var(--ink3)}
+.srow{display:flex;gap:12px;align-items:center;padding:11px 2px;border-bottom:1px solid var(--line)}
+.srow .tm{flex:0 0 52px;font-size:16px;font-weight:800;font-variant-numeric:tabular-nums}
+.srow .who{flex:1 1 auto;min-width:0}
+.srow .who b{display:block;font-size:16px}
+.srow .who a{font-size:14px;color:var(--ink3);text-decoration:none;font-variant-numeric:tabular-nums}
+.srow .st{flex:0 0 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+.stag{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:999px;background:var(--sunk);color:var(--ink3);font-size:13px;font-weight:800}
+.stag.ok{background:var(--mintSoft);color:var(--mint)}
+.stag.no{background:#FDECEC;color:#B42318}
 </style>
 </head>
 <body>
@@ -161,7 +203,44 @@ section.block{padding:34px 0;border-bottom:8px solid var(--bg)}
     <span class="where">153복싱짐 선릉역점</span>
   </header>
 
-  <section class="intro wrap">
+  <!-- 첫 방문 시간 고르기 — 안내 문자 개인 링크(?t=)로 열었을 때만 보인다 (2026-12-22 · 문서 80) -->
+  <section id="visit" class="visit wrap" hidden aria-labelledby="visit-t">
+    <span class="chip">첫 방문 안내</span>
+    <h1 id="visit-t"><span id="v-name">회원</span>님, 환영해요!</h1>
+    <p class="lead">12월 23일(수)부터 3개월 동안 함께 운동해요. 첫 방문 시간을 골라 주시면 그 시간에 맞춰 코치님이 기다릴게요.</p>
+
+    <div class="pick">
+      <p class="pick-h">① 오는 날</p>
+      <div class="chips" id="v-days" role="radiogroup" aria-label="오는 날"></div>
+      <p class="pick-h">② 오는 시간</p>
+      <div id="v-times"></div>
+      <p class="note">평일 수업 시간이에요(주말은 정규 수업이 없어요). 처음 오는 날은 08:20 · 13:20 · 22:20 전에 와 주세요.</p>
+      <button type="button" class="btn" id="v-save" disabled>날짜와 시간을 골라 주세요</button>
+      <p class="saved" id="v-saved" hidden></p>
+      <p class="sub" id="v-msg" aria-live="polite"></p>
+    </div>
+
+    <div class="face" id="v-face" hidden></div>
+
+    <h2>첫날 이렇게 오세요</h2>
+    <ol class="steps">
+      <li><b>2층으로 올라오세요</b><span>강남구 삼성로81길 34, 2층 · 2호선 · 분당선 선릉역에서 걸어서 와요.</span></li>
+      <li><b>입구 키오스크 카메라를 보세요</b><span>얼굴 등록을 해 두셨으면 카메라가 얼굴을 알아보고 문이 자동으로 열려요.</span></li>
+      <li><b>「생활체육진흥회 통해 가입했어요」</b><span>체육관에 들어오셔서 이렇게 말씀해 주시면 코치님이 안내해 드려요.</span></li>
+    </ol>
+    <p class="tip">앞으로 복싱으로 즐거운 추억 많이 만들어요! 궁금한 점은 <a href="tel:050714685969">0507-1468-5969</a>로 연락 주세요.</p>
+  </section>
+
+  <!-- 운영진 「진흥회 첫 방문」 명단 — ?admin=1 · 선릉 지도진 · 관리자 (2026-12-22 · 문서 80) -->
+  <section id="staff" class="staff wrap" hidden aria-labelledby="staff-t">
+    <span class="chip">선릉역점 운영진</span>
+    <h1 id="staff-t">진흥회 첫 방문</h1>
+    <p class="lead" id="s-sum">불러오는 중이에요</p>
+    <div id="s-list"></div>
+    <p class="sub" id="s-msg" aria-live="polite"></p>
+  </section>
+
+  <section id="intro" class="intro wrap">
     <span class="chip">생활건강체육진흥회 회원 전용</span>
     <h1>12월 23일,<br>선릉에서 복싱을 시작해요</h1>
     <p class="lead">진흥회 3개월 회원님, 반가워요. 수강권 결제는 진흥회에서 끝났어요. 첫날 오기 전에 앱 가입과 얼굴 사진만 해 두세요.</p>
@@ -312,7 +391,7 @@ section.block{padding:34px 0;border-bottom:8px solid var(--bg)}
     </div>
   </section>
 
-  <section class="cta">
+  <section id="cta-end" class="cta">
     <h2>첫날 전에 가입만 해 두세요</h2>
     <p>12월 23일(수)부터 얼굴로 출석해요.</p>
     <a class="btn" href="/signup?partner=kwsa">마이복서153 가입하기 · 결제 없음</a>
@@ -322,6 +401,228 @@ section.block{padding:34px 0;border-bottom:8px solid var(--bg)}
   <p class="sign">153 건강과 행복. 153복싱짐</p>
 </div>
 
-<div class="bar"><div class="in"><a class="btn" href="/signup?partner=kwsa">마이복서153 가입하기 · 결제 없음</a></div></div>
+<div class="bar" id="bar"><div class="in"><a class="btn" href="/signup?partner=kwsa">마이복서153 가입하기 · 결제 없음</a></div></div>
+
+<script>
+/* 첫 방문 시간 고르기(?t=<열쇠>) · 운영진 명단(?admin=1) — 2026-12-22 대표님 · 문서 80
+   열쇠 = promo_roster.visit_token(12자) · 서버 함수 kwsa_visit_get · kwsa_visit_set · kwsa_visit_admin_list.
+   고를 수 있는 날 · 시간은 서버(kwsa_visit_set · _kwsa_visit_times)와 같아야 한다 — 평일(12/25 · 1/1 빼고) 1/31까지 · 아래 TIMES. */
+(function () {
+  "use strict";
+  var SB_URL = "https://whnczhxyjmyywhlfbgsd.supabase.co";
+  var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndobmN6aHh5am15eXdobGZiZ3NkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA5MTAwMzUsImV4cCI6MjA5NjQ4NjAzNX0.42jrDXxjpKdb4oKIDYb_QlIJLlN7rk0hoDXibfOaQ-M";
+  var AUTH_KEY = "sb-whnczhxyjmyywhlfbgsd-auth-token";
+  var FIRST = "2026-12-23", LAST = "2027-01-31";
+  var OFF = { "2026-12-25": true, "2027-01-01": true };
+  var TIMES = [
+    { name: "아침반", range: "07:00 ~ 09:00", list: ["07:00", "07:30", "08:00"] },
+    { name: "점심반", range: "12:00 ~ 14:00", list: ["12:00", "12:30", "13:00"] },
+    { name: "저녁반", range: "17:00 ~ 23:00", list: ["17:00", "18:00", "19:00", "20:00", "21:00", "22:00"] }
+  ];
+  var WD = ["일", "월", "화", "수", "목", "금", "토"];
+  var params = new URLSearchParams(location.search);
+  var TOKEN = (params.get("t") || "").replace(/[^A-Za-z0-9]/g, "");
+  var ADMIN = params.get("admin") === "1";
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function fmtPhone(p) { var d = String(p || "").replace(/\D/g, ""); return d.length === 11 ? d.slice(0, 3) + "-" + d.slice(3, 7) + "-" + d.slice(7) : d; }
+  function session() {
+    try {
+      var raw = localStorage.getItem(AUTH_KEY);
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      var cur = s && (s.access_token ? s : s.currentSession);
+      var exp = cur && (cur.expires_at || s.expiresAt);
+      if (!cur || !cur.access_token || !exp || exp * 1000 < Date.now() + 60000) return null;
+      return cur;
+    } catch (e) { return null; }
+  }
+  function rpc(fn, args, withAuth) {
+    var s = withAuth ? session() : null;
+    return fetch(SB_URL + "/rest/v1/rpc/" + fn, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SB_KEY, Authorization: "Bearer " + (s ? s.access_token : SB_KEY) },
+      body: JSON.stringify(args || {})
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (body) {
+        if (!res.ok) { var e = new Error((body && body.message) || ("HTTP " + res.status)); e.status = res.status; throw e; }
+        return body;
+      });
+    });
+  }
+
+  function iso(d) { return d.toISOString().slice(0, 10); }
+  function today() { return iso(new Date(Date.now() + 9 * 3600000)); }
+  function addDay(s, n) { var d = new Date(s + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
+  function longDay(s) { var d = new Date(s + "T00:00:00Z"); return (d.getUTCMonth() + 1) + "월 " + d.getUTCDate() + "일(" + WD[d.getUTCDay()] + ")"; }
+  function shortDay(s) { var d = new Date(s + "T00:00:00Z"); return (d.getUTCMonth() + 1) + "/" + d.getUTCDate() + " " + WD[d.getUTCDay()]; }
+  function days() {
+    var out = [], d = today() > FIRST ? today() : FIRST;
+    while (out.length < 8 && d <= LAST) {
+      var w = new Date(d + "T00:00:00Z").getUTCDay();
+      if (w > 0 && w < 6 && !OFF[d]) out.push(d);
+      d = addDay(d, 1);
+    }
+    return out;
+  }
+
+  // ── 회원: 첫 방문 시간 고르기 ──────────────────────────────
+  var pick = { day: null, time: null }, saved = null;
+  function chip(label, on, onClick, aria) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", on ? "true" : "false");
+    if (aria) b.setAttribute("aria-label", aria);
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  function paintPick() {
+    var dbox = $("v-days");
+    dbox.innerHTML = "";
+    days().forEach(function (d) {
+      dbox.appendChild(chip(shortDay(d), pick.day === d, function () { pick.day = d; paintPick(); }, longDay(d)));
+    });
+    var tbox = $("v-times");
+    tbox.innerHTML = "";
+    TIMES.forEach(function (g) {
+      var wrap = document.createElement("div");
+      wrap.className = "tg";
+      wrap.innerHTML = '<p class="tg-h">' + g.name + "<span>" + g.range + "</span></p>";
+      var row = document.createElement("div");
+      row.className = "chips";
+      row.setAttribute("role", "radiogroup");
+      row.setAttribute("aria-label", g.name);
+      g.list.forEach(function (t) { row.appendChild(chip(t, pick.time === t, function () { pick.time = t; paintPick(); })); });
+      wrap.appendChild(row);
+      tbox.appendChild(wrap);
+    });
+    var same = saved && saved.day === pick.day && saved.time === pick.time;
+    var btn = $("v-save");
+    btn.disabled = !(pick.day && pick.time) || !!same;
+    btn.textContent = pick.day && pick.time ? longDay(pick.day) + " " + pick.time + "에 갈게요" : "날짜와 시간을 골라 주세요";
+    $("v-saved").hidden = !saved;
+    if (saved) $("v-saved").textContent = "저장했어요 · " + longDay(saved.day) + " " + saved.time + "에 코치님이 기다릴게요";
+  }
+  function save() {
+    if (!pick.day || !pick.time) return;
+    $("v-save").disabled = true;
+    $("v-msg").textContent = "저장하는 중이에요";
+    rpc("kwsa_visit_set", { p_token: TOKEN, p_date: pick.day, p_time: pick.time }).then(function (res) {
+      if (res && res.ok) {
+        saved = { day: res.visit_date, time: res.visit_time };
+        $("v-msg").textContent = "";
+      } else {
+        var code = res && res.code;
+        $("v-msg").textContent = code === "BAD_DATE" ? "이 날은 고를 수 없어요. 다른 날을 골라 주세요."
+          : code === "BAD_TIME" ? "이 시간은 고를 수 없어요. 다른 시간을 골라 주세요."
+          : "링크가 맞지 않아요. 문자에 온 링크를 다시 눌러 주세요.";
+      }
+      paintPick();
+    }).catch(function () {
+      $("v-msg").textContent = "저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.";
+      paintPick();
+    });
+  }
+  function paintFace(me) {
+    var box = $("v-face");
+    box.hidden = false;
+    if (me.face === "done") {
+      box.className = "face ok";
+      box.innerHTML = "<b>출입문 얼굴 등록 끝</b><p>첫날 2층 입구 카메라를 보면 문이 열려요.</p>";
+      return;
+    }
+    if (me.face === "sent") {
+      box.className = "face ok";
+      box.innerHTML = "<b>얼굴 사진을 받았어요</b><p>출입문에 곧 등록돼요. 따로 하실 일은 없어요.</p>";
+      return;
+    }
+    box.className = "face";
+    box.innerHTML = "<b>출입문 얼굴 등록을 한 번 더 부탁드려요</b><p>등록해 두시면 얼굴만으로 문이 열려요. "
+      + (me.joined ? "앱 「수강권」 화면에서 정면 사진 한 장을 찍고 「출입문에도 등록」을 골라 주세요."
+                   : "마이복서153 가입이 아직이에요. 가입이 끝나면 바로 얼굴 사진 화면이 나와요.")
+      + '</p><a class="btn" href="' + (me.joined ? "/membership?kwsa=1" : "/signup?partner=kwsa") + '">'
+      + (me.joined ? "얼굴 사진 등록하기" : "가입하고 얼굴 사진 등록하기") + "</a>";
+  }
+  function badLink(net) {
+    var v = $("visit");
+    v.hidden = false;
+    v.innerHTML = '<span class="chip">첫 방문 안내</span><p class="lead">'
+      + (net ? "잠시 연결이 안 돼요. 잠시 뒤 다시 열어 주세요." : "링크가 맞지 않아요. 문자에 온 링크를 다시 눌러 주세요.")
+      + ' 문의 <a href="tel:050714685969">0507-1468-5969</a></p>';
+  }
+  function initVisit() {
+    $("v-save").addEventListener("click", save);
+    rpc("kwsa_visit_get", { p_token: TOKEN }).then(function (me) {
+      if (!me || !me.ok) { badLink(false); return; }
+      $("v-name").textContent = me.name || "회원";
+      if (me.visit_date && me.visit_time) {
+        saved = { day: me.visit_date, time: me.visit_time };
+        pick.day = me.visit_date;
+        pick.time = me.visit_time;
+      } else {
+        pick.day = days()[0] || null;
+      }
+      paintPick();
+      paintFace(me);
+      $("visit").hidden = false;
+      $("intro").hidden = true;
+      if (me.joined) $("cta-end").hidden = true;
+      // 아래 고정 단추는 감춘다 — 시간을 고르기 전에 앱으로 넘어가 버리지 않게(가입 · 얼굴 등록 단추는 얼굴 칸에 있다)
+      $("bar").hidden = true;
+    }).catch(function () { badLink(true); });
+  }
+
+  // ── 운영진: 진흥회 첫 방문 명단 ─────────────────────────────
+  function staffRow(r, tm) {
+    var face = r.face === "done" ? '<span class="stag ok">얼굴 ✓</span>'
+      : r.face === "sent" ? '<span class="stag ok">얼굴 받음</span>'
+      : '<span class="stag no">얼굴 아직</span>';
+    var join = r.joined ? "" : '<span class="stag">앱 미가입</span>';
+    return '<div class="srow"><span class="tm">' + esc(tm) + '</span><span class="who"><b>' + esc(r.name) + '</b><a href="tel:'
+      + esc(r.phone) + '">' + esc(fmtPhone(r.phone)) + '</a></span><span class="st">' + join + face + "</span></div>";
+  }
+  function paintStaff(res) {
+    var rows = (res && res.rows) || [];
+    var picked = rows.filter(function (r) { return r.visit_date; });
+    var none = rows.filter(function (r) { return !r.visit_date; });
+    var faceNo = rows.filter(function (r) { return r.face === "none"; }).length;
+    $("s-sum").textContent = "모두 " + rows.length + "명 · 시간 고름 " + picked.length + "명 · 아직 " + none.length
+      + "명 · 출입문 얼굴 등록 아직 " + faceNo + "명";
+    var html = "", last = null;
+    picked.forEach(function (r) {
+      if (r.visit_date !== last) {
+        var n = picked.filter(function (x) { return x.visit_date === r.visit_date; }).length;
+        html += '<h2 class="sday">' + longDay(r.visit_date) + "<span>" + n + "명</span></h2>";
+        last = r.visit_date;
+      }
+      html += staffRow(r, r.visit_time);
+    });
+    if (none.length) {
+      html += '<h2 class="sday">아직 안 골랐어요<span>' + none.length + "명</span></h2>";
+      none.forEach(function (r) { html += staffRow(r, "-"); });
+    }
+    $("s-list").innerHTML = html;
+  }
+  function initStaff() {
+    document.body.classList.add("staff-mode");
+    $("staff").hidden = false;
+    if (!session()) {
+      $("s-sum").textContent = "";
+      $("s-msg").textContent = "마이복서153에 운영진 계정으로 로그인한 같은 브라우저에서 열어 주세요.";
+      return;
+    }
+    rpc("kwsa_visit_admin_list", {}, true).then(paintStaff).catch(function (e) {
+      $("s-sum").textContent = "";
+      $("s-msg").textContent = e && (e.status === 401 || e.status === 403) ? "선릉역점 운영진만 볼 수 있어요." : "불러오지 못했어요. 잠시 뒤 다시 열어 주세요.";
+    });
+  }
+
+  if (ADMIN) initStaff();
+  else if (TOKEN) initVisit();
+})();
+</script>
 </body>
 </html>
