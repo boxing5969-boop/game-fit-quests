@@ -12,7 +12,7 @@ import AppValueReel from "@/components/liveBoard/AppValueReel";
 import GymNoticeBoard from "@/components/liveBoard/GymNoticeBoard";
 import { kstToday } from "@/lib/attendanceCheer";
 import type { MileageRules } from "@/lib/appValueReel";
-import { gymNoticesFor, msToNextTurn, tv2TurnAt } from "@/lib/gymNotices";
+import { NOTICE_TAB_MS, gymNoticesFor, msToNextTurn, tv2TurnAt } from "@/lib/gymNotices";
 
 interface Props {
   branchName: string;
@@ -47,12 +47,16 @@ const Tv2Tabs = ({ branchName, awardsRules = null }: Props) => {
     return <AppValueReel branchName={branchName} awardsRules={awardsRules} tabs={{ now, pace: 2 }} />;
   }
   const notice = notices[turn.index];
+  // 맨 위 칸 막대 = 이번 1분에 도는 공지 수 · 그중 몇 번째(2026-12-22) — 행사 공지가 끼어 순서가 5장보다 길면(예: 8장)
+  // 순서 전체로 그리면 막대가 8칸이 되고 분이 바뀔 때 앞으로 되돌아가 보였다
+  const perTab = Math.max(1, Math.round(NOTICE_TAB_MS / turn.ms));
+  const slot = Math.min(perTab - 1, Math.round((turn.startedAt % NOTICE_TAB_MS) / turn.ms));
   return (
     <GymNoticeBoard
       key={`${notice.id}:${turn.startedAt}`}
       notice={notice}
-      index={turn.index}
-      total={count}
+      index={slot}
+      total={perTab}
       startedAt={turn.startedAt}
       ms={turn.ms}
     />
