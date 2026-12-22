@@ -19,7 +19,7 @@ import MedalMark, { setPreviewMedal } from "@/components/MedalMark";
 import { Building2, Trophy, RotateCcw, Medal } from "lucide-react";
 import { toast } from "sonner";
 import LiveBoardEmptyState from "@/components/liveBoard/LiveBoardEmptyState";
-import LiveGymRaidStrip, { type LiveRaidRow } from "@/components/liveBoard/LiveGymRaidStrip";
+import LiveGoalPanel from "@/components/liveBoard/LiveGoalPanel";
 import { entranceSoundReady, playEntranceSound, tryResumeEntranceSound, unlockEntranceSound } from "@/lib/entranceSound";
 import { REP_BAND, repBandText } from "@/lib/team153Band";
 import { fetchBoardSound, setBoardSound } from "@/services/seasonService";
@@ -31,7 +31,6 @@ import LiveLevelUpInterrupt, {
 import LiveBoardTestPanel from "@/components/liveBoard/LiveBoardTestPanel";
 import LiveBoardQrCard from "@/components/liveBoard/LiveBoardQrCard";
 import LiveBoardSideSlot from "@/components/liveBoard/LiveBoardSideSlot";
-import LiveQuietFallback from "@/components/liveBoard/LiveQuietFallback";
 import LiveGrowthLine from "@/components/liveBoard/LiveGrowthLine";
 import LaunchEventBoard from "@/components/liveBoard/LaunchEventBoard";
 import { isPilotBranch } from "@/lib/pilotBranches";
@@ -616,6 +615,21 @@ const LiveBoardPage = () => {
     };
   }, [decoIdsKey, decoSlot, boardRpc]);
 
+  // 👧 아이 회원만 캐릭터 · 칭호를 보인다 — 성인 화면엔 게임 요소를 넣지 않는다 (2026-12-22 대표님). 사람이 바뀔 때만 읽고, 못 읽으면 알던 값 그대로
+  const [kidIds, setKidIds] = useState<Set<string>>(new Set());
+  const kidIdsRef = useRef(kidIds);
+  kidIdsRef.current = kidIds;
+  useEffect(() => {
+    if (!decoIdsKey) return;
+    let alive = true;
+    void boardRpc<{ user_id: string }>("board_kids", { p_user_ids: decoIdsKey.split(",") }).then((rows) => {
+      if (alive && rows) setKidIds(new Set(rows.map((r) => r.user_id)));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [decoIdsKey, boardRpc]);
+
   /** 앱 운동세션 + 얼굴 출석 + mock 을 합쳐 시각효과에 전달 */
   //   회원이 앱에서 고른 '카드에 보일 것'을 따른다 — 사진만이면 캐릭터를 빼고, 캐릭터만이면(캐릭터가 있을 때) 사진을 뺀다
   const combinedMembers = useMemo<ActiveMember[]>(
@@ -633,25 +647,30 @@ const LiveBoardPage = () => {
         let next: ActiveMember = m;
         if (pref === "photo" && next.partsJson) next = { ...next, partsJson: null };
         if (pref === "character" && next.partsJson && next.avatar_url) next = { ...next, avatar_url: null };
+        // '캐릭터만'을 고른 성인은 사진도 띄우지 않고(위에서 뺐다) 이름 첫 글자로
+        const kid = kidIds.has(m.user_id);
+        if (!kid && next.partsJson) next = { ...next, partsJson: null };
         if (birthdayIds.has(m.user_id)) next = { ...next, birthday: true, birthdayCongrats: birthdayCongrats[m.user_id] ?? 0 };
         if (recordMap[m.user_id]?.length) next = { ...next, records: recordMap[m.user_id] };
-        if (decoMap[m.user_id]) next = { ...next, deco: decoMap[m.user_id] };
+        if (decoMap[m.user_id]) next = { ...next, deco: kid ? decoMap[m.user_id] : { ...decoMap[m.user_id], title: null } };
         if (teamMap[m.user_id]) next = { ...next, team153: repBandText(teamMap[m.user_id]) };
         return ptIds.has(m.user_id) ? { ...next, pt: true } : next;
       }),
-    [activeMembers, checkinMembers, mockMembers, liveLevels, staffUserIds, ptIds, displayPrefMap, birthdayIds, birthdayCongrats, recordMap, decoMap, teamMap],
+    [activeMembers, checkinMembers, mockMembers, liveLevels, staffUserIds, ptIds, displayPrefMap, birthdayIds, birthdayCongrats, recordMap, decoMap, teamMap, kidIds],
   );
   /** 무대 3명 · 아래 그리드 나머지 — 같은 회원이 무대와 그리드에 두 번 뜨지 않게 (2026-12-21 사이니지 업그레이드 · 문서 15) */
   const spotlightMembers = sortSpotlight(combinedMembers, currentTime.getTime()).slice(0, 3);
   const spotlightIds = new Set(spotlightMembers.map((m) => m.user_id));
   const gridMembers = combinedMembers.filter((m) => !spotlightIds.has(m.user_id));
-  /** 회원이 적은 시간(1~3명) — 카드를 크게, 남는 자리에 이번 주 보스 (2026-12-22 · 문서 15) */
+  /** 회원이 적은 시간(1~3명) — 카드를 크게, 남는 자리에 오늘의 목표 (2026-12-22 · 문서 15) */
   const quiet = combinedMembers.length >= 1 && combinedMembers.length <= 3;
   const quietZoom = combinedMembers.length === 1 ? 1.5 : combinedMembers.length === 2 ? 1.4 : 1.08;
   /** 코치님이 한두 분이고 오늘의 153 RECORD 가 없으면 코치진 띠를 이름만큼만 줄이고 명예의 전당을 옆에 — 랭킹은 한 줄을 다 쓴다 */
   const shortCoachBand = !only1 && onDutyStaff.length > 0 && onDutyStaff.length <= 2 && recordHolders.length === 0;
   const [popupAvatarUrl, setPopupAvatarUrl] = useState<string | null>(null);
   const [popupPartsJson, setPopupPartsJson] = useState<{ style?: string; customization?: Record<string, unknown> } | null>(null);
+  /** 지금 환영 화면의 회원이 아이인가 — 기본 복서 그림은 아이만 */
+  const [popupKid, setPopupKid] = useState(false);
   /** 캐릭터 옆 작은 사진 — 캐릭터를 고른 회원(카드 표시 auto) (2026-12-06 캐릭터 1단계 · lib/boardPopupLook) */
   const [popupSmallPhoto, setPopupSmallPhoto] = useState<string | null>(null);
   /** 🎂 지금 환영 화면의 회원이 오늘 생일인가 — 오로라·축하 문구·12초 (2026-10-16) */
@@ -1051,14 +1070,16 @@ const LiveBoardPage = () => {
     if (seq !== popupSeqRef.current) return; // 그 사이 더 새 입실이 왔다
     // 시범 지점 TV 만 사진을 환영 화면에 쓴다 — 다른 지점은 어제처럼 캐릭터
     const photo = person ? person.avatar_url || null : avatarCacheRef.current[event.user_id] ?? null;
-    const partsJson = person?.parts_json ?? charLookMapRef.current[event.user_id] ?? null;
-    // 캐릭터를 고른 회원은 캐릭터를 크게 · 사진은 작게, 아이 회원은 사진 없이 (2026-12-06 대표님 「추천대로 진행」)
+    const kid = !!kidRows?.some((r) => r.user_id === event.user_id);
+    const chosenParts = person?.parts_json ?? charLookMapRef.current[event.user_id] ?? null;
+    // 캐릭터는 아이 회원만(사진 없이) · 성인은 사진, 없으면 이름 첫 글자 (2026-12-22 대표님 「성인들에게는 모두빼」)
+    const partsJson = kid ? chosenParts : null;
     const look = popupLook({
       boardPhotos,
       avatarUrl: photo,
-      hasCharacter: !!partsJson,
+      hasCharacter: !!chosenParts,
       pref: person?.card_mode as "auto" | "photo" | "character" | null | undefined,
-      kid: !!kidRows?.some((r) => r.user_id === event.user_id),
+      kid,
     });
     const avatar = look.avatar;
 
@@ -1069,6 +1090,7 @@ const LiveBoardPage = () => {
     const team = teamDate ? repBandText(String(teamDate).slice(0, 10)) : null;
     setPopupAvatarUrl(avatar);
     setPopupPartsJson(partsJson);
+    setPopupKid(kid);
     setPopupSmallPhoto(look.smallPhoto);
     // 🔔 입장음 — 지점 TV 소리를 켰을 때만 · 고른 소리가 없으면 링 벨, 153 대표선수는 팡파르 (2026-12-06 캐릭터 2단계 · 12-10)
     const chosenSound = (partsJson?.customization as { sound?: string } | undefined)?.sound;
@@ -1116,8 +1138,10 @@ const LiveBoardPage = () => {
         active?.avatar_url ?? avatarMapRef.current[userId] ?? (await getAvatarUrl(userId));
 
       // 회원 설정 캐릭터 — 활동 중이면 이미 가지고 있고, 아니면 기억해 둔 것 → 없으면 TV 전용 읽기
-      let partsJson = active?.partsJson ?? charLookMapRef.current[userId] ?? null;
-      if (!partsJson) {
+      // 캐릭터는 아이 회원만 (2026-12-22)
+      const kid = kidIdsRef.current.has(userId);
+      let partsJson = kid ? active?.partsJson ?? charLookMapRef.current[userId] ?? null : null;
+      if (kid && !partsJson) {
         const got = await fetchPeople([userId]);
         partsJson = got?.get(userId)?.parts_json ?? null;
       }
@@ -1551,7 +1575,7 @@ const LiveBoardPage = () => {
                 ) : (
                   <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-dashed border-yellow-700/40 px-3 py-1.5">
                     <p className="truncate text-xl font-black text-yellow-500/75">
-                      {only2 && !shortCoachBand ? "첫 마스터를 기다려요" : "첫 마스터의 자리 · 블랙 리그 레벨 10 + 보스 4"}
+                      {only2 && !shortCoachBand ? "첫 마스터를 기다려요" : "첫 마스터의 자리 · 블랙 리그 레벨 10"}
                     </p>
                   </div>
                 )}
@@ -1784,6 +1808,15 @@ const LiveBoardPage = () => {
                         />
                       )}
                     </div>
+                  ) : !popupKid ? (
+                    <div
+                      className={`flex h-72 w-72 items-center justify-center rounded-full bg-gray-800 text-[140px] font-black text-white ring-4 ring-white/20 ${
+                        RANK_GLOW[(latestPopup.league_snapshot || "white").toLowerCase()] ?? RANK_GLOW.white
+                      }`}
+                      aria-hidden
+                    >
+                      {latestPopup.display_name_snapshot.charAt(0)}
+                    </div>
                   ) : (
                     <div className="relative">
                       <SDBoxerCharacter
@@ -1805,7 +1838,7 @@ const LiveBoardPage = () => {
                   )}
                 </div>
                 {/* 사진·캐릭터일 때는 이름/리그 별도 표시 (SDBoxerCharacter 는 자체 포함). 생일 문구는 늘 */}
-                {(popupAvatarUrl || popupPartsJson || popupBirthday || popupRecords) && (
+                {(popupAvatarUrl || popupPartsJson || !popupKid || popupBirthday || popupRecords) && (
                   // 생일이면 글자 뒤에 어두운 판 — 금빛 꽃가루 위에서도 또렷하게
                   <div
                     className={`relative text-center ${
@@ -1816,7 +1849,7 @@ const LiveBoardPage = () => {
                           : ""
                     }`}
                   >
-                    {(popupAvatarUrl || popupPartsJson) && (
+                    {(popupAvatarUrl || popupPartsJson || !popupKid) && (
                       <p
                         className="text-4xl font-black text-white"
                         style={{ textShadow: "0 4px 20px rgba(0,0,0,0.8)" }}
@@ -1893,12 +1926,7 @@ const LiveBoardPage = () => {
 
                 {quiet && branchName && (
                   <div className={`mt-5 flex min-h-0 flex-1 flex-col ${only1 ? "mr-[34rem]" : ""}`}>
-                    <LiveGymRaidStrip
-                      branchName={branchName}
-                      variant="hero"
-                      fallback={<LiveQuietFallback branchName={branchName} />}
-                      load={() => boardRpc<LiveRaidRow>("board_gym_raids", {})}
-                    />
+                    <LiveGoalPanel now={currentTime.getTime()} variant="hero" />
                     {combinedMembers.length === 3 && <LiveGrowthLine branchName={branchName} />}
                   </div>
                 )}
@@ -2131,15 +2159,11 @@ const LiveBoardPage = () => {
           {branchName && <LiveBoardQrCard branchName={branchName} roomy={quiet} className={quiet ? "!mt-auto mb-auto" : ""} />}
           {/* 「현재 활동 중」 목록은 뺐다 (2026-12-21 사이니지 업그레이드) — 같은 회원이 무대 · 그리드 · 이 목록에 세 번 떴다.
               활동 중 인원은 헤더 큰 숫자, 얼굴 · 레벨은 왼쪽 카드가 맡고, 이 칸은 QR 출석과 우리 지점 목표에 집중한다. */}
-          {/* 짐 레이드 — sidebar variant (오늘 방문 자리에 표시) */}
-          {/* 회원이 1~3명이면 보스가 가운데 큰 판으로 가므로 여기는 비운다 (같은 것은 한 번만) */}
+          {/* 오늘의 목표 — 주간 보스 · 칭호 자리 (2026-12-22 대표님 「게임같은 요소는 모두빼자」) */}
+          {/* 회원이 1~3명이면 목표가 가운데 큰 판으로 가므로 여기는 비운다 (같은 것은 한 번만) */}
           <div className="mt-auto flex-shrink-0 overflow-y-auto p-4 empty:hidden">
             {branchName && !quiet && (
-              <LiveGymRaidStrip
-                branchName={branchName}
-                variant="sidebar"
-                load={() => boardRpc<LiveRaidRow>("board_gym_raids", {})}
-              />
+              <LiveGoalPanel now={currentTime.getTime()} variant="sidebar" />
             )}
           </div>
         </div>

@@ -19,7 +19,6 @@ import { maxMileageUse } from "./mileagePay";
 import {
   BIG5_NAMES,
   STYLE_ITEM_COUNT_V2,
-  STYLE_REWARD_GEMS,
 } from "../../supabase/functions/_shared/memberStyle.ts";
 
 const SUNREUNG = "153복싱짐 선릉역점";
@@ -258,11 +257,12 @@ describe("TV 2번 「체육관 공지사항」 — 글", () => {
     expect(n.visual.kind).toBe("brand");
   });
 
-  it("앱 기능 공지의 숫자는 코드 값과 같다 — 성향 검사 문항 · 챔피언 머니 · 타이머 틀 · 마일리지 10%", () => {
+  it("앱 기능 공지의 숫자는 코드 값과 같다 — 성향 검사 문항 · 타이머 틀 · 마일리지 10%", () => {
     const style = GYM_NOTICES.find((x) => x.tag === "성향 검사")!;
     const items = STYLE_ITEM_COUNT_V2;
     expect(style.proofs.join(" ")).toContain(`${items}문항`);
-    expect(style.proofs.join(" ")).toContain(`챔피언 머니 ${STYLE_REWARD_GEMS.toLocaleString("ko-KR")}`);
+    // 성인 TV 엔 게임 말(챔피언 머니)을 쓰지 않는다 (2026-12-22)
+    expect(style.proofs.join(" ")).not.toContain("챔피언 머니");
     if (style.visual.kind !== "style") throw new Error("style");
     const names = Object.values(BIG5_NAMES);
     for (const b of style.visual.bars) expect(names).toContain(b.label);

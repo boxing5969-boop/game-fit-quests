@@ -4,10 +4,10 @@ import { popupLook } from "@/lib/boardPopupLook";
 const base = { boardPhotos: true, avatarUrl: "https://x/p.jpg", hasCharacter: true, pref: "auto" as const, kid: false };
 
 describe("TV 입장 환영 화면 — 사진 · 캐릭터", () => {
-  it("캐릭터를 고른 회원(auto) — 캐릭터 크게 + 사진 작게", () => {
-    expect(popupLook(base)).toEqual({ avatar: null, smallPhoto: "https://x/p.jpg" });
+  it("성인은 캐릭터가 있어도 사진 (2026-12-22)", () => {
+    expect(popupLook(base)).toEqual({ avatar: "https://x/p.jpg", smallPhoto: null });
   });
-  it("카드 표시 '사진' — 지금처럼 사진 먼저 · '캐릭터' — 캐릭터만", () => {
+  it("카드 표시 '사진' — 지금처럼 사진 먼저 · '캐릭터' — 사진을 내보이지 않는다", () => {
     expect(popupLook({ ...base, pref: "photo" })).toEqual({ avatar: "https://x/p.jpg", smallPhoto: null });
     expect(popupLook({ ...base, pref: "character" })).toEqual({ avatar: null, smallPhoto: null });
   });
@@ -25,6 +25,6 @@ describe("TV 입장 환영 화면 — 사진 · 캐릭터", () => {
     expect(popupLook({ ...base, boardPhotos: false, hasCharacter: false })).toEqual({ avatar: null, smallPhoto: null });
   });
   it("모르는 표시 값은 auto", () => {
-    expect(popupLook({ ...base, pref: undefined })).toEqual({ avatar: null, smallPhoto: "https://x/p.jpg" });
+    expect(popupLook({ ...base, pref: undefined })).toEqual({ avatar: "https://x/p.jpg", smallPhoto: null });
   });
 });
