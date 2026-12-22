@@ -31,6 +31,8 @@ import LiveLevelUpInterrupt, {
 import LiveBoardTestPanel from "@/components/liveBoard/LiveBoardTestPanel";
 import LiveBoardQrCard from "@/components/liveBoard/LiveBoardQrCard";
 import LiveBoardSideSlot from "@/components/liveBoard/LiveBoardSideSlot";
+import LiveQuietFallback from "@/components/liveBoard/LiveQuietFallback";
+import LiveGrowthLine from "@/components/liveBoard/LiveGrowthLine";
 import LaunchEventBoard from "@/components/liveBoard/LaunchEventBoard";
 import { isPilotBranch } from "@/lib/pilotBranches";
 import { STAFF_CHAMPION_LEVEL, honorTitle } from "@/lib/staffDisplay";
@@ -643,6 +645,11 @@ const LiveBoardPage = () => {
   const spotlightMembers = sortSpotlight(combinedMembers, currentTime.getTime()).slice(0, 3);
   const spotlightIds = new Set(spotlightMembers.map((m) => m.user_id));
   const gridMembers = combinedMembers.filter((m) => !spotlightIds.has(m.user_id));
+  /** 회원이 적은 시간(1~3명) — 카드를 크게, 남는 자리에 이번 주 보스 (2026-12-22 · 문서 15) */
+  const quiet = combinedMembers.length >= 1 && combinedMembers.length <= 3;
+  const quietZoom = combinedMembers.length === 1 ? 1.5 : combinedMembers.length === 2 ? 1.4 : 1.08;
+  /** 코치님이 한두 분이고 오늘의 153 RECORD 가 없으면 코치진 띠를 이름만큼만 줄이고 명예의 전당을 옆에 — 랭킹은 한 줄을 다 쓴다 */
+  const shortCoachBand = !only1 && onDutyStaff.length > 0 && onDutyStaff.length <= 2 && recordHolders.length === 0;
   const [popupAvatarUrl, setPopupAvatarUrl] = useState<string | null>(null);
   const [popupPartsJson, setPopupPartsJson] = useState<{ style?: string; customization?: Record<string, unknown> } | null>(null);
   /** 캐릭터 옆 작은 사진 — 캐릭터를 고른 회원(카드 표시 auto) (2026-12-06 캐릭터 1단계 · lib/boardPopupLook) */
@@ -1508,6 +1515,50 @@ const LiveBoardPage = () => {
     return mins > 120 ? "–" : mins; // Cap abnormal durations
   };
 
+  /** 명예의 전당 띠 — 달성자가 없어도 한 줄은 늘 자리를 지킨다(목표가 걸려 있는 띠는 "저기까지 가면 이름이 올라간다"로 읽힌다).
+   *  자리는 두 곳 — 평소 랭킹 옆 · 코치진 띠가 짧을 때 코치진 옆 (shortCoachBand) */
+  const hallBand = only1 ? null : (
+            <div className="min-w-0 flex-[2] overflow-hidden rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <div className="flex flex-shrink-0 items-center gap-1.5">
+                  <Trophy className="h-7 w-7 text-yellow-500" />
+                  <h2 className="text-2xl font-black text-yellow-400 tracking-wide whitespace-nowrap">
+                    명예의 전당
+                  </h2>
+                  {hallMembers.length > 0 && (
+                    <span className="rounded-full bg-yellow-500/20 px-2.5 py-0.5 text-lg font-black text-yellow-300 tabular-nums">
+                      {hallMembers.length}
+                    </span>
+                  )}
+                </div>
+                {hallMembers.length > 0 ? (
+                  <div className="flex flex-1 items-center gap-2 overflow-x-auto">
+                    {hallMembers.map((m) => (
+                      <div
+                        key={m.r_user_id}
+                        className="flex flex-shrink-0 items-center gap-2 rounded-lg border border-yellow-700/30 bg-yellow-900/20 px-2.5 py-1"
+                      >
+                        <MemberAvatar url={m.r_avatar_url} name={m.r_nickname} sizeClass="h-9 w-9" />
+                        <div>
+                          <p className="text-xl font-black text-yellow-200 leading-tight whitespace-nowrap">
+                            {m.r_nickname} <MedalMark animated userId={m.r_user_id} />
+                          </p>
+                          <p className="text-sm text-yellow-500/80 font-black">MASTER 40</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-dashed border-yellow-700/40 px-3 py-1.5">
+                    <p className="truncate text-xl font-black text-yellow-500/75">
+                      {only2 && !shortCoachBand ? "첫 마스터를 기다려요" : "첫 마스터의 자리 · 블랙 리그 레벨 10 + 보스 4"}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+  );
+
   return (
     <div className="fixed inset-0 flex flex-col bg-gray-950 text-white overflow-hidden select-none">
       {/* 지점에 TV 열쇠가 걸렸는데 이 TV 에 없을 때 (2026-10-19 회원 정보 잠그기) */}
@@ -1836,8 +1887,21 @@ const LiveBoardPage = () => {
                   }}
                   showForceExit={isBranchManager}
                   onForceExit={(sessionId, name) => handleForceExit(sessionId, name)}
+                  cardZoom={quiet ? quietZoom : 1}
                 />
                 </div>
+
+                {quiet && branchName && (
+                  <div className={`mt-5 flex min-h-0 flex-1 flex-col ${only1 ? "mr-[34rem]" : ""}`}>
+                    <LiveGymRaidStrip
+                      branchName={branchName}
+                      variant="hero"
+                      fallback={<LiveQuietFallback branchName={branchName} />}
+                      load={() => boardRpc<LiveRaidRow>("board_gym_raids", {})}
+                    />
+                    {combinedMembers.length === 3 && <LiveGrowthLine branchName={branchName} />}
+                  </div>
+                )}
 
                 {/* 컴팩트 그리드 — 무대 3명을 뺀 나머지 (2026-12-21 · 예전엔 전원을 다시 그려 무대 회원이 두 번 떴다) */}
                 {gridMembers.length > 0 && (
@@ -1855,7 +1919,6 @@ const LiveBoardPage = () => {
             ) : (
               <LiveBoardEmptyState
                 branchName={branchName}
-                hallOfFameCount={hallMembers.length}
               />
             )}
           </div>
@@ -1927,7 +1990,7 @@ const LiveBoardPage = () => {
           {/* 명예의 전당과 같은 격으로 코치진을 세운다 — 지금 근무중인 코치만 이름이 걸리고,
               아무도 없으면 띠 자체를 접는다. 이름 뒤 직함(지점장님·코치님)이 예우다. */}
           {!only1 && onDutyStaff.length > 0 && (
-            <div className="min-w-0 flex-[2] overflow-hidden rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-3">
+            <div className={`${shortCoachBand ? "flex-none" : "min-w-0 flex-[2]"} overflow-hidden rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-3`}>
               <div className="flex items-center gap-3">
                 <div className="flex flex-shrink-0 items-center gap-1.5">
                   <Medal className="h-7 w-7 text-yellow-500" />
@@ -2005,6 +2068,7 @@ const LiveBoardPage = () => {
               </div>
             </div>
           )}
+          {shortCoachBand && hallBand}
           </div>
 
           <div className={`mx-4 mb-3 flex flex-shrink-0 gap-2 empty:hidden ${only1 ? "mr-[35rem]" : ""}`}>
@@ -2049,51 +2113,7 @@ const LiveBoardPage = () => {
             </div>
           )}
 
-          {/* ── Bottom: Hall of Fame banner ── */}
-          {/* 명예의 전당 — 항상 맨 아래 sticky, 한 줄, 가로 스크롤 */}
-          {/* 명예의 전당 — 달성자가 없어도 한 줄은 늘 자리를 지킨다.
-              비워두면 초라해 보이지만, 목표가 걸려 있는 띠는 회원에게 "저기까지 가면 이름이 올라간다"로 읽힌다. */}
-          {!only1 && (
-            <div className="min-w-0 flex-[2] overflow-hidden rounded-xl border border-yellow-600/40 bg-gradient-to-r from-yellow-950/60 via-gray-900/80 to-yellow-950/60 px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div className="flex flex-shrink-0 items-center gap-1.5">
-                  <Trophy className="h-7 w-7 text-yellow-500" />
-                  <h2 className="text-2xl font-black text-yellow-400 tracking-wide whitespace-nowrap">
-                    명예의 전당
-                  </h2>
-                  {hallMembers.length > 0 && (
-                    <span className="rounded-full bg-yellow-500/20 px-2.5 py-0.5 text-lg font-black text-yellow-300 tabular-nums">
-                      {hallMembers.length}
-                    </span>
-                  )}
-                </div>
-                {hallMembers.length > 0 ? (
-                  <div className="flex flex-1 items-center gap-2 overflow-x-auto">
-                    {hallMembers.map((m) => (
-                      <div
-                        key={m.r_user_id}
-                        className="flex flex-shrink-0 items-center gap-2 rounded-lg border border-yellow-700/30 bg-yellow-900/20 px-2.5 py-1"
-                      >
-                        <MemberAvatar url={m.r_avatar_url} name={m.r_nickname} sizeClass="h-9 w-9" />
-                        <div>
-                          <p className="text-xl font-black text-yellow-200 leading-tight whitespace-nowrap">
-                            {m.r_nickname} <MedalMark animated userId={m.r_user_id} />
-                          </p>
-                          <p className="text-sm text-yellow-500/80 font-black">MASTER 40</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex min-w-0 flex-1 items-center justify-center rounded-lg border border-dashed border-yellow-700/40 px-3 py-1.5">
-                    <p className="truncate text-xl font-black text-yellow-500/75">
-                      첫 마스터의 자리 · 블랙 리그 레벨 10 + 보스 4
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
+          {!shortCoachBand && hallBand}
           </div>
         </div>
 
@@ -2108,12 +2128,13 @@ const LiveBoardPage = () => {
         {!only1 && !only2 && (
         <div className="bg-gray-900/60 flex flex-col min-h-0 w-[28rem] border-l border-gray-800/60">
           {/* QR 출석 — 항상 표시. 브로제이가 느릴 때 회원이 앱에서 찍으면 보드에 바로 올라온다 (2026-09-22) */}
-          {branchName && <LiveBoardQrCard branchName={branchName} />}
+          {branchName && <LiveBoardQrCard branchName={branchName} roomy={quiet} className={quiet ? "!mt-auto mb-auto" : ""} />}
           {/* 「현재 활동 중」 목록은 뺐다 (2026-12-21 사이니지 업그레이드) — 같은 회원이 무대 · 그리드 · 이 목록에 세 번 떴다.
               활동 중 인원은 헤더 큰 숫자, 얼굴 · 레벨은 왼쪽 카드가 맡고, 이 칸은 QR 출석과 우리 지점 목표에 집중한다. */}
           {/* 짐 레이드 — sidebar variant (오늘 방문 자리에 표시) */}
-          <div className="mt-auto flex-shrink-0 overflow-y-auto p-4">
-            {branchName && (
+          {/* 회원이 1~3명이면 보스가 가운데 큰 판으로 가므로 여기는 비운다 (같은 것은 한 번만) */}
+          <div className="mt-auto flex-shrink-0 overflow-y-auto p-4 empty:hidden">
+            {branchName && !quiet && (
               <LiveGymRaidStrip
                 branchName={branchName}
                 variant="sidebar"

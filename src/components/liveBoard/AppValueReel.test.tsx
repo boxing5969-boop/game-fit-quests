@@ -113,17 +113,13 @@ describe("라이브보드 2번 「마이복서153 가치 전달」", () => {
   });
 });
 
-describe("라이브보드 2번 왼쪽 칸 — 이벤트가 끝나면 수상자 한 줄 + 가치 전달", () => {
-  it("끝난 이벤트: 맨 위 금색 한 줄(1위 이름) · 그 아래 가치 전달 장면 · 예전 큰 축하 제목은 없다", async () => {
+describe("라이브보드 2번 왼쪽 칸 — 이벤트가 끝나면 가치 전달", () => {
+  it("끝난 이벤트: 수상자 한 줄 없이 가치 전달 장면만 (2026-12-22 대표님 「런칭이벤트 1위는 이제빼자」)", async () => {
     answer({ get_launch_event_board: EVENT_ENDED, board_launch_awards: AWARDS, board_app_pulse: PULSE });
     wrap(<LaunchEventBoard branchName={SUNREUNG} />);
-    const strip = await screen.findByRole("note", { name: "런칭 이벤트 1위 축하" });
-    expect(strip).toHaveTextContent("런칭 이벤트 1위");
-    expect(strip).toHaveTextContent("출석왕");
-    expect(strip).toHaveTextContent("예시 복서");
-    expect(strip).toHaveTextContent("봄비");
     expect(await screen.findByRole("article", { name: "마이복서153 · 기록" })).toBeInTheDocument();
-    expect(screen.queryByText(/축하합니다! 런칭 이벤트 왕좌/)).toBeNull();
+    expect(screen.queryByRole("note", { name: "런칭 이벤트 1위 축하" })).toBeNull();
+    expect(screen.queryByText(/런칭 이벤트 1위/)).toBeNull();
   });
 
   it("수상자를 못 읽으면 한 줄 없이 가치 전달만 · 이벤트 정보를 못 읽어도 가치 전달", async () => {

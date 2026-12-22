@@ -74,14 +74,18 @@ interface Props {
   variant?: "sidebar" | "floating";
   /** sidebar 변형에 덧붙일 클래스 (2번 화면은 폭 제한) */
   className?: string;
+  /** QR · 안내 글을 더 크게 (오른쪽 칸에 자리가 남을 때) */
+  roomy?: boolean;
 }
 
 const POLL_MS = 30_000;
 /** 오른쪽 패널(26rem)에서는 QR 을 위에 크게, 1번 화면 떠 있는 카드는 옆에 글과 함께 */
 const QR_SIZE_SIDEBAR = 300;
+/** 회원이 1~3명이라 아래 보스 칸이 빠진 화면 — QR 을 더 크게 (2026-12-22) */
+const QR_SIZE_ROOMY = 360;
 const QR_SIZE_FLOATING = 220;
 
-const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "" }: Props) => {
+const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "", roomy = false }: Props) => {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState<null | "key" | "net">(null);
   // 마지막으로 받은 토큰이 서버에서 거부되기 시작하는 시각(만료 + 직전 구간 허용 300초).
@@ -133,7 +137,8 @@ const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "" }: Pr
   }, [branchName]);
 
   const stacked = variant === "sidebar";
-  const qrSize = stacked ? QR_SIZE_SIDEBAR : QR_SIZE_FLOATING;
+  const qrSize = stacked ? (roomy ? QR_SIZE_ROOMY : QR_SIZE_SIDEBAR) : QR_SIZE_FLOATING;
+  const noticeSize = roomy ? "text-[26px]" : "text-xl";
   const notice = boardQrNotice(branchName);
   const qr = (
     // 흰 바탕 + marginSize 2(칸 2개) + 패딩 — 규격 여백(칸 4개) 이상을 흰색으로 확보해야 TV 화면에서도 잘 잡힌다
@@ -155,8 +160,8 @@ const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "" }: Pr
       <p className={`flex items-center gap-2 text-[30px] font-black tracking-tight text-primary ${stacked ? "justify-center" : ""}`}>
         <QrCode className="h-8 w-8" /> 앱에서 QR 출석
       </p>
-      <p className="mt-2 text-xl font-bold leading-snug text-white">{notice.main}</p>
-      <p className="mt-1 text-xl font-bold leading-snug text-white/80">{notice.sub}</p>
+      <p className={`mt-2 ${noticeSize} font-bold leading-snug text-white`}>{notice.main}</p>
+      <p className={`mt-1 ${noticeSize} font-bold leading-snug text-white/80`}>{notice.sub}</p>
       <p className="mt-2 text-base font-bold leading-snug text-white/50">
         마이복서153 → 홈 → 오늘의 시작 → QR 출석 · 폰 기본 카메라로 찍어도 돼요
       </p>

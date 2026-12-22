@@ -17,4 +17,5 @@ export const isQrOnlyBranch = (branch: string | null | undefined): boolean =>
 export const boardQrNotice = (branch: string | null | undefined): { main: string; sub: string } =>
   isQrOnlyBranch(branch)
     ? { main: "들어오면 이 QR을 찍어 출석해 주세요 👊", sub: "이 지점은 QR로 출석해요 · 찍으면 보드에 바로 떠요" }
-    : { main: "브로제이 서버 불안정으로 인해 출석 반영이 늦어지고 있어요~", sub: "앱에서 QR을 통해 출석체크 부탁드립니다" };
+    : // 2026-12-22: '브로제이 서버 불안정' 안내를 내렸다 — 12/10부터 동기화 실패 0건 · 출석이 보통 3분, 늦어도 6분 안에 들어온다
+      { main: "출석이 화면에 뜨기까지 몇 분 걸려요", sub: "QR을 찍으면 바로 떠요" };

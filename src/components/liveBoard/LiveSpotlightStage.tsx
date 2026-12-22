@@ -55,6 +55,8 @@ export interface LiveSpotlightStageProps {
   getElapsedMinutes: (startedAt: number) => number;
   showForceExit?: boolean;
   onForceExit?: (sessionId: string, name: string) => void;
+  /** 카드만 더 크게 — 회원이 1~3명일 때 (제목 크기는 그대로 · 2026-12-22) */
+  cardZoom?: number;
 }
 
 const LiveSpotlightStage = ({
@@ -62,6 +64,7 @@ const LiveSpotlightStage = ({
   getElapsedMinutes,
   showForceExit,
   onForceExit,
+  cardZoom = 1,
 }: LiveSpotlightStageProps) => {
   const now = Date.now();
 
@@ -144,6 +147,7 @@ const LiveSpotlightStage = ({
           exit={{ opacity: 0, x: -30 }}
           transition={{ duration: 0.5, ease: "easeOut" }}
           className={`grid gap-3 ${gridCols}`}
+          style={cardZoom === 1 ? undefined : { zoom: cardZoom }}
         >
           {currentPage.map((m) => {
             const isFresh = Date.now() - m.startedAt < FRESH_THRESHOLD_MS;

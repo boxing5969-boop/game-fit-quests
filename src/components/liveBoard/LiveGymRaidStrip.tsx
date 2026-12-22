@@ -15,11 +15,10 @@
  *   · 매 30초 재fetch
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Flag } from "lucide-react";
 
-import WeeklyBossBar from "@/components/engagement/WeeklyBossBar";
 import { supabase } from "@/integrations/supabase/client";
 
 export interface LiveRaidRow {
@@ -57,8 +56,10 @@ const RAID_TYPE_LABEL: Record<string, string> = {
 
 export interface LiveGymRaidStripProps {
   branchName: string;
-  /** "center" = 가로 그리드 (기본), "sidebar" = 세로 스택 (우측 패널용) */
-  variant?: "center" | "sidebar";
+  /** "center" = 가로 그리드 (기본), "sidebar" = 세로 스택 (우측 패널용), "hero" = 회원이 적은 시간 가운데 빈 자리를 채우는 큰 판 (2026-12-22) */
+  variant?: "center" | "sidebar" | "hero";
+  /** 목표가 하나도 없을 때(읽은 뒤) 대신 그릴 것 — hero 자리가 비지 않게 */
+  fallback?: ReactNode;
   /**
    * TV 열쇠로 읽기 (board_gym_raids · 2026-12-06) — TV 는 로그인이 없어 표를 바로 읽으면 늘 비어 띠가 안 보였다.
    * null 이면 읽기 실패 — 그전 화면을 그대로 둔다. 없으면 예전처럼 표를 바로 읽는다.
@@ -66,11 +67,88 @@ export interface LiveGymRaidStripProps {
   load?: () => Promise<RaidRow[] | null>;
 }
 
+/** TV 주간 보스 — 앱 카드(WeeklyBossBar)는 글씨가 작아 TV 는 따로 그린다 · 계속 움직이는 것 없음 (2026-12-22) */
+const TvBoss = ({ raid, completed, hero }: { raid: RaidRow; completed: boolean; hero: boolean }) => {
+  const hp = Math.round(raid.target_value);
+  const left = Math.max(0, hp - Math.round(raid.current_value));
+  const pct = completed || hp <= 0 ? 0 : Math.min(100, (left / hp) * 100);
+  const name = raid.metadata?.boss_name || raid.title.replace(/^이번 주 보스\s*·\s*/, "");
+  const reward = raid.metadata?.reward_title_label || "보스 칭호";
+  const bar = (
+    <div className={`overflow-hidden rounded-full bg-white/10 ${hero ? "h-11" : "h-4"}`}>
+      <div
+        className="h-full rounded-full bg-gradient-to-r from-red-500 via-orange-500 to-amber-400 transition-[width] duration-1000 ease-out"
+        style={{ width: `${pct}%` }}
+      />
+    </div>
+  );
+  const emoji = (
+    <span
+      aria-hidden
+      className={`flex shrink-0 items-center justify-center rounded-3xl bg-red-500/15 ring-1 ring-red-400/40 ${completed ? "grayscale" : ""} ${
+        hero ? "h-44 w-44 text-[108px]" : "h-16 w-16 text-[38px]"
+      }`}
+    >
+      {raid.metadata?.boss_emoji || "🥊"}
+    </span>
+  );
+
+  if (hero) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center gap-10">
+        {emoji}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-end justify-between gap-6">
+            <div className="min-w-0">
+              <p className="text-[32px] font-black leading-none text-red-300">이번 주 보스</p>
+              <p className="mt-3 truncate pb-1 text-[72px] font-black leading-[1.1] text-white">{name}</p>
+            </div>
+            <p className="shrink-0 pb-1 text-[32px] font-black leading-none text-white/70">
+              {completed ? (
+                <span className="text-[44px] text-amber-300">쓰러뜨렸어요!</span>
+              ) : (
+                <>
+                  남은 체력 <span className="text-[88px] leading-none tabular-nums text-amber-300">{left.toLocaleString()}</span>
+                  <span className="tabular-nums"> / {hp.toLocaleString()}</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="mt-4">{bar}</div>
+          <p className="mt-4 break-keep text-[32px] font-bold leading-snug text-white/80">
+            {completed
+              ? `이번 주에 온 회원 모두 「${reward}」 칭호를 받아요`
+              : `오늘 운동하면 한 방! 다 함께 이기면 「${reward}」 칭호`}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className="flex items-center gap-3">
+        {emoji}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[28px] font-black leading-tight text-white">{name}</p>
+          <p className="text-[22px] font-black leading-tight tabular-nums text-amber-300">
+            {completed ? "쓰러뜨렸어요!" : `남은 체력 ${left.toLocaleString()} / ${hp.toLocaleString()}`}
+          </p>
+        </div>
+      </div>
+      <div className="mt-3">{bar}</div>
+      <p className="mt-2 truncate text-[20px] font-bold leading-snug text-white/70">
+        {completed ? `온 회원 모두 「${reward}」 칭호` : `이기면 모두 「${reward}」 칭호`}
+      </p>
+    </div>
+  );
+};
+
 /** 레이드 띠 다시 읽기 간격 */
 export const RAID_REFRESH_MS = 2 * 60_000;
 
-const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp }: LiveGymRaidStripProps) => {
+const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp, fallback }: LiveGymRaidStripProps) => {
   const [raids, setRaids] = useState<RaidRow[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const loadRef = useRef(loadProp);
   loadRef.current = loadProp;
 
@@ -102,15 +180,29 @@ const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp }: Li
       }
     };
 
-    void load();
+    void load().finally(() => setLoaded(true));
     // 2분마다 (2026-12-11 DB 5단계 ① — 예전 30초) · 보스 진행은 5분 예약 작업이 올리므로 30초 읽기는 같은 값만 받았다.
     const t = setInterval(() => void load(), RAID_REFRESH_MS);
     return () => clearInterval(t);
   }, [branchName]);
 
-  if (raids.length === 0) return null;
+  if (raids.length === 0) return loaded && fallback ? <>{fallback}</> : null;
 
   const isSidebar = variant === "sidebar";
+
+  // 회원이 적은 시간의 큰 판 — 보스(없으면 첫 목표) 하나만 크게 (2026-12-22)
+  if (variant === "hero") {
+    const boss = raids.find((r) => r.raid_type === "attendance");
+    if (!boss) return fallback ? <>{fallback}</> : null;
+    return (
+      <section
+        aria-label="이번 주 보스"
+        className="flex min-h-0 flex-1 flex-col rounded-3xl border border-red-500/30 bg-gradient-to-br from-red-950/50 via-gray-900/80 to-gray-950 px-10 py-4"
+      >
+        <TvBoss raid={boss} completed={boss.current_value >= boss.target_value || boss.status === "completed"} hero />
+      </section>
+    );
+  }
 
   return (
     <div
@@ -122,7 +214,7 @@ const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp }: Li
         <Flag className={isSidebar ? "h-5 w-5 text-primary" : "h-7 w-7 text-primary"} />
         <h2
           className={`font-black tracking-wide text-primary ${
-            isSidebar ? "text-base" : "text-2xl"
+            isSidebar ? "text-[24px] leading-none" : "text-2xl"
           }`}
         >
           {isSidebar ? "우리 지점 목표" : "우리 지점 목표 — 함께 채워요"}
@@ -153,16 +245,7 @@ const LiveGymRaidStrip = ({ branchName, variant = "center", load: loadProp }: Li
                 }`}
                 style={{ boxShadow: completed ? "0 0 30px hsla(42, 90%, 64%, 0.4)" : undefined }}
               >
-                <WeeklyBossBar
-                  tone="dark"
-                  compact={isSidebar}
-                  emoji={r.metadata?.boss_emoji || "🥊"}
-                  name={r.metadata?.boss_name || r.title.replace(/^이번 주 보스\s*·\s*/, "")}
-                  hp={Math.round(r.target_value)}
-                  hit={Math.round(r.current_value)}
-                  defeated={completed}
-                  rewardLabel={r.metadata?.reward_title_label || "보스 칭호"}
-                />
+                <TvBoss raid={r} completed={completed} hero={false} />
               </div>
             );
           }

@@ -25,16 +25,15 @@
  *   11/17 「수상자 축하」 한 장(LaunchAwardsBoard)은 지우지 않고 둔다(다음 시상 때 다시 쓸 수 있게).
  *
  * 2026-11-26 대표님 「우리 런칭이벤트 했던 사이니지 모니터에 체육관 공지사항 탭하나 만들자」:
+ *   (2026-12-22 대표님 「런칭이벤트 1위는 이제빼자」 — 수상자 한 줄은 그리지 않는다. 수상 정보는 마일리지 장면의 규칙(rules)에만 쓴다)
  *   한 줄 아래 칸을 Tv2Tabs 로 — 공지가 있는 지점은 「마이복서153」(가치 전달) ↔ 「체육관 공지사항」(GymNoticeBoard)을 1분씩 번갈아.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Crown, Heart, Smartphone, CalendarCheck, Trophy } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
 import { readBoardKey } from "@/lib/boardKey";
-import { awardsView, normalizeAwards, type AwardsData } from "@/lib/launchAwards";
-import { awardsStripOf } from "@/lib/appValueReel";
-import LaunchAwardsStrip from "@/components/liveBoard/LaunchAwardsStrip";
+import { normalizeAwards, type AwardsData } from "@/lib/launchAwards";
 import Tv2Tabs from "@/components/liveBoard/Tv2Tabs";
 import { LAUNCH_EVENT_CATEGORIES, KING_META, fmtKstDate, type KingCategory, type LaunchEventStatus } from "@/services/king153Service";
 
@@ -125,15 +124,11 @@ const LaunchEventBoard = ({ branchName }: Props) => {
         ? `${fmtKstDate(data.start_date)} ~ ${fmtKstDate(data.end_date)}`
         : `${fmtKstDate(data.start_date)}부터 진행 중`;
 
-  const awards = useMemo(() => awardsView(awardsData), [awardsData]);
-
   if (!loaded) return null;
-  // 끝난 이벤트(또는 이벤트 정보를 못 읽음) → 수상자 한 줄 + 마이복서153 가치 전달
+  // 끝난 이벤트(또는 이벤트 정보를 못 읽음) → 마이복서153 가치 전달만
   if (!data || ended) {
-    const strip = ended ? awardsStripOf(awards) : null;
     return (
       <section aria-label="마이복서153 가치 전달" className="flex h-full min-h-0 flex-col gap-3 px-6 py-3">
-        {strip && <LaunchAwardsStrip strip={strip} />}
         <div className="min-h-0 flex-1">
           {/* 공지가 있는 지점(선릉역점)은 「마이복서153」 ↔ 「체육관 공지사항」 1분씩 · 없으면 가치 전달만 (2026-11-26) */}
           <Tv2Tabs branchName={branchName} awardsRules={awardsData?.rules ?? null} />

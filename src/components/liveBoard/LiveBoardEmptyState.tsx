@@ -1,119 +1,48 @@
 /**
- * 153 — 라이브보드 빈 상태 (오늘 활동 0명) 시그니처 화면.
- *
- * 체육관 모니터에 항상 떠있는 화면이라 빈 상태도 멋있어야 한다.
- *
- * 요소:
- *   · 마이복서153 로고 + 잔잔한 호흡
- *   · "오늘 첫 라운드를 누가 시작할까요?" 타이포
- *   · 누적 통계 (명예의 전당 수 — 오늘 방문 수는 대표님 요청으로 제거)
- *   · 별 / 입자 잔잔한 떠다님 (배경)
- *   · 시그니처 색감: 153 브랜드 톤
+ * 153 — 라이브보드 빈 상태 (지금 운동 중 0명).
+ *   2026-12-22 대표님 「그렇게하자」(회원이 적은 시간에도 꽉 찬 화면): 로고 · 떠다니는 별 대신
+ *   첫 라운드 한마디 + 「오늘의 1분 성장」(켠 지점 TV 만 · 번들 글이라 서버를 부르지 않는다) + 처음 오신 분 안내.
+ *   1분 성장이 없는 지점은 로고가 그 자리를 채운다. 글자 28px 이상 · 계속 움직이는 것 없음(칠금점 TV).
  */
-
-import { motion } from "framer-motion";
 import logoWhite from "@/assets/branding/153-logo-white.png";
+import { useTvGrowth } from "@/components/liveBoard/useTvGrowth";
 
 export interface LiveBoardEmptyStateProps {
   branchName: string;
-  hallOfFameCount: number;
 }
 
-const LiveBoardEmptyState = ({
-  branchName,
-  hallOfFameCount,
-}: LiveBoardEmptyStateProps) => {
+const LiveBoardEmptyState = ({ branchName }: LiveBoardEmptyStateProps) => {
+  const growth = useTvGrowth(branchName);
   return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
-      {/* 배경 — 떠다니는 별/입자 */}
-      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-        {[...Array(20)].map((_, i) => (
-          <motion.span
-            key={i}
-            className="absolute select-none"
-            style={{
-              left: `${(i * 47) % 100}%`,
-              top: `${(i * 31) % 100}%`,
-              fontSize: `${10 + (i % 4) * 4}px`,
-              color:
-                i % 3 === 0 ? "#F6C453" : i % 3 === 1 ? "#FFFFFF" : "#E8553A",
-              opacity: 0.15,
-            }}
-            animate={{
-              y: [0, -15, 0],
-              opacity: [0.1, 0.35, 0.1],
-            }}
-            transition={{
-              duration: 3 + (i % 3),
-              repeat: Infinity,
-              delay: i * 0.15,
-              ease: "easeInOut",
-            }}
-          >
-            {i % 3 === 0 ? "✨" : i % 3 === 1 ? "⭐" : "·"}
-          </motion.span>
-        ))}
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-4 py-2">
+      <p className="shrink-0 text-[44px] font-black leading-tight text-white">
+        오늘의 다음 라운드, <span className="text-reward">누가 시작할까요?</span>
+      </p>
 
-      {/* 중앙 콘텐츠 */}
-      <div className="relative z-10 flex flex-col items-center gap-6 px-8 text-center">
-        {/* 153 시그니처 로고 + 글러브 (회원이 설정한 캐릭터가 아닌 일반 sprite 표시 안 함) */}
-        <motion.div
-          animate={{
-            y: [0, -8, 0],
-            scale: [1, 1.02, 1],
-          }}
-          transition={{
-            duration: 3,
-            repeat: Infinity,
-            ease: "easeInOut",
-          }}
-          className="flex flex-col items-center gap-3"
+      {growth ? (
+        <section
+          aria-label="오늘의 1분 성장"
+          className="flex min-h-0 flex-1 flex-col justify-center rounded-3xl border border-emerald-400/25 bg-gradient-to-br from-emerald-950/50 via-gray-900/80 to-gray-950 px-12 py-6"
         >
-          {/* 153 공식 로고(심볼+워드마크). 원본 비율 그대로.
-              로고가 브랜드를 이미 말하고 있어 같은 이름을 글자로 반복하지 않는다. */}
-          <img src={logoWhite} alt="153 BOXING GYM" className="h-40 w-auto" draggable={false} />
-          <p className="text-lg font-bold text-white/40">{branchName} · 오늘도 복싱 레벨업 중</p>
-        </motion.div>
+          <p className="text-[36px] font-black leading-none text-emerald-300">오늘의 1분 성장</p>
+          <h2 className="mt-5 break-keep text-[112px] font-black leading-[1.12] text-white">{growth.headline}</h2>
+          {growth.sub && <p className="mt-5 break-keep text-[44px] font-bold leading-snug text-gray-300">{growth.sub}</p>}
+          {growth.actionTitle && (
+            <p className="mt-9 break-keep text-[46px] font-black leading-snug text-white">
+              <span className="mr-4 text-emerald-300">오늘 하나</span>
+              {growth.actionTitle}
+            </p>
+          )}
+        </section>
+      ) : (
+        <div className="flex min-h-0 flex-1 items-center justify-center rounded-3xl border border-white/10 bg-gray-900/60">
+          <img src={logoWhite} alt="153 BOXING GYM" className="h-56 w-auto" draggable={false} />
+        </div>
+      )}
 
-        {/* 시그니처 메시지 */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.4 }}
-          className="space-y-3"
-        >
-          <p className="text-3xl font-black text-white">
-            오늘 첫 라운드를{" "}
-            <span className="text-reward">누가 시작할까요?</span>
-          </p>
-          <p className="text-lg font-bold text-white/40">
-            출석 체크 후 운동을 시작하면 이곳에 표시됩니다
-          </p>
-        </motion.div>
-
-        {/* 통계 카드 */}
-        {hallOfFameCount > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.8, delay: 0.7 }}
-            className="mt-2 flex items-center gap-4"
-          >
-            {hallOfFameCount > 0 && (
-              <div className="rounded-2xl border border-yellow-500/30 bg-yellow-500/10 px-6 py-3">
-                <p className="text-xs font-bold uppercase tracking-wider text-yellow-400">
-                  명예의 전당
-                </p>
-                <p className="number-font mt-0.5 text-3xl font-black text-yellow-300 tabular-nums">
-                  {hallOfFameCount}
-                  <span className="ml-1 text-base text-yellow-600">명</span>
-                </p>
-              </div>
-            )}
-          </motion.div>
-        )}
-      </div>
+      <p className="shrink-0 rounded-2xl bg-white/[0.07] px-8 py-4 text-[30px] font-bold leading-snug text-white">
+        처음 오셨나요? 체험이 궁금하면 데스크에 편하게 물어보세요
+      </p>
     </div>
   );
 };
