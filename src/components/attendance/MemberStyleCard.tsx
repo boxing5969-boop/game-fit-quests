@@ -325,7 +325,7 @@ const MemberStyleCard = () => {
       <h2 className="text-heading font-bold text-foreground">나의 153 성향</h2>
       {!p?.answers ? (
         <>
-          <p className="mt-2 text-body leading-relaxed text-foreground">5분 검사로 나에게 맞는 지도법을 코치님께 알려 드려요.</p>
+          <p className="mt-2 text-body leading-relaxed text-foreground">{STYLE_ITEM_COUNT_V2}문항 · 10분 검사로 나에게 맞는 지도법을 코치님께 알려 드려요.</p>
           <p className="mt-1 text-label text-muted-foreground">처음 하면 {rewardLabel} — {child ? "캐릭터 꾸미기에 써요" : "수강권 결제할 때 써요"}</p>
           <button type="button" onClick={() => setOpen(true)} className="mt-4 h-14 w-full rounded-2xl bg-primary text-body font-bold text-primary-foreground">
             성향 검사 시작하기

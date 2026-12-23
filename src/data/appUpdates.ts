@@ -34,6 +34,16 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261224-style-menu",
+    date: "2026-12-24",
+    title: "전체 메뉴에 「성향 검사」가 생겼어요",
+    lines: [
+      "내 운동 기록 아래쪽에 있던 성향 검사를 전체 메뉴에서 바로 열어요",
+      "나의 153 성향과 마음 지도를 한 화면에서 하고, 결과도 여기서 다시 봐요",
+    ],
+    link: { to: "/my-style", label: "성향 검사 열기" },
+  },
+  {
     id: "20261223-speed",
     date: "2026-12-23",
     title: "앱이 더 빨리 열려요",

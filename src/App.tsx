@@ -144,6 +144,7 @@ const MessageThreadPage = lazyWithRetry(() => import("@/pages/MessageThreadPage"
 const TrainingLibraryPage = lazyWithRetry(() => import("@/pages/TrainingLibraryPage"));
 const RoutinesPage = lazyWithRetry(() => import("@/pages/RoutinesPage"));
 const SchedulerPage = lazyWithRetry(() => import("@/pages/SchedulerPage"));
+const MyStylePage = lazyWithRetry(() => import("@/pages/MyStylePage"));
 // 🥊 153 대표선수단 — 대회 출전 회원 · 코치진 · 응원 (2026-12-10 · 문서 86)
 const Team153Page = lazyWithRetry(() => import("@/pages/Team153Page"));
 const BoxingLibraryPage = lazyWithRetry(() => import("@/pages/BoxingLibraryPage"));
@@ -499,6 +500,8 @@ const AppRoutes = () => {
         <Route path="/routines" element={<ProtectedRoute><RoutinesPage /></ProtectedRoute>} />
         {/* 📅 마이복서153 스케줄러 — 예전 홈 운동 달력 (2026-12-03 대표님 「홈화면에서 빼주고 전체메뉴에 넣어줘」) */}
         <Route path="/scheduler" element={<ProtectedRoute><SchedulerPage /></ProtectedRoute>} />
+        {/* 성향 검사 — 전체 메뉴 칸 (2026-12-24) */}
+        <Route path="/my-style" element={<ProtectedRoute><MyStylePage /></ProtectedRoute>} />
         <Route path="/team" element={<ProtectedRoute><Team153Page /></ProtectedRoute>} />
         <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
         <Route path="/title-match" element={<ProtectedRoute><TitleMatchPage /></ProtectedRoute>} />
