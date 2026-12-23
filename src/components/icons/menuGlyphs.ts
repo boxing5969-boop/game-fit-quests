@@ -37,7 +37,8 @@ export type MenuGlyphName =
   | "market"
   | "ledger"
   | "camera"
-  | "vault";
+  | "vault"
+  | "style";
 
 type GradientKey = "mint" | "mintD" | "gold" | "goldD" | "ink" | "paper" | "skin";
 
@@ -146,6 +147,12 @@ export const MENU_GLYPHS: Record<SvgGlyphName, (p: string) => string> = {
 <path d="M24.0 16.9L25.1 19.5L27.9 19.7L25.7 21.6L26.4 24.3L24.0 22.8L21.6 24.3L22.3 21.6L20.1 19.7L22.9 19.5Z" fill="url(#${p}gold)" stroke="url(#${p}gold)" stroke-width="1" stroke-linejoin="round"/>
 <path d="M31.4 16.9L32.5 19.5L35.3 19.7L33.1 21.6L33.8 24.3L31.4 22.8L29.0 24.3L29.7 21.6L27.5 19.7L30.3 19.5Z" ${EDGE_FILL} stroke-width="1" stroke-linejoin="round"/>
 <g ${INK_FILL}><rect x="16" y="28.5" width="16" height="2.6" rx="1.3" opacity=".55"/><rect x="16" y="33.6" width="10.5" height="2.6" rx="1.3" opacity=".3"/></g>`,
+
+  /** 성향 검사 — 먹색 테두리 오각형 종이 + 한쪽으로 뻗은 민트 성향 모양 · 금빛 꼭짓점 (2026-12-24 전체 메뉴 단독 칸) */
+  style: (p) => `${defs(p, ["ink", "paper", "mint", "gold"])}
+<path d="M24 6.5 42 19.8 35.2 41H12.8L6 19.8Z" fill="url(#${p}paper)" stroke="url(#${p}ink)" stroke-width="4" stroke-linejoin="round"/>
+<path d="M24 11 37.5 21.3 28 30.5 15.8 36.8 17.2 22.8Z" fill="url(#${p}mint)" stroke="url(#${p}mint)" stroke-width="1.8" stroke-linejoin="round"/>
+<circle cx="24" cy="11.5" r="3.3" fill="url(#${p}gold)"/><circle cx="37" cy="21.4" r="3.3" fill="url(#${p}gold)"/><circle cx="16" cy="36.4" r="3.3" fill="url(#${p}gold)"/>`,
 
   /** 로드맵(랭크업 /rank-up) — 접힌 지도 + 민트 점선 길 + 끝의 금 깃발 (2026-10-30 대표님 "로드맵 메뉴가 안 보여") */
   roadmap: (p) => `${defs(p, ["paper", "ink", "mint", "gold", "goldD"])}
