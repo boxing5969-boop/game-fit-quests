@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261224-real-tech",
+    date: "2026-12-24",
+    title: "「실전 기술」 영상이 열렸어요",
+    lines: [
+      "관장님이 세계챔피언과 스파링하며 쓴 기술을 하나씩 배워요",
+      "실제 속도 · 느린 화면 · 기술 분석 · 연습법 순서예요",
+      "전체 메뉴 「영상으로 배우기」에 있고 새 영상이 맨 위에 와요",
+    ],
+    link: { to: "/missions?learn=1&shelf=real", label: "실전 기술 보기" },
+  },
+  {
     id: "20261224-training-tidy",
     date: "2026-12-24",
     title: "훈련 화면이 간단해졌어요",

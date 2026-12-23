@@ -73,15 +73,17 @@ const show = (branch: string, extra?: Partial<{ visits: Tv2Visit[]; ranks: Tv2Ra
   return render(ui);
 };
 
-// 2026-11-26 (KST) 안에서 18분의 배수인 시각 — 짝수 분 = 마이복서153 · 홀수 분 = 체육관 공지사항 (Tv2Tabs.test 와 같은 셈)
-const CYCLE = NOTICE_TAB_MS * 18;
+// 2026-11-26 (KST) 안에서 공지 → 마이복서153 → 기술 분석 영상 한 바퀴가 시작하는 시각 (Tv2Tabs.test 와 같은 셈)
+const CYCLE = NOTICE_TAB_MS * 144;
 const DAY0 = Math.ceil(Date.UTC(2026, 10, 25, 15, 0, 0) / CYCLE) * CYCLE;
-let now = DAY0;
+/** 마이복서153 1분이 시작한 때 */
+const VALUE0 = DAY0 + NOTICE_TAB_MS + 500;
+let now = VALUE0;
 beforeEach(() => {
   rpc.mockReset();
   getGoodsCampaign.mockReset();
   getGoodsCampaign.mockResolvedValue({ ok: true, open: false, closes_at: "2026-11-01T00:00:00+09:00", sizes: [], colors: [] });
-  now = DAY0;
+  now = VALUE0;
   vi.spyOn(Date, "now").mockImplementation(() => now);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -97,7 +99,7 @@ describe("TV 2번 새 판 (2026-12-22 대표님 「전체적인 디자인을 다
     // 짝수 분 = 가치 전달 첫 장면 · 탭은 맨 위 막대에
     expect(await screen.findByRole("article", { name: "마이복서153 · 기록" })).toBeInTheDocument();
     const tabs = await screen.findByRole("tablist", { name: "TV 2번 탭" });
-    expect(within(tabs).getAllByRole("tab")).toHaveLength(2);
+    expect(within(tabs).getAllByRole("tab")).toHaveLength(3);
     expect(within(tabs).getByRole("tab", { selected: true })).toHaveTextContent(/마이복서153\s*1\s*\/\s*9/);
   });
 

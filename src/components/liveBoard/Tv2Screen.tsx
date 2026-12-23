@@ -19,11 +19,13 @@ import MedalMark from "@/components/MedalMark";
 import LaunchEventBoard from "@/components/liveBoard/LaunchEventBoard";
 import { TV_APP_QR_URL } from "@/components/liveBoard/LiveBoardGrowthCard";
 import { Tv2SideRail, useTv2Side } from "@/components/liveBoard/LiveBoardSideSlot";
-import { Tv2NowProvider, Tv2TopTabs } from "@/components/liveBoard/Tv2TabPills";
+import { Tv2NowProvider, Tv2TechCtx, Tv2TopTabs } from "@/components/liveBoard/Tv2TabPills";
 import { TV2_SCREEN_BG, TV2_XMAS_SCREEN_BG } from "@/components/liveBoard/tv2CardFit";
 import { LightString, MerryChristmas, XmasSnow } from "@/components/liveBoard/xmas/XmasDecor";
 import { XmasProvider } from "@/components/liveBoard/xmas/xmasContext";
 import { icon3dSrc } from "@/lib/emoji3d/map";
+import { REAL_TECH } from "@/data/realTech";
+import { tvTechVideosFor } from "@/lib/tv2Tech";
 import { RANK_LABELS, toGlobalLevel } from "@/lib/rankLabels";
 import { cn } from "@/lib/utils";
 
@@ -128,6 +130,7 @@ const Tv2Screen = ({ branchName, activeCount, now, connected, visits, ranks, too
   const side = useTv2Side(branchName);
   // 오른쪽 기둥(오늘의 1분)이 없으면 앱 QR 을 맨 위 막대에 (사전예약을 읽는 동안은 비워 둔다 — 자리가 바뀌며 깜빡이지 않게)
   const topQr = !!branchName && !side.pending && side.side !== "growth";
+  const tech = tvTechVideosFor(branchName, REAL_TECH).length > 0;
   const bottom = visits.length > 0 || ranks.length > 0;
   return (
     <div
@@ -140,6 +143,7 @@ const Tv2Screen = ({ branchName, activeCount, now, connected, visits, ranks, too
       {xmas && <LightString className="pointer-events-none absolute inset-x-0 top-0" width={1920} span={160} sag={7} bulb={10} per={4} top={0} slice />}
       {banner}
       <XmasProvider value={xmas}>
+      <Tv2TechCtx.Provider value={tech}>
       <Tv2NowProvider>
         {/* ── 맨 위 막대 ── */}
         <header className={cn("flex h-[112px] shrink-0 items-center px-10", xmas && "pt-4")}>
@@ -202,6 +206,7 @@ const Tv2Screen = ({ branchName, activeCount, now, connected, visits, ranks, too
           </footer>
         )}
       </Tv2NowProvider>
+      </Tv2TechCtx.Provider>
       </XmasProvider>
       {children}
     </div>

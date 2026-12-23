@@ -88,6 +88,16 @@ export const APP_MENU: readonly AppMenuEntry[] = [
       { path: "/title-match", label: "타이틀매치", glyph: "titlematch" },
     ],
   },
+  // 영상으로 배우기 — 실전 기술(관장님 시합 · 스파링 기술 영상 · 최근 것이 맨 위) + 동작 배우기(훈련 탭 동작 카드)
+  //   2026-12-24 대표님 「실전 기술 메뉴 전체메뉴에 넣어줘 영상으로 배우기 실전기술 안에 넣어주고」 · 문서 98
+  {
+    folder: "learn",
+    label: "영상으로 배우기",
+    items: [
+      { path: "/missions?learn=1&shelf=real", label: "실전 기술", glyph: "glove" },
+      { path: "/missions?learn=1&shelf=basics", label: "동작 배우기", glyph: "play" },
+    ],
+  },
   // 훈련 도구 — 복싱 트레이닝 · 붕대 감기(12단계 설명서·집 연습 미션, 칸 그림 = 붕대 감은 주먹) · 훈련 라이브러리 · 수업 루틴
   {
     folder: "training",

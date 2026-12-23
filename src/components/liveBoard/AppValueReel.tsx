@@ -105,7 +105,7 @@ interface Props {
    * 「체육관 공지사항」 탭과 번갈아 돌 때(Tv2Tabs · 2026-11-26) — 바깥이 주는 시계(now) · 몇 분에 한 장면씩(pace) · 머리에 두 탭 표시.
    * 없으면 예전 그대로(자기 시계 · 1분마다 · 머리 「마이복서153」).
    */
-  tabs?: { now: number; pace: number };
+  tabs?: { now: number; pace: number; /** 차례를 바깥이 정할 때(영상 탭이 있는 지점) — 몇 번째 장면 · 시작 시각 */ round?: number; startedAt?: number };
 }
 
 const AppValueReel = ({ branchName, awardsRules = null, tabs }: Props) => {
@@ -146,9 +146,9 @@ const AppValueReel = ({ branchName, awardsRules = null, tabs }: Props) => {
   if (isPending && !!branchName) return null;
   if (!scenes.length) return null;
 
-  const index = sceneIndexAt(now, scenes.length, tabs?.pace ?? 1);
+  const index = tabs?.round !== undefined ? tabs.round % scenes.length : sceneIndexAt(now, scenes.length, tabs?.pace ?? 1);
   const scene = scenes[index];
-  const startedAt = now - (now % SCENE_MS);
+  const startedAt = tabs?.startedAt ?? now - (now % SCENE_MS);
   return (
     <SceneView
       key={`${scene.id}:${startedAt}`}

@@ -8,8 +8,9 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
 
 import AppValueReel from "./AppValueReel";
 import LaunchEventBoard from "./LaunchEventBoard";
-import { Tv2NowProvider, Tv2TopTabs } from "./Tv2TabPills";
+import { Tv2NowProvider, Tv2TechCtx, Tv2TopTabs } from "./Tv2TabPills";
 import { NOTICE_TAB_MS } from "@/lib/gymNotices";
+import { TECH_VIDEO_MS, TV2_CYCLE_MS } from "@/lib/tv2Tech";
 
 // 지어낸 숫자 · 이름만 (저장소가 공개)
 const SUNREUNG = "153복싱짐 선릉역점";
@@ -53,15 +54,17 @@ const wrap = (ui: ReactElement) => {
 };
 /** TV 2번 화면처럼 — 맨 위 막대 탭(Tv2TopTabs) + 포스터(2026-12-22 새 판: 탭이 카드 머리에서 맨 위 막대로) */
 const tv2 = (branch: string) => (
-  <Tv2NowProvider>
-    <Tv2TopTabs />
-    <LaunchEventBoard branchName={branch} />
-  </Tv2NowProvider>
+  <Tv2TechCtx.Provider value={branch === SUNREUNG}>
+    <Tv2NowProvider>
+      <Tv2TopTabs />
+      <LaunchEventBoard branchName={branch} />
+    </Tv2NowProvider>
+  </Tv2TechCtx.Provider>
 );
 
-// 2026-11-26 (KST) 안에서 18분의 배수인 시각을 0분으로 — 짝수 분 = 마이복서153 · 홀수 분 = 체육관 공지사항 ·
-// 가치 전달 아홉 장면이 그 시각에 첫 장면(기록)부터 시작한다(두 분에 한 장면 → 18분 · 1분에 한 장면 → 9분)
-const CYCLE = NOTICE_TAB_MS * 18;
+// 선릉역점(영상 탭 켬 · 2026-12-25) = 공지 1분 → 마이복서153 1분 → 기술 분석 영상 두 편 · 그 밖 지점 = 예전 시계(1분마다 장면)
+// 2026-11-26 (KST) 안에서 두 시계가 모두 첫 장면부터 시작하는 시각을 0분으로(144분 = 선릉 45바퀴 = 예전 18분 × 8)
+const CYCLE = NOTICE_TAB_MS * 144;
 const DAY0 = Math.ceil(Date.UTC(2026, 10, 25, 15, 0, 0) / CYCLE) * CYCLE;
 let now = DAY0;
 beforeEach(() => {
@@ -74,8 +77,9 @@ afterEach(() => vi.restoreAllMocks());
 const selectedTab = () => screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true")?.textContent ?? "";
 
 describe("TV 2번 「마이복서153」 ↔ 「체육관 공지사항」 탭", () => {
-  it("짝수 분 — 가치 전달 장면 · 맨 위 막대에 두 탭(마이복서153 이 지금 탭 · 1 / 9)", async () => {
+  it("둘째 1분 — 가치 전달 장면 · 맨 위 막대에 세 탭(마이복서153 이 지금 탭 · 1 / 9)", async () => {
     answer(SUNREUNG);
+    now = DAY0 + NOTICE_TAB_MS + 500;
     wrap(tv2(SUNREUNG));
     expect(await screen.findByRole("article", { name: "마이복서153 · 기록" })).toBeInTheDocument();
     expect(await screen.findByRole("tablist", { name: "TV 2번 탭" })).toBeInTheDocument();
@@ -84,9 +88,9 @@ describe("TV 2번 「마이복서153」 ↔ 「체육관 공지사항」 탭", (
     expect(screen.getByText("체육관 공지사항")).toBeInTheDocument();
   });
 
-  it("홀수 분 첫 12초 — 샤워실 공지(QR 없이) · 공지 탭이 지금 탭", async () => {
+  it("첫 1분 첫 12초 — 샤워실 공지(QR 없이) · 공지 탭이 지금 탭", async () => {
     answer(SUNREUNG);
-    now = DAY0 + NOTICE_TAB_MS + 1_000;
+    now = DAY0 + 1_000;
     wrap(tv2(SUNREUNG));
     const notice = await screen.findByRole("article", { name: "체육관 공지 · 샤워실" });
     expect(notice).toHaveTextContent("이제 끊기지 않아요");
@@ -99,9 +103,9 @@ describe("TV 2번 「마이복서153」 ↔ 「체육관 공지사항」 탭", (
     expect(screen.queryByRole("article", { name: /마이복서153 · / })).toBeNull();
   });
 
-  it("홀수 분 다음 12초 — BOXRAW 공식 앰버서더(흰 판 로고 · 코드 · QR 공식몰)", async () => {
+  it("첫 1분 다음 12초 — BOXRAW 공식 앰버서더(흰 판 로고 · 코드 · QR 공식몰)", async () => {
     answer(SUNREUNG);
-    now = DAY0 + NOTICE_TAB_MS + 13_000;
+    now = DAY0 + 13_000;
     wrap(<LaunchEventBoard branchName={SUNREUNG} />);
     const brand = await screen.findByRole("article", { name: "체육관 공지 · BOXRAW" });
     expect(brand).toHaveTextContent("앰버서더 체육관");
@@ -113,7 +117,7 @@ describe("TV 2번 「마이복서153」 ↔ 「체육관 공지사항」 탭", (
 
   it("그다음 12초씩 — 성향 검사 · 복싱 타이머 · 수강권 결제(QR 하나씩)", async () => {
     answer(SUNREUNG);
-    now = DAY0 + NOTICE_TAB_MS + 25_000;
+    now = DAY0 + 25_000;
     const a = wrap(<LaunchEventBoard branchName={SUNREUNG} />);
     const style = await screen.findByRole("article", { name: "체육관 공지 · 성향 검사" });
     expect(style).toHaveTextContent("코치님이 알까요?");
@@ -121,14 +125,14 @@ describe("TV 2번 「마이복서153」 ↔ 「체육관 공지사항」 탭", (
     expect(style).toHaveTextContent("카메라로 찍어요");
     a.unmount();
 
-    now = DAY0 + NOTICE_TAB_MS + 37_000;
+    now = DAY0 + 37_000;
     const b = wrap(<LaunchEventBoard branchName={SUNREUNG} />);
     const timer = await screen.findByRole("article", { name: "체육관 공지 · 복싱 타이머" });
     expect(timer).toHaveTextContent("3:00");
     expect(timer).toHaveTextContent("3분 · 쉬기 30초 · 6라운드");
     b.unmount();
 
-    now = DAY0 + NOTICE_TAB_MS + 59_000;
+    now = DAY0 + 59_000;
     wrap(<LaunchEventBoard branchName={SUNREUNG} />);
     const pass = await screen.findByRole("article", { name: "체육관 공지 · 수강권 결제" });
     expect(pass).toHaveTextContent("끝난 다음 날부터 이어져요");
@@ -137,11 +141,29 @@ describe("TV 2번 「마이복서153」 ↔ 「체육관 공지사항」 탭", (
     expect(pass).toHaveTextContent("카메라로 찍어요");
   });
 
-  it("다음 짝수 분 — 가치 전달 다음 장면(레벨) · 장면은 두 분에 하나씩", async () => {
+  it("다음 바퀴 — 가치 전달 다음 장면(레벨)", async () => {
     answer(SUNREUNG);
-    now = DAY0 + NOTICE_TAB_MS * 2 + 500;
+    now = DAY0 + TV2_CYCLE_MS + NOTICE_TAB_MS + 500;
     wrap(<LaunchEventBoard branchName={SUNREUNG} />);
     expect(await screen.findByRole("article", { name: "마이복서153 · 레벨" })).toBeInTheDocument();
+  });
+
+  it("기술 분석 영상 — 소리 없이 저절로 · 기술 순서 · QR · 「실전 기술」이 지금 탭 · 36초 뒤 다음 편", async () => {
+    answer(SUNREUNG);
+    now = DAY0 + NOTICE_TAB_MS * 2 + 500;
+    const a = wrap(tv2(SUNREUNG));
+    const first = await screen.findByRole("article", { name: /^실전 기술 · / });
+    const video = first.querySelector("video")!;
+    expect(video.muted).toBe(true);
+    expect(video.autoplay).toBe(true);
+    expect(first).toHaveTextContent("VS 이용희 관장님");
+    expect(first).toHaveTextContent(/내 휴대폰으로\s*다시 보기/);
+    expect(selectedTab()).toMatch(/실전 기술\s*\d+\s*\/\s*20/);
+    const name = first.getAttribute("aria-label");
+    a.unmount();
+    now = DAY0 + NOTICE_TAB_MS * 2 + TECH_VIDEO_MS + 500;
+    wrap(tv2(SUNREUNG));
+    expect((await screen.findByRole("article", { name: /^실전 기술 · / })).getAttribute("aria-label")).not.toBe(name);
   });
 
   it("공지가 없는 지점은 예전 그대로 — 1분마다 장면 · 맨 위 탭은 「마이복서153」 하나만", async () => {

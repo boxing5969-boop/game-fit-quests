@@ -10,7 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { icon3dSrc } from "@/lib/emoji3d/map";
 import { cn } from "@/lib/utils";
 
-export type Tv2TabId = "value" | "notice";
+export type Tv2TabId = "value" | "notice" | "tech";
 
 /** 지금 포스터 — 어느 탭의 몇 번째 / 모두 몇 장 · tabbed = 두 탭이 번갈아 도는 지점(공지가 있는 지점) */
 export interface Tv2Now {
@@ -19,6 +19,9 @@ export interface Tv2Now {
   total: number;
   tabbed: boolean;
 }
+
+/** 「실전 기술」 영상 탭을 켠 지점인가(Tv2Screen 이 준다 · 2026-12-25) */
+export const Tv2TechCtx = createContext(false);
 
 const SetCtx = createContext<((now: Tv2Now | null) => void) | null>(null);
 const NowCtx = createContext<Tv2Now | null>(null);
@@ -51,13 +54,15 @@ export const usePublishTv2Now = (now: Tv2Now | null) => {
 const TABS: readonly { id: Tv2TabId; label: string; icon: string }[] = [
   { id: "notice", label: "체육관 공지사항", icon: "megaphone" },
   { id: "value", label: "마이복서153", icon: "phone" },
+  { id: "tech", label: "실전 기술", icon: "hero_gloves" },
 ];
 
 /** 맨 위 막대 가운데 탭 — 감싼 화면(Tv2NowProvider) 안에서만 그린다 */
 export const Tv2TopTabs = () => {
   const now = useContext(NowCtx);
+  const tech = useContext(Tv2TechCtx);
   if (!now) return null;
-  const tabs = now.tabbed ? TABS : TABS.filter((t) => t.id === "value");
+  const tabs = now.tabbed ? TABS.filter((t) => t.id !== "tech" || tech) : TABS.filter((t) => t.id === "value");
   return (
     <div
       role="tablist"
@@ -72,7 +77,8 @@ export const Tv2TopTabs = () => {
             role="tab"
             aria-selected={on}
             className={cn(
-              "flex items-center gap-2.5 rounded-full px-[26px] py-[11px] text-[28px] font-extrabold leading-none",
+              "flex items-center gap-2.5 whitespace-nowrap rounded-full py-[11px] text-[28px] font-extrabold leading-none",
+              tech ? "px-[18px]" : "px-[26px]",
               on ? "bg-[#F4F7F8] text-[#0B0F12]" : "text-[#66727A]",
             )}
           >

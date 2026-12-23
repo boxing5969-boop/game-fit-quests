@@ -115,6 +115,11 @@ describe("라이브보드 2번 「마이복서153 가치 전달」", () => {
 });
 
 describe("라이브보드 2번 왼쪽 칸 — 이벤트가 끝나면 가치 전달", () => {
+  // 선릉역점은 공지 1분 다음이 마이복서153(lib/tv2Tech.ts · 2026-12-25)
+  beforeEach(() => {
+    now = SCENE_MS + 500;
+  });
+
   it("끝난 이벤트: 수상자 한 줄 없이 가치 전달 장면만 (2026-12-22 대표님 「런칭이벤트 1위는 이제빼자」)", async () => {
     answer({ get_launch_event_board: EVENT_ENDED, board_launch_awards: AWARDS, board_app_pulse: PULSE });
     wrap(<LaunchEventBoard branchName={SUNREUNG} />);
