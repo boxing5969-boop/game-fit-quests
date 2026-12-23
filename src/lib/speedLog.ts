@@ -80,11 +80,8 @@ export async function sendSpeedSample(client: Rpc): Promise<void> {
     const sentDay = ls.getItem(DAY_KEY);
     if (!afterUpdate && sentDay === today) return;
     const nums = collect(performance);
-    // 로그인해 둔 채 홈으로 켠 날만(main.tsx 표시) — 다른 화면에서 켜고 나중에 홈으로 온 날은 숫자가 섞인다.
-    // 처음엔 「홈까지 5초 넘으면 빼기」로 걸렀는데, 정말 느린 폰까지 빠져서 바꿨다 (2026-12-23 4단계)
-    // 15초 넘으면 지도진이 관리 화면에 먼저 들렀다 온 것으로 본다.
-    if (nums.home_ms == null || nums.app_ms == null || nums.home_ms - nums.app_ms > 15_000) return;
-    if (!performance.getEntriesByName("mb153:start-home").length) return;
+    // 홈이 첫 화면인 열기만 — 다른 화면에서 켜고 나중에 홈으로 온 날은 숫자가 섞인다
+    if (nums.home_ms == null || nums.app_ms == null || nums.home_ms - nums.app_ms > 5000) return;
     const { device, os } = deviceOf(navigator.userAgent);
     const conn = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
     const sample: SpeedSample = { device, os, net: conn?.effectiveType ?? null, after_update: afterUpdate, ...nums };
