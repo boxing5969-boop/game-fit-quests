@@ -45,4 +45,5 @@
 # 누르면 153OS 설문 화면으로 넘긴다. 개인 링크는 ?t= 코드만 보고 /s/ 뒤 글자는 쓰지 않는다. 앱 화면에는 /q 주소가 없다.
 /q/:code   https://153-boxing-os.pages.dev/s/q?t=:code   302
 
-/*  /index.html  200
+# 앱 화면 주소는 빌드 때 src/App.tsx 에서 읽어 이 아래에 붙인다(vite.config.ts assetNotFound · 2026-12-24 · 문서 96).
+# '/*' 한 줄로 되돌리지 않는다 — 없는 화면 파일에 HTML 이 200 으로 와서 앱이 로고에서 멈춘다.

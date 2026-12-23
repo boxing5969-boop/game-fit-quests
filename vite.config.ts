@@ -1,6 +1,8 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import fs from "fs";
+import { spaRules } from "./scripts/spa-rules";
 import { componentTagger } from "lovable-tagger";
 import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
 
@@ -34,6 +36,28 @@ const preloadApp = (): Plugin => ({
   },
 });
 
+/**
+ * 없는 화면 파일은 404 (2026-12-24 · 문서 96) — 404.html 이 있으면 Cloudflare Pages 가 모르는 주소에 index.html(200) 대신 404 를 준다.
+ * · _redirects 끝에 App.tsx 의 화면 주소를 하나씩 붙여 앱 화면은 지금처럼 200 으로 연다.
+ * · 404.html 은 index.html 사본 — 목록에 빠진 주소로 들어와도 앱은 그대로 뜬다.
+ */
+const assetNotFound = (): Plugin => {
+  let out = "dist";
+  return {
+    name: "mb153-asset-404",
+    apply: "build",
+    enforce: "post",
+    configResolved(c) {
+      out = path.resolve(c.root, c.build.outDir);
+    },
+    closeBundle() {
+      const rules = spaRules(fs.readFileSync(path.resolve(__dirname, "src/App.tsx"), "utf8"));
+      fs.copyFileSync(path.join(out, "index.html"), path.join(out, "404.html"));
+      fs.appendFileSync(path.join(out, "_redirects"), `\n${rules.join("\n")}\n`);
+    },
+  };
+};
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -48,6 +72,7 @@ export default defineConfig(({ mode }) => ({
     react({ jsxImportSource: "@/lib/emoji3d" }),
     mode === "development" && componentTagger(),
     preloadApp(),
+    assetNotFound(),
     // Re-compress PNG/JPG/SVG at build time. Format is preserved so
     // existing imports keep working; browsers just download smaller
     // bytes. Character sprites typically shrink 40–60%.
