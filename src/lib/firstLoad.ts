@@ -42,3 +42,24 @@ export function whenIdle(run: () => void, afterMs: number): () => void {
     if (idle) w.cancelIdleCallback?.(idle);
   };
 }
+
+/**
+ * 앱 CSS 를 받았는가 — index.html 은 CSS 가 첫 그림을 막지 않게 media=print 로 받는다(vite.config preloadApp · 2026-12-23).
+ * 앱을 그리기 전에 이것을 기다린다 → 로고는 바로 보이고, 꾸밈 없는 화면은 보이지 않는다. 8초가 지나면 그냥 그린다.
+ */
+export function appCssReady(doc: Document = document, waitMs = 8000): Promise<void> {
+  const link = doc.querySelector<HTMLLinkElement>("link[data-app-css]");
+  if (!link || link.media === "all" || link.sheet) {
+    if (link && link.media !== "all") link.media = "all";
+    return Promise.resolve();
+  }
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      link.media = "all";
+      resolve();
+    };
+    link.addEventListener("load", done, { once: true });
+    link.addEventListener("error", done, { once: true });
+    window.setTimeout(done, waitMs);
+  });
+}

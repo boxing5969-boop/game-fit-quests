@@ -356,6 +356,22 @@ const AppRoutes = () => {
     }, 1200);
   }, [atLogin]);
 
+  // 회원 홈이 뜬 뒤 한가할 때 아래 메뉴(훈련 · 랭킹 · 내정보) · 수강권 · 알림 화면 파일을 미리 받는다 — 눌러도 로딩 없이 (2026-12-23 대표님 「로딩이 아예없는 앱」)
+  //   받은 파일은 서비스워커가 휴대폰에 보관해 다음에 켤 때도 인터넷을 기다리지 않는다(public/sw.js). 데이터 아끼기 · 2G 면 받지 않는다.
+  const warmTabs = !loading && !!user && memberChrome;
+  useEffect(() => {
+    if (!warmTabs || !canPrefetch()) return;
+    return whenIdle(() => {
+      void [
+        () => import("@/pages/MissionsPage"),
+        () => import("@/pages/HallOfFamePage"),
+        () => import("@/pages/MyPage"),
+        () => import("@/pages/MembershipPage"),
+        () => import("@/pages/NotificationsPage"),
+      ].reduce((p, load) => p.then(() => load()).catch(() => undefined), Promise.resolve() as Promise<unknown>);
+    }, 2500);
+  }, [warmTabs]);
+
   // 안드로이드 뒤로가기 — 더 갈 곳이 없을 때 앱을 바로 끄지 않고 물어본다.
   // (하위 화면에서의 뒤로가기는 라우터가 그대로 처리 — 여기서 가로채지 않는다)
   const [exitAsk, setExitAsk] = useState(false);
