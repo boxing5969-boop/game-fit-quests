@@ -28,14 +28,8 @@ const preloadApp = (): Plugin => ({
       walk(app.fileName);
       const list = JSON.stringify([...files].filter((f) => !html.includes(f)).map((f) => `/${f}`));
       const code = `if(!/^\\/tv(\\/|$)/.test(location.pathname))${list}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})`;
-      // 앱 CSS 가 첫 그림을 막지 않게 (2026-12-23 · 문서 96): 받는 동안 index.html 의 로고(#boot · 안쪽 style)가 바로 보이고,
-      // main.tsx 가 앱을 그리기 전에 CSS 를 기다린다(appCssReady) — 꾸밈 없는 화면이 잠깐 보이는 일은 없다.
-      const out = html.replace(
-        /<link rel="stylesheet" crossorigin href="(\/assets\/index-[^"]+\.css)">/,
-        `<link rel="stylesheet" crossorigin href="$1" media="print" onload="this.media='all'" data-app-css>`,
-      );
-      if (out === html) throw new Error("mb153-preload-app: 앱 CSS 줄을 못 찾음");
-      return { html: out, tags: [{ tag: "script", children: code, injectTo: "head-prepend" as const }] };
+      // (12/23 시험) 앱 CSS 를 media=print 로 늦게 받게 했더니 브라우저가 CSS 를 맨 뒤로 미뤄 앱이 1.9초에야 그려졌다 → 되돌림 · 문서 96
+      return [{ tag: "script", children: code, injectTo: "head-prepend" as const }];
     },
   },
 });

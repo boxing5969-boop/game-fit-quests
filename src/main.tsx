@@ -3,7 +3,7 @@ import "./index.css";
 import { stripEmoji } from "@/lib/emoji3d/core";
 import { captureInviteCodeFromUrl } from "@/lib/appInvite";
 import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
-import { appCssReady, hasStoredSession, startsAtHome } from "@/lib/firstLoad";
+import { hasStoredSession, startsAtHome } from "@/lib/firstLoad";
 import { applyTextScale, readTextScale } from "@/lib/textScale";
 import { mountTvShell, shouldUseTvShell } from "@/lib/tvShell";
 import { applyTvLite, captureLiteFromUrl } from "@/lib/tvLite";
@@ -61,8 +61,8 @@ if (shouldUseTvShell()) {
   const loadApp = () => import("./App.tsx");
   // 로그인해 둔 회원은 홈 파일도 앱 파일과 함께 받는다 — 회원 정보를 기다린 뒤에 받기 시작하지 않게 (2026-12-22 · 문서 96)
   if (startsAtHome(window.location.pathname) && hasStoredSession()) void import("./pages/HomePage.tsx").catch(() => undefined);
-  Promise.all([loadApp(), appCssReady()])
-    .then(([{ default: App }]) => {
+  loadApp()
+    .then(({ default: App }) => {
       (window as unknown as { __mb153Booted?: boolean }).__mb153Booted = true;
       createRoot(rootEl).render(<App />);
       // 속도 재기 — 앱이 처음 그려진 때(문서 96)

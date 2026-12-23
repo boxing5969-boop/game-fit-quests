@@ -5,24 +5,18 @@
  *   1) Chrome / Edge / Samsung Internet 등에서 PWA 설치 가능 조건 충족
  *      (manifest + sw + HTTPS + start_url 가 fetch 됨).
  *   2) 📲 휴대폰 알림(웹 푸시) 받기 · 누르면 그 화면 열기 (2026-10-01 대표님).
- *   3) ⚡ 화면 파일 휴대폰에 보관 (2026-12-23 대표님 「로딩이 아예없는 앱」 · 문서 96)
- *      /assets/ 의 파일은 이름에 내용 지문이 붙어 있어 한 번 받으면 바뀌지 않는다 → 보관함에 있으면 인터넷을 기다리지 않고 바로 준다.
- *      없으면 받아서(통신이 잠깐 끊기면 한 번 더) 보관한다. 앱이 홈을 띄운 뒤 아래 메뉴 화면 파일을 미리 받으면 그것도 여기 보관된다.
  *
  * 정책:
- *   · 페이지 주소(HTML)는 가로채지 않는다 — 늘 서버의 새 판을 받아 새 버전이 바로 들어온다(HTML 은 작다).
- *   · /assets/ 밖의 요청(DB · 그림 · 글꼴 · 다른 주소)은 가로채지 않는다.
- *   · JS 자리에 HTML 이 오는 답(배포가 퍼지는 사이 · 없는 파일)은 보관하지 않는다 — 문서 43 chunkCacheRepair 가 고치는 그 답.
- *   · 21일 동안 안 쓴 파일은 지운다(새 버전이 매일 올라와도 보관함이 계속 커지지 않게).
+ *   · 요청을 가로채지 않는다 — 화면 파일 보관은 브라우저가 한다(public/_headers: /assets/* 1년 · immutable).
+ *     (2026-12-23 v5 에서 /assets/ 를 서비스워커 보관함으로 주게 했더니 파일마다 서비스워커 앞에서 평균 0.95초 줄을 섰다 → v6 에서 되돌리고
+ *      보관함(mb153-assets-v1)도 지운다 · 문서 96)
+ *   · 오프라인 fallback 없음 — 회원이 인터넷 끊긴 상태에서 앱 사용 시나리오 미지원
  *   · 받은 푸시는 언제나 알림으로 보여준다 (아이폰은 조용히 받기만 하면 구독을 끊어 버린다)
  *   · 알림을 눌렀을 때 여는 주소는 앱 안의 경로(/로 시작)만 — 바깥 주소는 알림함으로 바꾼다
  *
- * 변경 시: VERSION 을 올려 강제 갱신 트리거. 보관함 이름(ASSET_CACHE)은 판이 바뀌어도 그대로 둔다(지우면 다시 다 받는다).
+ * 변경 시: VERSION 을 올려 강제 갱신 트리거.
  */
-const VERSION = "myboxer-153-sw-v5";
-const ASSET_CACHE = "mb153-assets-v1";
-const KEEP_MS = 21 * 24 * 60 * 60 * 1000;
-const STAMP = "x-mb153-at";
+const VERSION = "myboxer-153-sw-v6";
 
 self.addEventListener("install", (event) => {
   // 즉시 active — 이전 SW 가 대기 중이지 않은 첫 설치에서 빠르게 활성.
@@ -32,84 +26,25 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      // 예전 판이 만든 캐시 정리 — 화면 파일 보관함은 남긴다
+      // 이전 버전 SW 가 만든 캐시 정리 (v5 화면 파일 보관함 포함)
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== VERSION && k !== ASSET_CACHE).map((k) => caches.delete(k)));
+      await Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)));
       await self.clients.claim();
-      await pruneAssets();
     })(),
   );
 });
 
-/** 21일 넘게 안 쓴 화면 파일 지우기 */
-async function pruneAssets() {
-  try {
-    const cache = await caches.open(ASSET_CACHE);
-    const now = Date.now();
-    for (const req of await cache.keys()) {
-      const res = await cache.match(req);
-      const at = Number(res && res.headers.get(STAMP));
-      if (!at || now - at > KEEP_MS) await cache.delete(req);
-    }
-  } catch (_) {
-    /* 보관함을 못 열면 그냥 둔다 */
-  }
-}
-
-/** 받은 답이 그 파일 종류가 맞는가 — JS 자리에 HTML(없는 파일 답)이 오면 보관하지 않는다 */
-function looksRight(url, res) {
-  if (!res || !res.ok || res.status !== 200 || res.type === "opaque") return false;
-  const ct = (res.headers.get("content-type") || "").toLowerCase();
-  if (ct.includes("text/html")) return false;
-  if (/\.m?js$/.test(url.pathname)) return ct.includes("javascript");
-  if (/\.css$/.test(url.pathname)) return ct.includes("text/css");
-  return true;
-}
-
-async function fetchTwice(req) {
-  try {
-    return await fetch(req);
-  } catch (e) {
-    await new Promise((r) => setTimeout(r, 400));
-    return fetch(req);
-  }
-}
-
-let putCount = 0;
-async function serveAsset(req, url) {
-  const cache = await caches.open(ASSET_CACHE);
-  const hit = await cache.match(url.href);
-  if (hit) return hit;
-  const res = await fetchTwice(req);
-  if (looksRight(url, res)) {
-    try {
-      const headers = new Headers(res.headers);
-      headers.set(STAMP, String(Date.now()));
-      const body = await res.clone().arrayBuffer();
-      await cache.put(url.href, new Response(body, { status: 200, statusText: res.statusText, headers }));
-      if (++putCount % 40 === 0) pruneAssets();
-    } catch (_) {
-      /* 보관 실패는 무시 — 받은 답은 그대로 준다 */
-    }
-  }
-  return res;
-}
-
-self.addEventListener("fetch", (event) => {
-  const req = event.request;
-  if (req.method !== "GET") return;
-  let url;
-  try {
-    url = new URL(req.url);
-  } catch (_) {
-    return;
-  }
-  // 화면 파일(/assets/)만 — 나머지는 respondWith 를 부르지 않아 브라우저가 평소대로 직접 가져간다.
-  // (예전엔 모든 요청을 서비스워커로 다시 내보내서 통신이 잠깐 끊기면 화면 파일이 통째로 실패했다 — 그래서 받기는 두 번까지 해 본다.)
-  if (url.origin !== self.location.origin || !url.pathname.startsWith("/assets/")) return;
-  // 영상 · 소리는 범위 요청(206)이 필요해서(아이폰) 건드리지 않는다
-  if (req.headers.has("range") || /\.(mp4|webm|mov|m4a|mp3|wav|ogg)$/i.test(url.pathname)) return;
-  event.respondWith(serveAsset(req, url));
+self.addEventListener("fetch", () => {
+  // 일부러 비워둔다. respondWith 를 부르지 않으면 브라우저가 평소대로 직접 가져간다.
+  //
+  // 예전엔 여기서 event.respondWith(fetch(event.request)) 를 했는데, 그러면
+  // 모든 요청이 서비스워커를 한 번 거쳐 다시 나가면서 브라우저 자체의 재시도·
+  // 커넥션 재사용이 무력화된다. 통신이 아주 잠깐 끊기기만 해도 화면 파일 로딩이
+  // 통째로 실패해서 "Failed to fetch dynamically imported module" 이 떴다.
+  // 2026-12-23 v5 보관함 방식도 파일마다 줄을 세워 느려서 되돌렸다(위 정책).
+  //
+  // 리스너 자체는 남겨둔다 — PWA "홈 화면에 추가" 조건이 fetch 핸들러 존재 여부를
+  // 보기 때문. 비어 있어도 조건은 충족된다.
 });
 
 // ─────────────────────────────────────────────────────────────
