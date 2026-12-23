@@ -86,6 +86,9 @@ export default defineConfig(({ mode }) => ({
     // default vendor chunk and ships together.
     rollupOptions: {
       output: {
+        // 이름 앞 'v2-' (2026-12-23 밤 · 문서 96): 12:12~22:10 사이 1년 보관으로 HTML 이 갇힌 폰을 풀려고 화면 파일 이름을 모두 한 번 바꿨다. 빼지 않는다.
+        entryFileNames: "assets/v2-[name]-[hash].js",
+        chunkFileNames: "assets/v2-[name]-[hash].js",
         // 작은 파일 합치기(experimentalMinChunkSize)는 시험해 보고 뺐다 (2026-12-23 · 문서 96): 홈 파일은 160 → 86개로 줄지만
         // 작은 조각이 앱 첫 묶음으로 들어가 처음 받는 양이 370 → 424KB(gz)로 늘었다. 파일 수보다 처음 받는 양이 중요하고,
         // 두 번째부터는 서비스워커 보관함에서 파일 하나에 몇 ms 라 개수 이득이 거의 없다.
