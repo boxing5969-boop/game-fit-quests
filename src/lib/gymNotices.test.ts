@@ -165,6 +165,8 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(n.qr).toBeUndefined();
     expect(n.tone).toBe("coral");
     expect(n.visual.kind === "event" && n.visual.icon).toBe("gift");
+    // 12/23 대표님 「메리크리스마스 버전으로」 — 색 칸 그림 = 금박 필기체 + 트리
+    expect(n.visual.kind === "event" && n.visual.art).toBe("christmas");
   });
 
   it("공지가 5장보다 많으면 분마다 이어서 돈다 — 8장 순서를 공지 분 두 번에 걸쳐 빠짐없이", () => {

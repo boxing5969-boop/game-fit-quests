@@ -20,7 +20,9 @@ import LaunchEventBoard from "@/components/liveBoard/LaunchEventBoard";
 import { TV_APP_QR_URL } from "@/components/liveBoard/LiveBoardGrowthCard";
 import { Tv2SideRail, useTv2Side } from "@/components/liveBoard/LiveBoardSideSlot";
 import { Tv2NowProvider, Tv2TopTabs } from "@/components/liveBoard/Tv2TabPills";
-import { TV2_SCREEN_BG } from "@/components/liveBoard/tv2CardFit";
+import { TV2_SCREEN_BG, TV2_XMAS_SCREEN_BG } from "@/components/liveBoard/tv2CardFit";
+import { LightString, MerryChristmas, XmasSnow } from "@/components/liveBoard/xmas/XmasDecor";
+import { XmasProvider } from "@/components/liveBoard/xmas/xmasContext";
 import { icon3dSrc } from "@/lib/emoji3d/map";
 import { RANK_LABELS, toGlobalLevel } from "@/lib/rankLabels";
 import { cn } from "@/lib/utils";
@@ -57,6 +59,8 @@ interface Props {
   banner?: ReactNode;
   /** 화면 위에 뜨는 것(레벨업 · 시험 패널 · 소리 안내) */
   children?: ReactNode;
+  /** 🎄 크리스마스 옷(xmasSkin.ts — 12/23~12/31) — 바탕 · 눈 · 맨 위 전구 줄 · 「Merry Christmas」 · 포스터 크리스마스 색 */
+  xmas?: boolean;
 }
 
 /** 오늘 다녀간 회원 — 한 줄에 다 안 들어가니 아주 느리게 흘려 모두가 한 번씩 지나가게(두 벌을 이어 -50% 까지) */
@@ -120,23 +124,35 @@ const RankStrip = ({ ranks }: { ranks: Tv2Rank[] }) => (
   </div>
 );
 
-const Tv2Screen = ({ branchName, activeCount, now, connected, visits, ranks, tools, banner, children }: Props) => {
+const Tv2Screen = ({ branchName, activeCount, now, connected, visits, ranks, tools, banner, children, xmas = false }: Props) => {
   const side = useTv2Side(branchName);
   // 오른쪽 기둥(오늘의 1분)이 없으면 앱 QR 을 맨 위 막대에 (사전예약을 읽는 동안은 비워 둔다 — 자리가 바뀌며 깜빡이지 않게)
   const topQr = !!branchName && !side.pending && side.side !== "growth";
   const bottom = visits.length > 0 || ranks.length > 0;
   return (
-    <div className="fixed inset-0 flex select-none flex-col overflow-hidden text-[#F4F7F8]" style={TV2_SCREEN_BG}>
+    <div
+      className="fixed inset-0 flex select-none flex-col overflow-hidden text-[#F4F7F8]"
+      style={xmas ? TV2_XMAS_SCREEN_BG : TV2_SCREEN_BG}
+      data-season={xmas ? "xmas" : undefined}
+    >
+      {/* 🎄 눈은 바탕 바로 위(z -1 — 카드 뒤로만 보인다) · 전구 줄은 맨 위 가장자리(글은 그만큼 조금 아래로) */}
+      {xmas && <XmasSnow className="-z-10 opacity-70" />}
+      {xmas && <LightString className="pointer-events-none absolute inset-x-0 top-0" width={1920} span={160} sag={7} bulb={10} per={4} top={0} slice />}
       {banner}
+      <XmasProvider value={xmas}>
       <Tv2NowProvider>
         {/* ── 맨 위 막대 ── */}
-        <header className="flex h-[112px] shrink-0 items-center px-10">
+        <header className={cn("flex h-[112px] shrink-0 items-center px-10", xmas && "pt-4")}>
           <div className="flex min-w-0 items-center gap-[22px]">
             {/* 153 공식 로고 — 원본 비율 그대로(w-auto) */}
             <img src={logoWhite} alt="153 BOXING GYM" className="h-14 w-auto shrink-0" draggable={false} />
             <div className="flex min-w-0 flex-col gap-2 border-l-2 border-white/[0.08] pl-[22px]">
               <p className="truncate text-[32px] font-extrabold leading-none">{branchName || "지점"}</p>
-              <p className="whitespace-nowrap text-[28px] font-semibold leading-none text-[#A9B4BB]">153 건강과 행복.</p>
+              {xmas ? (
+                <MerryChristmas size={40} className="-mb-2 -ml-[0.22em] -mt-2.5" />
+              ) : (
+                <p className="whitespace-nowrap text-[28px] font-semibold leading-none text-[#A9B4BB]">153 건강과 행복.</p>
+              )}
             </div>
           </div>
           {/* 가운데 탭 — 양옆 사이 가운데(양옆 너비가 비슷해 화면 가운데에 온다 · 앱 QR 이 맨 위에 오는 지점도 겹치지 않게) */}
@@ -186,6 +202,7 @@ const Tv2Screen = ({ branchName, activeCount, now, connected, visits, ranks, too
           </footer>
         )}
       </Tv2NowProvider>
+      </XmasProvider>
       {children}
     </div>
   );

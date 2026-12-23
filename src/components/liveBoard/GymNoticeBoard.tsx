@@ -11,6 +11,8 @@
 import { ArrowDown, Check, ShieldCheck } from "lucide-react";
 
 import Tv2Poster, { PosterIcon as Icon3d } from "@/components/liveBoard/Tv2Poster";
+import { MerryChristmas, XmasTree } from "@/components/liveBoard/xmas/XmasDecor";
+import { icon3dSrc } from "@/lib/emoji3d/map";
 import { BOX, BOX2, INK2, SOLID, TV2_ICON_SHADOW, pickLevel as pick, type Tv2Level, type Tv2Tone } from "@/components/liveBoard/tv2CardFit";
 import { NOTICE_BEATS, noticeQrUrl, type GymNotice, type GymNoticeVisual } from "@/lib/gymNotices";
 import { cn } from "@/lib/utils";
@@ -41,10 +43,69 @@ const splitDay = (date: string): { day: string; week: string | null } => {
   return m ? { day: m[1], week: `${m[2]}요일` } : { day: date.trim(), week: null };
 };
 
+/** 🎄 크리스마스 카드 그림(art "christmas") — 금박 「Merry Christmas」 → 백화점 트리 + 선물 → 검은 알약 → 큰 날짜 → 요일 · 한 줄 → 한 줄
+ *  (2026-12-23 대표님 「서울에 백화점들 처럼 크리스마스 분위기가 나는 메리크리스마스 버전으로」) · 4단계는 트리 · 선물 없이 */
+const ChristmasHero = ({ visual, level }: { visual: Extract<GymNoticeVisual, { kind: "event" }>; level: Tv2Level }) => {
+  const { day, week } = splitDay(visual.date);
+  const tree = pick(level, [262, 226, 192, 156, 0] as const);
+  const gift = pick(level, [96, 84, 72, 60, 0] as const);
+  return (
+    <>
+      {/* 색 칸이 좁은 날(492px)에도 한 줄로 — 필기체가 넘치면 트리까지 같이 작아지므로 글씨는 작게 두고 트리를 크게 */}
+      <MerryChristmas size={pick(level, [62, 58, 54, 50, 46] as const)} className="-mb-2" />
+      {tree > 0 && (
+        <span className="relative mt-1 inline-flex shrink-0 items-end justify-center" style={{ height: tree, width: tree * 1.18 }}>
+          <XmasTree height={tree} style={TV2_ICON_SHADOW} />
+          {gift > 0 && (
+            <img
+              src={icon3dSrc(visual.icon ?? "gift")}
+              alt=""
+              aria-hidden
+              draggable={false}
+              decoding="async"
+              className="absolute bottom-[-4px] right-0 select-none"
+              style={{ width: gift, height: gift, ...TV2_ICON_SHADOW }}
+            />
+          )}
+        </span>
+      )}
+      <p
+        className={cn(
+          "whitespace-nowrap rounded-full bg-[#0B0F12] font-black tracking-[0.04em] text-[#F3D27E]",
+          pick(level, ["mt-5 px-[26px] py-3 text-[32px]", "mt-4 px-6 py-2.5 text-[30px]", "mt-3.5 px-5 py-2 text-[28px]", "mt-3 px-5 py-2 text-[28px]", "mt-2 px-5 py-2 text-[28px]"] as const),
+          "leading-none",
+        )}
+      >
+        {visual.badge}
+      </p>
+      <p
+        className={cn(
+          "whitespace-nowrap font-black tracking-[-0.04em]",
+          pick(level, ["mt-5 text-[88px]", "mt-4 text-[80px]", "mt-3.5 text-[70px]", "mt-3 text-[62px]", "mt-3 text-[56px]"] as const),
+          "leading-none",
+        )}
+      >
+        {day}
+      </p>
+      <p
+        className={cn(
+          "whitespace-nowrap font-extrabold",
+          pick(level, ["mt-3 text-[38px]", "mt-3 text-[34px]", "mt-2.5 text-[32px]", "mt-2 text-[30px]", "mt-2 text-[28px]"] as const),
+          "leading-[1.1]",
+        )}
+      >
+        {week ? `${week} · ${visual.time}` : visual.time}
+      </p>
+      <p className={cn("mt-2 whitespace-nowrap font-bold", INK2, level === 0 ? "text-[30px]" : "text-[28px]", "leading-tight")}>{visual.sub}</p>
+    </>
+  );
+};
+
 /** 오른쪽 색 칸 그림 — 공지마다 다른 틀. level 0 = 넉넉 … 4 = 가장 촘촘(아이콘 없이) */
 const NoticeHero = ({ visual, level }: { visual: GymNoticeVisual; level: Tv2Level }) => {
   switch (visual.kind) {
     case "event": {
+      if (visual.art === "christmas") return <ChristmasHero visual={visual} level={level} />;
       // 하루 행사(대회 · 선수 방문 · 휴무) — 금빛 칸 · 메달(허락받은 선수 사진이 있으면 사진 · 아이콘을 정했으면 그 아이콘) · 검은 알약 · 큰 날짜 · 요일 · 시간 · 장소
       const { day, week } = splitDay(visual.date);
       const photo = pick(level, [184, 156, 130, 104, 0] as const);

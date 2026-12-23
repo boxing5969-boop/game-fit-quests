@@ -31,6 +31,9 @@ import LiveBoardTestPanel from "@/components/liveBoard/LiveBoardTestPanel";
 import LiveBoardQrCard from "@/components/liveBoard/LiveBoardQrCard";
 import LiveGrowthLine from "@/components/liveBoard/LiveGrowthLine";
 import Tv2Screen from "@/components/liveBoard/Tv2Screen";
+import { XmasHeaderSign, XmasSnow } from "@/components/liveBoard/xmas/XmasDecor";
+import { xmasSkinOn } from "@/lib/xmasSkin";
+import { cn } from "@/lib/utils";
 import { isPilotBranch } from "@/lib/pilotBranches";
 import { STAFF_CHAMPION_LEVEL, honorTitle } from "@/lib/staffDisplay";
 import { pgrstValue, safeDecodeURIComponent } from "@/lib/pgrstFilter";
@@ -389,6 +392,8 @@ const LiveBoardPage = () => {
   // (예전엔 true 로 시작해서, 구독이 한 번도 안 된 TV 는 초록불인 채 20분 새로고침만 기다렸다)
   const [connected, setConnected] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
+  // 🎄 크리스마스 옷 — 12/23~12/31(한국 날짜) · ?xmas=1 시안 · ?xmas=0 끄기 (2026-12-23 대표님 「서울에 백화점들 처럼 … 메리크리스마스 버전으로 디자인해줘 12월 말까지」)
+  const xmas = xmasSkinOn(currentTime, tvQuery, branchName);
 
   // 회원 사진을 새 자리(입장 환영 화면 · 얼굴/QR 출석 카드)에도 쓰는 TV — 시범 지점(선릉역점)부터 (2026-10-14 대표님:
   // "잠실점 역삼점은 일단 빼줘"). 다른 지점 TV 는 어제처럼 캐릭터·이니셜 (앱 운동 카드·레벨업 연출의 사진은 원래대로).
@@ -1690,6 +1695,7 @@ const LiveBoardPage = () => {
         }))}
         tools={headerTools}
         banner={keyBanner}
+        xmas={xmas}
       >
         {overlays}
       </Tv2Screen>
@@ -1697,10 +1703,18 @@ const LiveBoardPage = () => {
   }
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-gray-950 text-white overflow-hidden select-none">
+    <div className="fixed inset-0 flex flex-col bg-gray-950 text-white overflow-hidden select-none" data-season={xmas ? "xmas" : undefined}>
+      {/* 🎄 눈 — 바탕 바로 위(z -1 · 카드 뒤로만 보인다) */}
+      {xmas && <XmasSnow className="-z-10 opacity-60" />}
       {keyBanner}
-      {/* ── Header ── */}
-      <div className="flex items-center justify-between px-8 py-3 bg-gray-900/90 border-b border-gray-800/60">
+      {/* ── Header ── (🎄 크리스마스 날은 짙은 상록빛 · 금실 아랫줄 · 가운데 전구 줄 간판) */}
+      <div
+        className={cn(
+          "flex items-center justify-between px-8 py-3 border-b",
+          xmas ? "border-[#C9A24A]/35" : "bg-gray-900/90 border-gray-800/60",
+        )}
+        style={xmas ? { backgroundImage: "linear-gradient(90deg, rgba(9,22,16,0.97), rgba(15,36,26,0.97) 50%, rgba(9,22,16,0.97))" } : undefined}
+      >
         <div className="flex items-center gap-5">
           {/* 153 공식 로고(심볼+워드마크). 원본 비율 그대로 — w-auto 로 절대 늘리지 않는다.
               예전엔 🥊 이모지였는데 기기·폰트마다 모양이 달라 브랜드가 흔들렸다. */}
@@ -1723,6 +1737,7 @@ const LiveBoardPage = () => {
             )}
           </div>
         </div>
+        {xmas && <XmasHeaderSign className="mx-6 flex-1" />}
         <div className="flex items-center gap-8">
           {headerTools}
           <div className="flex items-center gap-8">

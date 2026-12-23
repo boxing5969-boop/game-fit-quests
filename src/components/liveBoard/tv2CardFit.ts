@@ -60,6 +60,17 @@ export const TV2_TONE: Record<Tv2Tone, CSSProperties> = {
   cream: tone("#F2EDE3", [11, 15, 18], "rgba(63,232,192,0.14)", "#3FE8C0"),
 };
 
+/** 🎄 크리스마스 옷(xmasSkin.ts · 12/23~12/31)을 입은 날의 칸 색 — 서울 백화점 크리스마스처럼 벨벳 빨강 · 상록 초록 · 샴페인 금 ·
+ *  한밤 남색 · 눈 흰색 · 상아색. 칸 종류(금 · 산호 · 민트 …)는 그대로 두고 값만 바꾼다(산호 → 빨강 · 민트 → 초록 · 파랑 → 남색). */
+export const TV2_XMAS_TONE: Record<Tv2Tone, CSSProperties> = {
+  gold: tone("#E8BE5E", [38, 24, 4], "rgba(232,190,94,0.18)", "#F3D27E"),
+  coral: tone("#B5142D", [255, 255, 255], "rgba(214,40,64,0.22)", "#FF8A98", true),
+  mint: tone("#156E46", [255, 255, 255], "rgba(46,170,110,0.2)", "#6FE0A6", true),
+  blue: tone("#1D3A6E", [255, 255, 255], "rgba(70,110,190,0.24)", "#A9C2F2", true),
+  white: tone("#FFFDF7", [20, 24, 22], "rgba(232,190,94,0.16)", "#F3D27E"),
+  cream: tone("#F3E7D0", [24, 20, 14], "rgba(232,190,94,0.16)", "#F3D27E"),
+};
+
 /** 흰 · 크림 칸 — 흰 QR 판이 칸과 붙어 보이지 않게 테두리를 두른다 */
 export const isLightTone = (t: Tv2Tone): boolean => t === "white" || t === "cream";
 
@@ -78,6 +89,16 @@ export const TV2_SCREEN_BG: CSSProperties = {
   backgroundImage: "radial-gradient(1100px 700px at 28% 45%, rgba(47,211,167,0.07), transparent 70%)",
 };
 
+/** 🎄 크리스마스 날의 TV 2번 바탕 — 상록 초록빛 밤 · 위에서 내려오는 따뜻한 전구 빛 · 오른쪽 아래 벨벳 빨강(움직이지 않음) */
+export const TV2_XMAS_SCREEN_BG: CSSProperties = {
+  backgroundColor: "#06110D",
+  backgroundImage: [
+    "radial-gradient(1000px 420px at 50% -6%, rgba(255,196,96,0.16), transparent 72%)",
+    "radial-gradient(1100px 720px at 24% 58%, rgba(28,122,76,0.16), transparent 72%)",
+    "radial-gradient(900px 620px at 94% 104%, rgba(170,22,44,0.16), transparent 70%)",
+  ].join(", "),
+};
+
 /** 색 칸 위 3D 아이콘 · 선수 사진 그림자(움직이지 않음) */
 export const TV2_ICON_SHADOW: CSSProperties = { filter: "drop-shadow(0 22px 28px rgba(0,0,0,0.28))" };
 
@@ -89,6 +110,15 @@ export const TV2_POSTER_BG: CSSProperties = {
 export const TV2_RAIL_BG: CSSProperties = {
   backgroundImage: "linear-gradient(170deg, #121920, #0C1115 70%)",
   boxShadow: "inset 0 1px 0 rgba(255,255,255,0.06)",
+};
+/** 🎄 크리스마스 날 — 포스터 · 기둥 바탕을 짙은 상록빛으로 · 테두리에 금실 한 줄 */
+export const TV2_XMAS_POSTER_BG: CSSProperties = {
+  backgroundImage: "linear-gradient(160deg, #12201A, #0A1411 60%)",
+  boxShadow: "0 30px 80px rgba(0,0,0,0.5), inset 0 0 0 1.5px rgba(232,190,94,0.22), inset 0 1px 0 rgba(255,236,180,0.1)",
+};
+export const TV2_XMAS_RAIL_BG: CSSProperties = {
+  backgroundImage: "linear-gradient(170deg, #12201A, #0A1411 70%)",
+  boxShadow: "inset 0 0 0 1.5px rgba(232,190,94,0.2), inset 0 1px 0 rgba(255,236,180,0.08)",
 };
 
 // ───────────────────────── 글 크기 단계 ─────────────────────────

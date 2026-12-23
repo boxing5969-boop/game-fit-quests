@@ -21,6 +21,8 @@ import {
   TV2_MAX_LEVEL,
   TV2_POSTER_BG,
   TV2_TONE,
+  TV2_XMAS_POSTER_BG,
+  TV2_XMAS_TONE,
   innerOverflows,
   isLightTone,
   nextTv2Level,
@@ -29,6 +31,8 @@ import {
   type Tv2Tone,
 } from "@/components/liveBoard/tv2CardFit";
 import { usePublishTv2Now, type Tv2Now } from "@/components/liveBoard/Tv2TabPills";
+import { PanelXmasDecor } from "@/components/liveBoard/xmas/XmasDecor";
+import { useXmas } from "@/components/liveBoard/xmas/xmasContext";
 import { icon3dSrc } from "@/lib/emoji3d/map";
 import { cn } from "@/lib/utils";
 
@@ -139,6 +143,8 @@ const Tv2Poster = ({
   now,
 }: Tv2PosterProps) => {
   usePublishTv2Now(now);
+  // 🎄 크리스마스 옷(12/23~12/31) — 칸 색 값 · 바탕만 바꾸고 색 칸 위에 전구 줄 · 리본 · 눈송이(XmasDecor)
+  const xmas = useXmas();
   const [offset] = useState(() => Math.min(ms, Math.max(0, Date.now() - startedAt)));
   const rootRef = useRef<HTMLElement | null>(null);
   const leftRef = useRef<HTMLDivElement | null>(null);
@@ -199,8 +205,9 @@ const Tv2Poster = ({
       {...data}
       data-fit={`${leftLevel}-${rightLevel}`}
       data-tone={tone}
+      data-season={xmas ? "xmas" : undefined}
       className="relative flex h-full min-h-0 overflow-hidden rounded-[36px] text-[#F4F7F8] animate-in fade-in duration-500"
-      style={{ ...TV2_TONE[tone], ...TV2_POSTER_BG }}
+      style={xmas ? { ...TV2_XMAS_TONE[tone], ...TV2_XMAS_POSTER_BG } : { ...TV2_TONE[tone], ...TV2_POSTER_BG }}
     >
       <Segments index={index} total={total} offset={offset} ms={ms} />
 
@@ -270,6 +277,7 @@ const Tv2Poster = ({
           className="pointer-events-none absolute inset-0"
           style={{ backgroundImage: "radial-gradient(420px 380px at 50% 28%, rgba(255,255,255,0.28), transparent 70%)" }}
         />
+        {xmas && <PanelXmasDecor light={tone === "gold" || isLightTone(tone)} />}
         <div
           ref={heroRef}
           className={cn("relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden", FADE)}

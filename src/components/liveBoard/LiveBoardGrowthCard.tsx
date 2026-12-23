@@ -13,7 +13,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 
-import { TV2_MAX_LEVEL, TV2_RAIL_BG, innerOverflows, nextTv2Level, pickLevel, type Tv2Level } from "@/components/liveBoard/tv2CardFit";
+import { TV2_MAX_LEVEL, TV2_RAIL_BG, TV2_XMAS_RAIL_BG, innerOverflows, nextTv2Level, pickLevel, type Tv2Level } from "@/components/liveBoard/tv2CardFit";
+import { useXmas } from "@/components/liveBoard/xmas/xmasContext";
 import { icon3dSrc } from "@/lib/emoji3d/map";
 import type { TvGrowth } from "@/lib/growthStage2";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ import { cn } from "@/lib/utils";
 export const TV_APP_QR_URL = "https://myboxer153.com/?from=tv";
 
 const LiveBoardGrowthCard = ({ model }: { model: TvGrowth }) => {
+  const xmas = useXmas(); // 🎄 12/23~12/31 — 바탕만 상록빛 · 금실 테두리
   const rootRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [level, setLevel] = useState<Tv2Level>(0);
@@ -74,7 +76,7 @@ const LiveBoardGrowthCard = ({ model }: { model: TvGrowth }) => {
       aria-label="오늘의 1분 성장"
       data-fit={level}
       className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[36px] px-9 pb-8 pt-10 text-[#F4F7F8] animate-in fade-in duration-700"
-      style={TV2_RAIL_BG}
+      style={xmas ? TV2_XMAS_RAIL_BG : TV2_RAIL_BG}
     >
       <div className="flex shrink-0 items-center gap-3">
         <img src={icon3dSrc("seedling")} alt="" aria-hidden draggable={false} className="-my-1 h-[46px] w-[46px] shrink-0" />

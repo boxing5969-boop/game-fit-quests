@@ -55,7 +55,7 @@ const RANKS: Tv2Rank[] = [
   { id: "r3", name: "다온", rank: "white", level: 8 },
 ];
 
-const show = (branch: string, extra?: Partial<{ visits: Tv2Visit[]; ranks: Tv2Rank[] }>) => {
+const show = (branch: string, extra?: Partial<{ visits: Tv2Visit[]; ranks: Tv2Rank[]; xmas: boolean }>) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const ui: ReactElement = (
     <QueryClientProvider client={client}>
@@ -66,6 +66,7 @@ const show = (branch: string, extra?: Partial<{ visits: Tv2Visit[]; ranks: Tv2Ra
         connected
         visits={extra?.visits ?? VISITS}
         ranks={extra?.ranks ?? RANKS}
+        xmas={extra?.xmas}
       />
     </QueryClientProvider>
   );
@@ -151,5 +152,23 @@ describe("TV 2번 새 판 (2026-12-22 대표님 「전체적인 디자인을 다
     const small = [...container.querySelectorAll("*")].filter((el) => px(el) < 28 && !el.closest("[aria-label='랭킹']"));
     expect(small.map((el) => el.textContent)).toEqual([]);
     expect(container.innerHTML).not.toMatch(/\btext-(xs|sm|base|lg|xl|2xl)\b/);
+  });
+  it("🎄 크리스마스 옷(12/23~12/31 · 2026-12-23 대표님 「메리크리스마스 버전으로」) — 서명 자리에 Merry Christmas · 포스터는 크리스마스 색 · 끄면 예전 그대로", async () => {
+    answer(SUNREUNG);
+    const { container, unmount } = show(SUNREUNG, { xmas: true });
+    expect(container.querySelector('[data-season="xmas"]')).not.toBeNull();
+    expect(screen.getByText("Merry Christmas")).toBeInTheDocument();
+    expect(screen.queryByText("153 건강과 행복.")).toBeNull();
+    const poster = await screen.findByRole("article", { name: "마이복서153 · 기록" });
+    expect(poster).toHaveAttribute("data-season", "xmas");
+    // 글 · 탭 · 인원은 그대로
+    expect(screen.getByLabelText("4명 운동 중")).toHaveTextContent("4명 운동 중");
+    unmount();
+
+    show(SUNREUNG);
+    expect(screen.getByText("153 건강과 행복.")).toBeInTheDocument();
+    expect(screen.queryByText("Merry Christmas")).toBeNull();
+    const plain = await screen.findByRole("article", { name: "마이복서153 · 기록" });
+    expect(plain).not.toHaveAttribute("data-season");
   });
 });

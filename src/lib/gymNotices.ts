@@ -35,8 +35,9 @@ export type GymNoticeVisual =
   | { kind: "pass"; nowLabel: string; nowSub: string; nextLabel: string; nextSub: string }
   /** 제휴 브랜드 — 흰 칸 위 로고(정적 파일) + 알약 한 줄 + 제품 사진 두 장(photos · 2026-12-22 TV 2번 새 판) · sub = 지점 한 줄(예전 판) */
   | { kind: "brand"; logo: string; logoAlt: string; badge: string; sub: string; photos?: readonly string[] }
-  /** 하루 행사(선수 방문 · 대회 · 휴무) — 알약 · 큰 날짜 · 시간 · 장소 한 줄 · 사진이 없으면 3D 아이콘(icon — 153 입체 아이콘 이름 · 없으면 메달) */
-  | { kind: "event"; badge: string; date: string; time: string; sub: string; name: string; photo?: string; photoAlt?: string; icon?: string };
+  /** 하루 행사(선수 방문 · 대회 · 휴무) — 알약 · 큰 날짜 · 시간 · 장소 한 줄 · 사진이 없으면 3D 아이콘(icon — 153 입체 아이콘 이름 · 없으면 메달)
+   *  art "christmas" = 금박 「Merry Christmas」 + 백화점 트리(icon 은 트리 아래 선물) — 2026-12-23 대표님 「메리크리스마스 버전으로」 */
+  | { kind: "event"; badge: string; date: string; time: string; sub: string; name: string; photo?: string; photoAlt?: string; icon?: string; art?: "christmas" };
 
 /** TV 2번 포스터 오른쪽 칸 색 — 없으면 공지 종류로 정한다(행사 금 · 샤워실 크림 · 브랜드 흰 · 성향 민트 · 타이머 산호 · 수강권 파랑) */
 export type GymNoticeTone = "gold" | "coral" | "mint" | "blue" | "white" | "cream";

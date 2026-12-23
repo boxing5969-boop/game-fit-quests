@@ -93,6 +93,8 @@ export const GYM_NOTICES: readonly GymNotice[] = [
       sub: "운동하러 오셔도 돼요",
       name: "크리스마스 레슨 휴무",
       icon: "gift",
+      // 12/23 대표님 「서울에 백화점들 처럼 … 메리크리스마스 버전으로」 — 금박 필기체 + 트리 · 선물(크리스마스 옷을 입은 날은 칸이 벨벳 빨강)
+      art: "christmas",
     },
     tone: "coral",
   },
