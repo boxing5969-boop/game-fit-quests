@@ -79,6 +79,7 @@ const resolveBranch = (
 export const useDivisionRanking = (
   limit = 50,
   branchOverride?: BranchOverride,
+  on = true,
 ) => {
   const { profile } = useAuth();
   const effective = resolveBranch(branchOverride, profile?.branch_name);
@@ -86,7 +87,7 @@ export const useDivisionRanking = (
     queryKey: ["division-ranking", effective, limit],
     // enabled if either (a) super-admin passed explicit override (null OK)
     // or (b) regular user has a branch_name from profile
-    enabled: branchOverride !== undefined || !!profile?.branch_name,
+    enabled: on && (branchOverride !== undefined || !!profile?.branch_name),
     // 홈↔다른 탭 이동마다 랭킹 RPC 재조회 방지 — 미리보기 용도라 30초면 충분.
     staleTime: 30_000,
     queryFn: async () => {

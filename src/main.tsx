@@ -60,7 +60,15 @@ if (shouldUseTvShell()) {
   }
   const loadApp = () => import("./App.tsx");
   // 로그인해 둔 회원은 홈 파일도 앱 파일과 함께 받는다 — 회원 정보를 기다린 뒤에 받기 시작하지 않게 (2026-12-22 · 문서 96)
-  if (startsAtHome(window.location.pathname) && hasStoredSession()) void import("./pages/HomePage.tsx").catch(() => undefined);
+  if (startsAtHome(window.location.pathname) && hasStoredSession()) {
+    void import("./pages/HomePage.tsx").catch(() => undefined);
+    // 속도 기록은 이렇게 켠 날만 — 다른 화면에서 켜고 홈으로 온 날은 뺀다(lib/speedLog · 문서 96)
+    try {
+      performance.mark("mb153:start-home");
+    } catch {
+      /* 그대로 */
+    }
+  }
   loadApp()
     .then(({ default: App }) => {
       (window as unknown as { __mb153Booted?: boolean }).__mb153Booted = true;

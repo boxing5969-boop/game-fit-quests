@@ -81,6 +81,7 @@ import BirthdayCongratsCard from "@/components/home/BirthdayCongratsCard";
 import GrowthLessonCard from "@/components/home/GrowthLessonCard";
 import HomeAffirmLine from "@/components/home/HomeAffirmLine";
 import { useKidsMode } from "@/hooks/useKidsMode";
+import { useHomeStages } from "@/hooks/useHomeStages";
 import OfficeEntryCard from "@/components/office/OfficeEntryCard";
 import HomeCleanCard from "@/components/home/HomeCleanCard";
 import HomeRingRecCard from "@/components/home/HomeRingRecCard";
@@ -149,9 +150,9 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const { data: levels } = useLevels();
   // useMyBadges 호출 제거 — 배지 섹션 제거 후 결과 미사용인데 홈 진입마다
   // member_badges 조회가 나감. 복구 시 useQuestData 의 훅을 다시 호출하면 됨.
-  const { data: walletData } = useWallet();
+  // 챔피언 머니는 MY복서 머리글에만 보인다 — 첫 화면에서는 읽지 않는다 (2026-12-23 · 문서 96)
+  const { data: walletData } = useWallet(view === "myboxer");
   const { data: myCharacter } = useMemberCharacterAssignment();
-  const { data: ranking } = useDivisionRanking();
   const attendance = useRecordAttendance();
   const { markFirstVisit } = useOnboardingState();
   const { totalXp, metrics } = useLocalProgress();
@@ -159,6 +160,10 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const { data: levelCycle } = useLevelCycleProgress();
   // 「다음 레벨까지」 예시 (?lvdemo=1 · 4 · 10 · wait) — 지도진 · 마스터 계정에는 이 카드가 없어서, 회원 화면 모습을 볼 수 있게 (운영진 미리 보기)
   const [homeParams] = useSearchParams();
+  // 첫 화면 → 바로 아래 칸 → 내려올 때 나머지 (2026-12-23 · 문서 96 4단계). 알림 링크(주소에 ? 가 붙음) · MY복서는 한 번에
+  const stages = useHomeStages(view !== "menu" || homeParams.toString() !== "");
+  // 순위는 아래쪽 칸 — 그 칸을 그릴 때 읽는다
+  const { data: ranking } = useDivisionRanking(50, undefined, stages.far);
   const lvDemoParam = homeParams.get("lvdemo");
   // 알림 · TV QR · 앱 업데이트의 옛 운동 달력 링크 '/home?cal=날짜' → 스케줄러 화면으로 (2026-12-03 홈에서 뺌)
   const calParam = homeParams.get("cal");
@@ -173,10 +178,10 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
       /* 표시를 못 남겨도 그대로 */
     }
     // 회원 폰의 실제 속도 — 홈 요청이 끝날 때쯤 숫자만 하루 한 번 (문서 96 3단계)
-    const t = window.setTimeout(() => {
+    // 5초 안에 다른 화면으로 가도 보낸다 — 빼면 빠르게 쓰는 회원 · 느린 폰이 빠진다 (4단계)
+    window.setTimeout(() => {
       void import("@/lib/speedLog").then((m) => m.sendSpeedSample(supabase)).catch(() => undefined);
     }, 5000);
-    return () => window.clearTimeout(t);
   }, []);
   const { data: levelupRules } = useLevelupRules();
   // 오늘 출석 여부 — 서버(get_my_workout_today, KST·지점 무관)가 단일 출처. 예전엔 기기 자정·지점 필터로 따로 세어
@@ -786,7 +791,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               levelTitle) · 오늘의 퀘스트.
               지도진 · 마스터(레벨 40 뒤)는 승급할 다음 레벨이 없어 이 카드가 없다 — 그 계정은 ?lvdemo= 예시로 보고,
               '회원으로 보기'를 켜면 주소 없이도 회원 예시(레벨 4)가 보인다 (2026-11-20) */}
-          {lvDemo ? (
+          {!stages.below ? null : lvDemo ? (
             <>
               <NextLevelDemoStrip current={lvDemo} viewAsMember={lvDemoViewAs} />
               <LevelUpRequestCard bar={false} missions demo={lvDemo.data} levelTitle={levelTitleOf} plain={!kids.on} />
@@ -804,6 +809,8 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           )}
           {/* ❄️ 153 시즌 · 이번 주 보스 · 새 기념 칭호 — 회원에게만 (2026-12-06 대표님 「다음단계도가자」 · 캐릭터 2단계).
               레벨 퀘스트 바로 아래 — 레벨(나 혼자 성장) 다음에 시즌 · 보스(지점이 함께) */}
+          {stages.below && (
+          <>
           {kids.on && <HomeSeasonCard />}
           {/* 🏆 승리 포즈 — 지난번 본 레벨보다 올랐으면 한 번 (다른 창이 닫힌 뒤에). 화면에는 그때만 그린다 */}
           {kids.on && <VictoryPoseHost />}
@@ -813,6 +820,12 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {!kids.on && <CommunityTodayStrip />}
           {/* 🎂 오늘 생일인 동료가 운동하러 왔거나 오늘 내 생일일 때만 보인다 (2026-10-16 대표님) */}
           <BirthdayCongratsCard />
+          </>
+          )}
+          {/* 여기부터는 회원이 근처로 내려오면 그린다 — 안 내려오면 이 칸들의 요청도 나가지 않는다 (2026-12-23 · 문서 96 4단계) */}
+          {stages.below && !stages.far && <div ref={stages.farRef} aria-hidden="true" />}
+          {stages.far && (
+          <>
           {/* 🌅 오늘의 확언 한 줄 — 누르면 153마인드셋 「확언」 칸 (2026-12-05 대표님 「예씨처럼」) */}
           {!kids.on && <HomeAffirmLine />}
           {/* 🌱 오늘의 1분 성장 교육 — 대표님이 공유한 글을 복싱에 옮긴 짧은 이야기 + 오늘의 방향 (2026-10-27 대표님) */}
@@ -850,6 +863,8 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
 
           {/* 🏢 회의실 참석 — 지점 회의실에 들어갈 수 있는 지도진 · 대표님에게만 (회원에게는 칸 자체가 없다, 2026-10-27) */}
           <OfficeEntryCard />
+          </>
+          )}
 
           {/* ─── 전체 메뉴 (접기) — 하단 탭이 4개로 줄면서 전체 메뉴는 여기서 연다 ─── */}
           <section>
