@@ -172,6 +172,11 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
     } catch {
       /* 표시를 못 남겨도 그대로 */
     }
+    // 회원 폰의 실제 속도 — 홈 요청이 끝날 때쯤 숫자만 하루 한 번 (문서 96 3단계)
+    const t = window.setTimeout(() => {
+      void import("@/lib/speedLog").then((m) => m.sendSpeedSample(supabase)).catch(() => undefined);
+    }, 5000);
+    return () => window.clearTimeout(t);
   }, []);
   const { data: levelupRules } = useLevelupRules();
   // 오늘 출석 여부 — 서버(get_my_workout_today, KST·지점 무관)가 단일 출처. 예전엔 기기 자정·지점 필터로 따로 세어

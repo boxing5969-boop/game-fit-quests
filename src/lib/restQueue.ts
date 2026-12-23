@@ -18,7 +18,7 @@ type Lane = "first" | "normal" | "later" | "heavy";
 const HEAVY = /\/rpc\/(admin_member_list_v2|admin_branch_compare|get_body_info_entered|winback_candidates|winback_admin)\b/;
 // 나중에: 화면에 바로 안 보이는 확인(팝업 · 보상 · 배지 · 운영 칸) — 보이는 칸의 요청이 먼저 나가게 (2026-12-23 · 문서 96)
 const LATER =
-  /\/rest\/v1\/(rpc\/(claim_invite_reward_v2|goods_campaign_info|goods_my_page|get_my_push_reward|get_my_survey_rewards|get_today_birthdays|sparvid_rec_on|sparvid_ring_ready|get_my_workout_fix|ops_clean_day|crm_scope)\b|branch_survey_links\?)/;
+  /\/rest\/v1\/(rpc\/(claim_invite_reward_v2|goods_campaign_info|goods_my_page|get_my_push_reward|get_my_survey_rewards|get_today_birthdays|sparvid_rec_on|sparvid_ring_ready|get_my_workout_fix|ops_clean_day|crm_scope|log_app_speed)\b|branch_survey_links\?)/;
 const FIRST = /\/rest\/v1\/(profiles\?.*user_id=eq\.|user_roles\?.*user_id=eq\.|member_progress\?.*user_id=eq\.|rpc\/get_my_marketing_consent\b)/;
 
 export function laneOf(url: string, method: string): Lane {
