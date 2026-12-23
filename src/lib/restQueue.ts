@@ -13,14 +13,18 @@ export const MAX_ACTIVE = 6;
 export const HOLD_MS = 15_000;
 
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-type Lane = "first" | "normal" | "heavy";
+type Lane = "first" | "normal" | "later" | "heavy";
 
 const HEAVY = /\/rpc\/(admin_member_list_v2|admin_branch_compare|get_body_info_entered|winback_candidates|winback_admin)\b/;
+// 나중에: 화면에 바로 안 보이는 확인(팝업 · 보상 · 배지 · 운영 칸) — 보이는 칸의 요청이 먼저 나가게 (2026-12-23 · 문서 96)
+const LATER =
+  /\/rest\/v1\/(rpc\/(claim_invite_reward_v2|goods_campaign_info|goods_my_page|get_my_push_reward|get_my_survey_rewards|get_today_birthdays|sparvid_rec_on|sparvid_ring_ready|get_my_workout_fix|ops_clean_day|crm_scope)\b|branch_survey_links\?)/;
 const FIRST = /\/rest\/v1\/(profiles\?.*user_id=eq\.|user_roles\?.*user_id=eq\.|member_progress\?.*user_id=eq\.|rpc\/get_my_marketing_consent\b)/;
 
 export function laneOf(url: string, method: string): Lane {
   if (HEAVY.test(url)) return "heavy";
   if (FIRST.test(url)) return "first";
+  if (LATER.test(url)) return "later";
   const m = method.toUpperCase();
   // 표에 바로 쓰는 요청(PATCH · DELETE · 표 POST)
   if (m === "PATCH" || m === "DELETE" || m === "PUT" || (m === "POST" && !url.includes("/rpc/"))) return "first";
@@ -30,7 +34,7 @@ export function laneOf(url: string, method: string): Lane {
 }
 
 export function createQueuedFetch(base: FetchFn, maxActive = MAX_ACTIVE, holdMs = HOLD_MS): FetchFn {
-  const waiting: Record<Lane, Array<() => void>> = { first: [], normal: [], heavy: [] };
+  const waiting: Record<Lane, Array<() => void>> = { first: [], normal: [], later: [], heavy: [] };
   let active = 0;
   let heavy = 0;
 
@@ -40,7 +44,9 @@ export function createQueuedFetch(base: FetchFn, maxActive = MAX_ACTIVE, holdMs 
         ? "first"
         : waiting.normal.length
           ? "normal"
-          : waiting.heavy.length && heavy === 0
+          : waiting.later.length
+            ? "later"
+            : waiting.heavy.length && heavy === 0
             ? "heavy"
             : null;
       if (!lane) return;

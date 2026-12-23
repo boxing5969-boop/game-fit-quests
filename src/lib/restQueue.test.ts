@@ -83,3 +83,33 @@ describe("DB 요청 줄 세우기", () => {
     expect(s.sent.length).toBe(2);
   });
 });
+
+describe("나중 줄 (2026-12-23)", () => {
+  it("팝업 · 보상 확인은 later · 초대 보상(claim_)도 later", () => {
+    expect(laneOf("https://x.supabase.co/rest/v1/rpc/goods_campaign_info", "POST")).toBe("later");
+    expect(laneOf("https://x.supabase.co/rest/v1/rpc/claim_invite_reward_v2", "POST")).toBe("later");
+    expect(laneOf("https://x.supabase.co/rest/v1/branch_survey_links?select=*", "GET")).toBe("later");
+    expect(laneOf("https://x.supabase.co/rest/v1/rpc/get_division_ranking", "POST")).toBe("normal");
+  });
+  it("줄을 설 때는 보이는 칸(normal)이 later 보다 먼저 나간다", async () => {
+    const order: string[] = [];
+    const gates: Array<() => void> = [];
+    const base = (input: RequestInfo | URL) => {
+      order.push(String(input).split("/").pop()!);
+      return new Promise<Response>((r) => gates.push(() => r(new Response("[]"))));
+    };
+    const f = createQueuedFetch(base, 1, 60_000);
+    const u = (n: string) => `https://x.supabase.co/rest/v1/rpc/${n}`;
+    const ps = [
+      f(u("first_one"), { method: "POST" }),
+      f(u("get_today_birthdays"), { method: "POST" }),
+      f(u("a_visible"), { method: "POST" }),
+    ];
+    for (let i = 0; i < 3; i++) {
+      await new Promise((r) => setTimeout(r, 0));
+      gates.shift()?.();
+    }
+    await Promise.all(ps);
+    expect(order).toEqual(["first_one", "a_visible", "get_today_birthdays"]);
+  });
+});
