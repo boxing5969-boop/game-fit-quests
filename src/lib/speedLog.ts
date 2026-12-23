@@ -80,7 +80,8 @@ export async function sendSpeedSample(client: Rpc): Promise<void> {
     const sentDay = ls.getItem(DAY_KEY);
     if (!afterUpdate && sentDay === today) return;
     const nums = collect(performance);
-    if (nums.home_ms == null) return;
+    // 홈이 첫 화면인 열기만 — 다른 화면에서 켜고 나중에 홈으로 온 날은 숫자가 섞인다
+    if (nums.home_ms == null || nums.app_ms == null || nums.home_ms - nums.app_ms > 5000) return;
     const { device, os } = deviceOf(navigator.userAgent);
     const conn = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
     const sample: SpeedSample = { device, os, net: conn?.effectiveType ?? null, after_update: afterUpdate, ...nums };
