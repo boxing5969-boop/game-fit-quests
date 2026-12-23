@@ -36,7 +36,7 @@ export interface LearnPbSource {
   video?: { src: string; poster: string };
 }
 
-export type LearnExtraKind = "program" | "pb";
+export type LearnExtraKind = "program" | "pb" | "real";
 
 /** 칸에 놓일 153 영상 하나 — 열면 레벨 미션 영상과 같은 플레이어(가로 영상 + 설명) */
 export interface LearnExtra {
@@ -63,6 +63,8 @@ export interface LearnExtra {
   description: string;
   /** 플레이어 「핵심 포인트」 */
   points: string[];
+  /** 실전 기술 — 모음집 PDF 의 그 기술 쪽 그림(플레이어 영상 바로 아래) */
+  page?: string | null;
 }
 
 const LEAGUE_LEVEL: Record<string, number> = { 화이트: 1, 블루: 11, 레드: 21 };

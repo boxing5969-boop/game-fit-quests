@@ -260,7 +260,10 @@ export function shelfOrder(layout: ShelfLayout, allowed: readonly Shelf[]): { id
   const out: { id: Shelf; label: string; color: string }[] = [];
   const seen = new Set<Shelf>();
   const labels = new Map((layout.shelves ?? []).map((s) => [s.id, s.label]));
-  for (const s of [...(layout.shelves ?? []).map((x) => x.id), ...allowed]) {
+  const saved = (layout.shelves ?? []).map((x) => x.id);
+  // 실전 기술(2026-12-24)은 정리표에 자리가 없으면 맨 앞 — 정리해 둔 순서가 있어도 회원이 바로 보게
+  const lead: Shelf[] = saved.includes("real") ? [] : ["real"];
+  for (const s of [...lead, ...saved, ...allowed]) {
     if (!allowed.includes(s) || seen.has(s)) continue;
     seen.add(s);
     out.push({ id: s, label: labels.get(s) || SHELF_INFO[s].label, color: SHELF_INFO[s].color });

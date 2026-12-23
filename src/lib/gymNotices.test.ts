@@ -54,6 +54,8 @@ const visualText = (n: GymNotice): string[] => {
       return [v.nowLabel, v.nowSub, v.nextLabel, v.nextSub];
     case "brand":
       return [v.badge, v.sub];
+    case "tech":
+      return [v.badge];
     case "event":
       return [v.badge, v.date, v.time, v.sub, v.name];
   }
@@ -117,7 +119,7 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(gymNoticesFor(SUNREUNG, "2026-12-12").map((n) => n.tag)).toEqual([
       "대회 신청", "샤워실", "BOXRAW", "대회 신청", "성향 검사", "복싱 타이머", "대회 신청", "수강권 결제",
     ]);
-    expect(gymNoticesFor(SUNREUNG, "2027-01-04").map((n) => n.tag)).toEqual(["샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
+    expect(gymNoticesFor(SUNREUNG, "2027-01-04").map((n) => n.tag)).toEqual(["실전 기술", "샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
     expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-03")).toEqual([]);
   });
 
@@ -131,9 +133,9 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
       expect(at(b, "2027-01-03")[0]?.answer).toContain("2차 신청");
       expect(at(b, "2027-01-04")).toEqual([]);
     }
-    // 12/7~12/9 선릉역점: 서민제 공지(행사 자리) 뒤 일반 칸 첫째 — 5장 상한에 수강권 결제가 잠시 빠진다
+    // 12/7~12/9 선릉역점: 서민제 공지(행사 자리) 뒤 일반 칸 첫째 — 5장이 넘으면 분마다 이어서(12/24 부터 빠지는 공지 없음)
     expect(gymNoticesFor(SUNREUNG, "2026-12-08").map((n) => n.tag)).toEqual([
-      "선수 방문", "대회 신청", "샤워실", "선수 방문", "BOXRAW", "성향 검사", "선수 방문", "복싱 타이머",
+      "선수 방문", "대회 신청", "샤워실", "선수 방문", "BOXRAW", "성향 검사", "선수 방문", "복싱 타이머", "수강권 결제",
     ]);
     // 다른 지점은 대회 카드 한 장만
     expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-20").map((n) => n.tag)).toEqual(["대회 신청"]);
@@ -145,14 +147,15 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
   });
 
   it("12월 25일 크리스마스 레슨 휴무 — 선릉역점만 · 12/22~12/25 · 대회 카드 다음 첫 칸 · 레슨은 쉬고 체육관은 열림 (2026-12-22 대표님)", () => {
-    for (const day of ["2026-12-22", "2026-12-25"]) {
-      expect(gymNoticesFor(SUNREUNG, day).map((n) => n.tag)).toEqual([
-        "대회 신청", "레슨 휴무", "샤워실", "대회 신청", "BOXRAW", "성향 검사", "대회 신청", "복싱 타이머",
-      ]);
-    }
+    expect(gymNoticesFor(SUNREUNG, "2026-12-22").map((n) => n.tag)).toEqual([
+      "대회 신청", "레슨 휴무", "샤워실", "대회 신청", "BOXRAW", "성향 검사", "대회 신청", "복싱 타이머", "수강권 결제",
+    ]);
+    expect(gymNoticesFor(SUNREUNG, "2026-12-25").map((n) => n.tag)).toEqual([
+      "대회 신청", "레슨 휴무", "실전 기술", "대회 신청", "샤워실", "BOXRAW", "대회 신청", "성향 검사", "복싱 타이머", "대회 신청", "수강권 결제",
+    ]);
     expect(gymNoticesFor(SUNREUNG, "2026-12-21").map((n) => n.tag)).not.toContain("레슨 휴무");
     expect(gymNoticesFor(SUNREUNG, "2026-12-26").map((n) => n.tag)).toEqual([
-      "대회 신청", "샤워실", "BOXRAW", "대회 신청", "성향 검사", "복싱 타이머", "대회 신청", "수강권 결제",
+      "대회 신청", "실전 기술", "샤워실", "대회 신청", "BOXRAW", "성향 검사", "대회 신청", "복싱 타이머", "수강권 결제",
     ]);
     expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-24").map((n) => n.tag)).toEqual(["대회 신청"]);
     const n = GYM_NOTICES.find((x) => x.id === "20261222-xmas-lesson-off")!;
@@ -190,7 +193,7 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(gymNoticesFor(null, TODAY)).toEqual([]);
   });
 
-  it("기간 — from · until 은 그날 포함 · 지난 공지는 빠지고 6장째부터는 잘린다", () => {
+  it("기간 — from · until 은 그날 포함 · 지난 공지는 빠지고 8장째부터는 잘린다", () => {
     const { from: _f, until: _u, ...base } = GYM_NOTICES.find((n) => n.tag === "샤워실")!;
     const list: GymNotice[] = [
       { ...base, id: "a", from: "2026-11-27" },
@@ -201,9 +204,11 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
       { ...base, id: "f" },
       { ...base, id: "g" },
       { ...base, id: "h" },
+      { ...base, id: "i" },
+      { ...base, id: "j" },
     ];
-    expect(gymNoticesFor(SUNREUNG, TODAY, list).map((n) => n.id)).toEqual(["c", "d", "e", "f", "g"]);
-    expect(gymNoticesFor(SUNREUNG, "2026-11-27", list).map((n) => n.id)).toEqual(["a", "d", "e", "f", "g"]);
+    expect(gymNoticesFor(SUNREUNG, TODAY, list).map((n) => n.id)).toEqual(["c", "d", "e", "f", "g", "h", "i"]);
+    expect(gymNoticesFor(SUNREUNG, "2026-11-27", list).map((n) => n.id)).toEqual(["a", "d", "e", "f", "g", "h", "i"]);
   });
 });
 
@@ -225,7 +230,8 @@ describe("TV 2번 「체육관 공지사항」 — 글", () => {
     for (const n of GYM_NOTICES) {
       for (const t of allText(n)) {
         // 손님 선수 소개(선수 방문)는 그 선수의 실제 경력이라 「국가대표 · 메달」만 허용 — 153 코치 · 체육관 자랑에는 여전히 금칙
-        const banned = n.tag === "선수 방문" ? new RegExp(BANNED.source.replace("국가대표|", "").replace("메달|", "")) : BANNED;
+        // 실전 기술(2026-12-24)은 대표님이 준 말 그대로 — 12/9 「규칙 자체를 풀기」로 대표님 선수 경력은 회원용에도 쓴다
+        const banned = n.tag === "선수 방문" || n.tag === "실전 기술" ? new RegExp(BANNED.source.replace("국가대표|", "").replace("메달|", "")) : BANNED;
         expect(t, `${n.id}: ${t}`).not.toMatch(banned);
         expect(t, `${n.id}: ${t}`).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/);
         expect(t, `${n.id}: ${t}`).not.toMatch(/[0-9,]+ ?원/);

@@ -8,6 +8,7 @@
  * 공지는 12초(5장일 때) — 나타날 때 차례 페이드(3초 안에 다 보임 · NOTICE_BEATS) · 무한 움직임 없음.
  * 글은 src/data/gymNotices.ts — 이 파일은 그리기만.
  */
+import { useState } from "react";
 import { ArrowDown, Check, ShieldCheck } from "lucide-react";
 
 import Tv2Poster, { PosterIcon as Icon3d } from "@/components/liveBoard/Tv2Poster";
@@ -15,6 +16,8 @@ import { MerryChristmas, XmasTree } from "@/components/liveBoard/xmas/XmasDecor"
 import { icon3dSrc } from "@/lib/emoji3d/map";
 import { BOX, BOX2, INK2, SOLID, TV2_ICON_SHADOW, pickLevel as pick, type Tv2Level, type Tv2Tone } from "@/components/liveBoard/tv2CardFit";
 import { NOTICE_BEATS, noticeQrUrl, type GymNotice, type GymNoticeVisual } from "@/lib/gymNotices";
+import { REAL_TECH_ASPECT, tvRealTechPick } from "@/lib/realTech";
+import { REAL_TECH } from "@/data/realTech";
 import { cn } from "@/lib/utils";
 
 /** 공지 → 칸 색 — 공지가 정했으면 그 색, 아니면 공지 종류로 */
@@ -32,6 +35,8 @@ const tv2ToneOfNotice = (n: GymNotice): Tv2Tone => {
       return "mint";
     case "timer":
       return "coral";
+    case "tech":
+      return "white";
     case "pass":
       return "blue";
   }
@@ -97,6 +102,31 @@ const ChristmasHero = ({ visual, level }: { visual: Extract<GymNoticeVisual, { k
         {week ? `${week} · ${visual.time}` : visual.time}
       </p>
       <p className={cn("mt-2 whitespace-nowrap font-bold", INK2, level === 0 ? "text-[30px]" : "text-[28px]", "leading-tight")}>{visual.sub}</p>
+    </>
+  );
+};
+
+/** 실전 기술 — 최근 영상 한 편을 소리 없이(공지가 나올 때마다 다음 편) · 그 아래 영상 제목. 목록이 비면 글러브 3D (2026-12-24 · 문서 98) */
+const TechHero = ({ badge, level }: { badge: string; level: Tv2Level }) => {
+  const [at] = useState(() => Date.now());
+  const row = tvRealTechPick(REAL_TECH, at);
+  const w = pick(level, [440, 400, 360, 320, 280] as const);
+  if (!row) return <Icon3d name="hero_gloves" base={184} level={level} />;
+  return (
+    <>
+      <p className={cn("whitespace-nowrap rounded-full px-5 py-2 text-[28px] font-black", SOLID, "leading-none")}>{badge}</p>
+      <video
+        key={row.id}
+        src={row.video_url}
+        poster={row.poster_url ?? undefined}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="auto"
+        className="mt-4 shrink-0 rounded-[24px] bg-[#F4F3EE] object-cover shadow-[0_18px_40px_rgba(11,15,18,0.18)]"
+        style={{ width: w, height: Math.round(w / REAL_TECH_ASPECT) }}
+      />
     </>
   );
 };
@@ -303,6 +333,8 @@ const NoticeHero = ({ visual, level }: { visual: GymNoticeVisual; level: Tv2Leve
           </p>
         </>
       );
+    case "tech":
+      return <TechHero badge={visual.badge} level={level} />;
     case "pass": {
       // 수강권 결제 — 티켓 3D · 지금 수강권(흐린 판) → 새 수강권(흰 판 · 이어짐)
       const card = pick(level, ["rounded-[24px] px-7 py-5", "rounded-[22px] px-6 py-4", "rounded-[20px] px-6 py-3.5", "rounded-[18px] px-5 py-3", "rounded-[18px] px-5 py-2.5"] as const);

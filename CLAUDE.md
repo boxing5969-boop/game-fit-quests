@@ -217,6 +217,7 @@ Claude(0순위)는 프롬프트 캐시 때문에 바뀌지 않는 글을 앞에:
 - [94 코치 경험치 · 레벨 · 목표 — 레벨 = 쌓인 경력(1시간 단위 · 몫 나눔) · 등급 = 실력(12주 비율 · 1/1부터 곱함) · 달마다 목표 · 팀 목표 · 체험 · 상담 10초 기록 · 06:44 · 1/1 코치님 공개](docs/features/94-코치-경험치-레벨.md) — `src/lib/coachXp.ts` · `src/lib/coachGoal.ts`
 - [95 오늘의 목표 · 성인 화면에서 게임 요소 빼기 — TV · 홈 같은 목표 · 게임 칸은 키즈만](docs/features/95-오늘의-목표-성인-화면.md) — `src/lib/dailyGoal.ts` · `src/components/home/HomeGoalCard.tsx` · `adultHidesMenu`
 - [97 출입문 사진 링크 문자 — 로그인 없이 찍기 · 올리기(/photo?t=) → 프로필 · 브로제이 출입문 · 코치 확인 사진 · 사진 창 「문자로 사진 링크 보내기」 · 앱 결제 2시간 뒤 자동 · 선릉(12/22)](docs/features/97-출입문-사진-링크-문자.md) — `public/photo/index.html` · Edge `face-photo-link` · `src/components/leader/PhotoLinkSmsButton.tsx`
+- [98 실전 기술 — 영상으로 배우기 「실전 기술」 칸(최근 것이 맨 위) · 전체 메뉴 묶음 · 모음집 PDF · TV 2번 공지 영상](docs/features/98-실전-기술.md) — `src/data/realTech.ts` · `src/lib/realTech.ts`
 - [96 첫 진입 빠르게 — 로고 대기 없음 · 앱/홈 파일 미리 받기 · 안내 창 따로 받기 · 소개 슬라이드 자동 이동 뺌 · 첫 화면에 바로 import 금지 · DB 요청 한 기기 6개 줄(restQueue) · 회원 목록은 refreshMemberList · 마지막 내 정보로 바로 그리기(authSnapshot) · 회원관리는 지점 · 10명씩(admin_member_page) · 지난번 홈(homeCache)](docs/features/96-첫-진입-빠르게.md) — `src/lib/firstLoad.ts` · `vite.config.ts` preloadApp
 
 ### Supabase 연결

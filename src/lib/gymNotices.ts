@@ -16,6 +16,8 @@ import { APP_ORIGIN } from "@/lib/appValueReel";
 export const NOTICE_TAB_MS = 60_000;
 /** 공지 탭에 한 번에 도는 공지 수 상한 — 12초 아래로 줄지 않게(2026-11-26 BOXRAW 소식을 더해 4 → 5 · 사이니지 한 장 읽기 7~8초) */
 export const NOTICE_MAX = 5;
+/** 행사 말고 목록에 둘 공지 수 — 5장이 넘으면 분마다 이어서 돈다(tv2TurnAt round · 2026-12-24 실전 기술을 더해도 다른 공지가 빠지지 않게) */
+export const NOTICE_LIST_MAX = 7;
 
 /** 공지 안에서 나타나는 차례(공지 시작부터 ms) — 15초 공지라 3초 안에 다 보인다(나타날 때 페이드 한 번씩 · 그 뒤엔 그대로) */
 export const NOTICE_BEATS = {
@@ -32,6 +34,8 @@ export type GymNoticeVisual =
   | { kind: "shower"; status: string; photo: string; photoAlt: string; photoNote?: string }
   | { kind: "style"; title: string; bars: readonly { label: string; value: number }[]; foot: string }
   | { kind: "timer"; preset: string; clock: string; round: string; rounds: number; sub: string }
+  /** 실전 기술 — 최근 영상 한 편을 소리 없이 튼다(data/realTech.ts · 2026-12-24) */
+  | { kind: "tech"; badge: string }
   | { kind: "pass"; nowLabel: string; nowSub: string; nextLabel: string; nextSub: string }
   /** 제휴 브랜드 — 흰 칸 위 로고(정적 파일) + 알약 한 줄 + 제품 사진 두 장(photos · 2026-12-22 TV 2번 새 판) · sub = 지점 한 줄(예전 판) */
   | { kind: "brand"; logo: string; logoAlt: string; badge: string; sub: string; photos?: readonly string[] }
@@ -72,8 +76,8 @@ export interface GymNotice {
   qr?: { path: string; caption: readonly [string, string] };
 }
 
-/** 오늘 이 지점 TV 에 돌릴 공지 — 지점 · 기간이 맞는 것만, 적은 차례대로 5장까지.
- *  `repeatEvery` 공지(행사)가 있으면 5장 상한은 나머지 공지에만 걸고, 순서는 [행사, 공지, 공지, 행사, 공지, 공지, …]
+/** 오늘 이 지점 TV 에 돌릴 공지 — 지점 · 기간이 맞는 것만, 적은 차례대로 7장까지(한 분에 5장씩 이어서).
+ *  `repeatEvery` 공지(행사)가 있으면 상한은 나머지 공지에만 걸고, 순서는 [행사, 공지, 공지, 행사, 공지, 공지, …]
  *  (마지막 묶음이 모자라면 그대로 — 다음 바퀴가 이어서 돈다). 한 분에 5장씩 · 분이 바뀌어도 순서는 이어진다(tv2TurnAt). */
 export function gymNoticesFor(
   branch: string | null | undefined,
@@ -84,8 +88,8 @@ export function gymNoticesFor(
   if (!name) return [];
   const live = list.filter((n) => n.branches.includes(name) && (!n.from || n.from <= today) && (!n.until || today <= n.until));
   const feat = live.find((n) => (n.repeatEvery ?? 0) > 0);
-  if (!feat) return live.slice(0, NOTICE_MAX);
-  const rest = live.filter((n) => n !== feat).slice(0, NOTICE_MAX);
+  if (!feat) return live.slice(0, NOTICE_LIST_MAX);
+  const rest = live.filter((n) => n !== feat).slice(0, NOTICE_LIST_MAX);
   if (rest.length === 0) return [feat];
   const every = Math.max(1, Math.floor(feat.repeatEvery!));
   const seq: GymNotice[] = [];

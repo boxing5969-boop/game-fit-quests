@@ -42,6 +42,8 @@ import { learnIllustOf } from "@/data/learnIllust";
 import { learnGuideOf } from "@/data/learnGuide";
 import { TEST153_STATIONS } from "@/lib/test153";
 import { useLearnPrograms } from "@/services/learnExtrasService";
+import { REAL_TECH_ASPECT, realTechExtras } from "@/lib/realTech";
+import { REAL_TECH } from "@/data/realTech";
 import {
   extraVariantLabels,
   primaryMissionVideo,
@@ -247,7 +249,8 @@ const MissionsPage = () => {
     const urls = learnList.flatMap((v) =>
       v.memberIds.map((id) => primaryMissionVideo(byId.get(id)?.mission_videos as MissionVideoRow[] | null)?.video_url ?? ""),
     );
-    return [...learnPrograms(programsQ.data ?? [], urls), ...learnPbVideos(TEST153_STATIONS)];
+    // 실전 기술 — 관장님 시합 · 스파링 기술 영상(최근 것이 맨 위 · 2026-12-24 · 문서 98)
+    return [...realTechExtras(REAL_TECH), ...learnPrograms(programsQ.data ?? [], urls), ...learnPbVideos(TEST153_STATIONS)];
   }, [missions, learnList, programsQ.data]);
   const learnShelfItems = useMemo(
     () => [
@@ -408,8 +411,8 @@ const MissionsPage = () => {
         missionId: extra.id,
         canSubmit: false,
         reference: true,
-        aspect: extra.kind === "pb" ? 1 : undefined,
-        illustration: learnIllustOf([extra.id]),
+        aspect: extra.kind === "pb" ? 1 : extra.kind === "real" ? REAL_TECH_ASPECT : undefined,
+        illustration: extra.page ?? learnIllustOf([extra.id]),
         guide: learnGuideOf([extra.id]),
       });
       return;

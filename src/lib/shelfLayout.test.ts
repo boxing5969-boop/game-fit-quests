@@ -277,7 +277,7 @@ describe("고치기", () => {
   it("칸 순서 · 이름 · 위 리그 접기 끄기 · 겹침 아님", () => {
     const l = setShelves(EMPTY_LAYOUT, [{ id: "skill", label: "기술 콤비" }, { id: "warmup", label: "워밍업" }]);
     expect(l.shelves).toEqual([{ id: "skill", label: "기술 콤비" }, { id: "warmup" }]);
-    expect(shelfOrder(l, MEMBER_SHELVES).map((s) => s.id).slice(0, 3)).toEqual(["skill", "warmup", "basics"]);
+    expect(shelfOrder(l, MEMBER_SHELVES).map((s) => s.id).slice(0, 4)).toEqual(["real", "skill", "warmup", "basics"]);
     expect(member(l, 3)[0]).toMatchObject({ id: "skill", label: "기술 콤비" });
     const open = setFoldUpper(EMPTY_LAYOUT, false);
     for (const s of member(open, 3)) expect(s.upper).toEqual([]);

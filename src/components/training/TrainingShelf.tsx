@@ -36,7 +36,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { toast } from "sonner";
-import { BarChart3, Check, ChevronDown, ChevronRight, ChevronUp, Clapperboard, MessageCircle, Minus, Plus, Search, Wand2, X } from "lucide-react";
+import { BarChart3, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, Clapperboard, MessageCircle, Minus, Plus, Search, Wand2, X } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { toGlobalLevel } from "@/lib/rankLabels";
 import { cn } from "@/lib/utils";
@@ -84,6 +84,8 @@ import {
 } from "@/lib/shelfLayout";
 import { useCardPosters, useTrainingCards } from "@/services/trainingCardService";
 import { logCardEvent, useCardBrief, useShelfLayout } from "@/services/shelfLayoutService";
+import { realTechBook } from "@/lib/realTech";
+import { REAL_TECH } from "@/data/realTech";
 import { useCardPopular, useCardStats } from "@/services/cardDataService";
 import { DEFAULT_DATA_DAYS, periodLabel, statParts, type FilmTarget } from "@/lib/cardData";
 import ShelfDataSheet from "@/components/training/shelfEdit/ShelfDataSheet";
@@ -162,7 +164,8 @@ const readShelf = (aud: string, allowed: readonly Shelf[]): Shelf => {
   } catch {
     /* 무시 */
   }
-  return allowed[0];
+  // 처음 온 사람은 워밍업부터(칩 맨 앞은 실전 기술 — 2026-12-24)
+  return allowed.includes("warmup") ? "warmup" : allowed[0];
 };
 
 /** 끌기 미리보기 순서대로 다시 늘어놓기 (미리보기에 없는 칸은 뒤에) */
@@ -358,6 +361,8 @@ const TrainingShelf = ({ audience = "member", warmups = [], onOpenWarmup, sheetF
   const posterOf = useCardPosters(visible);
   // 🖼 릴스 썸네일 (2026-11-17) — 그 영상이 다루는 동작의 153 카드 첫 장면(회원에게 보이고 첫 장면이 있는 카드) + 제목
   const sceneCards = useMemo(() => visible.filter((c) => !!c.poster_path && isMemberVisible(c)), [visible]);
+  // 실전 기술 칸 맨 위 — 「복싱 실전 기술 모음집」 PDF (2026-12-24 대표님 「PDF랑 같이 보일수있도록」)
+  const book = current === "real" ? realTechBook(REAL_TECH) : null;
   const scenePoster = (m: ShelfMission): string | null => {
     if (!m.extra || !m.reel) return m.poster;
     const c = sceneCardFor(m.scene || m.title, m.id, sceneCards);
@@ -1188,6 +1193,24 @@ const TrainingShelf = ({ audience = "member", warmups = [], onOpenWarmup, sheetF
             );
           })}
         </div>
+      )}
+
+      {book && !searching && !showMine && !editing && (
+        <a
+          href={book.video_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-left transition-all active:scale-[0.99]"
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-foreground text-background">
+            <BookOpen className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-body font-black text-foreground">{book.title}</span>
+            <span className="mt-0.5 block break-keep text-label text-muted-foreground">{book.practice_title}</span>
+          </span>
+          <span className="shrink-0 rounded-full bg-secondary px-3 py-1.5 text-label font-bold text-foreground">PDF 보기</span>
+        </a>
       )}
 
       {cardsQ.isLoading || layoutQ.isLoading ? (
