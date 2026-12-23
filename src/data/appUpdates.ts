@@ -34,6 +34,16 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261223-speed",
+    date: "2026-12-23",
+    title: "앱이 더 빨리 열려요",
+    lines: [
+      "한 번 받은 화면은 휴대폰에 보관해서 다시 열 때 기다리지 않아요",
+      "홈이 뜨면 훈련 · 랭킹 · 내정보 화면을 미리 받아 둬서 눌러도 바로 열려요",
+      "처음 여는 데 필요한 양을 3분의 1 가까이 줄였어요",
+    ],
+  },
+  {
     id: "20261222-ad-consent-thanks",
     date: "2026-12-22",
     title: "광고 소식 받기에 동의하면 감사 마일리지를 드려요",
