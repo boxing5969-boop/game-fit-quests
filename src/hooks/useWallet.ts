@@ -2,12 +2,12 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
-export const useWallet = () => {
+export const useWallet = (on = true) => {
   const { user } = useAuth();
   
   return useQuery({
     queryKey: ["wallet", user?.id],
-    enabled: !!user?.id,
+    enabled: on && !!user?.id,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("user_wallets")
