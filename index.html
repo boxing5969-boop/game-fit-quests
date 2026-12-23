@@ -38,6 +38,24 @@
             reload();
           }
         }
+        // 30초 안에 또 실패 — 배포가 퍼지는 중일 수 있다. 멈추지 않고 30초 뒤 다시(이 창에서 5번까지 · 2026-12-24 · 문서 96)
+        // src/main.tsx 도 같이 쓴다. 그 사이 앱이 떴으면 하지 않는다.
+        var later = 0;
+        window.__mb153RetryLater = function () {
+          if (later) return;
+          later = setTimeout(function () {
+            if (window.__mb153Booted) return;
+            try {
+              var n = Number(sessionStorage.getItem(KEY + "-n")) || 0;
+              if (n >= 5) return;
+              sessionStorage.setItem(KEY + "-n", String(n + 1));
+              sessionStorage.setItem(KEY, String(Date.now()));
+            } catch (_) {
+              return;
+            }
+            location.reload();
+          }, 30000);
+        };
         window.addEventListener(
           "error",
           function (e) {
@@ -52,7 +70,7 @@
             }
             try {
               var last = Number(sessionStorage.getItem(KEY)) || 0;
-              if (Date.now() - last < 30000) return;
+              if (Date.now() - last < 30000) return window.__mb153RetryLater();
               sessionStorage.setItem(KEY, String(Date.now()));
             } catch (_) {
               return;

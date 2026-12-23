@@ -64,6 +64,11 @@ if (shouldUseTvShell()) {
   loadApp()
     .then(({ default: App }) => {
       (window as unknown as { __mb153Booted?: boolean }).__mb153Booted = true;
+      try {
+        sessionStorage.removeItem("mb153:asset-reload-n");
+      } catch {
+        /* 저장 공간을 못 쓰는 창 */
+      }
       createRoot(rootEl).render(<App />);
       // 속도 재기 — 앱이 처음 그려진 때(문서 96)
       requestAnimationFrame(() => {
@@ -80,11 +85,15 @@ if (shouldUseTvShell()) {
       await repairChunkCache([...chunkUrlsFromError(err), ...chunkUrlsFromFactory(loadApp, import.meta.url)]).catch(
         () => undefined,
       );
-      // ② index.html 과 같은 규칙으로 한 번만 새로 받는다(30초 안 두 번째면 멈춤)
+      // ② index.html 과 같은 규칙으로 새로 받는다(30초 안 두 번째면 30초 뒤 다시)
       try {
         const KEY = "mb153:asset-reload";
         const last = Number(sessionStorage.getItem(KEY)) || 0;
-        if (Date.now() - last < 30_000) return;
+        if (Date.now() - last < 30_000) {
+          // 배포가 퍼지는 중일 수 있다 → 30초 뒤 다시(5번까지 · index.html)
+          (window as unknown as { __mb153RetryLater?: () => void }).__mb153RetryLater?.();
+          return;
+        }
         sessionStorage.setItem(KEY, String(Date.now()));
         window.location.reload();
       } catch {
