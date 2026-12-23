@@ -26,10 +26,8 @@ import { RANK_LABELS } from "@/data/sharedConstants";
 
 import CharacterSprite from "@/components/CharacterSprite";
 import RankBadge from "@/components/RankBadge";
-import SelfChallengeFlow from "@/components/SelfChallengeFlow";
 //   회원이 QR 체크인 버튼 누를 때만 다운로드. 평소 홈 진입엔 불필요.
 // QR 체크인은 폐지 — 출석은 입구 얼굴 인식으로 자동 기록된다 (2026-09-02).
-import LevelUpModal from "@/components/LevelUpModal";
 import HomeSeasonCard from "@/components/home/HomeSeasonCard";
 import HomeGoalCard from "@/components/home/HomeGoalCard";
 import HomeTeam153Card from "@/components/home/HomeTeam153Card";
@@ -44,7 +42,6 @@ import OsamiHomeNote from "@/components/home/OsamiHomeNote";
 // InductionCeremonyOverlay (App.tsx) 가 대체. 기존 컴포넌트 파일은 보존되어
 // 있으며 롤백 시 import 만 복구하면 된다.
 import { MasterProgressCard } from "@/components/master/MasterProgressCard";
-import HomeCustomizeSheet from "@/components/home/HomeCustomizeSheet";
 // HomeEngagementSection 은 별도 메뉴 (/myboxer/quest, MyBoxerQuestPage) 로 이전.
 import { useHomeLayout, type HomeWidgetId } from "@/lib/homeLayout";
 import TodayActionCard, { type TodayActionState } from "@/components/home/TodayActionCard";
@@ -105,8 +102,6 @@ import { isPtDemo } from "@/services/ptBookingService";
 import { useLevelUpNotifications } from "@/hooks/useLevelUpNotifications";
 import { useHofRewardsAutoClaim } from "@/hooks/useHofRewardsAutoClaim";
 import { useMemberLicense } from "@/hooks/use153King";
-import NicknameLikeSheet from "@/components/engagement/NicknameLikeSheet";
-import NicknameEditSheet from "@/components/license/NicknameEditSheet";
 
 import {
   AppPage,
@@ -117,6 +112,21 @@ import {
 } from "@/components/ui/rankingup";
 
 // 아이 홈 · 지도자 홈은 그 사람만 받는다 — 회원 홈이 먼저 뜨게 (2026-12-22 · 문서 96)
+// 누를 때만 뜨는 창 · 도전 화면은 열 때 받는다 — 홈 첫 파일을 가볍게 (2026-12-23 대표님 「로딩이 아예없는 앱」 · 문서 96).
+// 한 번 열면 계속 두어 닫힐 때 움직임이 그대로다(useOpenedOnce).
+const SelfChallengeFlow = lazy(() => import("@/components/SelfChallengeFlow"));
+const LevelUpModal = lazy(() => import("@/components/LevelUpModal").catch(() => ({ default: () => null })));
+const HomeCustomizeSheet = lazy(() => import("@/components/home/HomeCustomizeSheet").catch(() => ({ default: () => null })));
+const NicknameLikeSheet = lazy(() => import("@/components/engagement/NicknameLikeSheet").catch(() => ({ default: () => null })));
+const NicknameEditSheet = lazy(() => import("@/components/license/NicknameEditSheet").catch(() => ({ default: () => null })));
+/** 한 번이라도 열렸는가 — 그 뒤로는 그려 둔다 */
+const useOpenedOnce = (open: boolean): boolean => {
+  const [opened, setOpened] = useState(open);
+  useEffect(() => {
+    if (open) setOpened(true);
+  }, [open]);
+  return open || opened;
+};
 const KidsHome = lazy(() => import("@/components/kids/KidsHome").catch(() => ({ default: () => null })));
 const LeaderHome = lazy(() => import("@/components/leader/LeaderHome").catch(() => ({ default: () => null })));
 // 광고 소식 받기 감사 마일리지 카드 — 그릴 회원만 받는다 (2026-12-22 · 문서 93)
@@ -155,6 +165,14 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   useEffect(() => {
     if (calParam) navigate(`/scheduler?cal=${encodeURIComponent(calParam)}`, { replace: true });
   }, [calParam, navigate]);
+  // 속도 재기 — 홈이 처음 그려진 때(문서 96 · performance.getEntriesByName('mb153:home'))
+  useEffect(() => {
+    try {
+      if (!performance.getEntriesByName("mb153:home").length) performance.mark("mb153:home");
+    } catch {
+      /* 표시를 못 남겨도 그대로 */
+    }
+  }, []);
   const { data: levelupRules } = useLevelupRules();
   // 오늘 출석 여부 — 서버(get_my_workout_today, KST·지점 무관)가 단일 출처. 예전엔 기기 자정·지점 필터로 따로 세어
   // WorkoutFinishCard 와 다른 답을 냈다 (검수 발견).
@@ -205,6 +223,10 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
     rank: string;
     xp: number;
   }>({ show: false, level: 0, rank: "", xp: 0 });
+  const likeListMounted = useOpenedOnce(likeListOpen);
+  const nickEditMounted = useOpenedOnce(nickEditOpen);
+  const customizeMounted = useOpenedOnce(showCustomize);
+  const levelUpMounted = useOpenedOnce(levelUpModal.show && kids.on);
 
   // ───── Data side-effects (unchanged behavior) ─────
   // (오늘 출석 여부는 위 useMyWorkoutToday 가 담당 — 기기 자정·지점 필터 로컬 조회는 2026-09-22 제거)
@@ -402,26 +424,28 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           </div>
           <div className="flex-1 overflow-y-auto px-4 py-4">
             <div className="mx-auto max-w-lg">
-              <SelfChallengeFlow
-                key={challengeOpen.id}
-                league={rank}
-                levelInLeague={progress.current_level}
-                autoStart
-                resumeStartedAt={challengeOpen.startedAt}
-                onFinish={() => {
-                  void activitySession.completeChallenge();
-                }}
-                onComplete={() => setChallengeOpen(null)}
-                onLeave={async () => {
-                  const ok = await activitySession.leaveChallenge();
-                  if (ok) {
-                    toast.success("라이브보드에서 퇴장했습니다");
-                    setChallengeOpen(null);
-                  } else {
-                    toast.error("퇴장 처리 실패");
-                  }
-                }}
-              />
+              <Suspense fallback={<div className="min-h-[40vh]" aria-busy="true" />}>
+                <SelfChallengeFlow
+                  key={challengeOpen.id}
+                  league={rank}
+                  levelInLeague={progress.current_level}
+                  autoStart
+                  resumeStartedAt={challengeOpen.startedAt}
+                  onFinish={() => {
+                    void activitySession.completeChallenge();
+                  }}
+                  onComplete={() => setChallengeOpen(null)}
+                  onLeave={async () => {
+                    const ok = await activitySession.leaveChallenge();
+                    if (ok) {
+                      toast.success("라이브보드에서 퇴장했습니다");
+                      setChallengeOpen(null);
+                    } else {
+                      toast.error("퇴장 처리 실패");
+                    }
+                  }}
+                />
+              </Suspense>
             </div>
           </div>
         </div>,
@@ -1014,24 +1038,28 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           if (url && displayMode === "character") setDisplayMode("auto");
         }}
       />
-      <NicknameLikeSheet open={likeListOpen} onClose={() => setLikeListOpen(false)} />
-      <NicknameEditSheet open={nickEditOpen} onClose={() => setNickEditOpen(false)} />
-
-      <HomeCustomizeSheet
-        open={showCustomize}
-        onClose={() => setShowCustomize(false)}
-      />
-
-      <LevelUpModal
-        isOpen={levelUpModal.show && kids.on}
-        onClose={() => {
-          setLevelUpModal({ show: false, level: 0, rank: "", xp: 0 });
-          refreshProgress();
-        }}
-        newLevel={levelUpModal.level}
-        newRank={levelUpModal.rank}
-        xpGranted={levelUpModal.xp}
-      />
+      <Suspense fallback={null}>
+        {likeListMounted && <NicknameLikeSheet open={likeListOpen} onClose={() => setLikeListOpen(false)} />}
+        {nickEditMounted && <NicknameEditSheet open={nickEditOpen} onClose={() => setNickEditOpen(false)} />}
+        {customizeMounted && (
+          <HomeCustomizeSheet
+            open={showCustomize}
+            onClose={() => setShowCustomize(false)}
+          />
+        )}
+        {levelUpMounted && (
+          <LevelUpModal
+            isOpen={levelUpModal.show && kids.on}
+            onClose={() => {
+              setLevelUpModal({ show: false, level: 0, rank: "", xp: 0 });
+              refreshProgress();
+            }}
+            newLevel={levelUpModal.level}
+            newRank={levelUpModal.rank}
+            xpGranted={levelUpModal.xp}
+          />
+        )}
+      </Suspense>
 
       {/* 오늘 도전 — 전체 화면 (홈 어느 보기에서든) */}
       {challengeFlow}

@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { isSignageRoute } from "@/lib/displayMode";
 import { Star, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import HomeMenuGrid from "@/components/home/HomeMenuGrid";
-import AppSearchButton from "@/components/search/AppSearchButton";
+// 전체 메뉴 시트의 목록 · 검색은 시트를 열 때 받는다 — 앱 첫 파일에서 빼서 모든 회원의 첫 화면을 가볍게 (2026-12-23 · 문서 96).
+// 홈 첫 화면(전체 메뉴)도 같은 HomeMenuGrid 를 써서 홈에 들어오면 이미 받아져 있다.
+const HomeMenuGrid = lazy(() => import("@/components/home/HomeMenuGrid"));
+const AppSearchButton = lazy(() => import("@/components/search/AppSearchButton"));
 import { TabIcon, type TabIconName } from "@/components/icons/tabIcons";
 
 // ── Primary tab bar (4 tabs + 전체 시트) ────────────────────────────
@@ -100,9 +102,11 @@ const BottomNav = () => {
               </div>
             </div>
             {/* 기능 검색 — 메뉴 이름을 몰라도 찾게 */}
-            <AppSearchButton variant="sheet" onNavigate={() => setMenuOpen(false)} className="mb-5" />
-            {/* 홈 '전체 메뉴' 접기와 같은 버튼 그리드 (components/home/HomeMenuGrid) */}
-            <HomeMenuGrid variant="sheet" onNavigate={() => setMenuOpen(false)} />
+            <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
+              <AppSearchButton variant="sheet" onNavigate={() => setMenuOpen(false)} className="mb-5" />
+              {/* 홈 '전체 메뉴' 접기와 같은 버튼 그리드 (components/home/HomeMenuGrid) */}
+              <HomeMenuGrid variant="sheet" onNavigate={() => setMenuOpen(false)} />
+            </Suspense>
           </div>
         </div>
       )}

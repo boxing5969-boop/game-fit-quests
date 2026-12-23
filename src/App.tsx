@@ -26,7 +26,6 @@ import { GUARDIAN_JOIN_PATH, GUARDIAN_SELF_PATH, isGuardianOnlyProfile, readGuar
 import { guardianDemo } from "@/services/guardianService";
 import { isNaverPay } from "@/lib/naverPay";
 import GlobalMemberCard from "@/components/license/GlobalMemberCard";
-import InviteRewardBridge from "@/components/InviteRewardBridge";
 import RouteLoader from "@/components/splash/RouteLoader";
 import { useOverlaysReady } from "@/hooks/useOverlaysReady";
 import { useMyConsent } from "@/services/marketingConsentService";
@@ -49,6 +48,8 @@ const ChatAssistant = lazy(() =>
   import("@/components/ChatAssistant").catch(() => ({ default: () => null })),
 );
 // 안내 창 · 지점 회의실 접속 신호 — 못 받아도 화면은 그대로 쓴다(새로고침하지 않음)
+// 초대 보상 확인 — 로그인한 뒤 한 번 · 첫 파일에서 뺀다 (2026-12-23 · 문서 96)
+const InviteRewardBridge = lazy(() => import("@/components/InviteRewardBridge").catch(() => ({ default: () => null })));
 const MemberOverlays = lazy(() => import("@/components/MemberOverlays").catch(() => ({ default: () => null })));
 const OfficePresenceBridge = lazy(() =>
   import("@/components/office/OfficePresenceBridge").catch(() => ({ default: () => null })),
@@ -113,7 +114,8 @@ const DietPhotoGalleryPage = lazyWithRetry(() => import("@/pages/diet/DietPhotoG
 const AboutOneFiveThreePage = lazyWithRetry(() => import("@/pages/AboutOneFiveThreePage"));
 const DietCoachInboxPage = lazyWithRetry(() => import("@/pages/diet/coach/DietCoachInboxPage"));
 const DietMemberDetailPage = lazyWithRetry(() => import("@/pages/diet/coach/DietMemberDetailPage"));
-import TvFitFrame from "@/components/liveBoard/TvFitFrame";
+// TV 틀(framer-motion 을 씀)은 TV 주소에서만 받는다 — 회원 첫 파일에서 framer-motion 이 빠진다 (2026-12-23 · 문서 96)
+const TvFitFrame = lazyWithRetry(() => import("@/components/liveBoard/TvFitFrame"));
 const LiveBoardPage = lazyWithRetry(() => import("@/pages/LiveBoardPage"));
 const SignageBoardPage = lazyWithRetry(() => import("@/pages/SignageBoardPage"));
 // 관리자용 라이브보드 고르기 — TV 화면 1·2·3·4 를 앱 안에서 바로 본다 (2026-09-29)
@@ -555,7 +557,11 @@ const AppRoutes = () => {
       {/* 회원 이름·카드를 누르면 어디서든 회원 카드 (좋아요·메시지·복싱파트너 신청·응원) — openMemberCard(userId) */}
       {user && memberChrome && <GlobalMemberCard />}
       {/* 초대받아 처음 들어온 회원이면 초대한 사람에게 챔피언 머니 1,000 (2026-10-18) */}
-      {user && memberChrome && <InviteRewardBridge />}
+      {user && memberChrome && (
+        <Suspense fallback={null}>
+          <InviteRewardBridge />
+        </Suspense>
+      )}
       {/* 지점 회의실 접속 신호 — 지도진이 앱을 열면 사무실 자기 자리에 앉고, 닫으면 30초 뒤 일어난다 (2026-10-27) */}
       {user && memberChrome && maybeStaff && (
         <Suspense fallback={null}>

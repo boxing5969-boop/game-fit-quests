@@ -65,6 +65,14 @@ if (shouldUseTvShell()) {
     .then(([{ default: App }]) => {
       (window as unknown as { __mb153Booted?: boolean }).__mb153Booted = true;
       createRoot(rootEl).render(<App />);
+      // 속도 재기 — 앱이 처음 그려진 때(문서 96)
+      requestAnimationFrame(() => {
+        try {
+          performance.mark("mb153:app");
+        } catch {
+          /* 그대로 */
+        }
+      });
     })
     .catch(async (err: unknown) => {
       // 첫 화면 파일을 못 받음(그 사이 새로 배포 등).

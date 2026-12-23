@@ -92,9 +92,9 @@ export default defineConfig(({ mode }) => ({
     // default vendor chunk and ships together.
     rollupOptions: {
       output: {
-        // 작은 파일 합치기 (2026-12-23 대표님 「로딩이 아예없는 앱」): 아이콘 하나 · 작은 도우미 하나가 파일 하나가 되어
-        // 홈 하나에 파일 160개(그중 104개가 4KB 미만)를 받았다. 20KB 보다 작은 묶음은 쓰는 쪽 묶음에 합친다(실행 순서가 바뀌지 않는 것만 — Rollup 이 판단).
-        experimentalMinChunkSize: 60_000,
+        // 작은 파일 합치기(experimentalMinChunkSize)는 시험해 보고 뺐다 (2026-12-23 · 문서 96): 홈 파일은 160 → 86개로 줄지만
+        // 작은 조각이 앱 첫 묶음으로 들어가 처음 받는 양이 370 → 424KB(gz)로 늘었다. 파일 수보다 처음 받는 양이 중요하고,
+        // 두 번째부터는 서비스워커 보관함에서 파일 하나에 몇 ms 라 개수 이득이 거의 없다.
         manualChunks(id) {
           if (!id.includes("node_modules")) return;
           if (id.includes("@supabase") || id.includes("@lovable.dev")) return "supabase";
