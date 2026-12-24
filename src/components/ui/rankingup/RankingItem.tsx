@@ -65,8 +65,9 @@ export const RankingItem = ({
       {/* Rank pill */}
       <div
         className={cn(
-          "flex h-10 w-10 shrink-0 items-center justify-center rounded-pill",
-          rankAccent(rank),
+          "flex shrink-0 items-center justify-center",
+          // 묶은 목록에서는 숫자만 — 얼굴 동그라미와 나란히 겹쳐 보이지 않게 (2026-12-24)
+          flat ? "w-7 text-muted-foreground" : cn("h-10 w-10 rounded-pill", rankAccent(rank)),
         )}
       >
         <span className="number-font text-body font-bold">{rank}</span>
@@ -74,7 +75,7 @@ export const RankingItem = ({
 
       {/* Avatar */}
       {avatar && (
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-pill bg-background/40">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-pill bg-secondary">
           {typeof avatar === "string" && /^https?:\/\//.test(avatar) ? (
             <img
               src={avatar}
@@ -83,7 +84,7 @@ export const RankingItem = ({
               loading="lazy"
             />
           ) : typeof avatar === "string" ? (
-            <span className="text-heading">{avatar}</span>
+            <span className="text-body font-bold text-secondary-foreground">{avatar}</span>
           ) : (
             avatar
           )}

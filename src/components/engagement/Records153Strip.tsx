@@ -36,9 +36,9 @@ const Records153Strip = ({ onOpenAll, onOpenMember }: Props) => {
     : [];
 
   return (
-    <section className="rounded-card border border-[#F6C453]/40 bg-gradient-to-b from-[#F6C453]/10 to-card p-3.5">
+    <section className="rounded-2xl border border-border bg-card p-4 shadow-elev-1">
       <button type="button" onClick={onOpenAll} className="flex w-full items-center gap-2 text-left active:opacity-80">
-        <span className="text-body font-bold text-foreground">🏆 153 레코드 최초 기록자</span>
+        <span className="text-body font-bold text-foreground">153 레코드 최초 기록자</span>
         <span className="ml-auto flex items-center text-label font-bold text-muted-foreground">
           전체
           <ChevronRight className="h-4 w-4" />
@@ -46,7 +46,7 @@ const Records153Strip = ({ onOpenAll, onOpenMember }: Props) => {
       </button>
 
       {(filled.length > 0 || medals.length > 0) && (
-        <div className="-mx-3.5 mt-2.5 flex gap-2 overflow-x-auto px-3.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {medals.map((t) => {
             const names = t.holders.map((h) => h.name);
             const label = names.length <= 2 ? names.join(" · ") : `${names.slice(0, 2).join(" · ")} 외 ${names.length - 2}명`;
@@ -64,9 +64,7 @@ const Records153Strip = ({ onOpenAll, onOpenMember }: Props) => {
                 <MedalBadge kind={t.medal} className="h-8 w-8" title={t.title} />
                 <span className="min-w-0">
                   <span
-                    className={`block whitespace-nowrap text-micro font-black ${
-                      t.medal === "gold" ? "text-reward" : "text-slate-500 dark:text-slate-300"
-                    }`}
+                    className={`block whitespace-nowrap text-micro font-bold text-muted-foreground`}
                   >
                     {t.title}
                   </span>
@@ -91,7 +89,7 @@ const Records153Strip = ({ onOpenAll, onOpenMember }: Props) => {
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-pill bg-reward/15 text-heading">{f.emoji}</span>
                 <span className="min-w-0">
-                  <span className="block whitespace-nowrap text-micro font-black text-reward">{f.title}</span>
+                  <span className="block whitespace-nowrap text-micro font-bold text-muted-foreground">{f.title}</span>
                   <span className="block max-w-[8.5rem] truncate text-body font-bold text-foreground">
                     {rec.nickname}
                     {rec.is_me && <span className="ml-1 text-micro text-primary">나</span>}
@@ -105,10 +103,10 @@ const Records153Strip = ({ onOpenAll, onOpenMember }: Props) => {
             <button
               type="button"
               onClick={onOpenAll}
-              className="flex shrink-0 items-center gap-2 rounded-xl border border-dashed border-reward/50 bg-reward/10 px-3 py-2 text-left active:scale-[0.98]"
+              className="flex shrink-0 items-center gap-2 rounded-xl border border-dashed border-border bg-card px-3 py-2 text-left active:scale-[0.98]"
             >
               <span className="min-w-0">
-                <span className="block whitespace-nowrap text-micro font-black text-reward">주인 없는 기록 {open}개</span>
+                <span className="block whitespace-nowrap text-micro font-bold text-muted-foreground">주인 없는 기록 {open}개</span>
                 <span className="block whitespace-nowrap text-body font-bold text-foreground">
                   마일리지 {RECORD_153_MILEAGE.toLocaleString()}
                 </span>

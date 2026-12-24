@@ -20,7 +20,7 @@ interface FilterChipsProps<T extends string> {
 
 /**
  * Horizontally scrollable chip row used for ranking / mission filters.
- * Single- or multi-select. Active chips get an accent (blue) border —
+ * Single- or multi-select. Active chips are ink (검정) — 훈련 탭 칩과 같게 (2026-12-24) —
  * Primary stays reserved for action CTAs.
  */
 export const FilterChips = <T extends string>({
@@ -60,7 +60,7 @@ export const FilterChips = <T extends string>({
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-pill border px-3 py-1.5 text-label font-bold transition-all active:scale-[0.97]",
               active
-                ? "border-accent bg-accent/10 text-accent"
+                ? "border-foreground bg-foreground text-background"
                 : "border-border bg-card text-muted-foreground hover:text-foreground",
             )}
           >
@@ -70,7 +70,7 @@ export const FilterChips = <T extends string>({
               <span
                 className={cn(
                   "number-font rounded-pill px-1.5 py-0.5 text-micro",
-                  active ? "bg-accent/20" : "bg-muted",
+                  active ? "bg-background/20" : "bg-muted",
                 )}
               >
                 {c.count}

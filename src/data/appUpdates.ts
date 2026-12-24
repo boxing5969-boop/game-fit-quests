@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261224-ranking-tidy",
+    date: "2026-12-24",
+    title: "랭킹에서 순위가 먼저 보여요",
+    lines: [
+      "내 순위와 1~10위를 화면 맨 위로 올렸어요",
+      "내 순위를 누르면 목록에서 내 자리로 바로 가요",
+      "지금 운동 중 · 153 레코드는 순위 아래에서 볼 수 있어요",
+    ],
+    link: { to: "/halloffame", label: "랭킹 보기" },
+  },
+  {
     id: "20261224-training-tidy",
     date: "2026-12-24",
     title: "훈련 화면이 간단해졌어요",

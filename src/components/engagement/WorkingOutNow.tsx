@@ -144,7 +144,7 @@ const WorkingOutNowCard = ({
     <>
       <section
         onClick={() => setFull(true)}
-        className="cursor-pointer rounded-card border border-emerald-500/30 bg-gradient-to-b from-emerald-500/10 to-card p-3.5"
+        className="cursor-pointer rounded-2xl border border-border bg-card p-4 shadow-elev-1"
       >
         <button
           type="button"
@@ -169,7 +169,7 @@ const WorkingOutNowCard = ({
         </button>
 
         {list.length > 0 ? (
-          <div className="-mx-3.5 mt-2.5 flex gap-2 overflow-x-auto px-3.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="-mx-4 mt-3 flex gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {list.map((m) => (
               <button
                 key={m.user_id}
@@ -179,8 +179,7 @@ const WorkingOutNowCard = ({
                   openMember(m);
                 }}
                 className={cn(
-                  "flex w-[4.75rem] shrink-0 flex-col items-center gap-1 rounded-xl border bg-card px-1.5 pb-2 pt-2.5 active:scale-[0.97]",
-                  m.is_me ? "border-primary/60" : "border-border",
+                  "flex w-[4.75rem] shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-1.5 active:bg-muted/60",
                 )}
               >
                 <Avatar m={m} size="md" />

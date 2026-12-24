@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Settings2, X, Trophy, Crown, CircleHelp, ChevronRight } from "lucide-react";
+import { Settings2, X, Trophy, Crown, CircleHelp, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,6 +26,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { isHallOfFameMember, HALL_OF_FAME_DESCRIPTION, toGlobalLevel } from "@/lib/rankLabels";
 import { cn } from "@/lib/utils";
+import { shortBranchName } from "@/services/communityHubService";
 import MemberLicenseSheet from "@/components/license/MemberLicenseSheet";
 
 import LeagueBadge from "@/components/badges/LeagueBadge";
@@ -63,31 +64,13 @@ const RANKING_FILTERS: { value: RankingTabKey; label: string }[] = (
 
 // Podium tones — spec: 1위 #F6C453, 2위 #C9D1DC, 3위 #C8874A
 const PODIUM_TONE = {
-  gold: {
-    border: "border-[#F6C453]",
-    bg: "bg-gradient-to-b from-[#F6C453]/15 to-card",
-    glow: "shadow-glow-reward",
-    rankClass: "text-[#F6C453]",
-    pillClass: "bg-[#F6C453]/20 text-[#F6C453]",
-    ring: "ring-[#F6C453]/40",
-  },
-  silver: {
-    border: "border-[#C9D1DC]/60",
-    bg: "bg-gradient-to-b from-[#C9D1DC]/10 to-card",
-    glow: "",
-    rankClass: "text-[#C9D1DC]",
-    pillClass: "bg-[#C9D1DC]/15 text-[#C9D1DC]",
-    ring: "ring-[#C9D1DC]/30",
-  },
-  bronze: {
-    border: "border-[#C8874A]/60",
-    bg: "bg-gradient-to-b from-[#C8874A]/10 to-card",
-    glow: "",
-    rankClass: "text-[#C8874A]",
-    pillClass: "bg-[#C8874A]/15 text-[#C8874A]",
-    ring: "ring-[#C8874A]/30",
-  },
+  gold: { border: "border-[#E0A92E]", rank: "text-[#A87408]" },
+  silver: { border: "border-[#AEB8C6]", rank: "text-[#66758A]" },
+  bronze: { border: "border-[#C8874A]", rank: "text-[#9A5B22]" },
 } as const;
+
+/** 처음 보이는 줄 — 나머지는 「n명 더 보기」 (2026-12-24 · 문서 103) */
+const FIRST_ROWS = 10;
 
 const HallOfFamePage = () => {
   const navigate = useNavigate();
@@ -150,6 +133,9 @@ const HallOfFamePage = () => {
   const myRank = branchFilter === undefined ? myRankLine(activeTab, myPositions) : null;
   // 랭킹 설명 단추 — 펼치면 지금 칩의 기준 · 올리는 법 · 내려가는 때 · 다시 시작
   const [helpOpen, setHelpOpen] = useState(false);
+  // 목록은 10위까지 — 펼친 목록 하나만 기억한다(칩 · 지점을 바꾸면 다시 10위까지)
+  const listKey = `${activeTab}:${branchFilter ?? ""}`;
+  const [openList, setOpenList] = useState<string | null>(null);
   const { data: levelupRules } = useLevelupRules(helpOpen);
 
   const hallOfFameMembers = useMemo(
@@ -291,11 +277,6 @@ const HallOfFamePage = () => {
           className="[&>button]:px-1.5"
         />
 
-        {/* 153 레코드 최초 기록자 — 랭킹·명예의 전당 탭에서도 보이게 (2026-10-16 대표님) */}
-        {(topTab === "ranking" || topTab === "halloffame") && (
-          <Records153Strip onOpenAll={() => setTopTab("records")} onOpenMember={(m) => setLicenseMember(m)} />
-        )}
-
         {topTab === "ranking" && isSuperAdmin && branches && branches.length > 0 && (
           // Super-admin only: switch between branches or view the global
           // union. Regular members never see this row (server-side RPC
@@ -311,31 +292,25 @@ const HallOfFamePage = () => {
               { value: "__all__", label: "전 지점" },
               // 내 지점이 꺼진 지점(예: 153본사)이면 칩을 숨긴다 (2026-10-15 지점 표시 설정)
               ...(profile?.branch_name && branches.some((b) => b.name === profile.branch_name)
-                ? [{ value: "__mine__", label: `내 지점 (${profile.branch_name})` }]
+                ? [{ value: "__mine__", label: `내 지점 (${shortBranchName(profile.branch_name)})` }]
                 : []),
-              ...branches.map((b) => ({ value: b.name, label: b.name })),
+              ...branches.filter((b) => b.name !== profile?.branch_name).map((b) => ({ value: b.name, label: shortBranchName(b.name) })),
             ]}
           />
         )}
 
         {topTab === "ranking" && (
           <>
-            {/* 지금 운동 중 — 체육관 TV 와 같은 기준 (2026-10-16 대표님). 아무도 없으면 그리지 않는다 (2026-10-28) */}
-            <WorkingOutNowCard
-              branch={branchFilter === undefined ? profile?.branch_name ?? null : branchFilter}
-              onOpenMember={(m) => setLicenseMember(m)}
-              hideWhenEmpty
-            />
-
             {/* 내 순위 — 숫자 하나 + 바로 앞 사람까지 한 줄. 지금 보는 칩 기준 · 50위 밖이어도 (2026-10-29)
                 목록 안에 내 줄이 있으면 누르면 그 줄로 */}
             {myRank && (
               <button
                 type="button"
-                onClick={() =>
-                  document.getElementById("my-rank-row")?.scrollIntoView({ behavior: "smooth", block: "center" })
-                }
-                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-primary/40 bg-primary/5 px-5 py-4 text-left active:scale-[0.99]"
+                onClick={() => {
+                  setOpenList(listKey); // 내 줄이 10위 밖이면 펼친 뒤에 있다
+                  window.setTimeout(() => document.getElementById("my-rank-row")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+                }}
+                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4 text-left shadow-elev-1 active:scale-[0.99]"
               >
                 <span className="shrink-0">
                   <span className="block text-label font-bold text-muted-foreground">
@@ -392,6 +367,8 @@ const HallOfFamePage = () => {
               <SkeletonList />
             ) : currentList.length > 0 ? (
               <RankingList
+                open={openList === listKey}
+                onMore={() => setOpenList(listKey)}
                 list={currentList}
                 userId={user?.id}
                 myRivalId={progress?.rival_id}
@@ -409,6 +386,13 @@ const HallOfFamePage = () => {
                 onBoss={() => navigate("/rank-up")}
               />
             )}
+
+            {/* 지금 운동 중 — 체육관 TV 와 같은 기준 (2026-10-16 대표님). 아무도 없으면 그리지 않는다 (2026-10-28) */}
+            <WorkingOutNowCard
+              branch={branchFilter === undefined ? profile?.branch_name ?? null : branchFilter}
+              onOpenMember={(m) => setLicenseMember(m)}
+              hideWhenEmpty
+            />
           </>
         )}
 
@@ -450,6 +434,11 @@ const HallOfFamePage = () => {
               />
             )}
           </>
+        )}
+
+        {/* 153 레코드 최초 기록자 — 랭킹·명예의 전당 탭에서도 보이게 (2026-10-16 대표님) */}
+        {(topTab === "ranking" || topTab === "halloffame") && (
+          <Records153Strip onOpenAll={() => setTopTab("records")} onOpenMember={(m) => setLicenseMember(m)} />
         )}
 
         {topTab === "records" && (
@@ -616,52 +605,37 @@ const PodiumCard = ({
   score: string | number;
   onOpen?: () => void;
 }) => {
-  const t = PODIUM_TONE[tone];
   const Root = onOpen ? "button" : "div";
   return (
     <Root
       type={onOpen ? "button" : undefined}
       onClick={onOpen}
       aria-label={onOpen ? `${member.r_nickname} 라이센스 보기` : undefined}
-      className={cn(
-        onOpen && "w-full transition-transform active:scale-[0.98]",
-        "flex flex-col items-center gap-2 rounded-card border bg-card p-3 text-center",
-        t.border,
-        t.bg,
-        t.glow,
-        tall ? "pb-5" : "",
-        isMe && "ring-2",
-        isMe && t.ring,
-      )}
+      className={cn("flex min-w-0 flex-col items-center gap-1.5 px-1 text-center", onOpen && "active:opacity-70")}
     >
-      <span className={cn("number-font text-title leading-none", t.rankClass)}>
-        {rank}
-      </span>
-      <div className="relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-pill bg-background/50">
-        {member.r_avatar_url ? (
-          <img
-            src={member.r_avatar_url}
-            alt={member.r_nickname}
-            className="h-full w-full object-cover"
-            loading="lazy"
-          />
-        ) : (
-          <span className="text-heading">🥊</span>
+      <span className={cn("number-font text-heading leading-none", PODIUM_TONE[tone].rank)}>{rank}</span>
+      <span
+        className={cn(
+          "flex items-center justify-center overflow-hidden rounded-full border-2 bg-secondary font-bold text-secondary-foreground",
+          PODIUM_TONE[tone].border,
+          tall ? "h-20 w-20 text-title" : "h-14 w-14 text-heading",
         )}
-      </div>
-      <div className="flex w-full min-w-0 items-center justify-center gap-1">
-        <p className="min-w-0 truncate text-body font-bold text-foreground">
-          {member.r_nickname}
-        </p>
-        <NameBadge league={member.r_current_rank} className="h-4 w-4" />
+      >
+        {member.r_avatar_url ? (
+          <img src={member.r_avatar_url} alt="" className="h-full w-full object-cover" loading="lazy" />
+        ) : (
+          member.r_nickname.slice(0, 1)
+        )}
+      </span>
+      <span className="flex w-full min-w-0 items-center justify-center gap-1">
+        <span className="min-w-0 truncate text-body font-bold text-foreground">{member.r_nickname}</span>
+        <NameBadge league={member.r_current_rank} className="h-4 w-4" glow={false} />
         <MedalMark userId={member.r_user_id} className="text-body" />
-      </div>
-      <p className="number-font text-label font-bold text-muted-foreground">
+      </span>
+      <span className="number-font text-label text-muted-foreground">
         {score}
-      </p>
-      {isMe && (
-        <span className={cn("badge-pill", t.pillClass)}>내 순위</span>
-      )}
+        {isMe && <span className="ml-1 font-bold text-primary">나</span>}
+      </span>
     </Root>
   );
 };
@@ -679,7 +653,7 @@ const Podium = ({
 }) => {
   const [first, second, third] = top3;
   return (
-    <div className="grid grid-cols-3 items-end gap-2">
+    <div className="grid grid-cols-3 items-end gap-1 px-3 pb-4 pt-5">
       {second && (
         <PodiumCard
           member={second}
@@ -728,8 +702,13 @@ const RankingList = ({
   isAdmin,
   onRowOpen,
   onAdminEdit,
+  open,
+  onMore,
 }: {
   list: any[];
+  /** 「더 보기」를 눌렀거나 내 순위 줄로 가려고 펼친 상태 */
+  open: boolean;
+  onMore: () => void;
   userId?: string;
   myRivalId?: string | null;
   getScore: (m: any) => string | number;
@@ -741,16 +720,18 @@ const RankingList = ({
 }) => {
   const showPodium = list.length >= 3;
   const top3 = showPodium ? list.slice(0, 3) : [];
-  const rest = showPodium ? list.slice(3) : list;
+  const all = showPodium ? list.slice(3) : list;
+  const rest = open ? all : all.slice(0, FIRST_ROWS - top3.length);
+  const more = all.length - rest.length;
 
   return (
-    <div className="space-y-4">
+    <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-elev-1">
       {showPodium && (
         <Podium top3={top3} userId={userId} getScore={getScore} onOpen={onRowOpen} />
       )}
       {/* 4위부터는 카드 하나에 줄로 묶는다 (2026-10-28 리디자인 — 상자 20개 대신 목록 하나) */}
       {rest.length > 0 && (
-      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card">
+      <div className="divide-y divide-border">
         {rest.map((m) => {
           const isMe = m.r_user_id === userId;
           return (
@@ -768,7 +749,8 @@ const RankingList = ({
                   </>
                 }
                 isMe={isMe}
-                avatar={m.r_avatar_url ?? undefined}
+                avatar={m.r_avatar_url || String(m.r_nickname ?? "").slice(0, 1)}
+                className={isAdmin ? "pr-14" : undefined}
                 onClick={() => onRowOpen(m)}
               />
               {isAdmin && (
@@ -787,6 +769,11 @@ const RankingList = ({
           );
         })}
       </div>
+      )}
+      {more > 0 && (
+        <button type="button" onClick={onMore} className="flex h-14 w-full items-center justify-center gap-1 text-body font-bold text-foreground active:bg-muted/50">
+          {more}명 더 보기 <ChevronDown className="h-4 w-4" aria-hidden />
+        </button>
       )}
     </div>
   );
