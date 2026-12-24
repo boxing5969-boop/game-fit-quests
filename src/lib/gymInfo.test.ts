@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildGymInfo, GYM_INFO_RE as SERVER_RE, gymBranchOf, isGymInfoTopic, noticeLines, pickReplies, productLines, tidyReply, type GymProduct } from "../../supabase/functions/_shared/gymInfo.ts";
+import { buildGymInfo, GYM_INFO_RE as SERVER_RE, gymBranchOf, isGymInfoTopic, noticeLines, pickReplies, productLines, ruleLines, tidyReply, type GymProduct } from "../../supabase/functions/_shared/gymInfo.ts";
 import { GYM_INFO_RE, planOsamiReply } from "@/lib/osamiKb";
+import { HOLD_RULE_TEXT } from "@/data/gymPolicies";
+import { NORMAL_MONTHLY_DEFAULT } from "@/lib/refundPolicy";
 
 // 2026-12-24 대표님 「오삼이 ai 한테 현재 가격표 시간표 ai 상담원이 답변하고 있는 모든 답변 학습시켜줘」
 const cfg = {
@@ -21,7 +23,7 @@ describe("체육관 안내 자료", () => {
   it("앱과 서버가 같은 낱말로 판별한다", () => expect(GYM_INFO_RE.source).toBe(SERVER_RE.source));
   it("이용 질문은 걸리고 복싱 · 앱 질문은 안 걸린다", () => {
     for (const q of ["가격표", "시간표 알려줘", "3개월 얼마예요", "오늘 몇시까지 해요", "주말에도 열어요?", "주차 돼요?", "샤워실 있어요", "PT 가격", "크리스마스에 열어요"]) expect(isGymInfoTopic(q), q).toBe(true);
-    for (const q of ["잽 잘 치는 법", "레벨업 조건", "마일리지", "운동 가기 싫어요", "얼마나 자주 와야 해요", "홀딩"]) expect(isGymInfoTopic(q), q).toBe(false);
+    for (const q of ["잽 잘 치는 법", "레벨업 조건", "마일리지", "운동 가기 싫어요", "얼마나 자주 와야 해요"]) expect(isGymInfoTopic(q), q).toBe(false);
   });
   it.each(["가격표", "시간표", "수강권 가격", "주차 되나요", "잠실점 운영시간"])("앱은 AI 로 보낸다: %s", (q) => expect(planOsamiReply(q).kind).toBe("ai"));
   it("지점 — 질문에 적힌 지점이 먼저, 없으면 내 지점", () => {
@@ -35,6 +37,14 @@ describe("체육관 안내 자료", () => {
     expect(r.map((x) => x.key)).toEqual(["parking", "price", "schedule", "pt"]);
     expect(pickReplies(cfg, "피티 얼마예요")[0].key).toBe("pt");
     expect(pickReplies(null, "가격")).toEqual([]);
+  });
+  it("홀딩 · 환불 규칙은 앱 약관과 같은 값 · 물었을 때만", () => {
+    expect(isGymInfoTopic("1개월권 홀딩 돼요? 환불은요?")).toBe(true);
+    const t = ruleLines("홀딩 환불", "153복싱짐 역삼점");
+    expect(t).toContain(HOLD_RULE_TEXT);
+    expect(t).toContain(`무제한 ${NORMAL_MONTHLY_DEFAULT.toLocaleString("ko-KR")}원`);
+    expect(ruleLines("환불", "153복싱짐 칠금점")).not.toContain("220,000");
+    expect(ruleLines("가격", "153복싱짐 역삼점")).toBe("");
   });
   it("꾸밈 줄은 빼고 숫자는 그대로 · 예약 주소는 한 번만", () => {
     expect(tidyReply(cfg.categories[3].reply)).toBe("📋 가격표\n• 1개월: 220,000원");

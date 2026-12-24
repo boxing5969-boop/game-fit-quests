@@ -5,7 +5,7 @@
 //   ① 상담원 답 = 153OS get_bot_config(네이버 톡톡 · 카카오 상담봇이 쓰는 그 자료)
 //   ② 앱 가격 = 마이복서153 membership_products (수강권 화면과 같은 값)
 //   ③ 공지 = 153OS app_notices (휴무 · 레슨 쉬는 날)
-// 넣지 않는 답(EXCLUDE): 환불 · 홀딩 = 앱 규칙(osamiFaq mb-refund · mb-hold)이 기준이라 상담봇 글과 섞지 않는다 /
+// 넣지 않는 답(EXCLUDE): 환불 · 홀딩 = 앱 규칙(gymPolicies · osamiFaq mb-refund · mb-hold)을 ruleLines 로 싣는다(역삼점은 상담봇 자료가 없어서 · 12/24 상담봇 글도 같은 규칙으로 맞춤) /
 //   수험생 = 가격은 수험표를 올린 회원에게만 보여 준다(12/02 대표님) / 이벤트 = 바깥 주소.
 // 순수 함수만 — 읽기(rpc · 표)는 chat-assistant/index.ts 가 한다. 시험 src/lib/gymInfo.test.ts
 
@@ -33,7 +33,21 @@ export function gymBranchOf(question: string, memberBranch: string | null | unde
 export const GYM_INFO_RE =
   /가격|요금|수강료|이용료|등록비|회비|얼마(예요|에요|인가요|야|죠|임|지|\?|$)|시간표|수업 ?시간|운영 ?시간|영업 ?시간|오픈 ?시간|몇 ?시|언제 ?(열|닫|문)|문 ?(여|열|닫)|영업|휴무|휴관|쉬는 ?날|공휴일|크리스마스|설날|추석|주말|토요일|일요일|오픈 ?짐|아침반|점심반|저녁반|오전반|키즈반|주차|오시는 ?길|찾아가|주소|위치가|샤워|수건|탈의실|드라이|운동복|락카|라커|락커|일일권|하루권|체험 ?(수업|예약|비|가격)|상담 ?예약|준비물|전화번호|연락처|자율 ?운동|청소년|초등|중학생|고등학생|(피티|pt) ?(가격|비용|요금|얼마)|개인 ?레슨|듀엣/i;
 
-export const isGymInfoTopic = (q: string): boolean => GYM_INFO_RE.test(q);
+// 환불 · 홀딩 — 앱은 FAQ 가 먼저 답하고, AI 까지 온 질문(둘을 함께 묻는 등)만 여기로 온다. 그래서 앱 낱말(GYM_INFO_RE)에는 넣지 않는다
+const RULE_RE = /환불|홀딩|일시 ?정지|위약금|중도 ?해지/;
+
+export const isGymInfoTopic = (q: string): boolean => GYM_INFO_RE.test(q) || RULE_RE.test(q);
+
+/** 홀딩 · 환불 앱 규칙 — src/data/gymPolicies.ts HOLD_RULE_TEXT · lib/refundPolicy.ts 와 같은 값(시험이 본다) */
+export function ruleLines(question: string, branch: string): string {
+  if (!RULE_RE.test(question)) return "";
+  const monthly = /칠금/.test(branch) ? "" : "(무제한 220,000원 · 주3회 180,000원)";
+  return `· 홀딩: 1~2개월권 불가 / 3~4개월권 1회·15일 / 5~11개월권 2회·합계 30일 / 12개월 이상 3회·합계 60일 (5개월 이상은 한 번에 최대 30일까지 몰아 쓰거나 나눠 쓸 수 있음)
+· 부상 · 질병(진단서) · 회사 출장(출장 서류)은 1개월권도 위와 별도로 횟수 제한 없이 한 번에 7~30일. 관장님이 서류를 보고 승인
+· 환불: 결제금액 − 이용한 기간(1개월 정상가${monthly} ÷ 30일 × 이용 일수) − 위약금(결제금액의 10%) − 쓰거나 가져간 글러브 · 붕대. 홀딩한 기간은 이용 일수에서 빠짐
+· 할인받은 2개월 이상 수강권도 이용한 날은 1개월 정상가로 계산해서 일찍 그만두면 환불액이 크게 줄 수 있음. 체육관 사정으로 해지하면 위약금 없음
+· 신청: 하단 "수강권" 탭 → 홀딩 / 맨 아래 환불 신청(예상 금액이 먼저 보임). 최종 금액은 관장님이 확정`;
+}
 
 const EXCLUDE = /^(refund|refundquery|holding|hold|suhum|event)$/i;
 const BASE = /^(price|pricequery|schedule|schedulequery)$/;
@@ -108,15 +122,16 @@ export function buildGymInfo(a: { branch: string; question: string; cfg: BotConf
   const replies = pickReplies(a.cfg, a.question);
   const products = productLines(a.products, a.branch);
   const notices = noticeLines(a.notices, a.branchId, a.now);
-  if (!replies.length && !products && !notices) return "";
+  const rules = ruleLines(a.question, a.branch);
+  if (!replies.length && !products && !notices && !rules) return "";
   return `[체육관 안내 자료 — ${a.branch}] 회원이 체육관 이용(가격 · 시간 · 시설 · 위치 등)을 물었다. 아래 자료로 바로 답한다.
 - 첫 문장에서 물은 것의 답(금액 · 시각)을 말하고, 전체 3~8줄로 짧게 끝낸다. 기본 구조(원리 · 단계 · 주의 · 오늘 할 것)는 쓰지 않는다. 물은 것만 답하고 상품을 권하지 않는다.
 - 금액 · 시각 · 전화번호 · 주소(링크)는 자료에 적힌 글자 그대로. 자료의 전화번호 · 예약 주소는 알려 줘도 된다. 자료에 없으면 지어내지 말고 데스크(코치님)께 확인해 달라고 한다. '자료'라는 말은 회원에게 하지 않는다.
 - 이 회원은 이미 다니는 분일 수 있다. '고객님' 대신 '회원님', 가입 권유 말투는 옮기지 않는다.
 - 어느 지점 기준인지 한 번 말한다. 다른 지점 가격 · 시간을 섞지 않는다.
 - 쉬는 날 · 특별 운영은 [공지]가 시간표보다 먼저다. 지난 날짜가 적힌 휴무 안내는 무시한다.
-- 앱의 '주5회 기간권'은 가격표의 '무제한'과 같은 상품이다. 환불 · 홀딩 규칙은 [앱 안내]에 있는 것만 말하고, 없으면 하단 "수강권" 탭에서 보라고 한다. 수험생 할인은 있다는 것만 말하고 금액은 말하지 않는다(수강권 화면에서 수험표를 올리면 보인다).
+- 앱의 '주5회 기간권'은 가격표의 '무제한'과 같은 상품이다. 환불 · 홀딩은 [홀딩 · 환불 규칙]이 있으면 그대로 답하고(지점마다 다르다고 하지 않는다), 없으면 하단 "수강권" 탭에서 보라고 한다. 수험생 할인은 있다는 것만 말하고 금액은 말하지 않는다(수강권 화면에서 수험표를 올리면 보인다).
 
 [지금] ${kstNowLine(a.now)}
-${notices ? `\n[공지]\n${notices}\n` : ""}${products ? `\n[마이복서153 앱 결제 가격]\n${products}\n` : ""}${replies.length ? `\n[상담원 안내]\n${replies.map((r) => `■ ${r.text}`).join("\n\n")}` : ""}`.trim();
+${rules ? `\n[홀딩 · 환불 규칙]\n${rules}\n` : ""}${notices ? `\n[공지]\n${notices}\n` : ""}${products ? `\n[마이복서153 앱 결제 가격]\n${products}\n` : ""}${replies.length ? `\n[상담원 안내]\n${replies.map((r) => `■ ${r.text}`).join("\n\n")}` : ""}`.trim();
 }
