@@ -1,0 +1,107 @@
+# 기능 문서 목록 (docs/features/)
+
+<!-- CLAUDE.md 에서 옮김 (2026-12-24) — 글자 그대로 · 상대 링크만 고침 -->
+
+CLAUDE.md 는 세션마다 통째로 읽혀서(12/24 실측 3.2만 자 ≈ 2.5만 토큰) 이 목록을 여기로 옮겼다.
+찾을 때는 통째로 읽지 말고 `grep -n "<낱말>" docs/features/INDEX.md` → 나온 문서 **하나만** 연다.
+새 기능은 `docs/features/<번호>-<이름>.md` 새 파일을 만들고 이 목록 맨 아래에 한 줄을 더한다(아래 줄들과 같은 꼴 · 링크는 `../../docs/features/<파일>`). CLAUDE.md 에는 더하지 않는다.
+
+- [01 오삼코치 먼저 말 걸기](../../docs/features/01-오삼코치-먼저-말-걸기.md) — `src/components/dm/CoachSentList.tsx`
+- [02 전략 회의](../../docs/features/02-전략-회의.md) — `src/services/strategyService.ts`
+- [03 153 기준 — 코치 기준 다섯 가지 · 4주 성장 · 수업…](../../docs/features/03-153-기준.md) — `src/lib/coachGrowth.ts`
+- [04 지점 회의실(2026-10-29 부터 이름 153운영본부) …](../../docs/features/04-지점-회의실.md) — `src/services/officeService.ts`
+- [05 153운영본부 — 「근무」 탭 1단계 · 출근 누락 막기(앞 근무 기록 없음 · 밤 9시 · 다음 날 · 연속 알림 · 12/10)](../../docs/features/05-153운영본부.md) — `src/lib/opsWork.ts` · `src/lib/opsDuty.ts`
+- [06 회원 화면 리디자인 — 글씨 6단계 · 화면 규칙 7가지](../../docs/features/06-회원-화면-리디자인.md) — `src/lib/textScale.ts`
+- [07 회원 감정 설계 기준](../../docs/features/07-회원-감정-설계-기준.md)
+- [08 랭킹 설명 단추 · 내 순위](../../docs/features/08-랭킹-설명-단추-내-순위.md) — `src/lib/rankingHelp.ts`
+- [09 이모지 → 153 입체 아이콘](../../docs/features/09-이모지-153-입체-아이콘.md) — `src/lib/emoji3d/map.ts`
+- [10 동료에게 응원 보내기](../../docs/features/10-동료에게-응원-보내기.md) — `src/components/engagement/SecondCheerSheet.tsx`
+- [11 커뮤니티 글 공개 범위 · 운영진 보기 권한](../../docs/features/11-커뮤니티-글-공개-범위-운영진-보기-권한.md) — `src/components/engagement/ChampionJournalSheet.tsx`
+- [12 커뮤니티 1단계 — 홈 띠 · 153/댓글 알림 · 받은 1…](../../docs/features/12-커뮤니티-1단계.md) — `src/components/home/CommunityTodayStrip.tsx`
+- [13 운동 모집 '오늘 같이 해요' 1 · 2단계](../../docs/features/13-운동-모집-오늘-같이-해요-1-2단계.md) — `src/components/engagement/PartnerCallSheet.tsx`
+- [14 153마인드셋 — 시각화 훈련 · 153 확언(예씨처럼 · 오늘의 확언 · 알림 · 잠금화면 배경 · 1분 명상 · 감사 일기 · 동물 배경 · 위젯 통로)](../../docs/features/14-153마인드셋.md) — `src/pages/MyBoxerVisualizationPage.tsx` · `src/lib/affirm153.ts`
+- [15 라이브보드(TV) 회원 정보 잠그기](../../docs/features/15-라이브보드.md) — `src/lib/boardKey.ts`
+- [16 153 PB 라이브보드 — TV pb1 「코스 보드」 · p…](../../docs/features/16-153-PB-라이브보드.md) — `src/pages/LiveBoardPb153Page.tsx`
+- [17 라이브보드 TV 화면 바꾸기](../../docs/features/17-라이브보드-TV-화면-바꾸기.md) — `src/pages/LiveBoardPickerPage.tsx`
+- [18 라이브보드 TV 2번 「수상자 축하」](../../docs/features/18-라이브보드-TV-2번-수상자-축하.md) — `src/lib/launchAwards.ts`
+- [19 라이브보드 TV 2번 「마이복서153 가치 전달」 — 1분마…](../../docs/features/19-라이브보드-TV-2번-마이복서153-가치-전달.md) — `src/lib/appValueReel.ts`
+- [20 리뷰 미션(네이버 · 구글 · 당근) · 프로필 카드 꾸미기…](../../docs/features/20-리뷰-미션.md) — `src/components/cardDeco/HomeCardDecoRow.tsx`
+- [21 수강권 화면 — PT 남은 횟수 · 락카 번호](../../docs/features/21-수강권-화면.md) — `src/lib/gymTicketInfo.ts`
+- [22 153 마일리지 지급 — 전체관리자](../../docs/features/22-153-마일리지-지급.md) — `src/lib/mileageGrant.ts`
+- [23 앱 결제 장바구니 · 락카/운동복 남은 기간](../../docs/features/23-앱-결제-장바구니-락카-운동복-남은-기간.md) — `src/lib/cartPricing.ts`
+- [24 칠금점 회원 = 다짐매니저에서 매일](../../docs/features/24-칠금점-회원-다짐매니저에서-매일.md)
+- [25 전체관리자 '등록' 칸 — 전 지점 수강권 등록](../../docs/features/25-전체관리자-등록-칸.md) — `src/components/RegistrationReportPanel.tsx`
+- [26 153OS 앱 통로 — 공지사항 · 우리 지점(소개 · 코치… · 공지 글 꾸미기(링크 큰 단추 · 표지 · 정보 표 · 12/8) · 153OS → 대표님 앱 알림(os-owner-alert · 12/22)](../../docs/features/26-153OS-앱-통로.md) — `src/lib/osPushPull.test.ts` · `src/lib/noticeBody.ts` · Edge `os-owner-alert`
+- [27 앱 업데이트 내역 — 공지사항 「앱 업데이트」 칸](../../docs/features/27-앱-업데이트-내역.md) — `src/data/appUpdates.ts`
+- [28 아이폰 앱](../../docs/features/28-아이폰-앱.md) — `src/lib/iosApp.ts`
+- [29 153 체력 프로필 — 1단계 '내 체력 보기'](../../docs/features/29-153-체력-프로필.md) — `src/lib/test153Profile.ts`
+- [30 같은 나이와 비교 — 체지방률 · 악력 상위 %](../../docs/features/30-같은-나이와-비교.md) — `src/data/nfaNorms.ts`
+- [31 마음 능력치 — 자신감 · 힘(활력) · 운동 습관](../../docs/features/31-마음-능력치.md) — `src/data/mindScales.ts`
+- [32 내 몸이 좋아진 정도 — 몇 % · 숫자로 몇 · 얼마나 ·…](../../docs/features/32-내-몸이-좋아진-정도.md) — `src/lib/bodyGains153.ts`
+- [33 붕대 감기 — 실제 영상 + 12단계 설명서](../../docs/features/33-붕대-감기.md) — `src/pages/HandWrapGuidePage.tsx`
+- [34 만족도 조사 답변 · 받은 설문함 · 153OS 운동 후 설문 보기(&tab=workout · 12/22)](../../docs/features/34-만족도-조사-답변.md) — `src/lib/memberVoiceReceipt.test.ts` · `src/lib/memberVoiceInbox.ts`
+- [35 오류 신고 댓글 · 내 신고 · 사진 붙이기](../../docs/features/35-오류-신고-댓글-내-신고.md) — `supabase/migrations/20261119110848_app_feedback_comments.sql` · `src/lib/feedbackShots.ts`
+- [36 타이틀미션 「왜 미트를 잡아 줄까」 탭 · 레벨 10 3일 …](../../docs/features/36-타이틀미션-왜-미트를-잡아-줄까-탭-레벨-10-3일-이야기.md) — `src/lib/titleTeachLessons.ts`
+- [37 영상 올리기 — 50MB 넘으면 휴대폰에서 자동으로 줄이기](../../docs/features/37-영상-올리기.md) — `src/lib/videoCompress.ts`
+- [38 타이틀매치 영상 보관 한 달](../../docs/features/38-타이틀매치-영상-보관-한-달.md) — `supabase/functions/title-video-cleanup/index.ts`
+- [39 타이틀매치 심사 영상 2개 — 치는 영상 · 받는 영상](../../docs/features/39-타이틀매치-심사-영상-2개.md) — `src/lib/titleMatchChallenge.ts`
+- [40 패스트 트랙 직행권 · 다음 리그 시작 레벨](../../docs/features/40-패스트-트랙-직행권-다음-리그-시작-레벨.md) — `supabase/migrations/20260917121306_fast_track_gates.sql`
+- [41 로드맵 칸](../../docs/features/41-로드맵-칸.md) — `src/lib/appMenu.ts`
+- [42 전체 메뉴 편집 · 내 바로가기](../../docs/features/42-전체-메뉴-편집-내-바로가기.md) — `src/lib/menuLayout.ts`
+- [43 뒤로가기 흰 화면 막기 — 앱 밖 페이지에서 돌아올 때](../../docs/features/43-뒤로가기-흰-화면-막기.md) — `src/lib/docCache.ts`
+- [44 창(모달·시트) 뒤 페이지 스크롤 잠금](../../docs/features/44-창.md) — `src/lib/scrollLock.ts`
+- [45 뒤로가기 = 창 닫기](../../docs/features/45-뒤로가기-창-닫기.md) — `src/lib/backClose.ts`
+- [46 새 화면은 맨 위부터](../../docs/features/46-새-화면은-맨-위부터.md) — `src/components/NewScreenScrollTop.tsx`
+- [47 알림을 보고 뒤로가기 = 다시 알림함](../../docs/features/47-알림을-보고-뒤로가기-다시-알림함.md) — `src/lib/inboxReturn.ts`
+- [48 아이폰(사파리 · 웹킷)에서만 어긋나는 그림](../../docs/features/48-아이폰.md)
+- [49 홈 「다음 레벨까지」 — 몇 번 더 오면 되는지 · 이번 레…](../../docs/features/49-홈-다음-레벨까지.md) — `src/components/LevelUpRequestCard.tsx`
+- [50 홈 「다음 레벨까지」 → 레벨 퀘스트 — 리그 막대 · 수업…](../../docs/features/50-홈-다음-레벨까지-레벨-퀘스트.md) — `src/lib/levelQuest.ts`
+- [51 홈 「오늘의 1분 성장」 — 날마다 새 글](../../docs/features/51-홈-오늘의-1분-성장.md) — `src/components/home/GrowthLessonCard.tsx`
+- [52 운동 시간 고치기 — 운동 종료를 깜빡한 날](../../docs/features/52-운동-시간-고치기.md) — `src/lib/workoutFix.ts`
+- [53 홈 당겨서 새로고침](../../docs/features/53-홈-당겨서-새로고침.md) — `src/components/home/HomePullToRefresh.tsx`
+- [54 운동 달력 1단계 — 홈 첫 화면 · 내 운동 기록](../../docs/features/54-운동-달력-1단계.md) — `src/lib/attendanceCalendar.ts`
+- [55 캘린더 3단계 — 네이버 · 구글 캘린더 기능을 운영본부 일… · 스케줄러 나만의 체크(하루만 · 매월 · 기간 · 알림 · 순서 · 12/08)](../../docs/features/55-캘린더-3단계.md) — `src/lib/calendarFeed.ts` · `src/lib/calendarChecks.ts`
+- [56 153 운동 약속 1단계 · 코치 「오늘 만날 회원」](../../docs/features/56-153-운동-약속-1단계-코치-오늘-만날-회원.md) — `src/lib/promise153.ts`
+- [57 동기부여 1단계 — 첫 4주 8번 · 이른 출석 축하 · 코…](../../docs/features/57-동기부여-1단계.md) — `src/lib/motivation153.ts`
+- [58 153플레이 「음악」 탭 — 체육관 자동재생](../../docs/features/58-153플레이-음악-탭.md) — `src/data/gymMusic.ts`
+- [59 153 굿즈 사전예약 — 플리스 집업](../../docs/features/59-153-굿즈-사전예약.md) — `src/lib/goodsPreorder.ts`
+- [60 153 마켓 1단계 — 회원 용품 주문: 앱 주문 → 데스크…](../../docs/features/60-153-마켓-1단계.md) — `src/lib/market153.ts`
+- [61 Claude API 크레딧](../../docs/features/61-Claude-API-크레딧.md)
+- [62 보호자 계정 · 우리 아이 · 운동을 끝낼까요?](../../docs/features/62-보호자-계정.md) — `src/lib/guardian.ts`
+- [63 얼굴 출석 키오스크 — 출석 · 퇴장 버튼 · 10초 자동 출석 · 앱 셀카 등록(face-enroll) · 153OS 특징값 암호화](../../docs/features/63-얼굴-출석-키오스크.md) — `src/pages/FaceKioskPage.tsx` · `src/components/face/`
+- [64 훈련 · 스파링 영상 — 회원 직접 올리기 · 지금 찍기 · 끝나고 받기 · 링 카메라 · 유튜브 보관 · 영상 소리 · 공개 링크](../../docs/features/64-스파링-영상.md) — `src/components/sparring/SparringVideoEntry.tsx` · `SelfRecordSheet.tsx` · `RingCameraCard.tsx` · `external/sparring-recorder/ring_agent.py` · Edge `ring-clip` · `sparvid-youtube` · `sparvid-public`
+- [65 알림을 누르면 바로 그 화면 — PT 확인 필요 · 출근 그날 · 새 회원](../../docs/features/65-알림-바로-그-화면.md) — `src/lib/opsLink.ts`
+- [66 지도자 홈 — 코치 · 관장 · 관리자 홈 맨 위 · 신규 재등록률 · 기간 임박 · 재미 위험 신규 · 회원 확인 사진(출입문 · 회원관리 · 12/10)](../../docs/features/66-지도자-홈.md) — `src/components/leader/LeaderHome.tsx`
+- [67 라이브보드 TV 2번 「체육관 공지사항」 탭 — 마이복서153 ↔ 공지 1분씩](../../docs/features/67-라이브보드-TV-2번-체육관-공지사항.md) — `src/data/gymNotices.ts`
+- [68 코치 매일 리포트 · 오늘 미션 — 06:40 알림 · 내 시간 숫자 · 미션 3개 (12/1부터 · 그 전 관리자 미리보기)](../../docs/features/68-코치-매일-리포트.md) — `src/lib/coachDaily.ts`
+- [69 관장님 앱 — 관장님 홈 숫자 네 칸(재등록률 · 출석률 · 유효 회원 · 매출) · 153OS CRM 탭(할 일 · 회원 · 고객 · 회원 카드 · Edge os-crm) · AI 관장 모드 · 결정 8가지](../../docs/features/69-관장님-앱.md) — `src/lib/ownerKpi.ts` · `src/lib/crm153.ts`
+- [70 레벨업 안내 — 새 튜토리얼 5장 · 트레이닝 1일차 · 2일차 · 계정에 한 번 · 옛 오삼 5단계 · 7일 캠프 끔](../../docs/features/70-레벨업-안내.md) — `src/lib/levelGuide.ts`
+- [72 닉네임(앱 카드 · 체육관 TV 이름) 바꾸기 — 내정보 이름 ✏️ · 계정 · 정보 줄 · /mypage?nick=1 · 서버 규칙(12자 · 욕설 · 운영진처럼 보이는 말)](../../docs/features/72-닉네임-바꾸기.md) — `src/lib/nicknameRules.ts`
+- [73 사업자 가계부 — 사업자마다 통장 · 카드 내역 · 비용(지출 − 돌려받음) · 급여는 일한 달 · 자동 분류 · 통장 엑셀 올리기(같은 거래 한 번) · 순이익 연결(운영본부 비용을 가계부가 채움) · 153OS 월별 손익 자동 맞춤 · 대표님 · 회계매니저만](../../docs/features/73-사업자-가계부.md) — `src/lib/bizLedger.ts` · `src/components/ops/biz/` · Edge `biz-os-sync`
+- [74 수험생 할인 — 수험표 올리고 바로 할인 결제(가입 중에도) · 가격표 월 값 · 총 혜택 · 한 사람 한 번 · 결제 지킴 트리거 · 선릉역점 12/31까지](../../docs/features/74-수험생-할인.md) — `src/lib/examPromo.ts` · `src/components/membership/ExamPromoCard.tsx`
+- [75 앱 현황(예전 앱 결제) — 관리자 「앱 현황」 · 결제 · 홀딩 · 환불 → 승인 → 브로제이 한 화면 · 그 자리 승인](../../docs/features/75-앱-결제-모아-보기.md) — `src/lib/appActivity.ts` · `src/components/admin/AppActivityBoard.tsx`
+- [76 회원관리 · 설정 간단하게 — 「오늘」 카드 하나 · 할 일 · 바로가기 칸 · 회원 줄 한 줄 · 설정 한 줄 칸 4묶음 · 운영 보드 열기 고침](../../docs/features/76-회원관리-설정-간단하게.md) — `src/pages/BranchManagerHome.tsx` · `src/components/settings/SettingsList.tsx`
+- [77 마음 지도 — 성향 검사 2부(관계 스타일 안정 · 불안 · 회피 · 혼란 · 운동 동기 · 힘들 때 반응 · 에니어그램 · 48문항) · 회원 + 코치 · 지도 카드 · 맞춤 피드백에 반영](../../docs/features/77-마음-지도.md) — `supabase/functions/_shared/mindPlus.ts` · `src/components/mind/`
+- [78 캐릭터 1단계 — 성장하는 캐릭터(핸드랩 → 글러브 → 리그 스트랩 → 오라 · 불꽃 · 그날 한마디) · TV 입장 캐릭터 크게 + 사진 작게(아이 회원 사진 없이) · 운동 끝 인증 카드 · 코치 칭찬 선물(칭호 6개 · 하루 5번)](../../docs/features/78-캐릭터-1단계.md) — `src/lib/characterGrowth.ts` · `src/lib/coachGift.ts` · `src/components/character/`
+- [79 캐릭터 2단계 — 153 시즌 패스(무료 · 시즌 1 12/7~1/31) · 주간 보스(지점 목표 attendance · 5분 크론) · 승리 포즈 · 기념 칭호(생일 · 100일 · 첫 스파링) · TV 입장음(지점마다 켜기)](../../docs/features/79-캐릭터-2단계.md) — `src/lib/season153.ts` · `src/components/character/SeasonPassTab.tsx` · `src/lib/entranceSound.ts`
+- [80 생활건강체육진흥회 제휴 — 진흥회 회원 전용 가입 링크(/kwsa → /signup?partner=kwsa · 결제 단계 없음 · 명단 promo_roster) · 수강권 화면 MOU 용품(풀세트 10만 · 글러브 세트 5만 · 운동복 · 락카 3개월) · 결제되면 운동복 · 락카 기간 자동 · 회원관리 「진흥회」 신청자 관리(정원 25명 · 카톡 명단 한 번에 넣기 + 기존 회원 확인 · 가입 링크 문자 자동 · 용품 브로제이 입력 상태 · 사진(12/10) · Edge kwsa-roster) · 첫 방문 시간 고르기(/kwsa?t= 개인 링크 · 운영진 ?admin=1 · 12/22)](../../docs/features/80-생활건강체육진흥회-제휴.md) — `src/lib/kwsaPromo.ts` · `src/components/membership/KwsaAddOnCard.tsx` · `public/kwsa/index.html` · `src/components/admin/KwsaRosterCard.tsx` · `src/components/admin/KwsaRosterBulk.tsx`
+- [81 대회 참가 신청 — NO KO NO WIN 전 지점 단체 참가 · 정적 신청 페이지 /events/nokonowin(로그인 없이 · 운영진 명단 ?admin=1) · DB event_entries · TV 카드 · 153OS 문자 · 앱 공지 · 참가비 계좌 이체(계좌는 DB 에만) · 153복싱짐 한 팀](../../docs/features/81-대회-참가-신청.md) — `public/events/nokonowin/index.html` · `supabase/migrations/20261207105434_event_entries_nokonowin.sql`
+- [82 브로제이 자동 입력 — 선릉 앱 결제(수강권 개월 · 락카 · 운동복) → 클로드 예약 작업(매일 07:12 · 23:12 · 대표님 PC 크롬)이 브로제이 현장판매에 카드로 · 상품 짝 표 · 관리자 「앱 결제」 칸 상태 · 주5회 5개월 = 운동복 5개월 서비스 · 출입문 얼굴 사진 선릉 전체 · 관리자 「브로제이」 칸(결제 · 사진 켜기 · 지난 결제 넣기 · 환불 기록 확인/자동 · 홀딩 승인 → 브로제이 홀딩)](../../docs/features/82-브로제이-자동-입력.md) — `supabase/migrations/20261208005339_broj_auto_entry.sql` · `src/lib/brojEntry.ts` · `src/lib/brojControl.ts` · `src/components/admin/BrojControlPanel.tsx`
+- [83 홈 공지 광고판 — 카카오톡 광고판처럼 홈 · 커뮤니티(12/10) 맨 위 한 줄 · 153OS 앱 공지 고정 먼저 · 최근 14일 · 5개까지 · 4초마다 · 밀어서 넘기기 · 누르면 그 공지 · 닫기 없음 · 공지 없으면 안 그림](../../docs/features/83-홈-공지-광고판.md) — `src/components/home/HomeNoticeBoard.tsx` · `src/lib/noticeBoard.ts`
+- [84 성향 검사 64문항 · 64유형 — 회원 성향 검사 판 2(84문항 · 7칸 · 축마다 % · 반반 · 답 믿음 · 중간 저장 · 옛 판 그대로 채점) · 코치 성향 카드 MBTI 를 64문항 검사로(뒤 두 글자 mbti_ext) · 12/8](../../docs/features/84-성향-64유형.md) — `supabase/functions/_shared/type64.ts` · `src/components/type64/`
+- [85 DB 성능 — 순간 몰림 막기(12/9 DB 느려짐 원인 = 회원관리 화면 요청 120개 동시) · 조각 요청 앱 전체 동시 4개 · 예약 작업 시작 분 흩기 · 2단계: 회원관리 목록 서버 함수 하나(admin_member_list_v2) · 로그인 정보 한 번만 · 링 카메라 도우미 30초 · 자주 도는 예약 작업 묶음(cron_tick_bundle — 새 1·2·5·10분 SQL 작업은 묶음에) · 3단계: 회원 동기화 묶어 읽고 바뀐 회원만 쓰기 · 생일 함수 plpgsql · 권한 규칙 has_role 쿼리당 한 번(새 규칙도 감싸기) · 4단계: 같은 지점 · 담당 코치 권한은 목록 비교(_rls_branch_member_ids) · DM 도우미 plpgsql · 5단계: TV 요청 줄이기 · 회원 라이선스 하트 세기 · 첫 화면 요청 묶기 rpc_batch(12/11 꺼짐 · 앱 연결 뺌 — 묶음 안 함수가 차례로 돌아 더 느렸다) · 연결 살려 두기 시험(12/11 중단 · 예약 작업 지움 · 디스크 IO 경고) · 새 화면 · 새 예약 작업 규칙](../../docs/features/85-DB-성능.md) — `src/lib/supabasePaging.ts` · `src/lib/userDataGate.ts` · `src/lib/rpcBatch.ts` · `supabase/migrations/20261209135017_cron_tick_bundle.sql`
+- [86 153 대표선수단 — 칭호 · 카드 · TV 띠 · 홈 · /team 준비물 · 일정 · 필승 가이드 · 기술 · 성장 여정 · 코치 기술 · 운영](../../docs/features/86-153-대표선수단.md) — `src/lib/team153.ts` · `team153Growth.ts`
+- [87 네이버 예약 결제 손님 가입 — myboxer153.com/naver · 결제 단계 없는 가입 · 네이버 결제 확인 · 승인 전 출입문 사진 · 데스크 맞춰 보기](../../docs/features/87-네이버-예약-결제-가입.md) — `src/lib/naverPay.ts` · `src/components/membership/NaverPayClaimCard.tsx`
+- [88 21일 건강습관 선물](../../docs/features/88-21일-건강습관-선물.md) — `src/components/admin/WinbackCard.tsx` · Edge `winback`
+- [89 키즈 모드 · 금고 탈출(/kids/vault)](../../docs/features/89-키즈-금고탈출.md) — `src/lib/kids153.ts` · `src/features/minigame/vault/`
+- [90 보안 5가지 · 출시 전 체크리스트](../../docs/features/90-보안-5가지.md) — `src/lib/loginGuard.ts` · `src/lib/pgrstFilter.ts`
+- [91 수강권 만료 3일 전 안내 — 홈 창 한 번 · 수강권 탭 마일리지 한 줄 · 결제 마일리지 미리 넣기 · 선릉](../../docs/features/91-수강권-만료-3일-전-안내.md) — `src/lib/renewalNotice.ts`
+- [92 복스로우 코치 지원 — /boxraw 코치 주문 · 현황판 · 운영본부 칸 · 새 회차 · 「복스로우 담아줘」](../../docs/features/92-복스로우-코치-지원.md) — `public/boxraw/index.html` · `OpsBoxrawEntry`
+- [93 이용 동의 · 광고 수신 동의 — 첫 화면 한 번 · 설정 「광고 수신」 · 153OS 가 앱 답을 따름 · 동의 감사 마일리지(처음 한 번 · 홈 권유 카드 7일/30일/끝 · 결제 창 선택 칸 · 12/22)](../../docs/features/93-이용-동의-광고-수신.md) — `src/lib/marketingConsent.ts` · `src/components/consent/`
+- [94 코치 경험치 · 레벨 · 목표 — 레벨 = 쌓인 경력(1시간 단위 · 몫 나눔) · 등급 = 실력(12주 비율 · 1/1부터 곱함) · 달마다 목표 · 팀 목표 · 체험 · 상담 10초 기록 · 06:44 · 1/1 코치님 공개](../../docs/features/94-코치-경험치-레벨.md) — `src/lib/coachXp.ts` · `src/lib/coachGoal.ts`
+- [95 오늘의 목표 · 성인 화면에서 게임 요소 빼기 — TV · 홈 같은 목표 · 게임 칸은 키즈만](../../docs/features/95-오늘의-목표-성인-화면.md) — `src/lib/dailyGoal.ts` · `src/components/home/HomeGoalCard.tsx` · `adultHidesMenu`
+- [97 출입문 사진 링크 문자 — 로그인 없이 찍기 · 올리기(/photo?t=) → 프로필 · 브로제이 출입문 · 코치 확인 사진 · 사진 창 「문자로 사진 링크 보내기」 · 앱 결제 2시간 뒤 자동 · 선릉(12/22)](../../docs/features/97-출입문-사진-링크-문자.md) — `public/photo/index.html` · Edge `face-photo-link` · `src/components/leader/PhotoLinkSmsButton.tsx`
+- [98 홈 정리 — 묶음 순서 · 지도자 홈 네 칸 · 자주 쓰는 메뉴 8칸 · 새 카드는 묶음 안에](../../docs/features/98-홈-정리.md) — `src/components/home/HomeSection.tsx`
+- [99 오삼코치 체육관 안내 — 가격표 · 시간표 · 상담원 답 · 공지를 질문 때 읽기](../../docs/features/99-오삼코치-체육관-안내.md) — `supabase/functions/_shared/gymInfo.ts`
+- [96 첫 진입 빠르게 — 로고 대기 없음 · 앱/홈 파일 미리 받기 · 안내 창 따로 받기 · 소개 슬라이드 자동 이동 뺌 · 첫 화면에 바로 import 금지 · DB 요청 한 기기 6개 줄(restQueue) · 회원 목록은 refreshMemberList · 마지막 내 정보로 바로 그리기(authSnapshot) · 회원관리는 지점 · 10명씩(admin_member_page) · 지난번 홈(homeCache)](../../docs/features/96-첫-진입-빠르게.md) — `src/lib/firstLoad.ts` · `vite.config.ts` preloadApp
+- [100 153 PB 기본 — 시범 영상 · 메시지 · 탭 화면 · 순위 · 레코드 (CLAUDE.md 브랜드 칸에서 옮김)](../../docs/features/100-153-PB-기본.md) — `src/lib/test153.ts`
