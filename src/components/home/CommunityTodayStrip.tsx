@@ -50,7 +50,7 @@ const CommunityTodayStrip = () => {
       type="button"
       onClick={() => navigate("/myboxer/community")}
       aria-label={`오늘 우리 체육관 — ${[...hot, line].join(" · ")}`}
-      className="flex w-full items-center gap-3 rounded-2xl border border-primary/30 bg-card px-4 py-3.5 text-left shadow-elev-1 transition-transform active:scale-[0.99]"
+      className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-left shadow-elev-1 transition-transform active:scale-[0.99]"
     >
       <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
         <Users className="h-5 w-5" />

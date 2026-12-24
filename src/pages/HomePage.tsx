@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef, Fragment, lazy, Suspense } fr
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { User, Ticket, Trophy, Settings, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { User, Ticket, Trophy, Settings, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { useAuth } from "@/contexts/AuthContext";
@@ -64,8 +64,7 @@ import { useMyWorkoutToday } from "@/hooks/useWorkoutTime";
 import QuickAccessRow from "@/components/home/QuickAccessRow";
 import HomeMoreSection from "@/components/home/HomeMoreSection";
 import HomeMenuGrid from "@/components/home/HomeMenuGrid";
-import AppSearchButton from "@/components/search/AppSearchButton";
-import { TabIcon } from "@/components/icons/tabIcons";
+import HomeSection from "@/components/home/HomeSection";
 import DmHeaderButton from "@/components/dm/DmHeaderButton";
 import NotificationBellButton from "@/components/notifications/NotificationBellButton";
 import PushOptInCard from "@/components/notifications/PushOptInCard";
@@ -225,7 +224,6 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const openChallenge = useCallback((s: ActivitySession) => setChallengeOpen({ id: s.id, startedAt: s.started_at }), []);
   const [showCustomize, setShowCustomize] = useState(false);
   // 첫 화면 '전체 메뉴' 접기 상태 (2026-10-10 — 기본은 접힘: 내 카드만 보인다)
-  const [homeMenuOpen, setHomeMenuOpen] = useState(false);
   const { visibility: homeWidgets, order: homeWidgetOrder } = useHomeLayout();
   const [levelUpModal, setLevelUpModal] = useState<{
     show: boolean;
@@ -755,42 +753,22 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
             />
             </Suspense>
           )}
-          {/* 🎨 카드 꾸미기 · ⭐ 리뷰 미션 (2026-11-21 대표님 「구글 · 네이버 · 당근 리뷰를 미션으로 · 리뷰를 달면 마일리지와 선물 ·
-              선물은 프로필 카드를 꾸밀 수 있는 것 · 꾸민 카드는 사이니지에」). 회원 카드에만 */}
-          {!staffCard && profile && !kids.on && (
-            <HomeCardDecoRow
-              preview={{
-                name: profile.nickname || profile.name || "복서",
-                league: rank,
-                level: onMasterTrack ? progress.overall_level : progress.current_level,
-                userId: user?.id,
-                photoUrl: profile.avatar_url ?? null,
-                pt: isPtMember(profile),
-              }}
-            />
-          )}
-          {/* 🎯 오늘의 목표 — TV 와 같은 목표 · 바꾸기 · 다 했어요 (2026-12-22 대표님). 아이는 미션 스티커가 그 자리 */}
-          {!kids.on && user && <HomeGoalCard uid={user.id} />}
-          {/* ✦ 153 대표선수단 — 대회 출전 회원(입금 확인 = 대표선수 · 입금 전 = 신청) · 코치진 · 대표선수가 있으면 다른 회원도 응원 한 줄
-              (2026-12-10 대표님 「홈화면에 도전하는 사람들 리스펙 자부심 … 대표선수단 전용 기능」 · 문서 86). 꺼져 있으면 아무것도 그리지 않는다 */}
-          <HomeTeam153Card />
-          {/* 🥊 PT 수업 — PT 회원에게만: 다음 수업 · 「수업 받았어요」 · 남은 횟수 · 예약 · 취소 (2026-11-14 대표님
-              「홈화면에 PT 회원님들을 위한 스케줄관리」). PT 예약을 켠 지점의 PT 회원이 아니면 아무것도 그리지 않는다 */}
-          <HomePtCard />
-          {/* 🧹 오늘 청소 — 오늘 내 차례 청소가 남은 코치님에게만 한 줄 · 누르면 운영본부에서 그 화면이 바로 (2026-11-16 대표님
-              「코치님들이 직관적으로 보고 수행할수있도록」). 회원 · 차례 없는 날 · 다 끝낸 뒤에는 안 그린다 */}
-          <HomeCleanCard />
-          {/* 🎥 링 영상 — 우리 지점에 링 카메라가 있는 회원 · 코치님에게만 「● 지금 찍기」 · 「끝나고 받기」 (2026-12-03 밤 대표님
-              「영상 촬영 홈화면에도 있고 전체 화면에도 있고 직관적이고 심플하게」 · 문서 64). 누르면 훈련 탭 링 영상 창이 그 칸으로 */}
-          {!kids.on && <HomeRingRecCard />}
-          {/* 🎯 다음 레벨까지 — 몇 번 더 오면 되는지 + 이번 레벨 미션 (2026-11-16 대표님 「홈화면에 회원님들에게 다음 레벨로
-              가려면 얼마나 출석하면 될지? 또 어떤 미션을 달성하면 되는지 알려주자」). 훈련 탭 '레벨업까지'와 같은 카드.
-              2026-11-18 레벨 퀘스트(대표님 「1일차 수업 2일차 수업 3일차 수업 반복은 천재를 만든다 … 레벨업 하는재미」) —
-              이번 목표 · 수업 도장 길 · 응원 · 레벨업 보상. 같은 숫자는 한 화면에 한 번이라 내 카드의 승급 막대는 첫 화면에서 끈다.
-              v2(같은 날 「채우고 싶은 느낌 · 게임처럼 레벨업하고 싶은 욕구」) — 리그 막대 · 도장 게이지 · 레벨 달성 보상 상자(다음 기술 =
-              levelTitle) · 오늘의 퀘스트.
-              지도진 · 마스터(레벨 40 뒤)는 승급할 다음 레벨이 없어 이 카드가 없다 — 그 계정은 ?lvdemo= 예시로 보고,
-              '회원으로 보기'를 켜면 주소 없이도 회원 예시(레벨 4)가 보인다 (2026-11-20) */}
+          {/* 2026-12-24 대표님 「홈이 너무 복잡해서 나도 뭐가 어디어 있는지 모르겠어」 — 카드 20여 개를 묶음으로 (문서 98).
+              자주 쓰는 메뉴 → 오늘 → 내 운동 → 우리 체육관 → 읽을거리 → 챙길 것. 지운 카드는 없다 · 새 카드는 맞는 묶음 안에 넣는다.
+              묶음은 안에 보일 카드가 없으면 제목째 숨는다(HomeSection) */}
+          {!kids.on && <HomeMenuGrid variant="home" />}
+
+          <HomeSection title="오늘">
+            {/* PT 회원 다음 수업 (2026-11-14) · 대표님 오늘 목표 (문서 95) · 코치 청소 차례 (2026-11-16) · 링 영상 (문서 64) */}
+            <HomePtCard />
+            {!kids.on && user && <HomeGoalCard uid={user.id} />}
+            <HomeCleanCard />
+            {!kids.on && <HomeRingRecCard />}
+            {/* 우리 아이 — 자녀의 보호자인 회원께만 (2026-11-23) */}
+            {stages.below && <GuardianHomeCard />}
+          </HomeSection>
+
+          {/* 다음 레벨까지 — 훈련 탭 '레벨업까지'와 같은 카드 (문서 49 · 50). 지도진 · 마스터는 없다 — ?lvdemo= 예시로 본다 */}
           {!stages.below ? null : lvDemo ? (
             <>
               <NextLevelDemoStrip current={lvDemo} viewAsMember={lvDemoViewAs} />
@@ -807,87 +785,65 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               />
             )
           )}
-          {/* ❄️ 153 시즌 · 이번 주 보스 · 새 기념 칭호 — 회원에게만 (2026-12-06 대표님 「다음단계도가자」 · 캐릭터 2단계).
-              레벨 퀘스트 바로 아래 — 레벨(나 혼자 성장) 다음에 시즌 · 보스(지점이 함께) */}
+
           {stages.below && (
-          <>
-          {kids.on && <HomeSeasonCard />}
-          {/* 🏆 승리 포즈 — 지난번 본 레벨보다 올랐으면 한 번 (다른 창이 닫힌 뒤에). 화면에는 그때만 그린다 */}
-          {kids.on && <VictoryPoseHost />}
-          {/* 👊 오늘 우리 체육관 — 커뮤니티 입구 한 줄 (2026-10-27 대표님 "니가 추천해주는대로 진행", 커뮤니티 보고서 1단계) */}
-          {/* 👪 우리 아이 — 회원이면서 자녀의 보호자인 분께만 (2026-11-23) */}
-          <GuardianHomeCard />
-          {!kids.on && <CommunityTodayStrip />}
-          {/* 🎂 오늘 생일인 동료가 운동하러 왔거나 오늘 내 생일일 때만 보인다 (2026-10-16 대표님) */}
-          <BirthdayCongratsCard />
-          </>
+            <>
+              {/* 시즌 · 승리 포즈는 키즈만 (2026-12-22) */}
+              {kids.on && <HomeSeasonCard />}
+              {kids.on && <VictoryPoseHost />}
+            </>
           )}
+          {stages.below && (
+            <HomeSection title="체육관 소식">
+              <BirthdayCongratsCard />
+              {!kids.on && <CommunityTodayStrip />}
+              {/* 대표선수단 (문서 86) — 꺼져 있으면 안 그린다 */}
+              <HomeTeam153Card />
+            </HomeSection>
+          )}
+
           {/* 여기부터는 회원이 근처로 내려오면 그린다 — 안 내려오면 이 칸들의 요청도 나가지 않는다 (2026-12-23 · 문서 96 4단계) */}
           {stages.below && !stages.far && <div ref={stages.farRef} aria-hidden="true" />}
           {stages.far && (
           <>
-          {/* 🌅 오늘의 확언 한 줄 — 누르면 153마인드셋 「확언」 칸 (2026-12-05 대표님 「예씨처럼」) */}
-          {!kids.on && <HomeAffirmLine />}
-          {/* 🌱 오늘의 1분 성장 교육 — 대표님이 공유한 글을 복싱에 옮긴 짧은 이야기 + 오늘의 방향 (2026-10-27 대표님) */}
-          {!kids.on && <GrowthLessonCard />}
-          {/* ⏱ 내 운동 시간 + 💚 153과 함께하며 (2026-10-22 대표님: "마일리지 · 오늘의 시작 · 출석은 빼고,
-              한 달 · 전달 총 몇 시간 · 가장 많이 한 달 · 건강 수명 · 근력 · 심폐지구력 · 행복도를 직관적으로").
-              QR 출석 · 운동 종료는 '내 운동 시간' 카드 머리에 작게. 마일리지는 내정보로 옮겼다.
-              MY복서(/myboxer) 보기는 예전 '오늘의 시작' 카드 그대로 (renderTodayAction).
-              2026-10-22 대표님 ②: 레벨 카드 바로 밑에 총 운동일 · 이번 달 · 지난달 시간 + 펀치 · 칼로리 · 심폐 · 근지구력 ·
-              근력 · 체력 · 체지방률(% 막대) · 피드백 · 정확도(넣을수록 ↑, 없으면 출석 + 남녀 평균) — 두 카드 안에서. */}
-          {/* 2026-10-28 리디자인: 홈의 운동 카드는 '내 운동' 하나 — '153과 함께하며'는 '내 운동 기록'(자세히)으로 옮겼다 */}
           <HomeWorkoutCard />
-          {/* 📅 운동 달력(스케줄러)은 2026-12-03 대표님 「홈화면에서 빼주고 전체메뉴에 넣어줘」로 전체 메뉴 「스케줄러」(/scheduler)로 옮겼다 */}
           {!kids.on && renderRankingPreview(true)}
 
-          {/* 휴대폰 알림 켜기 — 아직 안 켠 회원에게만 보인다 ('나중에'는 2주 접힘).
-              첫 로그인 직후 한 번 권하라는 대표님 지시(2026-10-10)의 자리. */}
-          <PushOptInCard variant="inbox" />
+          <HomeSection title="오늘 읽을거리">
+            {!kids.on && <GrowthLessonCard />}
+            {!kids.on && <HomeAffirmLine />}
+          </HomeSection>
 
-          {/* 🪙 광고 소식 받고 감사 마일리지 — 이용 동의는 했지만 광고를 모두 끈 회원에게만 · 접기 7일 · 30일 · 3번째부터 끝 (2026-12-22 · 문서 93) */}
+          {/* 해당되는 분에게만 뜨는 안내 — 흩어져 있던 것을 맨 아래 한곳에 */}
+          <HomeSection title="챙길 것">
+            <OfficeEntryCard />
+            <PushOptInCard variant="inbox" />
+          {!staffCard && profile && !kids.on && (
+            <HomeCardDecoRow
+              preview={{
+                name: profile.nickname || profile.name || "복서",
+                league: rank,
+                level: onMasterTrack ? progress.overall_level : progress.current_level,
+                userId: user?.id,
+                photoUrl: profile.avatar_url ?? null,
+                pt: isPtMember(profile),
+              }}
+            />
+          )}
           {!kids.on && adOffer && (
             <Suspense fallback={null}>
               <AdConsentOfferCard />
             </Suspense>
           )}
 
-          {/* 붕대 감기 집 연습 미션 — 화이트 리그 레벨 1~3 회원에게만, 다 채우기 전까지 (2026-10-13 대표님) */}
-          <HandWrapPracticeCard variant="home" />
-
-          {/* 이번 달 만족도 조사 — 설문이 열린 지점 · 아직 참여 전인 회원에게만 (2026-10-15 대표님) */}
-          {!kids.on && <SurveyNudgeCard />}
-
-          {/* 153 플리스 집업 사전예약 — 열려 있는 동안만 · 결제를 마치면 사라진다 (2026-11-12 대표님 「마이복서에 올려서 판매신청받고」) */}
-          {!kids.on && <GoodsNudgeCard />}
-
-          {/* 🏢 회의실 참석 — 지점 회의실에 들어갈 수 있는 지도진 · 대표님에게만 (회원에게는 칸 자체가 없다, 2026-10-27) */}
-          <OfficeEntryCard />
+            <HandWrapPracticeCard variant="home" />
+            {!kids.on && <SurveyNudgeCard />}
+            {!kids.on && <GoodsNudgeCard />}
+          </HomeSection>
           </>
           )}
-
-          {/* ─── 전체 메뉴 (접기) — 하단 탭이 4개로 줄면서 전체 메뉴는 여기서 연다 ─── */}
-          <section>
-            <button
-              type="button"
-              onClick={() => setHomeMenuOpen((v) => !v)}
-              aria-expanded={homeMenuOpen}
-              className="flex h-14 w-full items-center justify-between rounded-2xl border border-border bg-card px-5 shadow-elev-1 transition-transform active:scale-[0.99]"
-            >
-              <span className="flex items-center gap-3">
-                <TabIcon name="all" active={homeMenuOpen} className="h-5 w-5 text-primary" />
-                <span className="text-body font-extrabold text-foreground">전체 메뉴</span>
-              </span>
-              <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${homeMenuOpen ? "rotate-180" : ""}`} aria-label={homeMenuOpen ? "접기" : "펼치기"} />
-            </button>
-            {homeMenuOpen && (
-              <div className="mt-3 space-y-4 animate-slide-up">
-                {/* 기능 검색 — 메뉴 이름을 몰라도 찾게 */}
-                <AppSearchButton />
-                <HomeMenuGrid />
-              </div>
-            )}
-          </section>
+          {/* 키즈 화면은 큰 타일(KidsHome)이 먼저라 메뉴는 맨 아래 */}
+          {kids.on && <HomeMenuGrid variant="home" />}
         </div>
       ) : (
       <div className="space-y-5">

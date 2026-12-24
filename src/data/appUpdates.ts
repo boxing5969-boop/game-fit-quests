@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261224-home-tidy",
+    date: "2026-12-24",
+    title: "홈이 한눈에 보이게 정리됐어요",
+    lines: [
+      "자주 쓰는 메뉴를 내 카드 아래로 올렸어요 · 편집으로 순서도 바꿔요",
+      "흩어진 칸을 오늘 · 체육관 소식 · 챙길 것으로 묶었어요",
+      "오삼 코치가 우리 지점 가격표 · 시간표 · 주차도 알려 드려요",
+    ],
+    link: { to: "/home", label: "홈 보기" },
+  },
+  {
     id: "20261224-style-menu",
     date: "2026-12-24",
     title: "전체 메뉴에 「성향 검사」가 생겼어요",

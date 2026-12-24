@@ -81,7 +81,7 @@ describe("ownerTodos · ownerStamp · 계산 방법", () => {
   it("오늘 할 일 — 기간 임박은 아래 명단 숫자 · 내려가기", () => {
     const t = ownerTodos(normalizeOwnerHome(raw()), { count: 24, days: 14 });
     expect(t.map((x) => x.text)).toEqual(["기간 임박 24명", "7일 넘게 안 온 회원 26명", "답 못 한 문의 1건"]);
-    expect(t[0]).toMatchObject({ jump: true, sub: "D-14 안 · 아래 ① 명단" });
+    expect(t[0]).toMatchObject({ jump: true, sub: "D-14 안 · 명단 보기" });
     expect(t[2].sub).toBe("24시간 넘게 연락 전 · 이번 달 문의 3건");
     expect(ownerTodos(normalizeOwnerHome(raw()), { count: 0, days: 14 })[0].jump).toBe(false);
     expect(t[1].to).toBeUndefined();

@@ -87,6 +87,10 @@ const AURORA_RING: Record<string, string> = {
     "conic-gradient(from 0deg, hsla(42, 95%, 65%, 1), hsla(280, 80%, 65%, 0.95), hsla(195, 100%, 70%, 0.95), hsla(140, 80%, 60%, 0.95), hsla(20, 100%, 65%, 1), hsla(330, 85%, 65%, 0.95), hsla(42, 95%, 65%, 1))",
 };
 
+/** 앱 안 카드(hero) — 번지는 무지개 대신 리그 색 한 줄 테두리 · 옅은 그림자 (2026-12-24 대표님 「ai 티나지 않도록」 · TV 카드는 그대로) */
+const CALM_RING: Record<string, string> = { white: "#C9D0DA", blue: "#2F8CFF", red: "#EF4444", black: "#D9A93A" };
+const CALM_GLOW = "0 6px 20px rgba(16, 24, 40, 0.18)";
+
 /** 리그별 회전 속도 (초) — 등급 올라갈수록 빠르게 */
 const AURORA_SPEED: Record<string, number> = {
   white: 16,
@@ -322,6 +326,7 @@ const BoxerLicenseCard = ({
       };
 
   // ── 사이즈별 dimensions ──
+  const calm = size === "hero" && !birthday;
   const cfg = (() => {
     switch (size) {
       case "hero":
@@ -418,6 +423,8 @@ const BoxerLicenseCard = ({
               ? PREMIUM_GLOW
               : decoFrame?.glow
                 ? decoFrame.glow
+                : size === "hero"
+                ? CALM_GLOW
                 : CARD_GLOW[isMaster ? "black" : rankKey] ?? CARD_GLOW.white,
       }}
     >
@@ -599,9 +606,9 @@ const BoxerLicenseCard = ({
             >
               {/* 외곽 회전 aurora — 리그별 conic-gradient (등급↑ 빠르게). 생일이면 오로라 색 */}
               <motion.div
-                animate={still ? undefined : { rotate: 360 }}
+                animate={still || calm ? undefined : { rotate: 360 }}
                 transition={
-                  still
+                  still || calm
                     ? undefined
                     : {
                         duration: birthday ? 5 : AURORA_SPEED[isMaster ? "black" : rankKey] ?? AURORA_SPEED.white,
@@ -611,8 +618,10 @@ const BoxerLicenseCard = ({
                 }
                 className="absolute inset-0 rounded-xl"
                 style={{
-                  background: birthday ? BIRTHDAY_RING : AURORA_RING[isMaster ? "black" : rankKey] ?? AURORA_RING.white,
-                  filter: "blur(3px)",
+                  background: calm
+                    ? CALM_RING[isMaster ? "black" : rankKey] ?? CALM_RING.white
+                    : birthday ? BIRTHDAY_RING : AURORA_RING[isMaster ? "black" : rankKey] ?? AURORA_RING.white,
+                  filter: calm ? undefined : "blur(3px)",
                 }}
                 aria-hidden="true"
               />
@@ -621,7 +630,7 @@ const BoxerLicenseCard = ({
               <div className="absolute inset-[3px] rounded-[10px] bg-gradient-to-br from-gray-900 to-black" />
 
               {/* 펄스 글로우 (블랙/마스터 추가 화려) */}
-              {(rankKey === "black" || isMaster) && (
+              {!calm && (rankKey === "black" || isMaster) && (
                 <motion.div
                   animate={still ? undefined : { opacity: [0.4, 0.95, 0.4] }}
                   transition={still ? undefined : { duration: 2.4, repeat: Infinity, ease: "easeInOut" }}

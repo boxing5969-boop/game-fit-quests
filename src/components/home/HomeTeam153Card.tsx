@@ -7,7 +7,7 @@
  *   서버 team153_me 하나(메뉴 칸과 같은 캐시). 예시: ?demo=team153 · team153-applied · team153-staff · team153-fan
  */
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Medal } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { REP_BAND, REP_INK, ddayLabel } from "@/lib/team153Band";
 import { entryLine, gearProgress, nextTask, shortDate, team153Stage, type Team153DemoKind } from "@/lib/team153";
@@ -47,7 +47,7 @@ const HomeTeam153Card = () => {
       >
         <span className="flex items-center justify-between gap-2 px-3.5 py-2" style={{ background: REP_BAND }}>
           <span className="whitespace-nowrap text-label font-black tracking-[0.06em]" style={{ color: REP_INK }}>
-            ✦ 153 대표선수
+            153 대표선수
           </span>
           {dday && (
             <span className="shrink-0 text-label font-black" style={{ color: REP_INK }}>
@@ -108,7 +108,7 @@ const HomeTeam153Card = () => {
         style={{ background: REP_BAND, color: REP_INK }}
         aria-hidden
       >
-        ✦
+        <Medal className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-label font-black text-foreground">{line.top}</span>

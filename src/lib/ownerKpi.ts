@@ -321,7 +321,7 @@ export function ownerTodos(d: OwnerHomeData, expiring: { count: number; days: nu
   const t = d.owner?.todo;
   const noVisit = t?.noVisit7 ?? 0;
   return [
-    { key: "expiring", text: `기간 임박 ${expiring.count}명`, sub: `D-${expiring.days} 안 · 아래 ① 명단`, count: expiring.count, jump: expiring.count > 0 },
+    { key: "expiring", text: `기간 임박 ${expiring.count}명`, sub: `D-${expiring.days} 안 · 명단 보기`, count: expiring.count, jump: expiring.count > 0 },
     {
       key: "noVisit",
       text: `7일 넘게 안 온 회원 ${noVisit}명`,

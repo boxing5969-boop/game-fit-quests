@@ -6,7 +6,7 @@
  */
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Sunrise } from "lucide-react";
 import { useAffirmState } from "@/lib/affirm153";
 import { syncAffirmWidget } from "@/lib/affirmWidget";
 
@@ -22,10 +22,10 @@ const HomeAffirmLine = () => {
     <button
       type="button"
       onClick={() => navigate("/myboxer/visualization?affirm=1")}
-      className="flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3 text-left shadow-elev-1 ring-1 ring-border/60 active:scale-[0.99]"
+      className="flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3 text-left border border-border shadow-elev-1 active:scale-[0.99]"
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-400/15 text-body" aria-hidden>
-        🌅
+        <Sunrise className="h-5 w-5 text-amber-600 dark:text-amber-400" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-micro font-black text-amber-600 dark:text-amber-400">오늘의 확언</span>

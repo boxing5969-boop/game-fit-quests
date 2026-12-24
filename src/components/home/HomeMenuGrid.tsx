@@ -14,7 +14,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { FolderPlus, Minus, Plus, RotateCcw } from "lucide-react";
+import { ChevronDown, FolderPlus, Minus, Plus, RotateCcw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -79,6 +79,8 @@ const labelWithBreak = (label: string) =>
   );
 
 const COLS = 4;
+/** 홈 「자주 쓰는 메뉴」에 접힌 채로 보이는 칸 수 (두 줄) */
+const HOME_CELLS = 8;
 const ROOT_TILE = 56;
 const PANEL_TILE = 50;
 /** 내 정보 묶음 — 편집 모드가 아니어도 '+ 추가' 칸이 있다 (대표님: 내 정보에 바로가기를 모으기) */
@@ -154,7 +156,8 @@ type SheetState = { kind: "item"; id: string } | { kind: "folder"; id: string } 
 
 interface Props {
   /** card: 홈 첫 화면 카드(제목 포함) · sheet: 하단 '전체' 시트 안(그리드만) */
-  variant?: "card" | "sheet";
+  /** home: 홈 「자주 쓰는 메뉴」 — 내 메뉴 앞 8칸, 나머지는 「전체 메뉴」를 눌러 편다 (2026-12-24) */
+  variant?: "card" | "sheet" | "home";
   /** 메뉴를 누른 뒤 할 일 (시트 닫기 등) */
   onNavigate?: () => void;
 }
@@ -224,6 +227,7 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
   const entries = useMemo(() => resolveEntries(layout), [layout]);
   const customized = !!layout?.entries;
   const [editing, setEditing] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const view = useMemo(() => buildMenuView(entries, viewer, { editing }), [entries, viewer, editing]);
   // 넣을 곳 목록 — 편집 모드 모양(빈 폴더 · 한 칸짜리 폴더도)으로
   const folders: FolderOption[] = useMemo(
@@ -465,7 +469,8 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
 
   // ── 첫 화면 칸 · 펼친 폴더 ──
   const rootList = arrange(view, drag.view.container === ROOT ? drag.view.order : null);
-  const cells: Array<MenuViewEntry | typeof ADD_TILE> = editing ? [...rootList, ADD_TILE] : rootList;
+  const folded = variant === "home" && !editing && !showAll && rootList.length > HOME_CELLS;
+  const cells: Array<MenuViewEntry | typeof ADD_TILE> = editing ? [...rootList, ADD_TILE] : folded ? rootList.slice(0, HOME_CELLS) : rootList;
   const rows: Array<typeof cells> = [];
   for (let i = 0; i < cells.length; i += COLS) rows.push(cells.slice(i, i + COLS));
 
@@ -717,6 +722,57 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
         {toolbar}
         {overlays}
       </>
+    );
+  }
+
+  if (variant === "home") {
+    const more = folded ? rootList.length - HOME_CELLS : 0;
+    return (
+      <section aria-label="자주 쓰는 메뉴" data-tour="home-full-menu" className="overflow-hidden rounded-card border border-border bg-card shadow-elev-1">
+        <div className="flex items-center gap-1 px-5 pt-2.5">
+          <h2 className="min-w-0 flex-1 truncate text-body font-bold text-foreground">{editing ? "메뉴 편집 중" : "자주 쓰는 메뉴"}</h2>
+          {!editing && (
+            <button
+              type="button"
+              onClick={() => navigate("/search")}
+              aria-label="기능 찾기"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-foreground active:bg-muted"
+            >
+              <Search className="h-5 w-5" aria-hidden />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setEditing((v) => !v);
+              setSheet(null);
+            }}
+            aria-pressed={editing}
+            className="-mr-3 flex h-11 items-center rounded-full px-3 text-label font-bold text-muted-foreground active:bg-muted"
+          >
+            {editing ? "완료" : "편집"}
+          </button>
+        </div>
+        <div className="px-3 pb-4 pt-2">
+          {grid}
+          {toolbar}
+        </div>
+        {!editing && (showAll || more > 0) && (
+          <button
+            type="button"
+            onClick={() => {
+              setShowAll((v) => !v);
+              setOpen(null);
+            }}
+            aria-expanded={showAll}
+            className="flex h-12 w-full items-center justify-center gap-1 border-t border-border text-label font-bold text-foreground active:bg-muted"
+          >
+            {showAll ? "접기" : `전체 메뉴 ${more}개 더`}
+            <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", showAll && "rotate-180")} aria-hidden />
+          </button>
+        )}
+        {overlays}
+      </section>
     );
   }
 

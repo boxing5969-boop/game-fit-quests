@@ -254,7 +254,7 @@ const GrowthLessonCard = ({ className }: { className?: string }) => {
       <section
         aria-label="오늘의 1분 성장"
         className={cn(
-          "overflow-hidden rounded-2xl border border-emerald-500/25 bg-gradient-to-br from-emerald-500/[0.12] via-card to-card shadow-elev-1",
+          "overflow-hidden rounded-2xl border border-border bg-card shadow-elev-1",
           className,
         )}
       >

@@ -189,15 +189,64 @@ export interface LeaderHomeViewProps {
   onBranch?: (branch: string) => void;
   /** 「칭찬 선물」 창 열기 (2026-12-06 캐릭터 1단계 — 오늘 온 회원에게 칭호 선물) */
   onGift?: () => void;
-  /** 머리 아래 맨 위 칸 — 코치 매일 리포트 · 오늘 미션 */
+  /** 「오늘 할 일」 칸 — 코치 매일 리포트 · 오늘 미션 */
   top?: ReactNode;
-  /** 그보다 위 — 관장님 숫자(관장 · 지점장 · 본사) */
-  owner?: ReactNode;
+  /** 오늘 미션 — 한 것 / 전체 */
+  dailyCount?: { done: number; total: number } | null;
+  /** 「지점 숫자」 칸 맨 위 — 관장님 숫자(관장 · 지점장 · 본사) */
+  owner?: ReactNode | ((openExpiring: () => void) => ReactNode);
   className?: string;
 }
 
-/** 그리기만 — 화면 확인 · 시험용 (데이터는 아래 LeaderHome) */
-export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact, onUndo, onPhoto, onNote, onBranch, onGift, top, owner, className }: LeaderHomeViewProps) => {
+type Panel = "daily" | "expiring" | "starters" | "numbers";
+const PANEL_KEY = "153leader:panel";
+const readPanel = (): Panel | "none" | null => {
+  try {
+    const v = window.localStorage.getItem(PANEL_KEY);
+    return v === "daily" || v === "expiring" || v === "starters" || v === "numbers" || v === "none" ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+/** 요약 네 칸 중 하나 — 누르면 그 내용만 아래에 펼친다 */
+const SummaryTile = ({ label, value, unit, on, warn, onClick }: { label: string; value: string; unit?: string; on: boolean; warn?: boolean; onClick: () => void }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-expanded={on}
+    className={cn(
+      "flex min-w-0 flex-col items-start rounded-xl px-2.5 py-3 text-left transition-colors active:scale-[0.98]",
+      on ? "bg-foreground text-background" : "bg-secondary/70 text-foreground",
+    )}
+  >
+    <span className={cn("w-full truncate text-micro", on ? "text-background/70" : "text-muted-foreground")}>{label}</span>
+    <span className="mt-1 flex items-baseline gap-0.5">
+      <span className={cn("text-heading font-black leading-none tabular-nums", warn && !on && "text-amber-700 dark:text-amber-300")}>{value}</span>
+      {unit && <span className="text-micro font-bold">{unit}</span>}
+    </span>
+  </button>
+);
+
+/**
+ * 그리기만 — 화면 확인 · 시험용 (데이터는 아래 LeaderHome)
+ * 2026-12-24 대표님 「홈이 너무 복잡해서 나도 뭐가 어디어 있는지 모르겠어」 — 홈 길이의 79%(4,375px)가 이 칸이었다.
+ *   늘 보이는 것 = 지점 · 지금 체육관 · 네 칸. 명단 · 숫자는 누른 것 하나만 펼치고, 고른 것은 이 기기에 남는다.
+ *   처음 값: 코치님 = 오늘 할 일이 펼쳐진 채 · 관장 · 관리자 = 접힌 채.
+ */
+export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact, onUndo, onPhoto, onNote, onBranch, onGift, top, dailyCount, owner, className }: LeaderHomeViewProps) => {
+  const [picked, setPicked] = useState<Panel | "none" | null>(() => readPanel());
+  const fallback: Panel | "none" = data.role === "coach" && top ? "daily" : "none";
+  const panel: Panel | "none" = picked === null || (picked === "daily" && !top) ? fallback : picked;
+  const pick = (p: Panel) => {
+    const next = panel === p ? "none" : p;
+    setPicked(next);
+    try {
+      window.localStorage.setItem(PANEL_KEY, next);
+    } catch {
+      /* 저장소가 막힌 기기 — 이번 화면에서만 */
+    }
+  };
   const [tab, setTab] = useState<"expiring" | "winback">("expiring");
   const [allExp, setAllExp] = useState(false);
   const [allSt, setAllSt] = useState(false);
@@ -222,75 +271,72 @@ export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact,
     ) : null;
 
   return (
-    <section aria-label="지도자 홈" className={cn("rounded-2xl border border-border bg-card p-4", className)}>
-      {/* 머리 — 지점 · 보기 */}
-      <div className="flex items-start justify-between gap-2">
+    <section aria-label="지도자 홈" className={cn("rounded-card border border-border bg-card p-4 shadow-elev-1", className)}>
+      <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="text-heading font-black text-foreground">지도자 홈</h2>
-          <p className="truncate text-label text-muted-foreground">
-            {shortBranch(data.branch)} · {ROLE_LABEL[role]} 보기
+          <h2 className="truncate text-heading text-foreground">{shortBranch(data.branch) || "우리 지점"}</h2>
+          <p className="mt-0.5 flex items-center gap-1.5 text-label text-muted-foreground">
+            <span className={cn("h-2 w-2 shrink-0 rounded-full", data.counts.here > 0 ? "bg-emerald-500" : "bg-border")} aria-hidden />
+            <span className="truncate">
+              지금 {data.counts.here}명 운동 중{priorityHere > 0 ? ` · 챙길 회원 ${priorityHere}명` : ""}
+            </span>
           </p>
         </div>
-        {role === "admin" && onBranch && onBranches.length > 1 ? (
-          <select
-            value={data.branch ?? ""}
-            onChange={(e) => onBranch(e.target.value)}
-            aria-label="지점 고르기"
-            className="h-9 max-w-[45%] rounded-full border border-border bg-card px-3 text-label font-bold text-foreground"
-          >
-            {onBranches.map((b) => (
-              <option key={b.name} value={b.name}>
-                {shortBranch(b.name)}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-micro font-black text-foreground">{ROLE_LABEL[role]}</span>
-        )}
-      </div>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="flex min-w-0 items-center gap-1.5 text-label font-bold text-emerald-700 dark:text-emerald-300">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" aria-hidden />
-          <span className="truncate">지금 체육관 {data.counts.here}명 · 우선 회원 {priorityHere}명</span>
-        </p>
-        {onGift && (
-          <button
-            type="button"
-            onClick={onGift}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/10 px-3 py-1.5 text-label font-black text-primary transition-transform active:scale-95"
-            aria-label="칭찬 선물 주기"
-          >
-            <Gift className="h-4 w-4" aria-hidden />
-            칭찬 선물
-          </button>
-        )}
-      </div>
-      {owner && <div className="mt-3">{owner}</div>}
-      {top && <div className="mt-3">{top}</div>}
-
-      {/* 숫자 하나 — 신규 재등록률 */}
-      <div className="mt-3 rounded-xl bg-secondary/70 p-3.5">
-        <p className="text-label text-muted-foreground">신규 재등록률 · 첫 수강권 끝나고 30일 안</p>
-        <div className="mt-0.5 flex items-baseline gap-2">
-          <span className="text-display tabular-nums text-foreground">{k.rateText}</span>
-          <span className="text-label font-bold text-muted-foreground">목표 {data.targetRate}%</span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {role === "admin" && onBranch && onBranches.length > 1 && (
+            <select
+              value={data.branch ?? ""}
+              onChange={(e) => onBranch(e.target.value)}
+              aria-label="지점 고르기"
+              className="h-10 max-w-[7.5rem] rounded-full border border-border bg-card px-3 text-label font-bold text-foreground"
+            >
+              {onBranches.map((b) => (
+                <option key={b.name} value={b.name}>
+                  {shortBranch(b.name)}
+                </option>
+              ))}
+            </select>
+          )}
+          {onGift && (
+            <button
+              type="button"
+              onClick={onGift}
+              className="inline-flex h-10 items-center gap-1 rounded-full bg-secondary px-3 text-label font-bold text-foreground active:scale-95"
+              aria-label="칭찬 선물 주기"
+            >
+              <Gift className="h-4 w-4" aria-hidden />
+              선물
+            </button>
+          )}
         </div>
-        <div className="relative mt-2 h-2 rounded-full bg-card" aria-hidden>
-          <div className="h-2 rounded-full bg-primary" style={{ width: `${rate}%` }} />
-          <div className="absolute -top-1 h-4 w-0.5 rounded bg-foreground" style={{ left: `${data.targetRate}%` }} />
-        </div>
-        {k.lines.map((line) => (
-          <p key={line} className="mt-2 text-label leading-snug text-foreground">
-            {line}
-          </p>
-        ))}
-        <p className="mt-2 text-micro text-muted-foreground">{k.note}</p>
       </div>
 
-      {/* ① 기간 임박 */}
-      <div id="leader-expiring" className="mt-5 scroll-mt-20">
+      <div className={cn("mt-3 grid gap-1.5", top ? "grid-cols-4" : "grid-cols-3")}>
+        {top && (
+          <SummaryTile
+            label="오늘 할 일"
+            value={dailyCount ? `${dailyCount.done}/${dailyCount.total}` : "보기"}
+            on={panel === "daily"}
+            onClick={() => pick("daily")}
+          />
+        )}
+        <SummaryTile label="기간 임박" value={`${data.counts.expiring}`} unit="명" warn={data.counts.untouchedD3 > 0} on={panel === "expiring"} onClick={() => pick("expiring")} />
+        <SummaryTile label="신규 챙김" value={`${starters.length}`} unit="명" on={panel === "starters"} onClick={() => pick("starters")} />
+        <SummaryTile label={owner ? "지점 숫자" : "재등록률"} value={k.rateText} on={panel === "numbers"} onClick={() => pick("numbers")} />
+      </div>
+      {data.counts.untouchedD3 > 0 && panel === "none" && (
+        <button type="button" onClick={() => pick("expiring")} className="mt-2 flex min-h-11 w-full items-center justify-between gap-2 px-1 text-left text-label font-bold text-foreground active:opacity-70">
+          3일 안에 끝나는데 아직 아무도 안 만난 회원 {data.counts.untouchedD3}명
+          <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+      )}
+
+      {panel !== "none" && <div className="mt-4 border-t border-border pt-4">
+      {panel === "daily" && top}
+      {panel === "expiring" && (
+      <div>
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-body font-black text-foreground">① 기간 임박</h3>
+          <h3 className="text-body font-black text-foreground">기간 임박</h3>
           <span className="text-label text-muted-foreground">첫 수강권 {data.counts.expiringFirst}명</span>
         </div>
         <div className="mt-2 flex flex-wrap gap-1.5" role="tablist" aria-label="기간 임박 고르기">
@@ -369,10 +415,11 @@ export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact,
         <MoreButton all={allExp} hidden={list.length - SHOW} onClick={() => setAllExp((v) => !v)} />
       </div>
 
-      {/* ② 재미 위험 신규 */}
-      <div className="mt-4 border-t border-border pt-4">
+      )}
+      {panel === "starters" && (
+      <div>
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-body font-black text-foreground">② 재미 위험 신규</h3>
+          <h3 className="text-body font-black text-foreground">재미 위험 신규</h3>
           <span className="text-label text-muted-foreground">
             첫 4주 {data.counts.starters}명 · 늦음 {data.counts.startersBehind}명
           </span>
@@ -438,7 +485,29 @@ export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact,
         <MoreButton all={allSt} hidden={starters.length - SHOW} onClick={() => setAllSt((v) => !v)} />
       </div>
 
-      {/* 관장 · 관리자 — 이번 주 코치별 */}
+      )}
+      {panel === "numbers" && (
+      <div className="space-y-3">
+      {typeof owner === "function" ? owner(() => pick("expiring")) : owner}
+      {/* 숫자 하나 — 신규 재등록률 */}
+      <div className="rounded-xl bg-secondary/70 p-3.5">
+        <p className="text-label text-muted-foreground">신규 재등록률 · 첫 수강권 끝나고 30일 안</p>
+        <div className="mt-0.5 flex items-baseline gap-2">
+          <span className="text-display tabular-nums text-foreground">{k.rateText}</span>
+          <span className="text-label font-bold text-muted-foreground">목표 {data.targetRate}%</span>
+        </div>
+        <div className="relative mt-2 h-2 rounded-full bg-card" aria-hidden>
+          <div className="h-2 rounded-full bg-primary" style={{ width: `${rate}%` }} />
+          <div className="absolute -top-1 h-4 w-0.5 rounded bg-foreground" style={{ left: `${data.targetRate}%` }} />
+        </div>
+        {k.lines.map((line) => (
+          <p key={line} className="mt-2 text-label leading-snug text-foreground">
+            {line}
+          </p>
+        ))}
+        <p className="mt-2 text-micro text-muted-foreground">{k.note}</p>
+      </div>
+
       {data.team && (
         <div className="mt-4 border-t border-border pt-4">
           <h3 className="text-body font-black text-foreground">이번 주 코치별</h3>
@@ -464,13 +533,15 @@ export const LeaderHomeView = ({ data, photoUrls = {}, busyId = null, onContact,
         </div>
       )}
 
-      {/* 관리자 — 얼굴 보이는 회원 · 동기화 */}
       {data.admin && (
         <div className="mt-3 border-t border-border pt-3 text-label text-muted-foreground">
           <p>{photoCoverage(data.counts).text}</p>
           {data.admin.syncAt && <p className="mt-0.5">출석 동기화 {kstHm(data.admin.syncAt)}</p>}
         </div>
       )}
+      </div>
+      )}
+      </div>}
     </section>
   );
 };
@@ -567,12 +638,13 @@ const LeaderHome = ({ className }: { className?: string }) => {
             <CoachDailyCard data={daily} xp={xp} goal={goal} demo={demo} photoUrls={urls.data} busyMember={busyId} onAction={onMission} />
           ) : undefined
         }
+        dailyCount={daily?.on && daily.missions.length > 0 ? { done: daily.missions.filter((m) => m.done).length, total: daily.missions.length } : null}
         owner={
-          ownerData?.on ? (
+          ownerData?.on ? (openExpiring) => (
             <OwnerKpiCard
               data={ownerData}
               expiring={{ count: data.counts.expiring, days: data.conf.expiringDays }}
-              onJumpExpiring={() => document.getElementById("leader-expiring")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              onJumpExpiring={openExpiring}
               crmOn={crmOn}
             />
           ) : undefined
