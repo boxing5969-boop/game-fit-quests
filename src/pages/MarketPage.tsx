@@ -8,6 +8,7 @@
  *   「어디서 사 오나」 줄(2026-11-18 — 골든챔스에서 체육관 도매가로 사 온다)은 늘 보이고, 누르면 판매 안내 첫 칸으로.
  *   예시 화면 /market?demo=1 — 서버를 부르지 않는다(가격은 지어낸 숫자).
  *   2026-11-26 BOXRAW 공식 앰버서더 칸(BoxrawCard · data/boxraw.ts) — 앰버서더 지점(선릉역점)만 「어디서 사 오나」 줄 아래에. 주문은 공식몰에서.
+ *   2026-12-24 쿠팡 추천 칸(CoupangPicksCard · data/coupangPicks.ts) — 상품 목록 아래 · 광고 표시 · 주문은 쿠팡에서.
  *   계산 · 글 lib/market153 · 읽고 쓰기 services/marketService.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -21,6 +22,7 @@ import MarketProductSheet from "@/components/market/MarketProductSheet";
 import MarketOrdersSheet from "@/components/market/MarketOrdersSheet";
 import MarketWishSheet from "@/components/market/MarketWishSheet";
 import BoxrawCard from "@/components/market/BoxrawCard";
+import CoupangPicksCard from "@/components/market/CoupangPicksCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { isBoxrawBranch } from "@/data/boxraw";
 import { isManagerRole } from "@/lib/rankLabels";
@@ -274,6 +276,8 @@ const MarketPage = () => {
               line={canManage ? "주문함 · 상품 관리에서 상품을 켜 주세요" : "찾는 용품을 요청해 주시면 알아볼게요"}
             />
           )}
+
+          <CoupangPicksCard today={home.today} />
 
           <button
             type="button"
