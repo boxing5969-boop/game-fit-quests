@@ -31,7 +31,7 @@ export const WipBadge = ({ className, small }: { className?: string; small?: boo
       className,
     )}
   >
-    <span aria-hidden>🎬</span> 영상 작업중
+    영상 작업중
   </span>
 );
 

@@ -105,3 +105,4 @@ CLAUDE.md 는 세션마다 통째로 읽혀서(12/24 실측 3.2만 자 ≈ 2.5�
 - [99 오삼코치 체육관 안내 — 가격표 · 시간표 · 상담원 답 · 공지를 질문 때 읽기](../../docs/features/99-오삼코치-체육관-안내.md) — `supabase/functions/_shared/gymInfo.ts`
 - [96 첫 진입 빠르게 — 로고 대기 없음 · 앱/홈 파일 미리 받기 · 안내 창 따로 받기 · 소개 슬라이드 자동 이동 뺌 · 첫 화면에 바로 import 금지 · DB 요청 한 기기 6개 줄(restQueue) · 회원 목록은 refreshMemberList · 마지막 내 정보로 바로 그리기(authSnapshot) · 회원관리는 지점 · 10명씩(admin_member_page) · 지난번 홈(homeCache)](../../docs/features/96-첫-진입-빠르게.md) — `src/lib/firstLoad.ts` · `vite.config.ts` preloadApp
 - [100 153 PB 기본 — 시범 영상 · 메시지 · 탭 화면 · 순위 · 레코드 (CLAUDE.md 브랜드 칸에서 옮김)](../../docs/features/100-153-PB-기본.md) — `src/lib/test153.ts`
+- [102 훈련 화면 정리 — 오늘의 코스 줄 셋 · 운동할 때 쓰는 것 한 카드 · 내 레벨 줄 묶음 · 성인 화면 캐릭터 없음](../../docs/features/102-훈련-화면-정리.md) — `src/components/WhiteLeagueTab.tsx` · `src/components/CoachTodayCard.tsx`

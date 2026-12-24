@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261224-training-tidy",
+    date: "2026-12-24",
+    title: "훈련 화면이 간단해졌어요",
+    lines: [
+      "오늘의 코스를 한 카드에서 차례대로 봐요",
+      "훈련 영상 찍기 · 복싱 타이머 · 붕대 감기를 한곳에 모았어요",
+      "내 레벨 자세히 보기와 레벨 지도도 바로 아래에 있어요",
+    ],
+    link: { to: "/missions", label: "훈련 보기" },
+  },
+  {
     id: "20261224-home-tidy",
     date: "2026-12-24",
     title: "홈이 한눈에 보이게 정리됐어요",

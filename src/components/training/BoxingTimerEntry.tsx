@@ -5,7 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Bell, ChevronRight } from "lucide-react";
+import { ChevronRight, Timer } from "lucide-react";
 import { unlockLoud } from "@/lib/loudBell";
 import BoxingTimerSheet from "./BoxingTimerSheet";
 
@@ -34,14 +34,12 @@ const BoxingTimerEntry = () => {
           setStartMode("timer");
           setOpen(true);
         }}
-        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-left transition-all active:scale-[0.99]"
+        className="flex min-h-[64px] w-full items-center gap-3 px-5 py-3 text-left active:bg-muted/50"
       >
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-          <Bell className="h-5 w-5" aria-hidden />
-        </span>
+        <Timer className="h-6 w-6 shrink-0 text-foreground" strokeWidth={1.75} aria-hidden />
         <span className="min-w-0 flex-1">
           <span className="block text-body font-bold text-foreground">복싱 타이머</span>
-          <span className="block truncate text-label text-muted-foreground">자율 운동 · 라운드와 쉬는 시간을 큰 공 소리로</span>
+          <span className="block truncate text-label text-muted-foreground">라운드와 쉬는 시간을 공 소리로</span>
         </span>
         <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
       </button>

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ScanFace, Play, Dumbbell, Trophy, ChevronRight, ChevronDown, CheckCircle2,
+  Check, Trophy, ChevronRight, ChevronDown, CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,6 +17,7 @@ import { hasPracticedToday } from "@/lib/levelPractice";
 import LevelUpRequestCard from "@/components/LevelUpRequestCard";
 import { isTitleFlowFor, titleMatchLink } from "@/lib/titleMatchChallenge";
 import { useNavigate } from "react-router-dom";
+import { useKidsMode } from "@/hooks/useKidsMode";
 import { toGlobalLevel } from "@/lib/rankLabels";
 
 interface Cycle {
@@ -40,6 +41,8 @@ interface Props {
   extra?: ReactNode;
   /** '레벨업까지' 카드 바로 위 — 훈련 탭 세 칸의 「내 레벨」 제목 (2026-11-13) */
   levelHeading?: ReactNode;
+  /** 「레벨 n 훈련 자세히 보기」와 한 카드로 묶는 줄들 (2026-12-24) */
+  levelLinks?: ReactNode;
 }
 
 const COURSE_KEY = "153_course_collapsed";
@@ -56,8 +59,9 @@ const kstDayStartIso = () => {
 const safeGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const safeSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 프라이빗 모드 등 */ } };
 
-const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpenDetail, onOpenVideos, extra, levelHeading }: Props) => {
+const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpenDetail, onOpenVideos, extra, levelHeading, levelLinks }: Props) => {
   const { user, profile } = useAuth();
+  const kids = useKidsMode().on;
   const [playing, setPlaying] = useState<{ id: string; url: string; title: string; variants: OverlayVariant[] } | null>(null);
   // 휴대폰 뒤로가기 = 영상 닫기 (2026-11-17 — 예전엔 훈련 탭을 떠나 홈으로 나갔다)
   useBackClose(!!playing, () => setPlaying(null));
@@ -156,7 +160,6 @@ const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpe
       desc: checkedInToday
         ? (arrivalLabel ? `${arrivalLabel} 입장 · 출석 완료` : "출석 완료")
         : "입구 얼굴 인식으로 자동 출석돼요",
-      icon: ScanFace,
       done: !!checkedInToday,
       action: null as null | (() => void),
       actionLabel: "",
@@ -169,7 +172,6 @@ const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpe
         : videos.length === 0
           ? "이 레벨은 영상 없이 진행해요"
           : "이번 레벨 영상을 모두 봤어요",
-      icon: Play,
       done: videoDone,
       action: () =>
         nextVideo
@@ -186,7 +188,6 @@ const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpe
         : levelNumber >= 10
           ? "타이틀매치 동작 완성하기"
           : "목표: 레벨 10 타이틀매치",
-      icon: Dumbbell,
       done: practicedToday,
       action: onOpenPractice,
       actionLabel: "연습하러 가기",
@@ -204,8 +205,8 @@ const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpe
       ? { face: "osami_victory", line: "출석 다 채웠어요! 곧 자동 처리돼요" }
       : !currentStep
         ? { face: "osami_happy", line: "오늘 코스 완료! 잘하셨어요" }
-        : doneSteps === 0
-          ? { face: "osami_smile", line: "오늘도 시작해볼까요? 1번부터예요" }
+        : currentStep.n === 1
+          ? { face: "osami_smile", line: "체육관에 오면 1번은 자동으로 끝나요" }
           : doneSteps === steps.length - 1
             ? { face: "osami_determined", line: `${currentStep.n}번만 하면 오늘 끝이에요` }
             : { face: "osami_determined", line: `잘하고 있어요! 다음은 ${currentStep.n}번이에요` };
@@ -251,137 +252,100 @@ const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpe
 
   return (
     <div className="space-y-3">
-      {/* ── 오삼 코치 헤더 (말풍선) ── */}
-      <div className="overflow-hidden rounded-3xl border-2 border-primary/30 bg-card shadow-elev-1">
+      {/* ── 오늘의 코스 — 카드 하나 · 줄 셋 (2026-12-24 훈련 화면 정리 · 문서 102). 오삼 캐릭터는 키즈 화면에만 ── */}
+      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-elev-1">
         <button
           onClick={toggleCollapsed}
           aria-label={collapsed ? "오늘의 코스 펼치기" : "오늘의 코스 접기"}
           aria-expanded={!collapsed}
-          className="flex w-full items-start gap-2.5 p-4 text-left active:scale-[0.99]"
+          className="flex w-full items-center gap-3 px-5 py-4 text-left"
         >
-          {/* key 를 표정에 걸어 표정이 바뀌면 등장 모션을 다시 재생한다 */}
-          <span key={coachFace} className={`shrink-0 ${coachMotion}`}>
-            <img
-              src={`/assets/mascot/${coachFace}.png`}
-              alt=""
-              aria-hidden="true"
-              className={`object-contain ${entered && !cheer ? "animate-coach-float" : ""} ${collapsed ? "h-10 w-10" : "h-[72px] w-[72px]"}`}
-              onError={(e) => { e.currentTarget.style.display = "none"; }}
-            />
+          {kids && (
+            <span key={coachFace} className={`shrink-0 ${coachMotion}`}>
+              <img
+                src={`/assets/mascot/${coachFace}.png`}
+                alt=""
+                aria-hidden="true"
+                className={`object-contain ${entered && !cheer ? "animate-coach-float" : ""} ${collapsed ? "h-10 w-10" : "h-14 w-14"}`}
+                onError={(e) => { e.currentTarget.style.display = "none"; }}
+              />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block text-label text-muted-foreground">오늘의 코스 {doneSteps}/{steps.length}</span>
+            <span className="mt-0.5 block text-heading text-foreground">{coach.line}</span>
           </span>
-          {/* 말풍선 — 왼쪽에 꼬리. 캐릭터가 뛰어든 뒤 0.28s 후 톡 열린다 */}
-          <div
-            key={`${coachFace}-bubble`}
-            className="animate-coach-bubble relative min-w-0 flex-1 rounded-2xl border border-border bg-muted/40 px-3 py-2.5"
-          >
-            <span className="absolute -left-[5px] top-5 h-2.5 w-2.5 rotate-45 border-b border-l border-border bg-muted/40" />
-            <p className="text-micro font-black tracking-wide text-primary">오삼 코치</p>
-            <p className="mt-0.5 text-body font-black leading-snug text-foreground">{coach.line}</p>
-          </div>
-          <ChevronDown
-            className={`mt-1 h-5 w-5 shrink-0 text-muted-foreground transition-transform ${collapsed ? "" : "rotate-180"}`}
-          />
+          <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${collapsed ? "" : "rotate-180"}`} />
         </button>
 
-        {/* ── 오늘의 코스 1·2·3 ── */}
         {!collapsed && (
-          <div className="space-y-2 px-4 pb-4">
-            {/* 오늘 진행도 */}
-            <div className="mb-1 flex items-center gap-2.5">
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                <div
-                  className="h-full rounded-full bg-status-complete transition-all duration-500"
-                  style={{ width: `${(doneSteps / steps.length) * 100}%` }}
-                />
-              </div>
-              <span className="text-micro font-black text-muted-foreground">{doneSteps}/{steps.length}</span>
-            </div>
+          <ol className="divide-y divide-border border-t border-border">
             {steps.map((s) => {
               const isCurrent = currentStep?.n === s.n; // 심사 대기·레벨업 가능 중에도 일일 코스 버튼은 유지
-              const Icon = s.icon;
-              // 지금 단계가 아니어도 영상·연습은 언제든 열 수 있게 — 줄을 누르면 연다 (큰 버튼은 지금 단계만)
-              const rowAction = !isCurrent && s.action ? s.action : null;
-              return (
-                <div
-                  key={s.n}
-                  style={{ animationDelay: `${0.34 + s.n * 0.07}s` }}
-                  className={`animate-coach-step rounded-2xl border p-3 transition-colors ${
-                    s.done
-                      ? "border-status-complete/30 bg-status-complete/5"
-                      : isCurrent
-                        ? "border-primary bg-card shadow-elev-1"
-                        : "border-border bg-card opacity-60"
-                  }`}
-                >
-                  <div
-                    className={`flex items-center gap-3 ${rowAction ? "cursor-pointer active:scale-[0.99]" : ""}`}
-                    onClick={rowAction ?? undefined}
-                    role={rowAction ? "button" : undefined}
-                    tabIndex={rowAction ? 0 : undefined}
-                    onKeyDown={rowAction ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); rowAction(); } } : undefined}
+              // 지금 단계가 아니어도 영상·연습은 언제든 열 수 있게 — 줄 전체가 단추 (큰 버튼은 지금 단계만)
+              const body = (
+                <>
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-label font-bold ${
+                      s.done ? "bg-primary/15 text-primary" : isCurrent ? "bg-foreground text-background" : "bg-muted text-muted-foreground"
+                    }`}
                   >
-                    <span
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-body font-black ${
-                        s.done
-                          ? "bg-status-complete text-white"
-                          : isCurrent
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {s.done ? <CheckCircle2 className="h-5 w-5" /> : s.n}
+                    {s.done ? <Check className="h-4 w-4" strokeWidth={3} aria-label="완료" /> : s.n}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`flex items-center gap-1.5 text-body font-bold ${s.done ? "text-muted-foreground" : "text-foreground"}`}>
+                      {s.title}
+                      {/* 얼굴인식으로 이미 들어온 상태 */}
+                      {s.n === 1 && !!arrivalLabel && !s.done && (
+                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-micro font-bold text-foreground">도착 확인</span>
+                      )}
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <p className={`flex items-center gap-1.5 text-body font-bold ${s.done ? "text-status-complete" : "text-foreground"}`}>
-                        {s.title}
-                        {/* 얼굴인식으로 이미 들어온 상태 — QR 만 남았다는 표시 */}
-                        {s.n === 1 && !!arrivalLabel && !s.done && (
-                          <span className="rounded-full bg-status-complete/15 px-1.5 py-0.5 text-micro font-black text-status-complete">
-                            도착 확인
-                          </span>
-                        )}
-                      </p>
-                      {/* 설명은 지금 할 단계에만 (2026-10-28 리디자인 — 회색 설명 줄은 카드에 한 줄) */}
-                      {isCurrent && <p className="mt-0.5 truncate text-label text-muted-foreground">{s.desc}</p>}
-                    </div>
-                    {rowAction ? (
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <Icon className={`h-4 w-4 shrink-0 ${isCurrent ? "text-primary" : "text-muted-foreground"}`} />
-                    )}
-                  </div>
-
-                  {/* 지금 할 단계만 큰 버튼 노출 */}
-                  {/* 할 일이 앱 밖에 있는 단계(1번 자동 출석)는 빈 안내 막대를 띄우지 않는다 */}
-                  {isCurrent && (
-                    s.action ? (
+                    {/* 설명은 지금 할 단계에만 (2026-10-28 리디자인) */}
+                    {isCurrent && <span className="mt-0.5 block truncate text-label text-muted-foreground">{s.desc}</span>}
+                  </span>
+                </>
+              );
+              return (
+                <li key={s.n}>
+                  {s.action && !isCurrent ? (
+                    <button type="button" onClick={s.action} className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3 text-left active:bg-muted/50">
+                      {body}
+                      <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                    </button>
+                  ) : (
+                    <div className="flex min-h-[56px] items-center gap-3 px-5 py-3">{body}</div>
+                  )}
+                  {/* 지금 할 단계만 큰 버튼 — 할 일이 앱 밖에 있는 단계(1번 자동 출석)는 단추 없이 */}
+                  {isCurrent && s.action && (
+                    <div className="px-5 pb-4">
                       <button
+                        type="button"
                         onClick={s.action}
-                        className="mt-2.5 w-full rounded-xl bg-primary py-3 text-label font-black text-primary-foreground transition-all active:scale-[0.98]"
+                        className="h-12 w-full rounded-xl bg-primary text-body font-bold text-primary-foreground transition-all active:scale-[0.98]"
                       >
                         {s.actionLabel}
                       </button>
-                    ) : s.actionLabel ? (
-                      <p className="mt-2.5 rounded-xl bg-primary/10 py-2.5 text-center text-label font-bold text-primary">
-                        {s.actionLabel}
-                      </p>
-                    ) : null
+                    </div>
                   )}
-                </div>
+                </li>
               );
             })}
 
             {/* 화이트 타이틀매치 — 타이틀미션 화면에서 신청. 승인 대기 · 레벨업 직전은 아래 '레벨업까지' 카드가 말한다 (같은 말 두 번 X) */}
             {isTitleFlow && (
-              <button
-                type="button"
-                onClick={() => navigate(titleMatchLink(league))}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-reward/15 text-body font-bold text-reward transition-all active:scale-[0.98]"
-              >
-                <Trophy className="h-4 w-4" /> 타이틀미션 · 심사 신청
-              </button>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigate(titleMatchLink(league))}
+                  className="flex min-h-[56px] w-full items-center gap-3 px-5 py-3 text-left active:bg-muted/50"
+                >
+                  <Trophy className="h-7 w-7 shrink-0 p-1 text-reward" aria-hidden />
+                  <span className="min-w-0 flex-1 text-body font-bold text-foreground">타이틀미션 · 심사 신청</span>
+                  <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                </button>
+              </li>
             )}
-          </div>
+          </ol>
         )}
       </div>
 
@@ -394,14 +358,13 @@ const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpe
       <LevelUpRequestCard titleButton={false} />
 
       {/* ── 상세보기 — 한 줄 ── */}
-      <button
-        type="button"
-        onClick={onOpenDetail}
-        className="flex h-14 w-full items-center justify-between rounded-2xl border border-border bg-card px-5 text-left transition-all active:scale-[0.99]"
-      >
-        <span className="text-body font-bold text-foreground">레벨 {toGlobalLevel(league, levelNumber)} 훈련 자세히 보기</span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-      </button>
+      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-elev-1">
+        <button type="button" onClick={onOpenDetail} className="flex h-14 w-full items-center justify-between px-5 text-left active:bg-muted/50">
+          <span className="text-body font-bold text-foreground">레벨 {toGlobalLevel(league, levelNumber)} 훈련 자세히 보기</span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+        </button>
+        {levelLinks}
+      </div>
 
       {/* 영상 재생 모달 — body 로 portal: 상세 화면(animate-slide-up 루트) 안에서도 화면 기준으로 뜨게 */}
       {playing && createPortal(

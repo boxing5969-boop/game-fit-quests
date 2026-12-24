@@ -27,7 +27,7 @@ const LessonTodayCard = ({ onOpen, showEmpty = false, className }: Props) => {
   const { byDayNo, isLoading: daysLoading } = useLessonDays();
 
   if (todayLoading || daysLoading) {
-    return <div className={cn("h-[132px] animate-pulse rounded-3xl bg-muted", className)} aria-hidden />;
+    return <div className={cn("h-[116px] animate-pulse rounded-2xl bg-muted", className)} aria-hidden />;
   }
 
   const day = today?.dayNo != null ? byDayNo.get(today.dayNo) : undefined;
@@ -51,50 +51,40 @@ const LessonTodayCard = ({ onOpen, showEmpty = false, className }: Props) => {
       type="button"
       onClick={open}
       className={cn(
-        "block w-full rounded-3xl border border-border bg-card p-4 text-left shadow-elev-1 transition-transform active:scale-[0.99]",
+        "block w-full rounded-2xl border border-border bg-card px-5 py-4 text-left shadow-elev-1 transition-transform active:scale-[0.99]",
         className,
       )}
       aria-label={`${todayHeadline(today)} ${day.dayNo}일차 — ${day.title}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-label font-black text-primary">
-          📋 {todayHeadline(today)} · {levelShort(day.level)}
+        <span className="text-label text-muted-foreground">
+          {todayHeadline(today)} · {levelShort(day.level)}
         </span>
         <span className="flex shrink-0 items-center text-label font-bold text-muted-foreground">
           수업 보기 <ChevronRight className="h-3.5 w-3.5" />
         </span>
       </div>
       <p className="mt-1.5 flex items-baseline gap-2">
-        <span className="text-title font-black leading-none tabular-nums text-foreground">{day.dayNo}일차</span>
+        <span className="text-title leading-none tabular-nums text-foreground">{day.dayNo}일차</span>
         <span className="min-w-0 truncate text-label font-bold text-foreground">{day.title}</span>
       </p>
       {today.promotedToday && (
         <p className="mt-1.5 text-label font-bold text-reward">
-          🎉 오늘 {levelShort(today.currentLevel)} 달성!{nextDay ? ` 다음 수업은 ${nextDay.dayNo}일차` : ""}
+          오늘 {levelShort(today.currentLevel)} 달성!{nextDay ? ` 다음 수업은 ${nextDay.dayNo}일차` : ""}
         </p>
       )}
-      <div className="mt-2.5 flex flex-wrap gap-1.5">
-        {repeatOf && (
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-micro font-bold text-primary">
-            {repeatOf.dayNo}일차 반복
-          </span>
-        )}
+      {/* 동작은 알약 대신 글 한 줄로 — 오늘 새로 배우는 동작만 진하게 (2026-12-24) */}
+      <p className="mt-2 line-clamp-2 text-label leading-relaxed text-muted-foreground">
+        {repeatOf && <span className="font-bold text-foreground">{repeatOf.dayNo}일차 반복 · </span>}
         {chips.map((s, i) => (
-          <span
-            key={i}
-            className={cn(
-              "rounded-full px-2 py-0.5 text-micro font-bold",
-              s.isNew && !repeatOf ? "bg-reward/20 text-reward" : "bg-secondary text-muted-foreground",
-            )}
-          >
+          <span key={i} className={s.isNew && !repeatOf ? "font-bold text-foreground" : undefined}>
+            {i > 0 && " · "}
             {s.name.replace(/\s*\(.*?\)\s*/g, "")}
             {s.amount ? ` ${shortAmount(s.amount)}` : ""}
           </span>
         ))}
-        {more > 0 && (
-          <span className="rounded-full bg-secondary px-2 py-0.5 text-micro font-bold text-muted-foreground">+{more}</span>
-        )}
-      </div>
+        {more > 0 && ` 외 ${more}개`}
+      </p>
     </button>
   );
 };

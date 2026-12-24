@@ -985,7 +985,7 @@ const TrainingShelf = ({ audience = "member", warmups = [], onOpenWarmup, sheetF
   return (
     <section ref={sectionRef} aria-label={staff ? "153 콘텐츠 카드" : "영상으로 배우기"} className="scroll-mt-20 space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-heading font-black text-foreground">{staff ? "153 콘텐츠 카드" : editing ? "영상으로 배우기 · 정리" : "영상으로 배우기"}</h2>
+        <h2 className="text-heading text-foreground">{staff ? "153 콘텐츠 카드" : editing ? "영상으로 배우기 · 정리" : "영상으로 배우기"}</h2>
         {staff && visible.length > 0 && <span className="text-label font-bold text-muted-foreground">{visible.length}장</span>}
         {!staff && !editing && (
           <button
@@ -1084,18 +1084,6 @@ const TrainingShelf = ({ audience = "member", warmups = [], onOpenWarmup, sheetF
         />
       )}
 
-      {/* 붕대 감기 — 수업 전 준비는 칩이 아니라 맨 위 한 줄 */}
-      {!staff && !editing && (
-        <button
-          type="button"
-          onClick={() => navigate("/handwrap")}
-          className="flex h-14 w-full items-center justify-between rounded-2xl border border-border bg-card px-5 text-left transition-all active:scale-[0.99]"
-        >
-          <span className="text-body font-bold text-foreground">🩹 붕대 감기 배우기</span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-        </button>
-      )}
-
       {(staff || (memberSearch && !editing)) && (
         <label className="flex h-12 items-center gap-2 rounded-2xl border border-border bg-card px-4">
           <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -1178,12 +1166,11 @@ const TrainingShelf = ({ audience = "member", warmups = [], onOpenWarmup, sheetF
                 onClick={() => setShelf(s.id, true)}
                 className={cn(
                   "shrink-0 rounded-full border px-3.5 py-2 text-label font-bold transition-all active:scale-95",
-                  on ? "border-transparent text-white" : "border-border bg-card text-foreground",
+                  on ? "border-transparent bg-foreground text-background" : "border-border bg-card text-foreground",
                 )}
-                style={on ? { backgroundColor: s.color } : undefined}
               >
                 {s.label}
-                {editing && <span className={cn("ml-1", on ? "text-white/80" : "text-muted-foreground")}>{s.tiles.length}</span>}
+                {editing && <span className={cn("ml-1", on ? "text-background/80" : "text-muted-foreground")}>{s.tiles.length}</span>}
               </button>
             );
           })}

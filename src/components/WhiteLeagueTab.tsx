@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useBackClose } from "@/hooks/useBackClose";
 import { whiteLevels, WhiteLevelDetail } from "@/data/whiteLevelData";
 import LevelUpRequestCard from "@/components/LevelUpRequestCard";
@@ -41,7 +41,7 @@ import SessionTemplateEditor from "@/components/SessionTemplateEditor";
 import { useSessionTemplate } from "@/hooks/useSessionTemplate";
 import {
   CheckCircle2, Lock, ChevronRight, ChevronDown, Clock, Zap, Target,
-  ArrowLeft, Star, Shield, Info, Dumbbell, Eye, Award, Play, Pencil, ScanFace,
+  ArrowLeft, Star, Shield, Info, Dumbbell, Eye, Award, Play, Pencil, ScanFace, Hand,
 } from "lucide-react";
 import { useLevelupRules } from "@/hooks/useLevelupRules";
 import { isTitleFlowFor } from "@/lib/titleMatchChallenge";
@@ -70,15 +70,15 @@ const INTENSITY_STYLE: Record<string, string> = {
 };
 
 const LEAGUE_CONFIG = [
-  { id: "white", label: "화이트 리그", emoji: "⚪", levels: 10 },
-  { id: "blue", label: "블루 리그", emoji: "🔵", levels: 10 },
-  { id: "red", label: "레드 리그", emoji: "🔴", levels: 10 },
-  { id: "black", label: "블랙 리그", emoji: "⚫", levels: 10 },
+  { id: "white", label: "화이트 리그", dot: "bg-slate-300", levels: 10 },
+  { id: "blue", label: "블루 리그", dot: "bg-blue-500", levels: 10 },
+  { id: "red", label: "레드 리그", dot: "bg-red-500", levels: 10 },
+  { id: "black", label: "블랙 리그", dot: "bg-slate-900", levels: 10 },
 ];
 
 /** 훈련 탭 세 칸의 제목 (2026-11-13 대표님 「추천대로 진행」 — 토글 없이 한 화면: 오늘 할 것 · 내 레벨 · 영상으로 배우기) */
 const TrainingSectionTitle = ({ children }: { children: React.ReactNode }) => (
-  <h2 className="px-1 pt-2 text-heading font-black text-foreground first:pt-0">{children}</h2>
+  <h2 className="px-1 pt-2 text-heading text-foreground first:pt-0">{children}</h2>
 );
 
 interface WhiteLeagueTabProps {
@@ -91,6 +91,7 @@ interface WhiteLeagueTabProps {
 
 const WhiteLeagueTab = ({ onOpenMissionVideos, warmups, onOpenWarmup }: WhiteLeagueTabProps = {}) => {
   const { progress } = useAuth();
+  const navigate = useNavigate();
   const [detailView, setDetailView] = useState<DetailView>(null);
   // 🥊 내 레벨 연습하기 (오늘의 코스 3번) — 탭 안에서 화면을 바꿔 연다
   const [practiceView, setPracticeView] = useState<PracticeView>(null);
@@ -160,41 +161,46 @@ const WhiteLeagueTab = ({ onOpenMissionVideos, warmups, onOpenWarmup }: WhiteLea
           <>
             <LessonTodayCard />
             <LessonClassActions />
-            {/* 🥊 복싱 타이머 — 자율 운동용 라운드 타이머 (2026-11-22 · ?timer=1 로도 열린다) */}
-            <BoxingTimerEntry />
+            {/* 운동할 때 쓰는 것 — 한 카드 세 줄: 훈련 영상 · 복싱 타이머 · 붕대 감기 (2026-12-24 · 문서 102) */}
+            <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-elev-1">
             {/* 🎥 훈련 영상 (2026-11-25 · 레벨 상관없이 · 11-26 회원이 직접 올리기 — 늘 한 줄 · ?sparvid= 로 열린다) */}
             <SparringVideoEntry />
+            {/* 🥊 복싱 타이머 — 자율 운동용 라운드 타이머 (2026-11-22 · ?timer=1 로도 열린다) */}
+            <BoxingTimerEntry />
+              <button type="button" onClick={() => navigate("/handwrap")} className="flex min-h-[64px] w-full items-center gap-3 px-5 py-3 text-left active:bg-muted/50">
+                <Hand className="h-6 w-6 shrink-0 text-foreground" strokeWidth={1.75} aria-hidden />
+                <span className="min-w-0 flex-1 text-body font-bold text-foreground">붕대 감기 배우기</span>
+                <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+              </button>
+            </div>
             {/* 📷 링 카메라 창 (2026-12-02 · 줄 없이 전체 메뉴 「링 카메라」 칸 ?ringcam=1 로만 열린다) */}
             <RingCameraEntry />
           </>
         }
         // ② 내 레벨 — 레벨업까지 카드 · 레벨 n 훈련 자세히 보기 (코치 카드 안) → 아래 레벨 미션 영상 전체 · 전체 레벨 지도
         levelHeading={<TrainingSectionTitle>내 레벨</TrainingSectionTitle>}
+        levelLinks={
+          <>
+            {/* 예전 토글 「레벨 미션 영상」 보기 — 지우지 않고 한 줄 안으로 접었다 (2026-11-13 결정 2번) */}
+            {onOpenMissionVideos && (
+              <button type="button" onClick={onOpenMissionVideos} className="flex h-14 w-full items-center justify-between px-5 text-left active:bg-muted/50">
+                <span className="text-body font-bold text-foreground">레벨 미션 영상 전체</span>
+                <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+              </button>
+            )}
+            {/* 리그 전체 목록 — 접어두고, 보고 싶은 회원만 펼친다 (화이트 · 블루 · 레드 · 블랙 40레벨) */}
+            <button
+              type="button"
+              onClick={() => setShowLeagueList((v) => !v)}
+              aria-expanded={showLeagueList}
+              className="flex h-14 w-full items-center justify-between px-5 text-left active:bg-muted/50"
+            >
+              <span className="text-body font-bold text-foreground">전체 레벨 지도</span>
+              <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${showLeagueList ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+          </>
+        }
       />
-
-      {/* 예전 토글 「레벨 미션 영상」 보기 — 지우지 않고 한 줄 안으로 접었다 (2026-11-13 결정 2번) */}
-      {onOpenMissionVideos && (
-        <button
-          type="button"
-          onClick={onOpenMissionVideos}
-          className="flex h-14 w-full items-center justify-between rounded-2xl border border-border bg-card px-5 text-left transition-all active:scale-[0.99]"
-        >
-          <span className="text-body font-bold text-foreground">레벨 미션 영상 전체</span>
-          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-        </button>
-      )}
-
-      {/* 리그 전체 목록 — 접어두고, 보고 싶은 회원만 펼친다 */}
-      <button
-        type="button"
-        onClick={() => setShowLeagueList((v) => !v)}
-        aria-expanded={showLeagueList}
-        className="flex h-14 w-full items-center justify-between rounded-2xl border border-border bg-card px-5 text-left transition-all active:scale-[0.99]"
-      >
-        {/* 한 줄 (2026-10-28 리디자인) — 화이트 · 블루 · 레드 · 블랙 40레벨은 펼치면 보인다 */}
-        <span className="text-body font-bold text-foreground">전체 레벨 지도</span>
-        <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform ${showLeagueList ? "rotate-180" : ""}`} />
-      </button>
 
       {/* League accordions */}
       {showLeagueList && (<>
@@ -214,7 +220,7 @@ const WhiteLeagueTab = ({ onOpenMissionVideos, warmups, onOpenWarmup }: WhiteLea
               className="flex w-full items-center justify-between p-4 text-left active:bg-muted/50"
             >
               <div className="flex items-center gap-3">
-                <span className="text-heading">{lc.emoji}</span>
+                <span className={`h-3 w-3 shrink-0 rounded-full ${lc.dot}`} aria-hidden />
                 <div>
                   <p className="text-body font-bold text-foreground">{lc.label}</p>
                   <p className="text-label text-muted-foreground">{completedInLeague}/{lc.levels} 완료</p>

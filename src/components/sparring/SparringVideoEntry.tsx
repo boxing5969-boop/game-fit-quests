@@ -582,19 +582,18 @@ const SparringVideoEntry = () => {
 
   return (
     <>
-      <div className="space-y-2">
-        <div className="flex w-full items-center gap-2 rounded-2xl border border-border bg-card py-2 pl-4 pr-2">
+      {/* 훈련 탭 「운동할 때 쓰는 것」 카드의 한 줄 — 누르면 목록, 오른쪽 단추는 바로 찍기 (2026-12-24 · 문서 102) */}
+      <div>
+        <div className="flex min-h-[72px] w-full items-center gap-3 py-3 pl-5 pr-4">
           <button
             type="button"
             onClick={() => {
               setTab(firstTab());
               setListOpen(true);
             }}
-            className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left transition-all active:scale-[0.99]"
+            className="flex min-w-0 flex-1 items-center gap-3 py-1 text-left"
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-              <Video className="h-5 w-5" aria-hidden />
-            </span>
+            <Video className="h-6 w-6 shrink-0 text-foreground" strokeWidth={1.75} aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="block text-body font-bold text-foreground">훈련 영상</span>
               <span className="block truncate text-label text-muted-foreground">
@@ -611,16 +610,21 @@ const SparringVideoEntry = () => {
               </span>
             </span>
           </button>
-          <span className="flex shrink-0 items-center pr-2 text-label font-bold text-primary">
-            보기 <ChevronRight className="h-4 w-4" aria-hidden />
-          </span>
+          <button
+            type="button"
+            onClick={rec}
+            aria-label={recPhone ? "휴대폰으로 찍기" : "영상 찍기"}
+            className="flex h-11 shrink-0 items-center gap-2 rounded-full bg-primary px-4 text-body font-bold text-primary-foreground active:scale-95"
+          >
+            <span className="h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-primary-foreground/70" aria-hidden />
+            찍기
+          </button>
         </div>
-        <RecButton onOpen={rec} phone={recPhone} />
         {strip && (
           <button
             type="button"
             onClick={() => openSelf(selfIn[0]?.id ?? null)}
-            className="flex w-full items-center gap-2 rounded-2xl border border-primary/40 bg-primary/5 px-4 py-2.5 text-left active:scale-[0.99]"
+            className="flex min-h-[44px] w-full items-center gap-2 border-t border-border bg-primary/5 px-5 py-2.5 text-left"
           >
             <span className={cn("min-w-0 flex-1 truncate text-label font-bold", strip.rec ? "text-red-600" : "text-foreground")}>
               {strip.text}
