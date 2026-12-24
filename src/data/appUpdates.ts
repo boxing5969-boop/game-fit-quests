@@ -45,6 +45,18 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     link: { to: "/missions", label: "훈련 보기" },
   },
   {
+    id: "20261224-market-coupang",
+    date: "2026-12-24",
+    title: "153 마켓에 소모품과 회복 용품 링크가 생겼어요",
+    lines: [
+      "핸드랩 · 마우스피스 · 줄넘기 · 폼롤러를 상품 목록 아래에서 봐요",
+      "누르면 쿠팡으로 가요 · 주문과 교환은 쿠팡에서 해요",
+      "광고 링크라 구매하면 153이 수수료를 받아요",
+    ],
+    link: { to: "/market", label: "153 마켓 보기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261224-home-tidy",
     date: "2026-12-24",
     title: "홈이 한눈에 보이게 정리됐어요",
