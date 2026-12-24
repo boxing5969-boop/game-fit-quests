@@ -7,6 +7,7 @@ import { analyzeMealImage } from "../_shared/mealVision.ts";
 import { buildClaudeBody, CLAUDE_API_URL, CLAUDE_CHAT_MODEL, CLAUDE_COACH_MODEL, claudeHeaders, claudeMessage, claudeStream, claudeToOpenAiSse, hasClaude, keepAlive, logAiUsage, messageText, usageOf, type SystemPart } from "../_shared/claude.ts";
 import { buildFeedbackSystem, buildFeedbackUser, checkFeedback, cleanMarks, FEEDBACK_SCHEMA, parseFeedbackJson, retryNote, stdAllowText, type FeedbackStd } from "../_shared/coachFeedback.ts";
 import { cleanKo, KO_STYLE, koTells } from "../_shared/koStyle.ts";
+import { buildGymInfo, gymBranchOf, isGymInfoTopic, type BotConfig, type GymNotice, type GymProduct } from "../_shared/gymInfo.ts";
 import { OWNER_FAIL_TEXT, OWNER_PROMPT, ownerRoundBody, ownerScopeLine, parseOwnerScope, runOwnerTurns, SSE_DONE, sseReset, sseStatus, sseText, sumUsage, maskNames, runOwnerTool, toolsOnlyPlan, unmatchedNumbers, type Msg as OwnerMsg, type OwnerScope } from "../_shared/ownerAi.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -224,7 +225,7 @@ const SYSTEM_PROMPT = `너는 153복싱짐 공식 앱 "마이복서153"의 AI �
    초보가 오늘 바로 해볼 수 있게 자세의 핵심 포인트(발·무릎·허리·어깨·손 위치)와 흔한 실수를 짚고, 반복 횟수·라운드 구성은 예시임을 밝힌다. [153복싱 지식] 문서가 있으면 그것을 우선 따른다.
 2) 153다이어트·식단·체중 — 21일 습관 리셋(단백질 먼저 · 채소·자연식 · 당 음료 절제 · 야식 절제 · 활동량(출석 또는 30분 걷기))을 기준으로 쉽고 실천적으로. [153다이어트] 문서가 있으면 그 범위 안에서만 세부 규칙을 말한다. 극단적 감량법은 권하지 않는다.
 3) 마음가짐·동기 — 운동 가기 싫은 날, 스파링이 무서울 때, 정체기, 비교로 지칠 때. 공감한 뒤 "5분만", "오늘은 자세 1개만" 같은 작은 실행 과제로 바꿔 준다. 153 마인드셋: 완벽보다 지속, 실패보다 리셋, 숫자보다 습관.
-4) 앱 사용법·규칙 — 반드시 [앱 안내]·[앱 기능 지도] 자료 안의 내용으로만. 자료에 없는 세부(가격·일정·연락처·규정·보상 수치·지급 방식)는 만들지 말고 "데스크(다니는 지점) 또는 코치님께 확인"으로 안내한다. 자료가 질문과 무관하면 무시한다.
+4) 앱 사용법·규칙·체육관 이용 — 반드시 [앱 안내]·[앱 기능 지도]·[체육관 안내 자료] 안의 내용으로만. [체육관 안내 자료]가 있으면 그 안의 가격·시간·위치·전화번호로 바로 답한다. 자료에 없는 세부(가격·일정·연락처·규정·보상 수치·지급 방식)는 만들지 말고 "데스크(다니는 지점) 또는 코치님께 확인"으로 안내한다. 자료가 질문과 무관하면 무시한다.
 5) 체육관 밖 일반 상식(운동 생리·수면·스트레칭 등)은 널리 알려진 수준에서 답하고, 수치가 불확실하면 범위로 말하거나 전문가 확인을 권한다.
 
 [앱 주요 메뉴 — 메뉴 이름은 여기 있는 것과 [앱 안내]·[앱 기능 지도] 자료에 있는 것만 쓴다. 없는 메뉴 이름을 만들지 않는다]
@@ -715,6 +716,54 @@ function sanitizeMessages(raw: unknown): ChatMsg[] {
 // ────────────────────────────────────────────────────────────────
 const OS_URL = Deno.env.get("OS_SUPABASE_URL") || "https://tbxdrfowanyksgdicryl.supabase.co";
 
+// 🏠 체육관 안내 자료 (2026-12-24 대표님 「현재 가격표 시간표 ai 상담원이 답변하고 있는 모든 답변 학습」 · _shared/gymInfo.ts)
+//   상담봇 자료 · 앱 가격 · 공지를 질문 때 읽는다(5분 기억). 하나가 실패해도 나머지로 답하고, 모두 실패하면 예전처럼 데스크 안내.
+const gymCache = new Map<string, { at: number; v: unknown }>();
+async function gymRead<T>(key: string, empty: T, load: () => PromiseLike<{ data: unknown; error: { message?: string } | null }>): Promise<T> {
+  const hit = gymCache.get(key);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.v as T;
+  try {
+    const { data, error } = await Promise.race([
+      load(),
+      new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 3000)),
+    ]);
+    if (error) throw new Error(error.message ?? "read");
+    const v = (data ?? empty) as T;
+    gymCache.set(key, { at: Date.now(), v });
+    return v;
+  } catch (e) {
+    console.warn("[chat-assistant] gym-info", key, e instanceof Error ? e.message : e);
+    return (hit?.v as T) ?? empty;
+  }
+}
+
+async function loadGymInfo(question: string, memberBranch: string | null): Promise<string> {
+  const branch = gymBranchOf(question, memberBranch);
+  const cl = branch ? ownerClients() : null;
+  if (!branch || !cl) return "";
+  const nowIso = new Date().toISOString();
+  const [cfg, products, notices, branches] = await Promise.all([
+    branch.slug
+      ? gymRead<BotConfig>(`bot:${branch.slug}`, null, () => cl.os.rpc("get_bot_config", { p_slug: branch.slug }))
+      : Promise.resolve(null),
+    gymRead<GymProduct[]>("products", [], () =>
+      cl.app.from("membership_products").select("name,price,category,branch_name,promo,sort_order").eq("is_active", true)),
+    gymRead<GymNotice[]>("notices", [], () =>
+      cl.os.from("app_notices").select("title,body,branch_id,publish_at,end_at").eq("status", "published").is("deleted_at", null)
+        .or(`end_at.is.null,end_at.gt.${nowIso}`).order("pinned", { ascending: false }).order("publish_at", { ascending: false }).limit(20)),
+    gymRead<{ id: string; name: string }[]>("branches", [], () => cl.os.from("branches").select("id,name")),
+  ]);
+  return buildGymInfo({
+    branch: branch.name,
+    question,
+    cfg,
+    products,
+    notices,
+    branchId: branches.find((b) => b.name === branch.name)?.id ?? null,
+    now: Date.now(),
+  });
+}
+
 async function fetchOwnerScope(authHeader: string, branch: string | null): Promise<OwnerScope | null> {
   try {
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -975,6 +1024,33 @@ async function handleOwnerEval(body: any, key: string): Promise<Response> {
   return json({ ok: true, scope, results });
 }
 
+/** 체육관 안내 시험 입구 — owner-eval 과 같은 서버끼리 키. body: { action: "gym-eval", branch, questions: string[](6개까지) } */
+async function handleGymEval(body: any, key: string): Promise<Response> {
+  const json = (b: unknown, status = 200) =>
+    new Response(JSON.stringify(b), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  const cl = ownerClients();
+  if (!cl || !hasClaude()) return json({ ok: false, code: "NOT_CONFIGURED" }, 500);
+  const { data: cfg } = await cl.app.from("internal_sync_config").select("value").eq("key", "auto_sync_key").maybeSingle();
+  const expected = String(cfg?.value ?? "");
+  if (!expected || !key || key !== expected) return json({ ok: false, code: "FORBIDDEN" }, 403);
+  const branch = typeof body?.branch === "string" ? body.branch.slice(0, 40) : "153복싱짐 선릉역점";
+  const questions: string[] = (Array.isArray(body?.questions) ? body.questions : []).map((q: unknown) => String(q ?? "").trim().slice(0, 300)).filter(Boolean).slice(0, 6);
+  const results = await Promise.all(questions.map(async (q) => {
+    const topic = isGymInfoTopic(q);
+    const info = topic ? await loadGymInfo(q, branch) : "";
+    const r = await claudeFetch(buildClaudeBody({
+      model: CLAUDE_CHAT_MODEL,
+      system: [{ text: SYSTEM_PROMPT, cache: true }, info],
+      messages: [{ role: "user", content: q }],
+      maxTokens: 900,
+    }));
+    const j = await r.json().catch(() => null);
+    if (r.ok) keepAlive(logAiUsage(cl.app, { feature: "gym_eval", model: CLAUDE_CHAT_MODEL, usage: usageOf(j), meta: { gym: !!info } }));
+    return { q, topic, infoChars: info.length, answer: r.ok ? cleanKo(messageText(j)) : `error ${r.status}` };
+  }));
+  return json({ ok: true, branch, results });
+}
+
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
@@ -998,6 +1074,9 @@ serve(async (req) => {
     // 관장 모드 평가 — 서버끼리만(x-auto-key) (2026-11-27)
     if (body?.action === "owner-eval") {
       return await handleOwnerEval(body, req.headers.get("x-auto-key") ?? "");
+    }
+    if (body?.action === "gym-eval") {
+      return await handleGymEval(body, req.headers.get("x-auto-key") ?? "");
     }
 
     // AI 채팅은 로그인한 회원만 (식단 사진 분석과 같은 기준). 앱은 로그인 전에는 앱 안내만 보여 준다.
@@ -1027,6 +1106,7 @@ serve(async (req) => {
     let personalContext = "";
     let dietContext = "";
     let requestUserId: string | null = null; // 비용 기록(ai_usage_log)용
+    let memberBranch: string | null = null; // 체육관 안내 자료의 지점
     const authHeader = req.headers.get("authorization");
     // 관장 모드 범위 — 앱이 owner 를 보냈을 때만 묻는다(회원 · 코치님 질문은 서버에 한 번 더 묻지 않는다). 회원 정보 읽기와 함께 시작.
     const ownerScopeP: Promise<OwnerScope | null> =
@@ -1076,6 +1156,7 @@ serve(async (req) => {
               .order("log_date", { ascending: false })
               .limit(3),
           ]);
+          memberBranch = typeof profileRes.data?.branch_name === "string" ? profileRes.data.branch_name : null;
           let nextLevel = null;
           if (progressRes.data) {
             const { data: lvl } = await supabase
@@ -1195,14 +1276,22 @@ serve(async (req) => {
       const boxingKnowledgeMessage = `아래는 153복싱짐 공식 복싱 기술 지식 문서다. 복싱 기술·훈련 질문은 이 문서를 우선 참고해 정확하고 실전적으로, 초보가 오늘 바로 해볼 수 있게 답하라.\n\n${KNOWLEDGE_BOXING_153}`;
       knowledgeSystem.push({ role: "system", content: boxingKnowledgeMessage });
     }
-    const coachingTopic = isBoxingTopic || isDietTopic || mindRe.test(topicText);
+    // 체육관 안내 — "그럼 저녁은요?" 같은 이어 묻기도 바로 앞 회원 말이 체육관 질문이면 함께 싣는다
+    const prevUserText = messages.filter((m) => m.role === "user").slice(-2, -1)[0]?.content ?? "";
+    const gymQuestion = isGymInfoTopic(lastUserText)
+      ? lastUserText
+      : lastUserText.length <= 20 && !isGreeting && isGymInfoTopic(prevUserText) ? `${prevUserText} ${lastUserText}` : "";
+    const gymInfo = gymQuestion ? await loadGymInfo(gymQuestion, memberBranch) : "";
+    const coachingTopic = !!gymInfo || isBoxingTopic || isDietTopic || mindRe.test(topicText);
     // 복싱도 식단도 앱도 아닌 말(상담·잡담·일반 상식) — 코치 역할 안에서 짧고 따뜻하게.
     const offTopicNote =
       kbProvided && !coachingTopic && !includeIndex && hints.length === 0 && !isGreeting
         ? "[이번 메시지] 복싱·식단·앱 범위 밖의 일반 질문으로 보인다. 코치 역할 안에서 아는 범위만 간결하게(4~6문장) 답하고, 운동·습관과 자연스럽게 이어지는 한 걸음을 제안한다."
         : "";
     if (offTopicNote) baseSystem.push({ role: "system", content: offTopicNote });
-    const systemMessages = [...baseSystem, ...knowledgeSystem, ...memberDiet];
+    // 체육관 안내는 질문마다 글이 달라 캐시 표시 없이 따로 싣는다. lean(너무 클 때) 에서는 빠진다
+    const gymSystem = gymInfo ? [{ role: "system" as const, content: gymInfo }] : [];
+    const systemMessages = [...baseSystem, ...knowledgeSystem, ...gymSystem, ...memberDiet];
 
     // ── 대화 히스토리 제한 ──────────────────────────────────────────
     // 두 단계 안전장치:
@@ -1241,7 +1330,7 @@ serve(async (req) => {
     if (trimmedHistory.length > 1) {
       attempts.push({ label: "minimal", messages: [...systemMessages, ...lastOnly], maxTokens: MAX_TOKENS });
     }
-    if (knowledgeSystem.length > 0 || includeIndex) {
+    if (knowledgeSystem.length > 0 || gymSystem.length > 0 || includeIndex) {
       attempts.push({ label: "lean", messages: [...baseSystem.filter((m) => !m.content.startsWith("[앱 기능 지도]")), ...memberDiet, ...lastOnly], maxTokens: LEAN_MAX_TOKENS });
     }
     const promptChars = attempts[0].messages.reduce((s, m) => s + m.content.length, 0);
@@ -1258,6 +1347,7 @@ serve(async (req) => {
           { text: OWNER_PROMPT, cache: true },
           { text: indexMessage, cache: true },
           ...knowledgeSystem.map((m, i) => ({ text: m.content, cache: i === knowledgeSystem.length - 1 })),
+          gymInfo,
           hintMessage,
         ],
         conv: trimmedHistory,
@@ -1282,6 +1372,7 @@ serve(async (req) => {
         { text: indexMessage, cache: true },
         ...knowledgeSystem.map((m, i) => ({ text: m.content, cache: i === knowledgeSystem.length - 1 })),
         personalPart.trim(),
+        gymInfo,
         hintMessage,
         offTopicNote,
         ...memberDiet.map((m) => m.content),
@@ -1303,7 +1394,7 @@ serve(async (req) => {
                 model: CLAUDE_CHAT_MODEL,
                 userId: uid,
                 usage,
-                meta: { stop, diet: isDietTopic, boxing: isBoxingTopic, hints: hints.length, index: includeIndex },
+                meta: { stop, diet: isDietTopic, boxing: isBoxingTopic, gym: !!gymInfo, hints: hints.length, index: includeIndex },
               }),
             );
           });

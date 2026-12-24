@@ -346,6 +346,13 @@ export const COACHING_DIRECT_MIN = 70;
 /** 공식 문구로 바로 답해야 하는 항목 — 코칭 화제여도 AI 로 돌리지 않는다 (안전 안내) */
 const ALWAYS_DIRECT = new Set(["gd-safety"]);
 
+/**
+ * 체육관 이용 질문(가격 · 시간표 · 위치 · 주차 · 락카 …) — AI 에게 보낸다. 서버(_shared/gymInfo.ts)가 상담원 자료 · 앱 가격 · 공지를
+ * 그때 읽어 답하므로 여기 숫자를 적어 두지 않는다 (2026-12-24 대표님). 낱말은 서버와 같아야 한다(gymInfo.test.ts).
+ */
+export const GYM_INFO_RE =
+  /가격|요금|수강료|이용료|등록비|회비|얼마(예요|에요|인가요|야|죠|임|지|\?|$)|시간표|수업 ?시간|운영 ?시간|영업 ?시간|오픈 ?시간|몇 ?시|언제 ?(열|닫|문)|문 ?(여|열|닫)|영업|휴무|휴관|쉬는 ?날|공휴일|크리스마스|설날|추석|주말|토요일|일요일|오픈 ?짐|아침반|점심반|저녁반|오전반|키즈반|주차|오시는 ?길|찾아가|주소|위치가|샤워|수건|탈의실|드라이|운동복|락카|라커|락커|일일권|하루권|체험 ?(수업|예약|비|가격)|상담 ?예약|준비물|전화번호|연락처|자율 ?운동|청소년|초등|중학생|고등학생|(피티|pt) ?(가격|비용|요금|얼마)|개인 ?레슨|듀엣/i;
+
 export type OsamiPlan =
   /** 인사·감사 — 정해진 말 */
   | { kind: "small"; reply: string }
@@ -368,6 +375,8 @@ export function planOsamiReply(text: string): OsamiPlan {
   const m = matchOsamiFaq(text);
   const coaching = isCoachingTopic(text);
   const related = m.candidates.filter((c) => c.score >= HINT_MIN);
+  // 체육관 이용 질문은 앱 안내가 아주 확실할 때(대표 질문과 거의 같음)만 바로 답하고, 아니면 AI 가 지금 가격 · 시간으로
+  if (GYM_INFO_RE.test(text) && (m.best?.score ?? 0) < 80) return { kind: "ai", related };
   if (m.kind === "answer" && m.best) {
     const best = m.best;
     if (coaching && best.score < COACHING_DIRECT_MIN && !ALWAYS_DIRECT.has(best.entry.id)) return { kind: "ai", related };
