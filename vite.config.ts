@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import fs from "fs";
 import { spaRules } from "./scripts/spa-rules";
+import { realTechFeed } from "./scripts/real-tech-feed";
 import { componentTagger } from "lovable-tagger";
 import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
 
@@ -58,6 +59,15 @@ const assetNotFound = (): Plugin => {
   };
 };
 
+/** 새 기술 영상 알림이 읽는 목록 /real-tech.json — src/data/realTech.ts 그대로 (2026-12-25 · 문서 104) */
+const realTechJson = (): Plugin => ({
+  name: "mb153-real-tech-json",
+  apply: "build",
+  generateBundle() {
+    this.emitFile({ type: "asset", fileName: "real-tech.json", source: JSON.stringify(realTechFeed()) });
+  },
+});
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
   server: {
@@ -73,6 +83,7 @@ export default defineConfig(({ mode }) => ({
     mode === "development" && componentTagger(),
     preloadApp(),
     assetNotFound(),
+    realTechJson(),
     // Re-compress PNG/JPG/SVG at build time. Format is preserved so
     // existing imports keep working; browsers just download smaller
     // bytes. Character sprites typically shrink 40–60%.

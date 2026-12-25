@@ -107,3 +107,4 @@ CLAUDE.md 는 세션마다 통째로 읽혀서(12/24 실측 3.2만 자 ≈ 2.5�
 - [100 153 PB 기본 — 시범 영상 · 메시지 · 탭 화면 · 순위 · 레코드 (CLAUDE.md 브랜드 칸에서 옮김)](../../docs/features/100-153-PB-기본.md) — `src/lib/test153.ts`
 - [102 훈련 화면 정리 — 오늘의 코스 줄 셋 · 운동할 때 쓰는 것 한 카드 · 내 레벨 줄 묶음 · 성인 화면 캐릭터 없음](../../docs/features/102-훈련-화면-정리.md) — `src/components/WhiteLeagueTab.tsx` · `src/components/CoachTodayCard.tsx`
 - [98 실전 기술 — 영상으로 배우기 칸 · 모음집 PDF · TV 2번 기술 분석 영상 창](../../docs/features/98-실전-기술.md) — `src/data/realTech.ts` · `src/lib/tv2Tech.ts` · `src/components/liveBoard/TechVideoStage.tsx`
+- [104 새 기술 영상 알림 — 영상이 올라오면 회원 휴대폰 알림 · 하루 한 번 묶음 · 밤에는 안 보냄](../../docs/features/104-새-기술-영상-알림.md) — `scripts/real-tech-feed.ts` · DB `tech_alert_tick`

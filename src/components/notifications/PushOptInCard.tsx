@@ -184,7 +184,7 @@ const PushOptInCard = ({ variant, className }: Props) => {
             {manager
               ? "앱에서 결제·취소되면 1분 안에 이 기기가 울려요 — 브로제이 입력을 바로 하세요. 공지 소식도 함께 와요."
               : showReward
-              ? `켜 두면 출석마다 XP +${reward?.dailyXp || 3} · 랭킹에 도움이 돼요`
+              ? `새 기술 영상이 올라오면 바로 알려 드려요 · 출석마다 XP +${reward?.dailyXp || 3}`
               : "앱을 열지 않아도 공지 · 출석 소식을 바로 알려 드려요"}
           </p>
         </div>
