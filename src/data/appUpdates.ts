@@ -34,8 +34,8 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
-    id: "20261224-real-tech",
-    date: "2026-12-24",
+    id: "20261225-real-tech",
+    date: "2026-12-25",
     title: "「실전 기술」 영상이 열렸어요",
     lines: [
       "관장님이 세계챔피언과 스파링하며 쓴 기술을 하나씩 배워요",
