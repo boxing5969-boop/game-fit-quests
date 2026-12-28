@@ -42,6 +42,7 @@ describe("TV 2번 실전 기술 탭 시계", () => {
     expect(tvTechVideosFor("153복싱짐 칠금점", REAL_TECH)).toHaveLength(0);
     const list = tvTechVideosFor("153복싱짐 선릉역점", REAL_TECH);
     expect(list).toHaveLength(20);
+    expect(list.some((r) => r.full)).toBe(false);
     expect(list[0].uploaded_at >= list[1].uploaded_at).toBe(true);
   });
 });

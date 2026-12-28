@@ -29,6 +29,13 @@ const v = (n: number, slug: string, at: string, title: string, opponent: string 
   uploaded_at: at,
 });
 
+/** 스파링 풀영상 — 원본을 처음부터 끝까지(설명 · 자막 · 소리 없음) · rounds = 스파링이 시작하고 끝나는 때 */
+const full = (n: number, slug: string, at: string, title: string, opponent: string, rounds: string[], watch: string[]): RealTechRow => ({
+  ...v(n, slug, at, title, opponent, rounds, "이렇게 보면 더 배워요", watch),
+  page_url: null,
+  full: true,
+});
+
 export const REAL_TECH: readonly RealTechRow[] = [
   {
     id: "15300153-0000-4e00-9000-000000000001",
@@ -45,6 +52,13 @@ export const REAL_TECH: readonly RealTechRow[] = [
     page_url: null,
     uploaded_at: "2026-12-24T07:30",
   },
+  // 2026-12-28 대표님 「지훈 순철 이랑했던 풀영상 마이복서 153 업로드 하자 총3개」 → 원본 통째로
+  full(21, "full-kim-1", "2026-12-28T22:31", "세계챔피언과 스파링 풀영상 1편 · 15분", KIM,
+    ["관장님은 파란 옷이에요", "첫 번째 스파링 0:00 ~ 3:34", "두 번째 스파링 4:16 ~ 8:46", "세 번째 스파링 9:20 ~ 끝까지"],
+    ["소리가 거의 없는 옛 영상이라 화면만 나와요", "한 번은 발만, 한 번은 앞손만 따라가며 보기", "궁금한 장면은 0.5배로 느리게 보기"]),
+  full(22, "full-kim-2", "2026-12-28T22:30", "세계챔피언과 스파링 풀영상 2편 · 17분", KIM,
+    ["관장님은 빨간 옷이에요", "첫 번째 스파링 0:00 ~ 1:28", "두 번째 스파링 1:44 ~ 4:28", "세 번째 스파링 5:16 ~ 9:05", "마지막 스파링 11:30 ~ 16:32"],
+    ["소리가 거의 없는 옛 영상이라 화면만 나와요", "한 번은 발만, 한 번은 앞손만 따라가며 보기", "궁금한 장면은 0.5배로 느리게 보기"]),
   v(20, "step-rhythm", "2026-12-24T07:20", "줄넘기 하듯 뛰는 스텝 스파링에서 왜 필요할까?", KIM,
     ["줄넘기 하듯 스텝을 뛰면서", "리듬을 타야", "빠르게 반응하고 대처할 수 있어요"],
     "혼자서도 이렇게 연습해요 · 3분씩", ["줄넘기로 스텝 리듬 만들기", "그 리듬 그대로 쉐도우 복싱", "상대가 들어오면 바로 반응"]),
