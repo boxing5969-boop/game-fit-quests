@@ -18,10 +18,10 @@ import { nextLabel } from "@/lib/officeSchedule";
 
 const OfficeEntryCard = () => {
   const navigate = useNavigate();
-  const { user, profile, realRole } = useAuth();
-  const maybeStaff = !!user && (isStaffProfile(profile) || (!!realRole && realRole !== "member"));
+  const { user, profile, realRole, viewAsMember } = useAuth();
+  const maybeStaff = !!user && !viewAsMember && (isStaffProfile(profile) || (!!realRole && realRole !== "member"));
   const { data } = useOfficeMe(maybeStaff);
-  const offices = data?.offices ?? [];
+  const offices = maybeStaff ? data?.offices ?? [] : [];
   // 회의가 열린 지점이 있으면 그 지점을 먼저
   const office = offices.find((o) => o.meeting) ?? offices[0] ?? null;
   const presence = useOfficeOnline(office?.topic);

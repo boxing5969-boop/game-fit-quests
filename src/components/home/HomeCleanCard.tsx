@@ -14,10 +14,10 @@ import { useOpsCleanDay } from "@/services/opsCleanService";
 
 const HomeCleanCard = () => {
   const navigate = useNavigate();
-  const { user, profile, realRole } = useAuth();
-  const maybeStaff = !!user && (isStaffProfile(profile) || (!!realRole && realRole !== "member"));
+  const { user, profile, realRole, viewAsMember } = useAuth();
+  const maybeStaff = !!user && !viewAsMember && (isStaffProfile(profile) || (!!realRole && realRole !== "member"));
   const { data } = useOpsCleanDay(null, null, maybeStaff);
-  const mine = data ? myOpenSlots(data) : [];
+  const mine = maybeStaff && data ? myOpenSlots(data) : [];
   if (mine.length === 0) return null;
   // 하던 것이 있으면 그것부터
   const slot = mine.find((s) => slotStatus(s) === "doing") ?? mine[0];

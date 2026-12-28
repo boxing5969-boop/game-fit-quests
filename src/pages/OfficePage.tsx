@@ -97,7 +97,7 @@ type OfficeTab = "office" | "strategy" | "work" | "plan" | "sales" | "crm" | "ma
 const OfficePage = () => {
   const navigate = useNavigate();
   // 코치진 — 코치님(앱 권한이 '회원'이어도 서버가 코치로 본 사람) · 지점장 · 운영진. 전체 메뉴 칸과 같은 기준
-  const { role } = useAuth();
+  const { role, viewAsMember } = useAuth();
   const dmQ = useDmSummary();
   const adminRole = role === "branch_manager" || role === "super_admin" || role === "admin";
   const staff = adminRole || dmQ.data?.kind === "coach" || dmQ.data?.kind === "hq";
@@ -109,7 +109,8 @@ const OfficePage = () => {
   const { data: strategyBadge = 0 } = useStrategyBadge(staff);
   // 근무 탭 — 관리하는 지점이 있거나 내 근무자 카드가 있는 분 (서버 ops_me)
   const opsMeQ = useOpsMe(staffKnown);
-  const opsMe = opsMeQ.data;
+  // '회원으로 보기' 중에는 서버가 대표님 권한으로 답해도 쓰지 않는다 — 근무 · 매출 탭이 회원처럼 없다 (2026-12-28)
+  const opsMe = viewAsMember ? undefined : opsMeQ.data;
   const hasWork = !!opsMe && (opsMe.manage.length > 0 || opsMe.mine.length > 0);
   const opsKnown = opsMeQ.isSuccess || opsMeQ.isError;
   // 매출 탭 — 돈을 보는 분(대표님 · 회계매니저)이 볼 수 있는 지점이 있을 때 (서버 ops_sales_scope, 관리하는 지점이 있는 분만 묻는다)

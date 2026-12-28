@@ -30,9 +30,14 @@ import {
 
 export const DM_KEY = ["dm"] as const;
 
+type DmSummaryData = Awaited<ReturnType<typeof getDmSummary>>;
+/** 서버의 kind 는 진짜 계정 기준(hq · coach) — '회원으로 보기' 중에는 회원으로 바꿔 메뉴 · 운영본부가 회원과 같게 보인다 */
+export const asMemberSummary = (d: DmSummaryData): DmSummaryData =>
+  d?.kind === "hq" || d?.kind === "coach" ? { ...d, kind: "member" } : d;
+
 /** 배지 — 메뉴 타일·머리글 아이콘 */
 export function useDmSummary(enabled = true) {
-  const { user } = useAuth();
+  const { user, viewAsMember } = useAuth();
   return useQuery({
     queryKey: [...DM_KEY, "summary", user?.id ?? "anon"],
     enabled: enabled && !!user?.id,
@@ -41,6 +46,7 @@ export function useDmSummary(enabled = true) {
     refetchOnWindowFocus: true,
     retry: false,
     queryFn: getDmSummary,
+    select: viewAsMember ? asMemberSummary : undefined,
   });
 }
 
