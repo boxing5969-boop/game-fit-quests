@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261228-change-id",
+    date: "2026-12-28",
+    title: "로그인 아이디를 언제든 바꿀 수 있어요",
+    lines: [
+      "내정보에서 「아이디 바꾸기」를 누르면 돼요",
+      "지금 비밀번호를 확인한 뒤 새 아이디와 새 비밀번호를 정해요",
+      "카카오나 구글로 로그인하는 분은 그대로 쓰시면 돼요",
+    ],
+    link: { to: "/mypage", label: "내정보 열기" },
+  },
+  {
     id: "20261225-real-tech",
     date: "2026-12-25",
     title: "「실전 기술」 영상이 열렸어요",
