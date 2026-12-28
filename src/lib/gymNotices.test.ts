@@ -117,7 +117,12 @@ describe("TV 2번 「체육관 공지사항」 — 고르기", () => {
     expect(gymNoticesFor(SUNREUNG, "2026-12-12").map((n) => n.tag)).toEqual([
       "대회 신청", "샤워실", "BOXRAW", "대회 신청", "성향 검사", "복싱 타이머", "대회 신청", "수강권 결제",
     ]);
-    expect(gymNoticesFor(SUNREUNG, "2027-01-04").map((n) => n.tag)).toEqual(["샤워실", "BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
+    // 12/28 대표님 「보일러교체는 이제 내리자」 — 샤워실 공지는 12/27 까지
+    expect(gymNoticesFor(SUNREUNG, "2026-12-27").map((n) => n.tag)).toContain("샤워실");
+    expect(gymNoticesFor(SUNREUNG, "2026-12-28").map((n) => n.tag)).toEqual([
+      "대회 신청", "BOXRAW", "성향 검사", "대회 신청", "복싱 타이머", "수강권 결제",
+    ]);
+    expect(gymNoticesFor(SUNREUNG, "2027-01-04").map((n) => n.tag)).toEqual(["BOXRAW", "성향 검사", "복싱 타이머", "수강권 결제"]);
     expect(gymNoticesFor("153복싱짐 칠금점", "2026-12-03")).toEqual([]);
   });
 

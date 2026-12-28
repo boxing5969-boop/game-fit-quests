@@ -102,6 +102,7 @@ export const GYM_NOTICES: readonly GymNotice[] = [
   {
     id: "20261126-shower-boiler",
     branches: SEOLLEUNG,
+    until: "2026-12-27", // 2026-12-28 대표님 「라이브 보드 공지사항에 보일러교체는 이제 내리자」
     tag: "샤워실",
     kicker: "운동 끝나고 샤워할 때",
     hook: ["샤워실 온수,", "이제 끊기지 않아요"],
