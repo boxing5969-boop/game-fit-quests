@@ -199,14 +199,23 @@ Deno.serve(async (req) => {
     // DB 에 남길 payload — API 키는 절대 포함하지 않는다.
     const safeRaw = { ...(scrub(body) as Record<string, unknown>), _src_ip: srcIp, _ip_ok: ipOk };
 
-    const { data: order } = await admin.from("payment_orders").select("*").eq("bill_id", billId).maybeSingle();
+    const { data: order, error: orderErr } = await admin.from("payment_orders").select("*").eq("bill_id", billId).maybeSingle();
+    // DB 가 잠깐 안 되면 '모르는 청구서'로 넘기지 않는다 — 9999 로 답하면 결제선생이 다시 보낸다 (2026-12-28 검수)
+    if (orderErr) {
+      console.error(`[payssam-callback] 주문 조회 실패 — 다시 받기. bill_id=${billId}`, orderErr.message);
+      return json({ code: "9999", msg: "retry later" }, 503);
+    }
     if (!order) return json(OK); // 모르는 청구서(검수 테스트 등)는 멱등 무시 — 그래도 0000 정상응답
 
     // 장바구니 주문이면 항목 (2026-10-27) — 없으면 예전 주문
-    const { data: itemRows } = await admin
+    const { data: itemRows, error: itemErr } = await admin
       .from("payment_order_items")
       .select("kind, product_name, months, amount, duration_days, product_id")
       .eq("order_id", order.id);
+    if (itemErr) {
+      console.error(`[payssam-callback] 항목 조회 실패 — 다시 받기. order_id=${order.id}`, itemErr.message);
+      return json({ code: "9999", msg: "retry later" }, 503);
+    }
     const items = (itemRows || []) as OrderItem[];
     const memItem = items.find((i) => i.kind === "membership") || null;
 
@@ -240,7 +249,7 @@ Deno.serve(async (req) => {
       }
       if (order.status !== "paid" && order.status !== "canceled") {
         // ② 조건부로 paid — 같은 콜백이 동시에 두 번 와도 한 번만 반영된다
-        const { data: won } = await admin
+        const { data: won, error: wonErr } = await admin
           .from("payment_orders")
           .update({
             status: "paid",
@@ -252,6 +261,10 @@ Deno.serve(async (req) => {
           .eq("id", order.id)
           .not("status", "in", "(paid,canceled)")
           .select("id");
+        if (wonErr) {
+          console.error(`[payssam-callback] 결제 완료 저장 실패 — 다시 받기. order_id=${order.id}`, wonErr.message);
+          return json({ code: "9999", msg: "retry later" }, 503);
+        }
         if (!won || won.length === 0) return json(OK);
 
         // ③ 수험생 할인 두 번 — 같은 회원 · 같은 행사의 다른 paid 주문이 있으면 표시 · 경고(막지는 않는다)

@@ -84,6 +84,7 @@ export async function sendSpeedSample(client: Rpc): Promise<void> {
     // 처음엔 「홈까지 5초 넘으면 빼기」로 걸렀는데, 정말 느린 폰까지 빠져서 바꿨다 (2026-12-23 4단계)
     // 15초 넘으면 지도진이 관리 화면에 먼저 들렀다 온 것으로 본다.
     if (nums.home_ms == null || nums.app_ms == null || nums.home_ms - nums.app_ms > 15_000) return;
+    if (nums.app_ms > 60_000) return; // 켜다가 휴대폰이 잠든 경우
     if (!performance.getEntriesByName("mb153:start-home").length) return;
     const { device, os } = deviceOf(navigator.userAgent);
     const conn = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;

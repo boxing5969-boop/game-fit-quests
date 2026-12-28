@@ -41,6 +41,8 @@ export interface GrowthLesson {
   pledge: string;
   /** '오늘의 글'로 보이는 날 수 — 날마다 글은 1 (없으면 NEWEST_LESSON_DAYS) */
   days?: number;
+  /** 날짜 · 철에 묶인 글(박싱데이 · 연말 …) — 그날만. 새 글이 없을 때 돌려쓰지 않는다 */
+  once?: true;
   /** 출처 — 원문을 열어 확인한 것만 */
   sources?: GrowthSource[];
   /** O/X 문제 (화요일 「복싱 상식 O/X」) */

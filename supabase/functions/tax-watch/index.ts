@@ -1,4 +1,4 @@
-// 🧾 tax-watch — 세금 · 영수증 알림 (크론 전용 · 매일 10:07 KST · 2026-12-28 · 문서 docs/features/105-세금-영수증.md)
+// 🧾 tax-watch — 세금 · 영수증 알림 (크론 전용 · 매일 10:07 KST · 2026-12-28 · 문서 docs/features/106-세금-영수증.md)
 //   켠 지점(tax_branches)마다 153OS 매출(sales_entries · 최근 30일)에서 10만 원 이상 현금 매출 가운데 안 끊은 것과
 //   세금 달력(일주일 전 · 하루 전)을 보고 대표님 · 회계매니저께 앱 알림을 보낸다. 같은 단계는 한 번만(tax_notice_log).
 //   셈은 _shared/taxReceipts.ts. 인증 = x-auto-key(internal_sync_config.auto_sync_key). body {dry_run:true} 면 건수만 돌려준다.

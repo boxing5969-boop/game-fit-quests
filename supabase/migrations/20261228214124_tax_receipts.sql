@@ -1,5 +1,5 @@
 -- 세금 · 영수증 1단계 (2026-12-28 대표님 「운영본부에 현금영수증 끊고 세금관리하는 기능 만들자」 → 계획 「그래 추천대로」)
---   문서 docs/features/105-세금-영수증.md · 셈 규칙 supabase/functions/_shared/taxReceipts.ts
+--   문서 docs/features/106-세금-영수증.md · 셈 규칙 supabase/functions/_shared/taxReceipts.ts
 --
 --   발급은 홈택스에서 사람이 한다. 여기는 장부(tax_receipts) · 어느 매출을 끊었나(tax_sale_marks) · 세금 달력 표시 · 알림 기록.
 --   보는 · 쓰는 분 = 돈을 보는 분(_ops_can_see_pay — 대표님 · 회계매니저). 표는 함수로만(RLS 켬 · 권한 없음).

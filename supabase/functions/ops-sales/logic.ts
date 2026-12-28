@@ -74,7 +74,10 @@ export function groupOf(src: SalesSrc, category: string | null | undefined, name
   }
   // 앱 결제 — 항목 종류(locker · sportswear · membership) 또는 이름
   if (c === "locker" || c === "sportswear") return "rental";
+  if (c === "membership") return "membership";
+  if (/개월/.test(n) && !/^(운동복|락카|락커|라커)/.test(n)) return isPtName(n) ? "pt" : "membership";
   if (RENTAL_RE.test(n)) return "rental";
+  if (/글러브|붕대|핸드랩|마우스피스|티셔츠|가방|집업|용품|굿즈/.test(n)) return "goods";
   return isPtName(n) ? "pt" : "membership";
 }
 
@@ -222,6 +225,10 @@ export interface AppOrder {
   paid_at: string | null;
   items?: Array<{ kind?: string | null; product_name?: string | null; amount: number | string }> | null;
 }
+
+/** 153OS 매출이 이 앱 결제를 이미 맡았나 — 앱 줄이 있거나, 넣기 표시(raw._os_sale)가 끝난 상태 */
+export const saleOwnedByCrm = (orderId: string, mark: string | null | undefined, inCrm: ReadonlySet<string>): boolean =>
+  inCrm.has(String(orderId)) || mark === "ok" || mark === "already" || (mark ?? "").startsWith("skipped:");
 
 /** 앱 결제(결제선생) — 항목이 있으면 항목마다, 없으면 주문 하나 */
 export function fromApp(orders: AppOrder[], names: Map<string, string>): SalesRow[] {

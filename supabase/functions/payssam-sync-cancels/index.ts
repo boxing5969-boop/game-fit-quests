@@ -19,7 +19,7 @@
 //       {bill_ids?: string[]}   → 그 청구서만
 //       {days?: number}         → 결제한 지 며칠 안의 주문까지 볼지 (기본 7일, 매일 한 번은 400일)
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { recordAppSale, saleNeedsRetry, type SaleItem } from "../_shared/appSale.ts";
+import { cancelAppSale, recordAppSale, saleNeedsRetry, type SaleItem } from "../_shared/appSale.ts";
 
 // 153OS 매출(앱) 넣기를 시작한 때 — 이 전 결제는 브로제이 매출이 맡는다
 const APP_SALE_FROM = "2026-12-23T00:00:00+09:00";
@@ -249,6 +249,53 @@ Deno.serve(async (req) => {
       }
     }
 
+    // 4-2) 153OS 매출(source='app') 지우기 (2026-12-28 검수) — 취소는 거의 이 함수로만 온다. 전에는 콜백 C 에서만 지워 취소한 돈이 매출에 남았다.
+    //      지우기는 여러 번 해도 같다. 성공하면 raw._os_sale_cancel='ok', 실패하면 다음에 다시.
+    let saleCanceled = 0;
+    if (!dryRun && OS_KEY) {
+      const since = new Date(Math.max(Date.parse(APP_SALE_FROM), Date.now() - days * DAY)).toISOString();
+      let xq = app
+        .from("payment_orders")
+        .select("id, raw")
+        .eq("status", "canceled")
+        .gte("paid_at", since)
+        .or("raw->>_os_sale_cancel.is.null,raw->>_os_sale_cancel.neq.ok")
+        .limit(100);
+      if (billIds.length > 0) xq = xq.in("bill_id", billIds);
+      const { data: gone, error: gErr } = await xq;
+      if (gErr) console.error("[payssam-sync-cancels] 취소 매출 읽기 실패:", gErr.message);
+      for (const g of (gone || []) as Array<{ id: string; raw: Record<string, unknown> | null }>) {
+        const mark = await cancelAppSale(String(g.id));
+        if (mark === "ok") saleCanceled++;
+        else console.error("[payssam-sync-cancels] ⚠️ 취소한 결제를 153OS 매출에서 못 지움:", `order_id=${g.id}`, mark);
+        await app
+          .from("payment_orders")
+          .update({ raw: { ...(g.raw || {}), _os_sale_cancel: mark, _os_sale_cancel_at: new Date().toISOString() } })
+          .eq("id", g.id);
+      }
+    }
+
+    // 4-3) 결제는 됐는데 수강권 · 운동복 · 락카가 안 붙은 주문 다시 반영 (2026-12-28 검수) — apply_payment_order 는 applied_at 이 빈 항목만 본다.
+    //      콜백이 아직 하는 중일 수 있어 5분 뒤부터 · 데스크가 손으로 넣었을 수 있어 6시간 안까지만.
+    let applyFixed = 0;
+    if (!dryRun) {
+      const { data: stuck, error: sErr } = await app
+        .from("payment_order_items")
+        .select("order_id, payment_orders!inner(status, paid_at)")
+        .is("applied_at", null)
+        .eq("payment_orders.status", "paid")
+        .gte("payment_orders.paid_at", new Date(Date.now() - 6 * 3600_000).toISOString())
+        .lte("payment_orders.paid_at", new Date(Date.now() - 5 * 60_000).toISOString())
+        .limit(50);
+      if (sErr) console.error("[payssam-sync-cancels] 미반영 항목 읽기 실패:", sErr.message);
+      for (const id of new Set(((stuck || []) as Array<{ order_id: string }>).map((x) => x.order_id))) {
+        const { data: res, error: e } = await app.rpc("apply_payment_order", { p_order_id: id });
+        if (e || (res as { ok?: boolean } | null)?.ok !== true) {
+          console.error("[payssam-sync-cancels] ⚠️ 결제 항목 다시 반영 실패 — 손으로 반영 필요:", `order_id=${id}`, e?.message ?? JSON.stringify(res));
+        } else applyFixed++;
+      }
+    }
+
     // 5) 시작일 맞춰 보기 (2026-11-20) — 결제 콜백이 153OS 이용권을 앱과 같은 시작일로 못 옮긴 주문 (raw._os_start 없음).
     //    앱 수강권 항목이 반영된(applied) 주문만 · 그 항목의 시작일로 app_set_paid_membership_start (두 번 불러도 한 번만 된다).
     //    정해진 결과(moved · already · changed = 데스크가 이미 고침 · no_membership)는 raw._os_start 를 남긴다.
@@ -334,17 +381,17 @@ Deno.serve(async (req) => {
     }
 
     // 기록은 취소를 반영했거나 · 153OS 를 맞췄거나 · 조회가 실패했거나 · 하루 한 번(긴 기간) 돌 때만 (30분마다 빈 줄이 쌓이지 않게)
-    if (!dryRun && (canceled > 0 || reconciled > 0 || startFixed > 0 || saleFixed > 0 || failed > 0 || days >= 30 || billIds.length > 0)) {
+    if (!dryRun && (canceled > 0 || reconciled > 0 || startFixed > 0 || saleFixed > 0 || saleCanceled > 0 || applyFixed > 0 || failed > 0 || days >= 30 || billIds.length > 0)) {
       await app.from("member_sync_runs").insert({
         mode: "payssam-cancel",
         ok: failed === 0,
         scanned: (orders || []).length,
         updated: canceled,
         failed,
-        note: `결제 완료 ${(orders || []).length}건 조회 · 취소 반영 ${canceled}건 · 153OS 맞춤 ${reconciled}건 · 시작일 맞춤 ${startFixed}건 · 매출 넣기 ${saleFixed}건${billIds.length ? " (청구서 지정)" : ` (${days}일)`}`,
+        note: `결제 완료 ${(orders || []).length}건 조회 · 취소 반영 ${canceled}건 · 153OS 맞춤 ${reconciled}건 · 시작일 맞춤 ${startFixed}건 · 매출 넣기 ${saleFixed}건 · 매출 지우기 ${saleCanceled}건 · 항목 다시 반영 ${applyFixed}건${billIds.length ? " (청구서 지정)" : ` (${days}일)`}`,
       });
     }
-    return json({ ok: true, dry_run: dryRun, scanned: (orders || []).length, canceled, reconciled, start_fixed: startFixed, sale_fixed: saleFixed, failed, results });
+    return json({ ok: true, dry_run: dryRun, scanned: (orders || []).length, canceled, reconciled, start_fixed: startFixed, sale_fixed: saleFixed, sale_canceled: saleCanceled, apply_fixed: applyFixed, failed, results });
   } catch (e) {
     console.error("payssam-sync-cancels error:", e);
     await app.from("member_sync_runs")

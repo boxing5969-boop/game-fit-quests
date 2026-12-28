@@ -255,3 +255,13 @@ describe("날마다 글 — 글 규격", () => {
     }
   });
 });
+
+describe("새 글이 없는 날 — 날짜에 묶인 글은 돌려쓰지 않는다 (2026-12-28 검수)", () => {
+  it("12월 글이 끝난 뒤 60일 동안 박싱데이 · 연말 · 새해 글이 나오지 않는다", () => {
+    const upTo = ALL.filter((l) => l.from <= "2026-12-31");
+    for (const day of daysFrom("2027-01-01", 60)) {
+      const l = todayLesson(day, upTo)!;
+      expect(textOf(l), day).not.toMatch(/오늘은 12월|박싱데이|올해 마지막|연말|열흘 남짓|12월이 되면|새해/);
+    }
+  });
+});

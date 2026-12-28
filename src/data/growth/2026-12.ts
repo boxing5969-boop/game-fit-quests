@@ -101,6 +101,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "week-door-goal",
     from: "2026-12-07",
+    once: true,
     title: "추운 날의 목표는 문까지",
     hook: "집을 나서는 한 걸음이 제일 무거워요",
     story: [
@@ -199,6 +200,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "recap-easier-move",
     from: "2026-12-13",
+    once: true,
     title: "처음보다 쉬워진 동작 하나",
     hook: "어렵던 게 쉬워졌다면 그게 성장이에요",
     story: [
@@ -310,6 +312,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "recap-moves-count",
     from: "2026-12-20",
+    once: true,
     title: "올해 배운 동작 세어 보기",
     hook: "손가락이 모자랄지도 몰라요",
     story: [
@@ -324,6 +327,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "week-once-busy",
     from: "2026-12-21",
+    once: true,
     title: "모임 많은 주엔 한 번이라도",
     hook: "한 번이 다음 주를 지켜 줘요",
     story: [
@@ -338,6 +342,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "ox-boxing-day",
     from: "2026-12-22",
+    once: true,
     title: "12월 26일, 박싱데이",
     hook: "이름에 담긴 오래된 이야기",
     quiz: { q: "‘박싱데이’는 복싱 경기를 하는 날이다.", answer: "X" },
@@ -369,6 +374,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "weekend-warrior",
     from: "2026-12-24",
+    once: true,
     title: "주말에 몰아서 해도 될까요",
     hook: "6만 3천여 명을 살펴본 연구",
     story: [
@@ -399,6 +405,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "home-reverse-lunge",
     from: "2026-12-26",
+    once: true,
     title: "박싱데이엔 런지 8번씩",
     hook: "이름만 닮은 날, 1분은 움직여요",
     story: [
@@ -414,6 +421,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "recap-year-stamps",
     from: "2026-12-27",
+    once: true,
     title: "올해의 도장을 넘겨 봐요",
     hook: "한 칸 한 칸이 내가 온 날이에요",
     story: [
@@ -428,6 +436,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "week-goal-words",
     from: "2026-12-28",
+    once: true,
     title: "새해 목표는 ‘하기’로 적어요",
     hook: "‘안 하기’보다 ‘하기’가 오래갔어요",
     story: [
@@ -446,6 +455,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "ox-sweet-science",
     from: "2026-12-29",
+    once: true,
     title: "1813년에 나온 복싱 책",
     hook: "맨주먹으로 겨루던 시절 이야기",
     quiz: { q: "복싱에는 ‘달콤한 과학’이라는 별명이 있다.", answer: "O" },
@@ -480,6 +490,7 @@ const LESSONS: readonly GrowthLesson[] = [
   daily({
     id: "jump-bone",
     from: "2026-12-31",
+    once: true,
     title: "하루 10번 뛰기와 뼈",
     hook: "6개월 뒤 뼈가 단단해진 실험",
     story: [

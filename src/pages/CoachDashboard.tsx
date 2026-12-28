@@ -442,8 +442,8 @@ const CoachDashboard = () => {
                 onClick={async () => {
                   if (editingBranch) {
                     if (!editingBranch.name.trim()) return;
-                    const { error } = await supabase.from("branches").update({ name: editingBranch.name.trim() }).eq("id", editingBranch.id);
-                    if (error) { toast.error("수정 실패"); return; }
+                    const { data, error } = await supabase.from("branches").update({ name: editingBranch.name.trim() }).eq("id", editingBranch.id).select("id");
+                    if (error || !data?.length) { toast.error("수정 실패"); return; }
                     toast.success("지점 수정 완료");
                     setEditingBranch(null);
                   } else {
@@ -478,8 +478,8 @@ const CoachDashboard = () => {
                 </button>
                 <button onClick={async () => {
                   if (!confirm(`"${b.name}" 지점을 삭제하시겠습니까?`)) return;
-                  const { error } = await supabase.from("branches").delete().eq("id", b.id);
-                  if (error) { toast.error("삭제 실패"); return; }
+                  const { data, error } = await supabase.from("branches").delete().eq("id", b.id).select("id");
+                  if (error || !data?.length) { toast.error("삭제 실패"); return; }
                   toast.success("지점 삭제 완료");
                   qc.invalidateQueries({ queryKey: ["branches"] });
                 }}

@@ -117,7 +117,8 @@ function onlyUrl(line: string): string | null {
 /** 그림 줄 — 주소가 그림 파일이거나 /notices/… 그림 경로 */
 function imageSrc(line: string): string | null {
   const s = line.trim();
-  if (/^\/[\w\-./]+$/.test(s) && IMG_RE.test(s)) return s;
+  // 옛 공지에 적힌 /notices/… 그림 — /notices/* 는 화면 주소라 그림이 안 온다. 폴더를 /notice-img/ 로 옮겼다 (2026-12-28)
+  if (/^\/[\w\-./]+$/.test(s) && IMG_RE.test(s)) return s.replace(/^\/notices\//, "/notice-img/");
   const u = onlyUrl(s);
   if (!u || !IMG_RE.test(u)) return null;
   return toNoticeLink(u).href;

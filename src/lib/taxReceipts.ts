@@ -1,5 +1,5 @@
 /**
- * 세금 · 영수증 — 화면 쪽 글 · 달 정리 (2026-12-28 · 문서 docs/features/105-세금-영수증.md)
+ * 세금 · 영수증 — 화면 쪽 글 · 달 정리 (2026-12-28 · 문서 docs/features/106-세금-영수증.md)
  *   셈 규칙은 supabase/functions/_shared/taxReceipts.ts 한 곳(알림 tax-watch 와 같이 쓴다).
  */
 import {

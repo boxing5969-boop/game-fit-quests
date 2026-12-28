@@ -1,5 +1,5 @@
 /**
- * 세금 · 영수증 — 서버 부르기 (2026-12-28 · DB *_tax_receipts.sql · 문서 docs/features/105-세금-영수증.md)
+ * 세금 · 영수증 — 서버 부르기 (2026-12-28 · DB *_tax_receipts.sql · 문서 docs/features/106-세금-영수증.md)
  *   tax_scope(켠 지점) · tax_home(기간) · tax_receipt_save · tax_receipt_cancel · tax_sale_skip · tax_due_set · tax_todo_add
  *   보는 분은 서버가 확인한다(대표님 · 회계매니저). 함수가 아직 없으면 칸이 보이지 않는다.
  */

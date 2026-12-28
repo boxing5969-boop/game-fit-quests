@@ -1,4 +1,4 @@
-// 세금 · 영수증 — 셈 규칙 (화면 src/components/ops/tax/ 와 Edge Function tax-watch 가 같이 쓴다 · 문서 docs/features/105-세금-영수증.md)
+// 세금 · 영수증 — 셈 규칙 (화면 src/components/ops/tax/ 와 Edge Function tax-watch 가 같이 쓴다 · 문서 docs/features/106-세금-영수증.md)
 //   2026-12-28 대표님 「운영본부에 현금영수증 끊고 세금관리하는 기능 만들자」 → 계획 「그래 추천대로」
 //
 //   현금 매출 = 결제수단에 현금 · 이체 · 계좌 · 송금 · 무통장이 든 줄. 브로제이는 한 번 결제를 상품마다 나눠 적으므로

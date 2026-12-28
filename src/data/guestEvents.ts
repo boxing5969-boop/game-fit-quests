@@ -66,7 +66,7 @@ export const GUEST_EVENTS: readonly GuestEvent[] = [
     chip: "선릉역점 안내",
     heroName: "서민제",
     heroLine: "현 국가대표 · 국내 최초 10체급 석권",
-    photo: "/notices/seominje-2.webp", // 2026-12-08 대표님이 채팅으로 준 증명사진으로 교체(원형 자리에 맞게 얼굴 중심 정사각)
+    photo: "/notice-img/seominje-2.webp", // 2026-12-08 대표님이 채팅으로 준 증명사진으로 교체(원형 자리에 맞게 얼굴 중심 정사각)
     title: "12월 11일 금요일, 서민제 선수가 선릉역점에 와요",
     lead: "현 복싱 국가대표 서민제 선수가 저녁 시간에 회원님들과 같이 운동하고 기술을 알려 줄 예정이에요.",
     facts: [

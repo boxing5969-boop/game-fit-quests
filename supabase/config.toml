@@ -142,4 +142,11 @@ verify_jwt = false
 
 # 세금 · 영수증 알림 (크론 전용, x-auto-key) — 2026-12-28
 [functions.tax-watch]
+
+# 출입문 사진 링크 — 로그인 없는 /photo?t= 화면(토큰) · 크론(x-auto-key) · 앱 로그인을 함수 안에서 확인 (배포값과 맞춤 2026-12-28)
+[functions.face-photo-link]
+verify_jwt = false
+
+# 얼굴 출석 태블릿 — 기기 열쇠를 함수 안에서 확인 (배포값과 맞춤 2026-12-28)
+[functions.face-kiosk]
 verify_jwt = false

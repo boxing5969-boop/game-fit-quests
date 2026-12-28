@@ -192,12 +192,22 @@ const MembershipProducts = () => {
   // 수강권 시작일로 고를 수 있는 날 (기본 = 이어서, 30일 안) — 서버도 같은 식으로 다시 검사한다
   const memBounds = startBounds(membershipEnd, today);
 
+  const [loadFailed, setLoadFailed] = useState(false);
   const load = useCallback(async () => {
-    const { data } = await (supabase as any)
-      .from("membership_products")
-      .select("*")
-      .order("sort_order", { ascending: true })
-      .order("price", { ascending: true });
+    const read = () =>
+      (supabase as any)
+        .from("membership_products")
+        .select("*")
+        .order("sort_order", { ascending: true })
+        .order("price", { ascending: true });
+    let { data, error } = await read();
+    if (error) {
+      await new Promise((r) => window.setTimeout(r, 1200));
+      ({ data, error } = await read());
+    }
+    // 못 읽었는데 빈 화면이면 결제 칸이 말없이 사라진다 — 다시 부르기를 보인다 (2026-12-28 검수)
+    setLoadFailed(!!error);
+    if (error) return;
     let list = ((data as Product[]) || []).filter((p) => p.branch_name === null || p.branch_name === branch);
     if (!isStaff) list = list.filter((p) => p.is_active);
     setProducts(list);
@@ -484,6 +494,15 @@ const MembershipProducts = () => {
   const offlinePay = isOfflinePayBranch(branch);
   const memberView = (() => {
     if (offlinePay && branch) return <div ref={rootRef} className="scroll-mt-4"><OfflinePayCard branch={branch} /></div>;
+    if (memberBase.length === 0 && loadFailed)
+      return (
+        <div ref={rootRef} className="scroll-mt-4 rounded-2xl border border-border bg-card px-4 py-5 text-center">
+          <p className="text-body font-bold text-foreground">수강권을 불러오지 못했어요</p>
+          <button type="button" onClick={() => void load()} className="mt-3 h-11 rounded-xl bg-primary px-5 text-body font-bold text-primary-foreground active:scale-95">
+            다시 불러오기
+          </button>
+        </div>
+      );
     if (memberBase.length === 0) return null;
     const activeCats = CATS.filter((c) => memberBase.some((p) => c.match(p)));
     const cat = activeCats.find((c) => c.key === activeCatKey) ?? activeCats[0];

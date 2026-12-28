@@ -67,8 +67,9 @@ const QuestManager = () => {
         level_id: form.level_id || null,
       };
       if (editingId) {
-        const { error } = await supabase.from("quests").update(data).eq("id", editingId);
+        const { data: saved, error } = await supabase.from("quests").update(data).eq("id", editingId).select("id");
         if (error) throw error;
+        if (!saved?.length) throw new Error("수정하지 못했어요. 이 계정에는 권한이 없어요");
         toast.success("퀘스트 수정 완료");
       } else {
         const { error } = await supabase.from("quests").insert(data);
@@ -89,8 +90,8 @@ const QuestManager = () => {
   const handleDelete = async (id: string, title: string) => {
     if (!confirm(`"${title}" 퀘스트를 삭제하시겠습니까?`)) return;
     try {
-      const { error } = await supabase.from("quests").delete().eq("id", id);
-      if (error) throw error;
+      const { data: gone, error } = await supabase.from("quests").delete().eq("id", id).select("id");
+      if (error || !gone?.length) throw error ?? new Error("no_row");
       toast.success("퀘스트 삭제 완료");
       qc.invalidateQueries({ queryKey: ["quests"] });
     } catch {

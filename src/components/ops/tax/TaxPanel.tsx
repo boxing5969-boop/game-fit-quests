@@ -1,7 +1,7 @@
 /**
  * 153운영본부 「매출」 › 세금 · 영수증 (2026-12-28 대표님 「운영본부에 현금영수증 끊고 세금관리하는 기능 만들자」 → 「그래 추천대로」)
  *   ① 끊어야 할 현금영수증(10만 원 이상 · 5일 안) ② 발급 장부 ③ 세금 달력 ④ 세무 담당자께 보낼 달 자료
- *   주소 /office?tab=sales&view=tax · 예시 &demo=1(지어낸 자료 · 서버를 부르지 않는다) · 문서 docs/features/105-세금-영수증.md
+ *   주소 /office?tab=sales&view=tax · 예시 &demo=1(지어낸 자료 · 서버를 부르지 않는다) · 문서 docs/features/106-세금-영수증.md
  */
 import { useMemo, useState } from "react";
 import { Check, Copy, Plus, Receipt } from "lucide-react";

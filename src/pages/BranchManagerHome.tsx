@@ -199,7 +199,7 @@ const BranchManagerHome = () => {
     return () => window.clearTimeout(t);
   }, [search]);
   const listArgs = { branch: listBranch === ALL_BRANCHES ? null : listBranch, search: searchQ, filter, sort };
-  const { data: memberPage, isLoading, isError: membersError } = useQuery({
+  const { data: memberPage, isLoading, isError: membersError, isPlaceholderData } = useQuery({
     queryKey: ["branch-members", listBranch, searchQ, filter, sort, page],
     enabled: !!listBranch && isManagerRole(role) && filter !== "staff",
     staleTime: 60_000,
@@ -212,6 +212,10 @@ const BranchManagerHome = () => {
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
+  // 마지막 쪽을 다 처리하면 앞쪽으로 — 회원이 남았는데 「회원이 없습니다」로 갇히던 것 (2026-12-28 검수)
+  useEffect(() => {
+    if (memberPage && !isPlaceholderData && page > totalPages) setPage(totalPages);
+  }, [memberPage, isPlaceholderData, page, totalPages]);
   // 회원 확인 사진 — 보이는 줄(10명)만 · 볼 수 있는 회원만(그 지점 지도진 · 본사) · 없으면 프로필 사진
   // (2026-12-10 대표님 「마이복서153에서도 앞으로 사진 확인하게 해줘 얼굴을 알면 회원관리할때 더편할것같아」 · 문서 66)
   const { data: facePaths } = useMemberPhotoPaths(pageItems.filter((m) => !isStaffProfile(m)).map((m) => m.user_id));

@@ -323,8 +323,8 @@ const SettingsPage = () => {
     const trimmed = editingName.trim();
     if (!trimmed) return;
     try {
-      const { error } = await supabase.from("branches").update({ name: trimmed }).eq("id", id);
-      if (error) throw error;
+      const { data, error } = await supabase.from("branches").update({ name: trimmed }).eq("id", id).select("id");
+      if (error || !data?.length) throw error ?? new Error("no_row"); // 권한이 없으면 오류 없이 0줄이다
       qc.invalidateQueries({ queryKey: ["branches"] });
       setEditingId(null);
       toast.success("지점명이 수정되었습니다 ✅");
@@ -336,8 +336,8 @@ const SettingsPage = () => {
   const handleDeleteBranch = async (id: string, bName: string) => {
     if (!confirm(`"${bName}" 지점을 삭제하시겠습니까?`)) return;
     try {
-      const { error } = await supabase.from("branches").delete().eq("id", id);
-      if (error) throw error;
+      const { data, error } = await supabase.from("branches").delete().eq("id", id).select("id");
+      if (error || !data?.length) throw error ?? new Error("no_row");
       qc.invalidateQueries({ queryKey: ["branches"] });
       toast.success("지점이 삭제되었습니다");
     } catch {

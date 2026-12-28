@@ -48,6 +48,7 @@ import {
   ShadowBoxerCard,
 } from "@/components/engagement";
 import { useCaptcha } from "@/hooks/useCaptcha";
+import { openCredentialChange } from "@/lib/appEvents";
 import { CAPTCHA_FAIL_TEXT, isCaptchaError } from "@/lib/errorMessages";
 
 const MyPage = () => {
@@ -487,6 +488,13 @@ const MyPage = () => {
                 <span className="text-body text-foreground">비밀번호 변경</span>
               </div>
               <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${showPwChange ? "rotate-90" : ""}`} />
+            </button>
+            <button onClick={openCredentialChange} className="flex w-full items-center justify-between border-t border-border px-4 py-4 active:bg-secondary/50">
+              <span className="flex items-center gap-3">
+                <KeyRound className="h-4 w-4 text-muted-foreground" />
+                <span className="text-body text-foreground">아이디 바꾸기</span>
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground" />
             </button>
             {showPwChange && (
               <div className="space-y-3 border-t border-border px-4 py-4">

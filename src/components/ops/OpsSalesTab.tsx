@@ -7,7 +7,7 @@
  *   ③ 매출 내역 — 전체 · 일반 수강권 · PT · 그 밖 · 환불 거르기, 날짜별
  *   자료: 브로제이(선릉) · 다짐(칠금) 매출 + 브로제이에 없는 앱 결제 — Edge Function ops-sales.
  *   위쪽 두 칸(2026-11-28): 「매출 · 순이익」 | 「사업자 가계부」(?view=ledger — biz/BizLedgerPanel · 문서 73).
- *   세 번째 칸(2026-12-28): 「세금 · 영수증」(?view=tax — tax/TaxPanel · 문서 105) — 켠 지점(tax_scope)이 있을 때만. 예시 &demo=1.
+ *   세 번째 칸(2026-12-28): 「세금 · 영수증」(?view=tax — tax/TaxPanel · 문서 106) — 켠 지점(tax_scope)이 있을 때만. 예시 &demo=1.
  *   순이익 연결을 켠 지점은 순이익 카드의 비용을 사업자 가계부가 채우고, 카드 단추가 '가계부 보기'가 된다.
  */
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";

@@ -3,13 +3,14 @@ export type SaleItem = { kind?: string | null; product_name?: string | null; amo
 export type SaleOrder = { id: string; product_name?: string | null; amount?: number | string | null; paid_at?: string | null };
 export type SaleLine = { product: string; category: "수강권" | "물품"; amount: number };
 
-const GOODS_RE = /운동복|락카|락커|글러브|붕대|풀세트|용품|물품|굿즈|티셔츠|가방/;
+const GOODS_RE = /운동복|락카|락커|글러브|붕대|풀세트|용품|물품|굿즈|티셔츠|가방|마우스피스|핸드랩|집업/;
 
 /** 장바구니 항목 → 매출 줄. 항목이 없으면 주문 한 줄. PT · 수강권은 「수강권」, 나머지는 「물품」(브로제이 분류와 같다). */
 export function saleLines(order: SaleOrder, items: SaleItem[]): SaleLine[] {
   const cat = (kind: string, name: string): "수강권" | "물품" => {
     if (kind === "membership" || kind === "pt") return "수강권";
     if (kind) return "물품";
+    if (/개월/.test(name) && !/^(운동복|락카|락커)/.test(name)) return "수강권"; // 「3개월 (글러브 증정)」
     return GOODS_RE.test(name) ? "물품" : "수강권";
   };
   const src = items.length > 0

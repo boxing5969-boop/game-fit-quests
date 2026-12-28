@@ -44,7 +44,7 @@ describe("공지 본문 꾸미기 (12/08)", () => {
 
   it("그림 줄 = 맨 위 표지(본문에서 빠짐) · 대회 그림보다 먼저", () => {
     const p = parseNoticeBody("서민제 선수가 와요\n/notices/seominje-2.webp\nhttps://myboxer153.com/events/nokonowin");
-    expect(p.cover?.src).toBe("/notices/seominje-2.webp");
+    expect(p.cover?.src).toBe("/notice-img/seominje-2.webp");
     expect(p.blocks.some((b) => b.k === "image")).toBe(false);
   });
 

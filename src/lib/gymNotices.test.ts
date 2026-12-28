@@ -266,7 +266,7 @@ describe("TV 2번 「체육관 공지사항」 — 글", () => {
     expect(n.qr).toBeUndefined();
     // 불꽃 아이콘 대신 린나이 보일러 사진(public 정적 파일)
     expect(n.visual.kind).toBe("shower");
-    if (n.visual.kind === "shower") expect(n.visual.photo).toMatch(/^\/notices\/.+\.(webp|png|jpg)$/);
+    if (n.visual.kind === "shower") expect(n.visual.photo).toMatch(/^\/notice-img\/.+\.(webp|png|jpg)$/);
   });
 
   it("선수 방문 — 기사 · 협회 명단으로 확인한 약력만(현 국가대표 60kg급 · 12체급 석권 · 전국체전 금 2회) · 날짜 · 시간", () => {
