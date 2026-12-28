@@ -44,6 +44,10 @@ interface VideoPlayerProps {
   guide?: LearnGuide | null;
 }
 
+/** 이보다 긴 영상에만 이동 막대 — 스파링 풀영상(15분 안팎)에서 라운드를 찾아가게 (2026-12-28) */
+const SEEK_BAR_FROM_SEC = 180;
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
+
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 const VideoPlayer = ({
@@ -71,6 +75,8 @@ const VideoPlayer = ({
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(() => (SPEED_OPTIONS.includes(initialSpeed) ? initialSpeed : 1));
   const [error, setError] = useState(false);
+  const [duration, setDuration] = useState(0);
+  const [at, setAt] = useState(0);
   // 실사 | 애니메이션 — 고른 버전 (버전이 하나면 videoUrl 그대로)
   const versions = variants && variants.length > 1 ? variants : null;
   const [versionIdx, setVersionIdx] = useState(() =>
@@ -94,6 +100,8 @@ const VideoPlayer = ({
     seekRef.current = null;
     setPlaying(false);
     setError(false);
+    setDuration(0);
+    setAt(0);
   };
 
   const togglePlay = () => {
@@ -185,9 +193,11 @@ const VideoPlayer = ({
               onError={() => setError(true)}
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
+              onTimeUpdate={(e) => { if (duration > SEEK_BAR_FROM_SEC) setAt(e.currentTarget.currentTime); }}
               // 버전을 바꾸면 새 영상이 기본 속도로 돌아가므로 고른 속도를 다시 건다
               onLoadedMetadata={(e) => {
                 e.currentTarget.playbackRate = speed;
+                setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : 0);
                 const at = seekRef.current;
                 if (at != null) {
                   seekRef.current = null;
@@ -216,6 +226,29 @@ const VideoPlayer = ({
       {versions && (
         <div className="border-b border-border bg-card px-4 py-2.5">
           <VideoVariantTabs labels={versions.map((v) => v.label)} value={versionIdx} onChange={pickVersion} />
+        </div>
+      )}
+
+      {/* 긴 영상 이동 막대 */}
+      {!isEmbed && !error && duration > SEEK_BAR_FROM_SEC && (
+        <div className="flex items-center gap-3 bg-card px-4 pt-3 text-label tabular-nums text-muted-foreground">
+          <span>{clock(at)}</span>
+          <input
+            type="range"
+            min={0}
+            max={Math.floor(duration)}
+            step={1}
+            value={Math.min(Math.floor(at), Math.floor(duration))}
+            onChange={(e) => {
+              const to = Number(e.target.value);
+              setAt(to);
+              if (videoRef.current) videoRef.current.currentTime = to;
+            }}
+            aria-label="영상 위치"
+            aria-valuetext={clock(at)}
+            className="h-8 min-w-0 flex-1 accent-primary"
+          />
+          <span>{clock(duration)}</span>
         </div>
       )}
 
