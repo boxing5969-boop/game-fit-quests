@@ -139,3 +139,7 @@ verify_jwt = false
 # 153 × 복스로우 코치 지원 — 로그인 없는 코치 주문 페이지(public/boxraw)가 재고를 묻고(GET · 공개 상품 정보만), 크론이 x-auto-key 로 동기화를 부른다 (2026-12-16 · 문서 92)
 [functions.boxraw-shop]
 verify_jwt = false
+
+# 세금 · 영수증 알림 (크론 전용, x-auto-key) — 2026-12-28
+[functions.tax-watch]
+verify_jwt = false

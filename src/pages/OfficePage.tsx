@@ -242,6 +242,8 @@ const OfficePage = () => {
                   : tab === "sales"
                     ? params.get("view") === "ledger"
                       ? "사업자 가계부 · 통장 · 비용"
+                      : params.get("view") === "tax"
+                        ? "현금영수증 · 세금 달력"
                       : "일반 수강권 · PT 매출"
                     : tab === "crm"
                       ? "153OS CRM · 할 일 · 회원 · 고객"

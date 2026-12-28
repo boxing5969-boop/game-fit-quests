@@ -7,6 +7,7 @@
  *   ③ 매출 내역 — 전체 · 일반 수강권 · PT · 그 밖 · 환불 거르기, 날짜별
  *   자료: 브로제이(선릉) · 다짐(칠금) 매출 + 브로제이에 없는 앱 결제 — Edge Function ops-sales.
  *   위쪽 두 칸(2026-11-28): 「매출 · 순이익」 | 「사업자 가계부」(?view=ledger — biz/BizLedgerPanel · 문서 73).
+ *   세 번째 칸(2026-12-28): 「세금 · 영수증」(?view=tax — tax/TaxPanel · 문서 105) — 켠 지점(tax_scope)이 있을 때만. 예시 &demo=1.
  *   순이익 연결을 켠 지점은 순이익 카드의 비용을 사업자 가계부가 채우고, 카드 단추가 '가계부 보기'가 된다.
  */
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -34,6 +35,7 @@ import { useOpsCosts } from "@/services/opsCostService";
 import { useOpsLaborCost } from "@/hooks/useOpsLabor";
 import type { LaborCost } from "@/lib/opsProfit";
 import { useBizAccess } from "@/services/bizOn";
+import { useTaxScope } from "@/services/taxReceiptService";
 import { readOpsBranch, saveOpsBranch, shortBranch } from "@/services/opsService";
 import OpsCostImportSheet from "./OpsCostImportSheet";
 import OpsProfitCard from "./OpsProfitCard";
@@ -43,6 +45,7 @@ const card = "rounded-2xl border border-border bg-card p-5";
 const PAGE = 40;
 // 사업자 가계부는 누를 때만 받는다
 const BizLedgerPanel = lazy(() => import("./biz/BizLedgerPanel"));
+const TaxPanel = lazy(() => import("./tax/TaxPanel"));
 
 const OpsSalesTab = ({ branches }: { branches: string[] }) => {
   const today = kstToday();
@@ -64,7 +67,13 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
   const bizQ = useBizAccess(true);
   const bizOn = bizQ.data?.on === true;
   const ledgerView = params.get("view") === "ledger" && (bizOn || bizQ.isLoading);
-  const setView = (v: "sales" | "ledger", open?: { book: string; m: string }) =>
+  // 「세금 · 영수증」 칸 — 켠 지점이 있을 때만(서버 tax_scope). &demo=1 은 지어낸 자료로 미리 보기
+  const taxDemo = params.get("demo") === "1" && params.get("view") === "tax";
+  const taxQ = useTaxScope(true);
+  const taxOn = taxDemo || (taxQ.data?.length ?? 0) > 0;
+  const taxView = params.get("view") === "tax" && (taxOn || taxQ.isLoading);
+  const views: SalesView[] = ["sales", ...(bizOn ? (["ledger"] as const) : []), ...(taxOn ? (["tax"] as const) : [])];
+  const setView = (v: SalesView, open?: { book: string; m: string }) =>
     setParams(
       (p) => {
         if (v === "ledger") {
@@ -74,7 +83,9 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
             p.set("m", open.m);
           }
         } else {
-          p.delete("view");
+          if (v === "tax") p.set("view", "tax");
+          else p.delete("view");
+          p.delete("demo");
           p.delete("book");
           p.delete("m");
         }
@@ -91,7 +102,7 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
   // 순이익 — 가계부에서 올린 사업 비용(최근 6개월)
   const costsQ = useOpsCosts(viewOnly ? null : branch, shiftMonth(month, -5).slice(0, 7), ym);
   // 순이익 인건비 — 근무 탭과 같은 그 달 인건비(세전 + 사업주 4대보험 + 퇴직금 적립, 2026-12-04 대표님 「인건비 세금 모두 합산」)
-  const laborQ = useOpsLaborCost(viewOnly ? null : branch, month, !ledgerView && !viewOnly);
+  const laborQ = useOpsLaborCost(viewOnly ? null : branch, month, !ledgerView && !taxView && !viewOnly);
   const progress = ym === today.slice(0, 7) ? `${Number(today.slice(8, 10))}일까지 · 진행 중` : null;
   const [importOpen, setImportOpen] = useState(false);
   const [filter, setFilter] = useState<SalesFilter>("all");
@@ -138,10 +149,21 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
   };
   const ready = xlsReady?.key === xlsKey;
 
+  if (taxView) {
+    return (
+      <div className="space-y-4">
+        <ViewSwitch views={views} on="tax" onPick={setView} />
+        <Suspense fallback={<div className="h-56 animate-pulse rounded-2xl bg-card" aria-hidden />}>
+          {taxOn && <TaxPanel branches={taxDemo ? branches.slice(0, 1) : taxQ.data ?? []} demo={taxDemo} />}
+        </Suspense>
+      </div>
+    );
+  }
+
   if (ledgerView) {
     return (
       <div className="space-y-4">
-        <ViewSwitch ledger onPick={setView} />
+        <ViewSwitch views={views} on="ledger" onPick={setView} />
         {bizQ.isLoading ? (
           <div className="h-56 animate-pulse rounded-2xl bg-card" aria-hidden />
         ) : (
@@ -155,7 +177,7 @@ const OpsSalesTab = ({ branches }: { branches: string[] }) => {
 
   return (
     <div className="space-y-4">
-      {bizOn && <ViewSwitch ledger={false} onPick={setView} />}
+      {views.length > 1 && <ViewSwitch views={views} on="sales" onPick={setView} />}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {branches.length > 1 ? (
           <div className="flex gap-1.5 overflow-x-auto pb-0.5">
@@ -500,15 +522,17 @@ const GroupTile = ({ tone, label, g, pct }: { tone: "membership" | "pt"; label: 
   </div>
 );
 
-/** 위쪽 두 칸 — 매출 · 순이익 | 사업자 가계부 */
-const ViewSwitch = ({ ledger, onPick }: { ledger: boolean; onPick: (v: "sales" | "ledger") => void }) => (
-  <div role="tablist" aria-label="매출 · 사업자 가계부" className="grid grid-cols-2 gap-1 rounded-2xl bg-secondary p-1">
-    <SwitchButton on={!ledger} onClick={() => onPick("sales")}>
-      매출 · 순이익
-    </SwitchButton>
-    <SwitchButton on={ledger} onClick={() => onPick("ledger")}>
-      사업자 가계부
-    </SwitchButton>
+type SalesView = "sales" | "ledger" | "tax";
+const VIEW_LABEL: Record<SalesView, string> = { sales: "매출 · 순이익", ledger: "사업자 가계부", tax: "세금 · 영수증" };
+
+/** 위쪽 칸 — 매출 · 순이익 | 사업자 가계부 | 세금 · 영수증 (볼 수 있는 것만) */
+const ViewSwitch = ({ views, on, onPick }: { views: SalesView[]; on: SalesView; onPick: (v: SalesView) => void }) => (
+  <div role="tablist" aria-label="매출 · 가계부 · 세금" className={cn("grid gap-1 rounded-2xl bg-secondary p-1", views.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+    {views.map((v) => (
+      <SwitchButton key={v} on={v === on} onClick={() => onPick(v)}>
+        {VIEW_LABEL[v]}
+      </SwitchButton>
+    ))}
   </div>
 );
 
