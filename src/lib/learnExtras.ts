@@ -65,6 +65,8 @@ export interface LearnExtra {
   points: string[];
   /** 실전 기술 — 모음집 PDF 의 그 기술 쪽 그림(플레이어 영상 바로 아래) */
   page?: string | null;
+  /** 실전 기술 — 영상 칸 비율(기술 편 세로 · 풀영상 가로) */
+  aspect?: number;
 }
 
 const LEAGUE_LEVEL: Record<string, number> = { 화이트: 1, 블루: 11, 레드: 21 };

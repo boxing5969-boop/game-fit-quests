@@ -42,7 +42,7 @@ import { learnIllustOf } from "@/data/learnIllust";
 import { learnGuideOf } from "@/data/learnGuide";
 import { TEST153_STATIONS } from "@/lib/test153";
 import { useLearnPrograms } from "@/services/learnExtrasService";
-import { REAL_TECH_ASPECT, realTechExtras } from "@/lib/realTech";
+import { realTechExtras } from "@/lib/realTech";
 import { REAL_TECH } from "@/data/realTech";
 import {
   extraVariantLabels,
@@ -411,7 +411,7 @@ const MissionsPage = () => {
         missionId: extra.id,
         canSubmit: false,
         reference: true,
-        aspect: extra.kind === "pb" ? 1 : extra.kind === "real" ? REAL_TECH_ASPECT : undefined,
+        aspect: extra.kind === "pb" ? 1 : extra.aspect,
         illustration: extra.page ?? learnIllustOf([extra.id]),
         guide: learnGuideOf([extra.id]),
       });

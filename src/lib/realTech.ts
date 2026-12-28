@@ -17,6 +17,8 @@ export interface RealTechRow {
   poster_url: string | null;
   page_url: string | null;
   uploaded_at: string;
+  /** 원본 스파링을 자르지 않은 긴 영상(가로 · 10분 넘음) — 앱에서만 튼다 · 36초씩 도는 TV 차례에는 넣지 않는다 */
+  full?: boolean;
 }
 
 /** 칸 이름 · 주소 — 전체 메뉴 · 공지 · TV QR 이 같이 쓴다 */
@@ -24,6 +26,8 @@ export const REAL_TECH_NAME = "실전 기술";
 export const REAL_TECH_PATH = "/missions?learn=1&shelf=real";
 /** 앱용 영상 비율(가로 ÷ 세로) — 릴스 판에서 위아래 빈 곳을 자른 1080×1230 */
 export const REAL_TECH_ASPECT = 1080 / 1230;
+/** 스파링 풀영상 비율 — 옛 캠코더 원본에서 위아래 검은 띠를 뺀 640×424 */
+export const REAL_TECH_FULL_ASPECT = 640 / 424;
 
 const newestFirst = (a: RealTechRow, b: RealTechRow) => b.uploaded_at.localeCompare(a.uploaded_at) || b.slug.localeCompare(a.slug);
 
@@ -52,4 +56,5 @@ export const realTechExtras = (rows: readonly RealTechRow[]): LearnExtra[] =>
     description: [r.practice_title, ...(r.practice ?? []).map((p, i) => `${i + 1}. ${p}`)].filter(Boolean).join("\n"),
     points: r.steps ?? [],
     page: r.page_url,
+    aspect: r.full ? REAL_TECH_FULL_ASPECT : REAL_TECH_ASPECT,
   }));

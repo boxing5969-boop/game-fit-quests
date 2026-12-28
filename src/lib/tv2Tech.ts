@@ -10,9 +10,9 @@ export const TV2_CYCLE_MS = NOTICE_TAB_MS * 2 + TECH_VIDEO_MS * TECH_PER_TURN;
 /** 영상 탭을 켠 지점 — 앱의 「실전 기술」 칸과 같은 목록을 튼다 */
 const TECH_BRANCHES: readonly string[] = ["153복싱짐 선릉역점"];
 
-/** 이 지점 TV 에 틀 영상(최근 것부터) — 켜지 않은 지점은 빈 목록 */
+/** 이 지점 TV 에 틀 영상(최근 것부터 · 10분 넘는 스파링 풀영상은 빼고) — 켜지 않은 지점은 빈 목록 */
 export const tvTechVideosFor = (branch: string | null | undefined, rows: readonly RealTechRow[]): RealTechRow[] =>
-  TECH_BRANCHES.includes((branch ?? "").trim()) ? realTechVideos(rows) : [];
+  TECH_BRANCHES.includes((branch ?? "").trim()) ? realTechVideos(rows).filter((r) => !r.full) : [];
 
 export type Tv2TechTurn =
   | { tab: "notice"; index: number; slot: number; perTab: number; startedAt: number; ms: number }
