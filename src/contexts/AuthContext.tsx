@@ -56,10 +56,24 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [progress, setProgress] = useState<Tables<"member_progress"> | null>(() => (snap?.progress as Tables<"member_progress"> | undefined) ?? null);
   const [loading, setLoading] = useState(!snap);
   // 👀 회원으로 보기 (2026-10-21 대표님) — 이 기기 · 이 계정에만 저장
-  const [viewAsMemberRaw, setViewAsMemberRaw] = useState(false);
+  const [viewAsMemberRaw, setViewAsMemberRaw] = useState(() => readViewAsMember((snap?.user as User | undefined)?.id));
   // 공용 QueryClient — 로그아웃 시 이전 사용자의 React Query 캐시를 비워
   // 공용 기기(짐 로비 등)에서 계정 간 데이터가 새는 것을 막는다.
   const queryClient = useQueryClient();
+  // 로그인이 signOut() 밖에서 끝나거나(다른 탭 로그아웃 · 로그인 만료) 다른 사람으로 바뀌어도 앞사람 자료를 비운다 (2026-12-28 검수)
+  const lastUidRef = useRef<string | null>((snap?.user as User | undefined)?.id ?? null);
+  const dropPreviousUser = useCallback(
+    (nextUid: string | null) => {
+      const prev = lastUidRef.current;
+      lastUidRef.current = nextUid;
+      if (!prev || prev === nextUid) return;
+      queryClient.clear();
+      setProfile(null);
+      setRole(null);
+      setProgress(null);
+    },
+    [queryClient],
+  );
 
   const fetchUserData = useCallback(async (userId: string, isCurrent: () => boolean = () => true) => {
     const [profileRes, roleRes, progressRes] = await Promise.all([
@@ -114,6 +128,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (event === "SIGNED_OUT") clearAuthSnapshot();
         setSession(session);
         const nextUser = session?.user ?? null;
+        dropPreviousUser(nextUser?.id ?? null);
         setUser((prev) => keepIfSame(prev, nextUser));
         if (nextUser) {
           // 토큰만 새로 받은 때(TOKEN_REFRESHED)는 회원 정보가 그대로 — 이미 받은 사람이면 다시 받지 않는다.
@@ -136,6 +151,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (!session && snap && hasStoredSession()) return;
       setSession(session);
       const nextUser = session?.user ?? null;
+      dropPreviousUser(nextUser?.id ?? null);
       setUser((prev) => keepIfSame(prev, nextUser));
       if (nextUser) {
         void gate.load(nextUser.id);
@@ -144,6 +160,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
 
     return () => subscription.unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 새로 받은 내 정보를 다음 접속을 위해 남긴다 (승인된 회원만 · 로그아웃하면 지움)

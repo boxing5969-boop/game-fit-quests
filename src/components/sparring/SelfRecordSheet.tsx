@@ -938,8 +938,11 @@ const Body = ({
     } catch (e) {
       toast.error(errText(e));
     } finally {
-      setBusy(null);
-      await onRefresh();
+      try {
+        await onRefresh(); // 새 상태를 받은 뒤에 단추를 푼다 — 잠깐 처음 모습으로 돌아와 두 번 누르게 되던 것
+      } finally {
+        setBusy(null);
+      }
     }
   };
 

@@ -57,7 +57,7 @@ export const GYM_NOTICES: readonly GymNotice[] = [
       time: "저녁 7시 30분~11시",
       sub: "153복싱짐 선릉역점",
       name: "서민제",
-      photo: "/notices/seominje-2.webp", // 2026-12-08 대표님 증명사진으로 교체 · 「현 국가대표」 = 대한복싱협회 2026 국가대표 명단
+      photo: "/notice-img/seominje-2.webp", // 2026-12-08 대표님 증명사진으로 교체 · 「현 국가대표」 = 대한복싱협회 2026 국가대표 명단
       photoAlt: "서민제 선수",
     },
   },
@@ -109,8 +109,8 @@ export const GYM_NOTICES: readonly GymNotice[] = [
     answer: "새 보일러로 바꿨어요",
     proofs: ["최신형 린나이 보일러예요", "대용량이라 온수가 넉넉해요", "따뜻한 물로 개운하게 씻고 가세요"],
     ease: "기다려 주셔서 감사해요",
-    // 그림 = 린나이 공식 제품 사진(2026-12-02 대표님이 「린나이 공식 제품 사진」 고름 · public/notices/rinnai-boiler.webp)
-    visual: { kind: "shower", status: "보일러 교체 완료", photo: "/notices/rinnai-boiler.webp", photoAlt: "린나이 보일러", photoNote: "제품 이미지" },
+    // 그림 = 린나이 공식 제품 사진(2026-12-02 대표님이 「린나이 공식 제품 사진」 고름 · public/notice-img/rinnai-boiler.webp)
+    visual: { kind: "shower", status: "보일러 교체 완료", photo: "/notice-img/rinnai-boiler.webp", photoAlt: "린나이 보일러", photoNote: "제품 이미지" },
   },
   // ② BOXRAW 공식 앰버서더 체육관 (2026-11-26 23시 대표님 「이부분도 체육관 회원님들에게는 좋은 소식이니까 공지하자」 · 「복싱계의 명품 브랜드라고
   //    소개해줘」 — MOU · 영국 대표 미팅 · 인터뷰와 사전 심사 · 300만 원 상당 장비 · 샌드백 전면 교체 · 코치 트레이닝복 지원 · 전용 링크 · 코드)

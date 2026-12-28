@@ -82,9 +82,11 @@ export function todayLesson(today: string, lessons: readonly GrowthLesson[]): Gr
   const age = dayNumber(today) - dayNumber(newest.from);
   if (age < (newest.days ?? NEWEST_LESSON_DAYS) || live.length === 1) return newest;
   // 날마다 글이 끝난 뒤 — 같은 요일 코너 글을 주마다 돌아가며 (화요일에 '한 주 돌아보기'가 나오지 않게)
-  const sameWeekday = live.filter((l) => l.days === 1 && weekdayOf(l.from) === weekdayOf(today));
+  const again = live.filter((l) => !l.once);
+  const sameWeekday = again.filter((l) => l.days === 1 && weekdayOf(l.from) === weekdayOf(today));
   if (sameWeekday.length > 0) return sameWeekday[Math.floor(age / 7) % sameWeekday.length];
-  return live[((age % live.length) + live.length) % live.length];
+  const pool = again.length > 0 ? again : live;
+  return pool[((age % pool.length) + pool.length) % pool.length];
 }
 
 export interface RecentLesson {

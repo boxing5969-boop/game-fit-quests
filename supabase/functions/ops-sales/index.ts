@@ -13,6 +13,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   addDays,
+  saleOwnedByCrm,
   dedupeApp,
   fromApp,
   fromBroj,
@@ -107,7 +108,7 @@ Deno.serve(async (req) => {
         ? readAll<any>((a, b) =>
             os
               .from("sales_entries")
-              .select("id, sale_date, created_at, member_name, category, product, payment_method, amount")
+              .select("id, sale_date, created_at, member_name, category, product, payment_method, amount, source, ext_order")
               .eq("branch_id", branchId)
               .gte("sale_date", crmFrom)
               .lte("sale_date", crmTo)
@@ -133,7 +134,7 @@ Deno.serve(async (req) => {
       readAll<any>((a, b) =>
         app
           .from("payment_orders")
-          .select("id, user_id, product_name, amount, paid_at, payment_order_items(kind, product_name, amount)")
+          .select("id, user_id, product_name, amount, paid_at, os_sale:raw->>_os_sale, payment_order_items(kind, product_name, amount)")
           .eq("branch_name", branch)
           .eq("status", "paid")
           .gte("paid_at", `${from}T00:00:00+09:00`)
@@ -157,10 +158,13 @@ Deno.serve(async (req) => {
     const userIds = [...new Set(orders.map((o: any) => o.user_id).filter(Boolean))] as string[];
     const names = new Map<string, string>();
     if (userIds.length) {
-      const { data: profs } = await app.from("profiles").select("user_id, name").in("user_id", userIds);
+      const { data: profs, error: profErr } = await app.from("profiles").select("user_id, name").in("user_id", userIds);
+      if (profErr) throw new Error(profErr.message); // 이름을 못 읽으면 중복을 못 맞춘다 — 부풀린 숫자 대신 다시 시도
       for (const p of (profs ?? []) as any[]) if (p?.name) names.set(p.user_id, String(p.name));
     }
-    const appOrders: AppOrder[] = orders.map((o: any) => ({
+    // 153OS 매출이 이미 맡은 앱 결제(앱 줄이 있거나 · 넣었거나 · 브로제이 줄이 대신함)는 이름과 상관없이 뺀다 (2026-12-28 검수)
+    const inCrm = new Set(broj.filter((r: any) => r.source === "app" && r.ext_order).map((r: any) => String(r.ext_order)));
+    const appOrders: AppOrder[] = orders.filter((o: any) => !saleOwnedByCrm(o.id, o.os_sale, inCrm)).map((o: any) => ({
       id: o.id,
       user_id: o.user_id,
       product_name: o.product_name,

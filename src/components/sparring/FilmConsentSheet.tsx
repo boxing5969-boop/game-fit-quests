@@ -5,7 +5,7 @@
  *   스파링 안전 동의서(건강 · 부상)는 그대로 따로. 만 18세 미만은 보호자와 함께 쓰는 그 동의서로만(서버 sparvid_film_set 도 막음).
  *   글(FILM_POINTS)을 바꾸면 서버 terms 판(fc1)도 올린다.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Video } from "lucide-react";
 import { toast } from "sonner";
@@ -44,22 +44,45 @@ const FilmConsentSheet = ({
   onClose: () => void;
   onAgreed: () => void;
 }) => {
-  useModalDismiss(true, onClose, { back: true });
   const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
+  // 저장하는 동안은 닫지 않는다 — 「안 할래요」로 닫혀도 저장이 끝나면 촬영이 시작되던 것 (2026-12-28 검수)
+  const busyRef = useRef(false);
+  const goneRef = useRef(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    goneRef.current = false;
+    return () => {
+      goneRef.current = true;
+    };
+  }, []);
+  const close = () => {
+    if (!busyRef.current) onClose();
+  };
+  useModalDismiss(true, close, { back: true });
   const agree = async () => {
-    if (busy) return;
+    if (busy || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
+    // 통신이 멈추면 갇히지 않게 15초 뒤에는 닫을 수 있다(닫힌 뒤 답이 와도 촬영은 시작하지 않는다)
+    const unlock = window.setTimeout(() => {
+      busyRef.current = false;
+      if (!goneRef.current) setSlow(true);
+    }, 15_000);
     try {
       await setFilmConsent(true, adult);
-      onAgreed();
+      if (!goneRef.current) onAgreed();
     } catch (e) {
       toast.error((e as Error).message);
+      busyRef.current = false;
       setBusy(false);
+      setSlow(false);
+    } finally {
+      window.clearTimeout(unlock);
     }
   };
   return createPortal(
-    <div className="fixed inset-0 z-[130] flex items-end bg-black/50" onClick={onClose}>
+    <div className="fixed inset-0 z-[130] flex items-end bg-black/50" onClick={close}>
       <div
         role="dialog"
         aria-modal="true"
@@ -86,7 +109,7 @@ const FilmConsentSheet = ({
         >
           {busy ? "잠깐만요…" : actionLabel}
         </button>
-        <button type="button" onClick={onClose} className="mt-1 h-11 w-full text-label font-bold text-muted-foreground">
+        <button type="button" onClick={close} disabled={busy && !slow} className="mt-1 h-11 w-full text-label font-bold text-muted-foreground disabled:opacity-40">
           안 할래요
         </button>
       </div>

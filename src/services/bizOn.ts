@@ -35,4 +35,8 @@ export const useBizAccess = (enabled: boolean) => {
 };
 
 /** 전체 메뉴 「사업자 가계부」 칸 — 쓸 수 있을 때만 */
-export const useBizOn = (enabled: boolean): boolean => useBizAccess(enabled).data?.on === true;
+export const useBizOn = (enabled: boolean): boolean => {
+  // 꺼져 있어도 전에 받은 답(캐시)이 돌아온다 — 회원으로 보기를 켠 순간에도 칸이 남지 않게 enabled 를 함께 본다 (2026-12-28)
+  const { data } = useBizAccess(enabled);
+  return enabled && data?.on === true;
+};

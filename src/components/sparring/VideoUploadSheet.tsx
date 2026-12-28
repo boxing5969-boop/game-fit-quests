@@ -91,6 +91,7 @@ const Body = ({ camera, onClose, onDone }: { camera: boolean; onClose: () => voi
     if (!f) return;
     if (url) URL.revokeObjectURL(url);
     setFile(f);
+    setOthersOk(false); // 허락 확인은 영상마다
     setDur(null);
     setUrl(URL.createObjectURL(f));
   };

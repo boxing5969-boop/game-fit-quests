@@ -18,10 +18,11 @@
  *   하단 탭 · AI 버튼은 이 화면에서 숨긴다.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { ChevronDown, ChevronLeft, ChevronUp, DoorOpen, Maximize2, Minimize2, Pin, Send, Video } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
 import { useKeyboardViewport } from "@/hooks/useKeyboardViewport";
 import OfficeScene, { type SceneTalk } from "@/components/office/OfficeScene";
 import {
@@ -58,7 +59,7 @@ const talkMs = (text: string) => Math.min(9000, 4200 + text.length * 60);
 const TYPING_EVERY_MS = 2500;
 
 
-const OfficeRoomPage = () => {
+const OfficeRoom = () => {
   const navigate = useNavigate();
   // 지점: 이 기기에 고른 지점(대표님). 그 지점엔 회의가 없고 다른 지점에 회의가 열려 있으면 그 지점으로
   // (회의 열림 알림 · 홈 카드에서 바로 들어온 경우 — 코치님은 지점이 하나라 고를 것이 없다)
@@ -559,6 +560,12 @@ const OfficeRoomPage = () => {
       <MinutesSheet meetingId={minutesId} onClose={() => setMinutesId(null)} />
     </div>
   );
+};
+
+/** '회원으로 보기' 중에는 회의실을 열지 않는다 — 들어오기만 해도 열린 회의에 참석된다 (2026-12-28) */
+const OfficeRoomPage = () => {
+  const { viewAsMember } = useAuth();
+  return viewAsMember ? <Navigate to="/home" replace /> : <OfficeRoom />;
 };
 
 export default OfficeRoomPage;

@@ -8,6 +8,7 @@ import {
   isPtName,
   kstDay,
   monthRange,
+  saleOwnedByCrm,
   summarize,
   trendOf,
   type SalesRow,
@@ -182,5 +183,20 @@ describe("화면 글", () => {
     expect(
       otherParts({ membership: g(1, 1), pt: g(1, 1), daily: g(0, 0), rental: g(20000, 2), goods: g(10000, 1), etc: g(0, 0) }).map((o) => o.label),
     ).toEqual(["락카 · 운동복", "용품"]);
+  });
+});
+
+describe("앱 결제를 153OS 매출이 이미 맡았으면 한 번만 (2026-12-28 검수)", () => {
+  it("앱 줄이 있거나 · 넣기 표시가 끝났으면 이름이 달라도 뺀다 · 실패면 남긴다", () => {
+    const inCrm = new Set(["o1"]);
+    expect(saleOwnedByCrm("o1", null, inCrm)).toBe(true);
+    for (const m of ["ok", "already", "skipped:broj_has_it"]) expect(saleOwnedByCrm("o2", m, inCrm)).toBe(true);
+    for (const m of [null, undefined, "err:timeout", "no_key"]) expect(saleOwnedByCrm("o2", m, inCrm)).toBe(false);
+  });
+  it("앱 용품은 수강권이 아니라 용품 · 증정 글러브가 적힌 수강권은 수강권", () => {
+    expect(groupOf("app", "", "MOU 글러브·붕대 세트")).toBe("goods");
+    expect(groupOf("app", "", "12온스 글러브")).toBe("goods");
+    expect(groupOf("app", "", "수험생 주5회 3개월+1개월 (글러브·붕대 증정)")).toBe("membership");
+    expect(groupOf("app", "", "운동복 3개월")).toBe("rental");
   });
 });

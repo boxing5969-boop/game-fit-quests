@@ -8,7 +8,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } })
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ user: { id: "boss" }, viewAsMember: auth.viewAsMember }) }));
 vi.mock("@/services/dmService", async (orig) => ({
   ...(await orig<typeof import("@/services/dmService")>()),
-  getDmSummary: vi.fn().mockResolvedValue({ enabled: true, kind: "hq", badge: 3 }),
+  getDmSummary: vi.fn().mockResolvedValue({ enabled: true, kind: "hq", badge: 3, open_reports: 2 }),
 }));
 
 import { useDmSummary } from "./useDm";
@@ -32,9 +32,26 @@ describe("회원으로 보기 — 서버가 본사라고 답해도 화면은 회
     auth.viewAsMember = true;
     const { result, rerender } = run();
     await waitFor(() => expect(result.current.data?.kind).toBe("member"));
-    expect(result.current.data?.badge).toBe(3);
+    expect(result.current.data?.badge).toBe(1); // 본사 신고 2건은 빼고
     auth.viewAsMember = false;
     rerender();
     expect(result.current.data?.kind).toBe("hq");
+  });
+});
+
+describe("받아 둔 답이 있어도 꺼지면 칸이 없다 (가계부 · CRM)", () => {
+  it("켜졌다가 enabled=false 가 되면 바로 false", async () => {
+    const { supabase } = await import("@/integrations/supabase/client");
+    vi.mocked(supabase.rpc as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (fn: string) =>
+      fn === "biz_home" ? { data: { books: [] }, error: null } : { data: { on: true, role: "admin", branch: "b" }, error: null },
+    );
+    const { useBizOn } = await import("@/services/bizOn");
+    const { useCrmOn } = await import("@/services/crmOn");
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result, rerender } = renderHook(({ on }) => [useBizOn(on), useCrmOn(on)], { wrapper, initialProps: { on: true } });
+    await waitFor(() => expect(result.current).toEqual([true, true]));
+    rerender({ on: false });
+    expect(result.current).toEqual([false, false]);
   });
 });

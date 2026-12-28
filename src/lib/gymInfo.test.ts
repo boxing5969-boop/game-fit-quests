@@ -26,6 +26,12 @@ describe("체육관 안내 자료", () => {
     for (const q of ["잽 잘 치는 법", "레벨업 조건", "마일리지", "운동 가기 싫어요", "얼마나 자주 와야 해요"]) expect(isGymInfoTopic(q), q).toBe(false);
   });
   it.each(["가격표", "시간표", "수강권 가격", "주차 되나요", "잠실점 운영시간"])("앱은 AI 로 보낸다: %s", (q) => expect(planOsamiReply(q).kind).toBe("ai"));
+  it("운동 질문을 이용 질문으로 잘못 잡지 않는다 (2026-12-28 검수)", () => {
+    for (const q of ["하루에 몇 시간 운동하는 게 좋아요?", "가드할 때 손 위치가 어디예요?", "잽 칠 때 발 위치가 헷갈려요", "질문 여쭤봐도 될까요?", "주말에 집에서 할 운동 알려줘", "중학생도 스파링해도 돼요?"])
+      expect(isGymInfoTopic(q), q).toBe(false);
+    for (const q of ["몇 시에 열어요?", "하루 몇 시간 운영해요?", "선릉점 위치가 어디예요?", "체육관 위치 알려줘", "문 언제 열어요?", "주말에도 해요?", "토요일 수업 있어요?", "중학생도 등록돼요?", "초등학생 가격이요"])
+      expect(isGymInfoTopic(q), q).toBe(true);
+  });
   it("지점 — 질문에 적힌 지점이 먼저, 없으면 내 지점", () => {
     expect(gymBranchOf("칠금점 가격", "153복싱짐 선릉역점")?.slug).toBe("chilgeum");
     expect(gymBranchOf("가격", "153복싱짐 선릉역점")?.slug).toBe("sunreung");

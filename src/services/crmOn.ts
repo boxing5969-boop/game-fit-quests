@@ -55,4 +55,7 @@ export const useCrmScope = (enabled: boolean) => {
 };
 
 /** 전체 메뉴 「153OS CRM」 칸 — 볼 수 있을 때만 */
-export const useCrmOn = (enabled: boolean): boolean => useCrmScope(enabled).data?.on === true;
+export const useCrmOn = (enabled: boolean): boolean => {
+  const { data } = useCrmScope(enabled); // 꺼져 있어도 캐시가 돌아온다 (2026-12-28)
+  return enabled && data?.on === true;
+};

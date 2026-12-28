@@ -104,7 +104,7 @@ const OfficePage = () => {
   const staffKnown = adminRole || dmQ.isSuccess || dmQ.isError;
   // 사무실이 켜진 지점의 지도진 · 대표님만 사무실 탭 (서버 office_me)
   const officeMeQ = useOfficeMe(staff);
-  const hasOffice = (officeMeQ.data?.offices.length ?? 0) > 0;
+  const hasOffice = staff && (officeMeQ.data?.offices.length ?? 0) > 0;
   const officeKnown = officeMeQ.isSuccess || officeMeQ.isError;
   const { data: strategyBadge = 0 } = useStrategyBadge(staff);
   // 근무 탭 — 관리하는 지점이 있거나 내 근무자 카드가 있는 분 (서버 ops_me)
@@ -117,7 +117,7 @@ const OfficePage = () => {
   const askSales = !!opsMe && opsMe.manage.length > 0;
   const salesQ = useOpsSalesScope(askSales);
   const salesBranches = salesQ.data ?? [];
-  const hasSales = salesBranches.length > 0;
+  const hasSales = askSales && salesBranches.length > 0;
   const salesKnown = opsKnown && (!askSales || salesQ.isSuccess || salesQ.isError);
   // CRM 탭 — 관장(지점장) · 본사이고 CRM 켠 지점일 때 (서버 crm_scope · 2026-11-27). 앱 권한이 지점장 이상인 분만 묻는다
   const crmQ = useCrmScope(adminRole);
@@ -190,8 +190,9 @@ const OfficePage = () => {
     );
   // 회의록의 '확인하러 가기'(→ 전략 회의)로 탭이 바뀌면 열려 있던 회의록을 닫는다
   useEffect(() => {
-    if (tab !== "office") setMinutesId(null);
-  }, [tab]);
+    // 내 사무실을 아직 모를 때(앱을 막 켠 때)는 닫지 않는다 — 알림으로 연 회의록이 바로 사라졌다 (2026-12-28)
+    if (officeKnown && tab !== "office") setMinutesId(null);
+  }, [tab, officeKnown]);
   const closeMinutes = () => {
     setMinutesId(null);
     if (minutesParam)
