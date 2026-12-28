@@ -289,6 +289,17 @@ export function searchCount(text) {
   return m ? Number(m[1]) : null;
 }
 
+/**
+ * 고객 검색 결과를 믿어도 되나(12/28) — 「검색 수」가 바뀌기 전 전체 인원(734명)을 「같은 번호」로 세던 것을 막는다.
+ * count = 검색 수 · matched = 그 번호가 보이는 줄 수 · stableMs = 같은 값이 이어진 시간.
+ * 1명: 그 번호 줄이 보여야 · 여럿: 모든 줄이 그 번호여야 · 0명: 3초 이어져야(잠깐 비었을 때 새 고객으로 잘못 등록하지 않게).
+ */
+export function searchSettled({ count, matched, stableMs }) {
+  if (count == null) return false;
+  if (count === 0) return stableMs >= 3000;
+  return matched >= count && stableMs >= 500;
+}
+
 /** 기록 한 줄 — 상품 · 기간 · 금액 · 결제수단 · 결제일 */
 export function doneNote(job, { isNew = false } = {}) {
   const lines = job.lines

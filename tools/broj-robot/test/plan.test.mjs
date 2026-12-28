@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   amountAfter, amountBefore, BROJ_CARD_LIST, cardName, datesIn, doneNote, existingCoverage, finishCounts, isForbiddenButton, isIdle,
-  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, payDayFor, phoneDashed, phoneDigits11, phoneTail8, periodFrom, searchCount, splitPending,
+  isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, payDayFor, phoneDashed, phoneDigits11, phoneTail8, periodFrom, searchCount, searchSettled, splitPending,
   summaryText, toSaleJob, wonNumber,
 } from "../src/plan.mjs";
 
@@ -79,6 +79,15 @@ test("검색 수 · 금액 읽기", () => {
   assert.equal(searchCount("고객 목록\n검색 수: 1\n"), 1);
   assert.equal(searchCount("검색 수 0"), 0);
   assert.equal(searchCount("없음"), null);
+  // 12/28: 검색 전 전체 인원을 「같은 번호」로 세지 않는다
+  assert.equal(searchSettled({ count: 734, matched: 0, stableMs: 9000 }), false);
+  assert.equal(searchSettled({ count: 734, matched: 1, stableMs: 9000 }), false);
+  assert.equal(searchSettled({ count: null, matched: 0, stableMs: 9000 }), false);
+  assert.equal(searchSettled({ count: 1, matched: 0, stableMs: 9000 }), false);
+  assert.equal(searchSettled({ count: 1, matched: 1, stableMs: 800 }), true);
+  assert.equal(searchSettled({ count: 2, matched: 2, stableMs: 800 }), true);
+  assert.equal(searchSettled({ count: 0, matched: 0, stableMs: 800 }), false);
+  assert.equal(searchSettled({ count: 0, matched: 0, stableMs: 3200 }), true);
   assert.equal(amountAfter("장바구니 … 결제하기 162,000원", "결제하기"), 162000);
   assert.equal(amountAfter("총 결제금액\n540,000", "총 결제금액"), 540000);
   assert.equal(amountAfter("x", "결제하기"), null);

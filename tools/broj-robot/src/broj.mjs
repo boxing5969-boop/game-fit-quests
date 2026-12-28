@@ -5,7 +5,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   addDays, amountAfter, amountBefore, holdAlreadyIn, isForbiddenButton, isThisMonthKst, keypadKeys, kstDay, last4, parseHoldProducts, periodFrom, phoneDashed,
-  phoneDigits11, searchCount, transferAlreadyIn, wonNumber,
+  phoneDigits11, searchCount, searchSettled, transferAlreadyIn, wonNumber,
 } from "./plan.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -111,13 +111,34 @@ export class Broj {
       await sleep(1500);
     }
     const box = this.page.getByPlaceholder("고객명, 연락처, 운톡 아이디 검색");
-    await box.fill("");
-    await box.fill(String(phone));
-    await box.press("Enter");
-    await sleep(1800); // 확인: 검색 결과가 바뀌는 데 걸리는 시간
-    const count = searchCount(await this.bodyText());
-    if (count == null) throw new BrojError("고객 찾기", "「검색 수」 글을 못 찾음");
     const rows = this.page.locator("[role=row]:visible").filter({ hasText: last4(phone) });
+    // 12/28: 1.8초만 기다리고 읽어서, 목록이 늦게 뜨는 날은 검색 전 전체 인원을 「같은 번호 734명」으로 세고 데스크로 넘겼다
+    // (12/21 · 22 · 24 · 28 네 건) → 그 번호로 바뀐 것이 확인될 때까지 기다린다. 검색이 안 먹었으면 한 번 더 넣고, 그래도면 failed(자동 재시도).
+    let count = null;
+    let settled = false;
+    for (let attempt = 1; attempt <= 2 && !settled; attempt += 1) {
+      await box.fill("");
+      await box.fill(String(phone));
+      await box.press("Enter");
+      const begin = Date.now();
+      let key = null;
+      let since = begin;
+      while (Date.now() - begin < 12000) {
+        await sleep(400);
+        count = searchCount(await this.bodyText());
+        const matched = await rows.count();
+        const k = `${count}/${matched}`;
+        if (k !== key) { key = k; since = Date.now(); }
+        // 넣자마자 읽은 값은 아직 옛 목록일 수 있다 → 1초는 지나고 본다
+        if (Date.now() - begin >= 1000 && searchSettled({ count, matched, stableMs: Date.now() - since })) { settled = true; break; }
+      }
+      if (!settled) {
+        this.log(`고객 검색이 안 바뀜(${attempt}번째 · 검색 수 ${count ?? "없음"}) — ${await this.gridDiag(phone)}`);
+        if (attempt === 1) await this.resetPage(); // 목록을 새로 열고 한 번 더
+      }
+    }
+    if (count == null) throw new BrojError("고객 찾기", "「검색 수」 글을 못 찾음");
+    if (!settled) throw new BrojError("고객 찾기", `검색이 안 먹음(검색 수 ${count}) — 다음 회차에 다시`);
     // 12/18: 줄이 늦게 그려지면 innerText 가 단계 시간(15초)을 다 기다렸다 → 보일 때까지 5초만 기다리고 읽는다(못 읽으면 빈 글)
     if (count === 1) await rows.first().waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
     let rowText = count === 1 ? await rows.first().innerText({ timeout: 2000 }).catch(() => "") : "";
@@ -1042,8 +1063,12 @@ export class Broj {
     const box = await this.visibleSearch("매출내역 확인");
     await box.fill(String(phone));
     await box.press("Enter");
-    await sleep(1800);
-    return (await this.bodyText()).includes(needle);
+    // 12/28: 늦게 뜨는 날 「없음」으로 잘못 보고 두 번 넣지 않게 8초까지 본다
+    for (const end = Date.now() + 8000; Date.now() < end;) {
+      await sleep(500);
+      if ((await this.bodyText()).includes(needle)) return true;
+    }
+    return false;
   }
 
   // ── 환불 장부 기록(지시문 6) — 실제 카드 취소는 하지 않는다 ─────────────
