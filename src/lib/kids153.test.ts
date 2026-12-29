@@ -122,7 +122,7 @@ describe("이 기기 저장", () => {
 
 describe("메뉴 · 타일 · 날짜", () => {
   it("숨길 칸은 실제 전체 메뉴에 있는 주소다(이름이 바뀌면 시험이 알려 준다)", () => {
-    const all = flatAppMenu({ diet: true, staff: true, office: true, market: true, crm: true, money: true, ringcam: true, ringrec: true, team153: true }).map(
+    const all = flatAppMenu({ diet: true, staff: true, office: true, market: true, crm: true, money: true, ringcam: true, ringrec: true, team153: true, world: true }).map(
       (m) => m.path,
     );
     for (const p of KIDS_HIDDEN_MENU) expect(all).toContain(p);

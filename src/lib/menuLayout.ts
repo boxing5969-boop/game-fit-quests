@@ -25,7 +25,8 @@ import { adultHidesMenu, kidsHidesMenu } from "@/lib/kids153";
  * money: 돈을 보는 분 — 대표님 · 회계매니저(서버 biz_home — 2026-11-28 사업자 가계부) ·
  * ringcam: 볼 수 있는 링 카메라가 있는 분(서버 ringcam_view — 처음엔 대표님만 · 2026-12-02 「링 카메라」 칸) ·
  * ringrec: 우리 지점에 링 카메라가 있다(서버 sparvid_self_status.available — 2026-12-03 「영상 찍기」 칸) ·
- * team153: 153 대표선수단이 켜져 있다(서버 team153_me.on — 2026-12-10 「대표선수단」 칸 · 대회 기간에만)
+ * team153: 153 대표선수단이 켜져 있다(서버 team153_me.on — 2026-12-10 「대표선수단」 칸 · 대회 기간에만) ·
+ * world: 웰니스 월드에 들어갈 수 있다(서버 world_me.why — 처음엔 대표님만 · 2026-12-29)
  */
 export type MenuRequire =
   | "diet"
@@ -39,7 +40,8 @@ export type MenuRequire =
   | "money"
   | "ringcam"
   | "ringrec"
-  | "team153";
+  | "team153"
+  | "world";
 
 export interface MenuViewer {
   diet: boolean;
@@ -60,6 +62,8 @@ export interface MenuViewer {
   ringrec?: boolean;
   /** 153 대표선수단이 켜져 있다(대회 기간) — 안 넘기면 꺼진 것으로 */
   team153?: boolean;
+  /** 웰니스 월드에 들어갈 수 있다 — 안 넘기면 꺼진 것으로 */
+  world?: boolean;
   /** 키즈 모드 — 아이에게 안 맞는 칸(다이어트 · 마켓 · 메시지 · 커뮤니티 · 결제 …)을 뺀다 (lib/kids153 · 2026-12-14) */
   kids?: boolean;
   /** 성인 회원 — 게임 칸(캐릭터 · 복싱 게임 · 금고 탈출)을 뺀다 (lib/kids153 · 2026-12-22) */

@@ -38,7 +38,8 @@ export type MenuGlyphName =
   | "ledger"
   | "camera"
   | "vault"
-  | "style";
+  | "style"
+  | "world";
 
 type GradientKey = "mint" | "mintD" | "gold" | "goldD" | "ink" | "paper" | "skin";
 
@@ -301,4 +302,14 @@ export const MENU_GLYPHS: Record<SvgGlyphName, (p: string) => string> = {
 <rect x="34" y="16.5" width="4.4" height="12" rx="2.2" fill="url(#${p}gold)"/>
 <rect x="10" y="38" width="7" height="4.5" rx="1.6" fill="url(#${p}ink)"/><rect x="31" y="38" width="7" height="4.5" rx="1.6" fill="url(#${p}ink)"/>
 <path d="M10.5 12.5a4 4 0 0 1 4-4h8" stroke="#fff" stroke-opacity=".35" stroke-width="2" stroke-linecap="round" fill="none"/>`,
+
+  /** 웰니스 월드 — 민트 언덕 위 먹색 체육관 + 금색 해 (2026-12-29 온라인 체육관) */
+  world: (p) => `${defs(p, ["ink", "mint", "mintD", "gold"])}
+<circle cx="37" cy="11.5" r="5.2" fill="url(#${p}gold)"/>
+<path d="M3.6 34.6C7.200 29.800 14.500 27 24 27s16.800 2.800 20.400 7.600c1.300 1.700.9 4.100-.9 5.300C39 43 32.200 44.500 24 44.500S9 43 4.500 39.900c-1.800-1.200-2.200-3.600-.9-5.300Z" fill="url(#${p}mint)"/>
+<path d="M8.600 18 22.700 12.500a3.600 3.600 0 0 1 2.600 0L38 17.500a2.400 2.400 0 0 1 1.500 2.200V34h-32V20.200A2.400 2.400 0 0 1 8.600 18Z" fill="url(#${p}ink)"/>
+<path d="M19.300 34v-7.800a2.200 2.200 0 0 1 2.200-2.200h5a2.200 2.200 0 0 1 2.200 2.200V34Z" fill="url(#${p}mint)"/>
+<path d="M12 25.500h3.600M32.400 25.500H36" stroke="#fff" stroke-opacity=".75" stroke-width="2.800" stroke-linecap="round"/>
+<path d="M20.600 34h6.800l3.400 9.900a48 48 0 0 1-13.600 0Z" fill="#fff" opacity=".92"/>
+<circle cx="40" cy="33" r="3.700" fill="url(#${p}mintD)"/><rect x="39.200" y="35.400" width="1.600" height="4" rx=".8" fill="url(#${p}ink)"/>`,
 };

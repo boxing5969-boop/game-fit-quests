@@ -23,8 +23,9 @@ export interface AppMenuItem {
    *  money: 돈을 보는 분 — 대표님 · 회계매니저 (서버 biz_home — 2026-11-28 사업자 가계부) ·
    *  ringcam: 볼 수 있는 링 카메라가 있는 분 (서버 ringcam_view — 처음엔 대표님만 · 2026-12-02) ·
    *  ringrec: 우리 지점에 링 카메라가 있다 — 영상 찍기 (서버 sparvid_self_status.available — 2026-12-03) ·
-   *  team153: 153 대표선수단이 켜져 있다 — 대회 기간(서버 team153_me.on · app_settings team153 · 2026-12-10) */
-  requires?: "diet" | "staff" | "office" | "market" | "crm" | "money" | "ringcam" | "ringrec" | "team153";
+   *  team153: 153 대표선수단이 켜져 있다 — 대회 기간(서버 team153_me.on · app_settings team153 · 2026-12-10) ·
+   *  world: 웰니스 월드에 들어갈 수 있다 (서버 world_me.why — 처음엔 대표님만 · 2026-12-29) */
+  requires?: "diet" | "staff" | "office" | "market" | "crm" | "money" | "ringcam" | "ringrec" | "team153" | "world";
 }
 
 /**
@@ -79,6 +80,9 @@ export const APP_MENU: readonly AppMenuEntry[] = [
   // 성향 검사 — 나의 153 성향(84문항) · 마음 지도(2부). 내 운동 기록 아래쪽에만 있어 찾기 어렵던 것을 따로 뺐다
   //   2026-12-24 대표님 「성향검사 메뉴를 따로 만들어서 전체메뉴에 보이게 해줘」 · 묶음 없이 단독 칸
   { path: "/my-style", label: "성향 검사", glyph: "style" },
+  // 웰니스 월드 — 온라인 체육관(걸어 다니며 만나고 운동 · 음식 · 마음을 돌보는 3D). 문을 연 사람에게만(처음엔 대표님)
+  //   2026-12-29 대표님 「선릉역 회원님들이 접속하면 같이 모일수있도록」 · 문서 107
+  { path: "/world", label: "웰니스 월드", glyph: "world", requires: "world" },
   // 영상 미션 — 153플레이(레벨 미션 영상, 월드 탭은 관리자만) + 타이틀매치(레벨 10·20·30·40 심사 동작 영상, 2026-10-01)
   {
     folder: "videos",
@@ -184,6 +188,7 @@ export const buildAppMenu = (opts: {
   ringcam?: boolean;
   ringrec?: boolean;
   team153?: boolean;
+  world?: boolean;
   hide?: (path: string) => boolean;
 }): AppMenuEntry[] => {
   const visible = (m: AppMenuItem) =>
@@ -196,6 +201,7 @@ export const buildAppMenu = (opts: {
     (m.requires !== "ringcam" || opts.ringcam === true) &&
     (m.requires !== "ringrec" || opts.ringrec === true) &&
     (m.requires !== "team153" || opts.team153 === true) &&
+    (m.requires !== "world" || opts.world === true) &&
     !opts.hide?.(m.path);
   const out: AppMenuEntry[] = [];
   for (const e of APP_MENU) {
@@ -221,5 +227,6 @@ export const flatAppMenu = (opts: {
   ringcam?: boolean;
   ringrec?: boolean;
   team153?: boolean;
+  world?: boolean;
 }): AppMenuItem[] =>
   buildAppMenu(opts).flatMap((e) => (isMenuFolder(e) ? [...e.items] : [e]));

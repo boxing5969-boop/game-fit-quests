@@ -145,6 +145,8 @@ const TrainingLibraryPage = lazyWithRetry(() => import("@/pages/TrainingLibraryP
 const RoutinesPage = lazyWithRetry(() => import("@/pages/RoutinesPage"));
 const SchedulerPage = lazyWithRetry(() => import("@/pages/SchedulerPage"));
 const MyStylePage = lazyWithRetry(() => import("@/pages/MyStylePage"));
+// 🌳 웰니스 월드 — 온라인 체육관으로 들어가는 문 (2026-12-29 · 문서 107)
+const WorldPage = lazyWithRetry(() => import("@/pages/WorldPage"));
 // 🥊 153 대표선수단 — 대회 출전 회원 · 코치진 · 응원 (2026-12-10 · 문서 86)
 const Team153Page = lazyWithRetry(() => import("@/pages/Team153Page"));
 const BoxingLibraryPage = lazyWithRetry(() => import("@/pages/BoxingLibraryPage"));
@@ -327,7 +329,9 @@ const AppRoutes = () => {
   const guardianScreen = pathname.startsWith("/guardian") || isGuardianOnlyProfile(profile);
   // 금고 탈출(/kids/vault) — 수업 중 태블릿 · TV 전체 화면 게임이라 하단 탭 · 코치봇 · 안내 창을 끈다 (2026-12-14 · 문서 89)
   const kidsVault = pathname.replace(/\/+$/, "") === "/kids/vault"; // 끝 '/' 가 붙어도 같은 화면
-  const memberChrome = !signage && !guardianScreen && !kidsVault;
+  // 웰니스 월드(/world) — 화면 가득 3D 라 하단 탭 · 코치봇 · 안내 창을 끈다 (2026-12-29 · 문서 107)
+  const worldScreen = pathname.replace(/\/+$/, "") === "/world";
+  const memberChrome = !signage && !guardianScreen && !kidsVault && !worldScreen;
   // 👦 키즈 모드 — 코치봇(어른용 상담 · 다이어트 주제)은 아이 화면에서 뺀다. 아이 전용 말투는 다음 단계 (문서 89)
   const kids = useKidsMode();
 
@@ -502,6 +506,8 @@ const AppRoutes = () => {
         <Route path="/scheduler" element={<ProtectedRoute><SchedulerPage /></ProtectedRoute>} />
         {/* 성향 검사 — 전체 메뉴 칸 (2026-12-24) */}
         <Route path="/my-style" element={<ProtectedRoute><MyStylePage /></ProtectedRoute>} />
+        {/* 웰니스 월드 — 온라인 체육관(따로 사는 웹)을 화면 가득 띄우고 로그인 표를 건네준다 (2026-12-29 · 문서 107) */}
+        <Route path="/world" element={<ProtectedRoute><ConsentGate><WorldPage /></ConsentGate></ProtectedRoute>} />
         <Route path="/team" element={<ProtectedRoute><Team153Page /></ProtectedRoute>} />
         <Route path="/search" element={<ProtectedRoute><SearchPage /></ProtectedRoute>} />
         <Route path="/title-match" element={<ProtectedRoute><TitleMatchPage /></ProtectedRoute>} />

@@ -28,6 +28,7 @@ import { useCrmOn } from "@/services/crmOn";
 import { useBizOn } from "@/services/bizOn";
 import { useRingCamOn, useRingRecOn } from "@/services/ringcamOn";
 import { useTeam153On } from "@/services/team153Service";
+import { useWorldOn } from "@/services/worldService";
 import { isManagerRole } from "@/lib/rankLabels";
 import {
   MAX_FOLDER_ITEMS,
@@ -199,6 +200,8 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
   const ringrec = useRingRecOn(true);
   // 대표선수단 칸 — 153 팀이 대회에 나가는 기간에만 (서버 team153_me.on · 2026-12-10 · 홈 카드와 같은 캐시)
   const team153 = useTeam153On();
+  // 웰니스 월드 칸 — 문이 나에게 열려 있을 때만 (서버 world_me · 처음엔 대표님 · 2026-12-29)
+  const world = useWorldOn();
 
   // 👦 키즈 모드 — 아이에게 안 맞는 칸(메시지 · 다이어트 · 마켓 · 커뮤니티 · 결제 …)을 뺀다 (lib/kids153 · 2026-12-14)
   const { on: kids } = useKidsMode();
@@ -217,10 +220,11 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
       ringcam,
       ringrec: ringrec && !kids,
       team153,
+      world: world && !kids,
       kids,
       adult: !kids && !staff,
     }),
-    [diet, staff, office, dmOff, role, market, crm, money, ringcam, ringrec, team153, kids],
+    [diet, staff, office, dmOff, role, market, crm, money, ringcam, ringrec, team153, world, kids],
   );
 
   const { layout, save } = useMenuLayout();
