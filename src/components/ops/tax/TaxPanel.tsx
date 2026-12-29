@@ -33,11 +33,14 @@ import { shortBranch } from "@/services/opsService";
 import { useTaxActions, useTaxHome, type ReceiptSave } from "@/services/taxReceiptService";
 import { MonthSwitcher, OpsButton, OpsChip, OpsLabel, OpsSheet, fmtDay, kstToday, monthOf, opsInput, shiftMonth } from "../OpsParts";
 import TaxReceiptSheet, { copyText } from "./TaxReceiptSheet";
+import TaxYearPanel from "./TaxYearPanel";
 
 const card = "rounded-2xl border border-border bg-card p-5";
 const smallBtn = "h-10 shrink-0 rounded-xl px-3 text-label font-bold active:scale-95";
 
+/** 이번 달 | 신고 준비 — 신고 준비는 1년치를 모으므로 누를 때만 부른다. 바로 가기 &prep=1 */
 const TaxPanel = ({ branches, demo }: { branches: string[]; demo: boolean }) => {
+  const [prep, setPrep] = useState(() => new URLSearchParams(window.location.search).get("prep") === "1");
   const today = kstToday();
   const [picked, setPicked] = useState<string | null>(null);
   const branch = picked && branches.includes(picked) ? picked : branches[0] ?? null;
@@ -112,11 +115,21 @@ const TaxPanel = ({ branches, demo }: { branches: string[]; demo: boolean }) => 
         ) : (
           <p className="text-body font-black text-foreground">{shortBranch(branch)}</p>
         )}
-        <MonthSwitcher month={month} onChange={setMonth} max={monthOf(today)} />
+        {!prep && <MonthSwitcher month={month} onChange={setMonth} max={monthOf(today)} />}
+      </div>
+      <div className="flex gap-1.5">
+        <OpsChip on={!prep} onClick={() => setPrep(false)}>
+          달마다 보기
+        </OpsChip>
+        <OpsChip on={prep} onClick={() => setPrep(true)}>
+          신고 준비
+        </OpsChip>
       </div>
       {demo && <p className="rounded-xl bg-secondary px-3 py-2 text-label font-bold text-foreground">예시 화면이에요. 이름과 금액은 지어낸 것이고 저장되지 않아요.</p>}
 
-      {failed ? (
+      {prep ? (
+        <TaxYearPanel key={branch} branch={branch} demo={demo} />
+      ) : failed ? (
         <div className={cn(card, "text-center")}>
           <p className="text-body font-bold text-foreground">자료를 불러오지 못했어요</p>
           <p className="mt-1 text-label text-muted-foreground">{((homeQ.error ?? salesQ.error) as Error | null)?.message ?? "잠시 후 다시 시도해 주세요"}</p>

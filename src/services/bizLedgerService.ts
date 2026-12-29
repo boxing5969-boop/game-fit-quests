@@ -93,42 +93,44 @@ export const useBizHome = (month: string, enabled = true) =>
     },
   });
 
+export const fetchBizMonth = async (book: string | null, month: string): Promise<BizMonth> => {
+  const d = await call<Record<string, unknown>>("biz_month", { p_book: book, p_month: month }, "가계부를 불러오지 못했어요");
+  const entries = Array.isArray(d.entries) ? (d.entries as Array<Record<string, unknown>>) : [];
+  return {
+    month: String(d.month ?? month),
+    book: toBook((d.book ?? {}) as Record<string, unknown>),
+    entries: entries.map((e) => ({
+      id: String(e.id),
+      day: String(e.day ?? ""),
+      month: String(e.month ?? month),
+      kind: (["out", "in", "back", "move"].includes(String(e.kind)) ? e.kind : "out") as BizKind,
+      cat: String(e.cat ?? "etc"),
+      amount: num(e.amount),
+      n: num(e.n) || 1,
+      party: String(e.party ?? ""),
+      memo: String(e.memo ?? ""),
+      account: String(e.account ?? ""),
+      staff_id: (e.staff_id as string) ?? null,
+      staff_name: (e.staff_name as string) ?? null,
+      wht: e.wht === null || e.wht === undefined ? null : num(e.wht),
+      source: (["manual", "gagyebu_csv", "bank_file", "summary"].includes(String(e.source)) ? e.source : "manual") as BizEntry["source"],
+    })),
+    trend: Array.isArray(d.trend)
+      ? (d.trend as Array<Record<string, unknown>>).map((t) => ({ month: String(t.month), cost: num(t.cost), in: num(t.in), n: num(t.n) }))
+      : [],
+    staff: Array.isArray(d.staff)
+      ? (d.staff as Array<Record<string, unknown>>).map((s) => ({ id: String(s.id), name: String(s.name ?? ""), kind: String(s.kind ?? ""), active: s.active !== false }))
+      : [],
+  };
+};
+
 export const useBizMonth = (book: string | null, month: string) =>
   useQuery({
     queryKey: [...BIZ_KEY, "month", book, month],
     enabled: !!book,
     staleTime: 30_000,
     retry: false,
-    queryFn: async (): Promise<BizMonth> => {
-      const d = await call<Record<string, unknown>>("biz_month", { p_book: book, p_month: month }, "가계부를 불러오지 못했어요");
-      const entries = Array.isArray(d.entries) ? (d.entries as Array<Record<string, unknown>>) : [];
-      return {
-        month: String(d.month ?? month),
-        book: toBook((d.book ?? {}) as Record<string, unknown>),
-        entries: entries.map((e) => ({
-          id: String(e.id),
-          day: String(e.day ?? ""),
-          month: String(e.month ?? month),
-          kind: (["out", "in", "back", "move"].includes(String(e.kind)) ? e.kind : "out") as BizKind,
-          cat: String(e.cat ?? "etc"),
-          amount: num(e.amount),
-          n: num(e.n) || 1,
-          party: String(e.party ?? ""),
-          memo: String(e.memo ?? ""),
-          account: String(e.account ?? ""),
-          staff_id: (e.staff_id as string) ?? null,
-          staff_name: (e.staff_name as string) ?? null,
-          wht: e.wht === null || e.wht === undefined ? null : num(e.wht),
-          source: (["manual", "gagyebu_csv", "bank_file", "summary"].includes(String(e.source)) ? e.source : "manual") as BizEntry["source"],
-        })),
-        trend: Array.isArray(d.trend)
-          ? (d.trend as Array<Record<string, unknown>>).map((t) => ({ month: String(t.month), cost: num(t.cost), in: num(t.in), n: num(t.n) }))
-          : [],
-        staff: Array.isArray(d.staff)
-          ? (d.staff as Array<Record<string, unknown>>).map((s) => ({ id: String(s.id), name: String(s.name ?? ""), kind: String(s.kind ?? ""), active: s.active !== false }))
-          : [],
-      };
-    },
+    queryFn: () => fetchBizMonth(book, month),
   });
 
 export const useBizRules = (book: string | null, enabled = true) =>

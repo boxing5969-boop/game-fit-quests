@@ -33,17 +33,19 @@ const scopeQuery = (enabled: boolean) => ({
 export const useOpsSalesScope = (enabled = true) => useQuery({ ...scopeQuery(enabled), select: (d: SalesScope) => d.branches });
 export const useOpsSalesViewOnly = () => useQuery({ ...scopeQuery(true), select: (d: SalesScope) => d.viewOnly });
 
+export const fetchOpsSales = async (branch: string | null, month: string, months: number): Promise<SalesReport> => {
+  const { data, error } = await supabase.functions.invoke("ops-sales", { body: { branch, month, months } });
+  if (error) throw new Error("인터넷 연결을 확인하고 다시 시도해 주세요");
+  const d = data as ({ ok: true } & SalesReport) | { ok: false; code?: string } | null;
+  if (!d || d.ok !== true) throw new Error(SALES_ERROR[(d as { code?: string } | null)?.code ?? ""] ?? "매출 자료를 읽지 못했어요");
+  return { ...d, rows: d.rows ?? [], trend: d.trend ?? [] };
+};
+
 export const useOpsSales = (branch: string | null, month: string, months = 6) =>
   useQuery({
     queryKey: [...KEY, "report", branch, month, months],
     enabled: !!branch,
     staleTime: 60_000,
     retry: 1,
-    queryFn: async (): Promise<SalesReport> => {
-      const { data, error } = await supabase.functions.invoke("ops-sales", { body: { branch, month, months } });
-      if (error) throw new Error("인터넷 연결을 확인하고 다시 시도해 주세요");
-      const d = data as ({ ok: true } & SalesReport) | { ok: false; code?: string } | null;
-      if (!d || d.ok !== true) throw new Error(SALES_ERROR[(d as { code?: string } | null)?.code ?? ""] ?? "매출 자료를 읽지 못했어요");
-      return { ...d, rows: d.rows ?? [], trend: d.trend ?? [] };
-    },
+    queryFn: () => fetchOpsSales(branch, month, months),
   });

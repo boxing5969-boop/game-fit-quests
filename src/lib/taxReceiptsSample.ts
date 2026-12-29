@@ -1,4 +1,6 @@
 /** 세금 · 영수증 예시 자료 — /office?tab=sales&view=tax&demo=1 (지어낸 이름 · 번호, 서버를 부르지 않는다) */
+import type { BizEntry } from "./bizLedger";
+import type { YearRaw } from "./taxYear";
 import { addDay, saleKey, type SaleMark, type TaxReceipt, type TaxSaleRow } from "./taxReceipts";
 
 export function taxSample(today: string) {
@@ -25,4 +27,28 @@ export function taxSample(today: string) {
     rows,
     home: { since: "2026-12-01", marks, receipts, done: [] as string[], todos: [{ id: "demo-t", title: "예시 단체 잔금 30% 영수증", due_on: addDay(today, 40), memo: "486,000원" }] },
   };
+}
+
+/** 신고 준비 예시 — 1년치(지어낸 금액) */
+export function taxYearSample(year: number, months: readonly string[]) {
+  const e = (month: string, cat: string, amount: number): BizEntry => ({
+    id: `${month}-${cat}`, day: `${month}-10`, month, kind: "out", cat, amount, n: 1, party: "", memo: "", account: "", staff_id: null, staff_name: null, wht: null, source: "summary",
+  });
+  const raw: YearRaw = {
+    sales: months.map((month, i) => ({
+      month,
+      rows: [
+        { day: `${month}-05`, member: "예시 회원", product: "기간권", amount: 8_000_000 + i * 150_000, method: "카드" },
+        { day: `${month}-12`, member: "예시 회원", product: "기간권", amount: 540_000, method: "", src: "app" },
+        ...(i === 2 ? [{ day: `${month}-20`, member: "", product: "예시 단체 정산", amount: 900_000, method: "이체" }] : []),
+        ...(i === 5 ? [{ day: `${month}-24`, member: "예시 여섯", product: "기간권 1개월", amount: 50_000, method: "현금" }] : []),
+        ...(i % 3 === 1 ? [{ day: `${month}-25`, member: "예시 회원", product: "기간권 환불", amount: -180_000, method: "카드" }] : []),
+      ],
+    })),
+    costs: months.map((month, i) => ({
+      month,
+      entries: i === 11 ? [] : [e(month, "brent", 2_000_000), e(month, "butil", 400_000 + i * 5_000), ...(i === 10 ? [] : [e(month, "bpay", 3_000_000)]), e(month, "bad", 300_000)],
+    })),
+  };
+  return { raw, home: { since: `${year}-12-01`, marks: [] as SaleMark[], receipts: [] as TaxReceipt[], done: [] as string[], todos: [] } };
 }

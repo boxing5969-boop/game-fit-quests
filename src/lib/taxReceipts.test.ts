@@ -54,7 +54,7 @@ describe("세금 달력", () => {
   });
   it("12월 말부터 다섯 달 — 원천세 달마다 · 2월 사업장현황 · 5월 종소세", () => {
     const d = taxDues("2026-12-28", "2027-05-31", isHoliday);
-    expect(d.map((x) => x.key)).toEqual(["wht:2027-01", "exempt:2027-02", "wht:2027-02", "wht:2027-03", "wht:2027-04", "wht:2027-05", "income:2027-05"]);
+    expect(d.map((x) => x.key)).toEqual(["wht:2027-01", "prep:2027-01", "ask:2027-01", "exempt:2027-02", "wht:2027-02", "wht:2027-03", "wht:2027-04", "wht:2027-05", "income:2027-05"]);
     expect(d[0].desc).toContain("12월");
     expect(d.find((x) => x.key === "exempt:2027-02")?.desc).toContain("2026년");
   });
