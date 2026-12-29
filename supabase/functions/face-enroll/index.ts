@@ -8,11 +8,13 @@
 //   2) 그 회원 지점의 키오스크 키(153OS internal_config face_kiosk_key:<지점>)로 153OS 워커 /api/face/enroll 에 넣는다
 //      → 워커가 암호화(AES-256-GCM)해서 저장 + 동의 기록(consent_records). 키가 없는 지점 = 아직 얼굴 출석을 안 쓰는 지점.
 //   3) 워커가 암호화 판일 때만(설정 응답에 list_version 이 있을 때) 등록한다 — 옛 판(평문 저장)에는 넣지 않는다.
-//   4) 같은 지점에 다른 회원의 비슷한 얼굴(거리 0.5 미만 = 키오스크가 헷갈리는 거리)이 있으면 막고 데스크로 안내.
+//   4) 비슷한 얼굴이 있어도 막지 않는다 (2026-12-29 대표님 「고쳐서 성공률 100% 만들어」 — 12/22~28 여섯 분이 30번 모두 막힘).
+//      가려내는 일은 키오스크가 한다(src/lib/faceMatch.ts — 애매하면 [출석]을 눌러야만 기록). 여기는 가장 가까운 거리만 로그에 숫자로 남긴다.
 //   5) 만 14세 미만은 법정대리인 동의가 필요해 앱에서 받지 않는다(데스크에서 보호자와).
 //   action status — 연결 · 지점 · 쓸 수 있음 · 등록됨(언제) · 14세 미만
 //          enroll — embeddings(1~5 × 128) · consent:true · consent_version
 //          revoke — 내 얼굴 줄 지우기 + 동의 철회 기록(revoked_at)
+//   점검(probe) — x-auto-key(internal_sync_config.auto_sync_key) · 지점 이름: 등록된 회원끼리의 거리 숫자만(이름 · 특징값 없음)
 //   특징값 · 키 값은 로그에 남기지 않는다. 응답은 저장 금지(no-store).
 // verify_jwt = true.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -33,7 +35,6 @@ const DIM = 128;
 const MIN_SHOTS = 1;
 const MAX_SHOTS = 5;
 const SAME_PERSON_MAX = 0.6; // 한 사람의 여러 장끼리 이보다 멀면 다른 얼굴이 섞인 것
-const OTHER_MEMBER_MIN = 0.5; // 키오스크 인식 거리(MATCH_DIST 0.5)와 같은 값 — 이보다 가까우면 헷갈린다
 const DAILY_LIMIT = 5;
 const MINOR_AGE = 14;
 
@@ -63,6 +64,35 @@ function dist(a: number[], b: number[]): number {
   return Math.sqrt(s);
 }
 
+/** 점검 — 등록된 회원끼리 얼마나 가까운지 숫자만. 특징값 · 이름은 돌려주지 않는다 */
+async function probe(req: Request, autoKey: string, url: string, service: string, osUrl: string, osKey: string, faceUrl: string): Promise<Response> {
+  const app = createClient(url, service, { auth: { persistSession: false } });
+  const { data: cfg } = await app.from("internal_sync_config").select("value").eq("key", "auto_sync_key").maybeSingle();
+  if (!cfg?.value || cfg.value !== autoKey) return json({ error: "forbidden" }, 403);
+  const branch = String(((await req.json().catch(() => ({}))) as { branch?: unknown }).branch ?? "");
+  const os = createClient(osUrl, osKey, { auth: { persistSession: false } });
+  const { data: b } = await os.from("branches").select("id").eq("name", branch).maybeSingle();
+  if (!b) return json({ error: "no_branch" }, 404);
+  const { data: k } = await os.from("internal_config").select("value").eq("key", `${KEY_PREFIX}${(b as { id: string }).id}`).maybeSingle();
+  const key = typeof (k as { value?: unknown } | null)?.value === "string" ? (k as { value: string }).value : "";
+  if (!key) return json({ error: "no_kiosk" }, 409);
+  const res = await fetch(`${faceUrl}/list`, {
+    method: "POST", headers: { "content-type": "application/json", "x-kiosk-key": key }, body: "{}", signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  const j = (await res?.json().catch(() => null)) as { data?: { profiles?: { member_id: string; embedding: number[] }[] } } | null;
+  const list = (j?.data?.profiles ?? []).filter((p) => isEmbedding(p.embedding));
+  const pairs: { a: string; b: string; d: number; same: boolean }[] = [];
+  for (let i = 0; i < list.length; i++) {
+    for (let n = i + 1; n < list.length; n++) {
+      pairs.push({
+        a: list[i].member_id.slice(0, 6), b: list[n].member_id.slice(0, 6),
+        d: Number(dist(list[i].embedding, list[n].embedding).toFixed(3)), same: list[i].member_id === list[n].member_id,
+      });
+    }
+  }
+  return json({ ok: true, status: res?.status ?? 0, rows: list.length, pairs: pairs.sort((x, y) => x.d - y.d).slice(0, 200) });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
@@ -72,6 +102,10 @@ Deno.serve(async (req) => {
   const OS_KEY = Deno.env.get("OS_SERVICE_KEY") || "";
   const OS_FACE_URL = (Deno.env.get("OS_FACE_URL") || "https://153-boxing-os-api.boxing5969.workers.dev/api/face").replace(/\/+$/, "");
   if (!OS_KEY) return json({ error: "os_not_configured" }, 500);
+
+  // 점검 — 서버 열쇠로만
+  const autoKey = req.headers.get("x-auto-key");
+  if (autoKey) return await probe(req, autoKey, SUPABASE_URL, SERVICE, OS_URL, OS_KEY, OS_FACE_URL);
 
   // 1) 로그인한 앱 사용자
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
@@ -199,25 +233,24 @@ Deno.serve(async (req) => {
       if ((todayCount ?? 0) >= DAILY_LIMIT) {
         return json({ error: "too_many", message: "오늘은 등록을 여러 번 했어요. 내일 다시 하거나 데스크에 말씀해 주세요." }, 429);
       }
-      // 같은 지점 다른 회원과 겹치는 얼굴인지(키오스크가 헷갈리지 않게)
-      const listRes = await osFace("list", {});
-      if (listRes.status !== 200 || !listRes.j?.success) {
-        console.error("face-enroll list", tag, listRes.status);
-        return json({ error: "os_unavailable", message: "잠시 뒤에 다시 해 주세요." }, 502);
-      }
-      const others = ((listRes.j?.data?.profiles ?? []) as { member_id: string; embedding: number[] }[])
-        .filter((p) => p.member_id !== member.id && isEmbedding(p.embedding));
-      const clash = others.some((p) => shots.some((s) => dist(s, p.embedding) < OTHER_MEMBER_MIN));
-      if (clash) {
-        console.log(`face-enroll clash user=${tag} branch=${branchName ?? "-"}`);
-        return json({ error: "face_clash", message: "다른 회원 얼굴과 너무 비슷해서 앱에서는 등록할 수 없어요. 데스크에 말씀해 주세요." }, 409);
-      }
-      const r = await osFace("enroll", { member_id: member.id, embeddings: shots, consent: true });
+      // 가장 가까운 다른 회원까지의 거리 — 막지 않고 숫자만 남긴다(명단을 못 읽어도 등록은 계속)
+      let near = "-";
+      try {
+        const listRes = await osFace("list", {});
+        const ds = ((listRes.j?.data?.profiles ?? []) as { member_id: string; embedding: number[] }[])
+          .filter((p) => p.member_id !== member.id && isEmbedding(p.embedding))
+          .map((p) => Math.min(...shots.map((s) => dist(s, p.embedding))));
+        if (ds.length) near = `${Math.min(...ds).toFixed(3)}/${ds.length}`;
+      } catch { /* 숫자만 빠진다 */ }
+      const send = () => osFace("enroll", { member_id: member.id, embeddings: shots, consent: true });
+      // 153OS 가 잠깐 못 받으면(5xx · 시간 초과) 한 번 더
+      let r = await send().catch(() => null);
+      if (!r || r.status >= 500) r = await send();
       if (r.status !== 200 || !r.j?.success) {
         console.error("face-enroll enroll", tag, r.status, r.j?.error?.code ?? "-");
         return json({ error: r.j?.error?.code === "NO_KEY" ? "not_ready" : "enroll_failed", message: "등록하지 못했어요. 잠시 뒤에 다시 해 주세요." }, 502);
       }
-      console.log(`face-enroll enroll user=${tag} branch=${branchName ?? "-"} shots=${shots.length}`);
+      console.log(`face-enroll enroll user=${tag} branch=${branchName ?? "-"} shots=${shots.length} near=${near}`);
       const info = await enrolledInfo();
       return json({ ok: true, ...info });
     }

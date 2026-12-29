@@ -93,6 +93,7 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
   const [flash, setFlash] = useState(false);
   const [manual, setManual] = useState(false);
   const [error, setError] = useState("");
+  const [faceErr, setFaceErr] = useState("");
   const [brojAgree, setBrojAgree] = useState(false);
   const brojAgreeRef = useRef(false);
   const [brojResult, setBrojResult] = useState<"" | "sent" | string>("");
@@ -120,34 +121,48 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
   const save = useCallback(async (embs: number[][], photo: Blob | null) => {
     setStep("saving");
     stopCamera();
+    let faceMsg = ""; // 얼굴 출석만 안 된 까닭 — 사진은 따로 간다
+    let photoOk = false;
     try {
       // 출입문 사진만(doorOnly) — 153OS 회원으로 이어지기 전이라 얼굴 출석 등록은 건너뛴다
       if (!doorOnly) {
-        await enrollFace(embs);
+        try {
+          await enrollFace(embs);
+        } catch (e) {
+          faceMsg = (e as Error)?.message || "등록하지 못했어요. 잠시 뒤에 다시 해 주세요.";
+        }
         await qc.invalidateQueries({ queryKey: FACE_KEY });
       }
-      // 출입문(브로제이) 사진 — 얼굴 등록이 된 뒤에만 · 실패해도 얼굴 등록은 끝난 것
+      // 출입문(브로제이) 사진 — 얼굴 출석 등록과 따로. 한쪽이 안 돼도 다른 쪽은 보낸다 (2026-12-29)
       if (brojAgreeRef.current) {
         try {
           if (!photo) throw new Error("사진이 제대로 찍히지 않았어요. 다시 등록해서 보내 주세요.");
           await submitBrojPhoto(photo, versionRef.current);
           setBrojResult("sent");
+          photoOk = true;
         } catch (e) {
           setBrojResult((e as Error)?.message || "출입문 사진을 보내지 못했어요.");
         }
         await qc.invalidateQueries({ queryKey: BROJ_KEY });
       }
-      // 코치 확인 사진 — 얼굴 등록이 된 뒤에만 · 실패해도 얼굴 등록은 끝난 것
+      // 코치 확인 사진 — 이것도 따로
       if (coachAgreeRef.current) {
         try {
           if (!photo || !user?.id) throw new Error("사진이 제대로 찍히지 않았어요. 다시 등록해서 남겨 주세요.");
           await saveMyCoachPhoto(user.id, photo, versionRef.current);
           setCoachResult("saved");
+          photoOk = true;
         } catch (e) {
           setCoachResult((e as Error)?.message || "코치님 확인 사진을 남기지 못했어요.");
         }
         await qc.invalidateQueries({ queryKey: LEADER_KEY });
       }
+      if (faceMsg && !photoOk) {
+        setError(faceMsg);
+        setStep("error");
+        return;
+      }
+      setFaceErr(faceMsg);
       setStep("done");
     } catch (e) {
       setError((e as Error)?.message || "등록하지 못했어요. 잠시 뒤에 다시 해 주세요.");
@@ -272,6 +287,7 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
     }
     setBrojResult("");
     setCoachResult("");
+    setFaceErr("");
     takenRef.current = false;
     stableRef.current = 0;
     setError("");
@@ -471,8 +487,9 @@ const FaceEnrollSheet = ({ branchName, onClose, broj = false, brojFocus = false,
         {step === "done" && (
           <div className="flex flex-col items-center gap-3 py-8 text-center">
             <CheckCircle2 className="h-12 w-12 text-primary" aria-hidden />
-            <p className="text-title font-black text-foreground">{doorOnly ? (brojResult === "sent" ? "보냈어요" : "보내지 못했어요") : "등록했어요"}</p>
-            {!doorOnly && <p className="text-body leading-relaxed text-muted-foreground">다음 출석부터 키오스크 앞에서 얼굴만 보여 주세요.</p>}
+            <p className="text-title font-black text-foreground">{doorOnly ? (brojResult === "sent" ? "보냈어요" : "보내지 못했어요") : faceErr ? "사진은 보냈어요" : "등록했어요"}</p>
+            {faceErr && <p className="rounded-xl bg-muted px-3 py-2.5 text-label leading-relaxed text-foreground">얼굴 출석은 아직이에요. {faceErr} 그동안은 QR · 번호로 출석해 주세요.</p>}
+            {!doorOnly && !faceErr && <p className="text-body leading-relaxed text-muted-foreground">다음 출석부터 키오스크 앞에서 얼굴만 보여 주세요.</p>}
             {unified && brojResult === "sent" && coachResult === "saved" && (
               <p className="rounded-xl bg-primary/5 px-3 py-2.5 text-label leading-relaxed text-foreground">
                 회원 확인 사진도 저장했어요. 우리 지점 지도진만 보고, 체육관이 출입문에 등록하면 수강권 화면에 「출입문 등록 끝」으로 보여요.

@@ -30,6 +30,9 @@ export const KIOSK_FLOW_TEXT = Object.freeze({
   leave: "퇴장",
   notMe: "제가 아니에요",
   enterHint: (sec: number) => `${sec}초 뒤 자동으로 출석돼요`,
+  /** 비슷한 얼굴이 있어 확실하지 않을 때 — 눌러야만 출석 (2026-12-29) */
+  checkTitle: "본인이 맞으면 출석을 눌러 주세요",
+  checkHint: "아니면 「제가 아니에요」를 눌러 주세요",
   exitHint: "퇴장을 눌러야 실제 운동 시간이 저장돼요",
   exitIdle: (sec: number) => `안 누르면 ${sec}초 뒤 닫혀요 · 운동 시간은 기본 ${DEFAULT_SESSION_MINUTES}분`,
   attendDone: "출석 완료!", // 아래 줄에 응원 글(kioskAttendCheer)이 붙는다(2026-12-01)

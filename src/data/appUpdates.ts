@@ -34,6 +34,18 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261229-face-enroll-fix",
+    date: "2026-12-29",
+    title: "얼굴 출석 등록이 막히던 문제를 고쳤어요",
+    lines: [
+      "「다른 회원 얼굴과 비슷해요」로 막히던 분도 이제 등록돼요",
+      "불편을 드려 죄송해요 · 한 번만 다시 찍어 주세요",
+      "비슷한 분이 있으면 키오스크가 본인이 맞는지 물어봐요",
+    ],
+    link: { to: "/membership", label: "수강권 화면 열기" },
+    branches: FACE_KIOSK,
+  },
+  {
     id: "20261228-full-sparring",
     date: "2026-12-28",
     title: "관장님 스파링 풀영상 3편이 올라왔어요",

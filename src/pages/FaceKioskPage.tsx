@@ -41,6 +41,7 @@ import {
 } from "@/lib/faceKioskFlow";
 import { kstHour } from "@/lib/partnerCallTime";
 import { FACE_BURST, FACE_BURST_GAP_MS, FACE_CONSENT_LINES, averageDescriptor, shotsConsistent } from "@/lib/faceEnroll";
+import { createFaceVoter } from "@/lib/faceMatch";
 
 /** 응원 글 섞기 — 늘 같은 말이 되지 않게(조합은 lib/faceKioskFlow) */
 const cheerPick = (): number => Math.floor(Math.random() * 3600);
@@ -106,7 +107,7 @@ const diagnoseAssets = async (base: string): Promise<string> => {
   }
   return bad.length ? bad.join(" · ") : "파일 크기는 모두 정상";
 };
-const MATCH_DIST = 0.5;          // face-api 권장 임계 (낮을수록 엄격)
+// 누구인지 고르는 기준(거리 · 둘째와의 차이)은 src/lib/faceMatch.ts
 // 같은 회원 재인식 무시 간격 = 153OS 출석 프로그램 설정 rematch_min (기본 5분) — rematchMs(kioskRef.current)
 const DETECT_INPUT = 224;        // 탐지 해상도 (320→224: 키오스크는 얼굴이 크게 잡혀 충분)
 const DETECT_SCORE = 0.45;
@@ -140,10 +141,15 @@ interface Greet {
   deadline: number | null;  // enter = 자동 출석 시각 · exit = 닫히는 시각
   busy: boolean;
   result: { action: "attend" | "leave"; ok: boolean; already: boolean; title: string; sub: string | null } | null;
+  /** 확실한가 — false 면 [출석]을 눌러야만 기록한다(자동 · 다음 사람 확정 없음 · 2026-12-29 비슷한 얼굴) */
+  sure: boolean;
+  /** 「제가 아니에요」를 누르면 이어서 물어볼 후보 */
+  others: FaceProfile[];
   retryNote: string | null; // 퇴장 저장 실패 — 카드를 남기고 다시 누르게
 }
 
-const newGreet = (seq: number, p: FaceProfile, timeLine: string): Greet => ({
+const newGreet = (seq: number, p: FaceProfile, timeLine: string, sure = true, others: FaceProfile[] = []): Greet => ({
+  sure, others,
   seq, memberId: p.user_id, name: p.name, timeLine, kind: "checking", deny: null, daysLeft: null,
   appUserId: null, today: null, deadline: null, busy: false, result: null, retryNote: null,
 });
@@ -209,8 +215,9 @@ function cardViewOf(g: Greet, now: number): KioskCardView {
     case "enter":
       return {
         ...base, attend: true, notMe: true, notice: renewNotice(g.daysLeft),
-        status: g.busy ? "출석 기록 중…" : null,
-        countdown: g.busy ? null : {
+        status: g.busy ? "출석 기록 중…" : g.sure ? null : KIOSK_FLOW_TEXT.checkTitle,
+        sub: g.sure || g.busy ? null : KIOSK_FLOW_TEXT.checkHint,
+        countdown: g.busy || !g.sure ? null : {
           ratio: remainingRatio(g.deadline, KIOSK_AUTO_ATTEND_MS, now),
           hint: KIOSK_FLOW_TEXT.enterHint(Math.max(1, remainingSec(g.deadline, now))),
         },
@@ -221,7 +228,7 @@ function cardViewOf(g: Greet, now: number): KioskCardView {
         timeLine: kioskStayLine(g.today?.startedAt ?? null, now) ?? g.timeLine,
         status: g.busy ? "저장 중…" : g.retryNote ?? KIOSK_FLOW_TEXT.exitHint,
         statusTone: g.retryNote ? "pending" : "primary",
-        attend: true, leave: !!g.appUserId, leavePrimary: true,
+        attend: true, leave: !!g.appUserId, leavePrimary: true, notMe: !g.sure,
         countdown: g.busy ? null : {
           ratio: remainingRatio(g.deadline, KIOSK_EXIT_IDLE_MS, now),
           hint: KIOSK_FLOW_TEXT.exitIdle(Math.max(1, remainingSec(g.deadline, now))),
@@ -526,11 +533,21 @@ const FaceKioskPage = () => {
 
   /** 제가 아니에요 — 기록 없이 닫는다(잘못 맞춘 얼굴은 다시 인식 간격 동안 또 뜨지 않는다) */
   const notMe = useCallback((g: Greet) => {
+    if (!g.sure) {
+      // 비슷한 얼굴을 잘못 물어본 것 — 그분이 곧 오셔도 알아보게 30초 뒤 풀고, 다음 후보를 이어서 묻는다
+      lastSeenRef.current.set(g.memberId, Date.now() - rematchMs(kioskRef.current) + 30_000);
+      const [next, ...rest] = g.others;
+      if (next && greetSeqRef.current === g.seq) {
+        lastSeenRef.current.set(next.user_id, Date.now());
+        showGreetRef.current(next, false, rest);
+        return;
+      }
+    }
     setGreet((cur) => (cur && cur.seq === g.seq ? null : cur));
   }, []);
 
   /** 인식 직후 — 153OS 판정(verify) → 앱 오늘 상태(state) → 카드 고르기 */
-  const resolveCard = useCallback(async (p: FaceProfile, seq: number) => {
+  const resolveCard = useCallback(async (p: FaceProfile, seq: number, sure: boolean, others: FaceProfile[]) => {
     try {
       const { status: vrStatus, json: vr } = await osApi("verify", { member_id: p.user_id });
       if (vrStatus === 401) {
@@ -568,18 +585,18 @@ const FaceKioskPage = () => {
         } catch { /* 출석 전으로 */ }
       }
       const kind = kioskCardKind(today);
-      const base = { memberId: p.user_id, name, appUserId, today, daysLeft, deny: null, busy: false, result: null, retryNote: null };
+      const base = { memberId: p.user_id, name, appUserId, today, daysLeft, deny: null, busy: false, result: null, retryNote: null, sure, others };
       if (!mountedRef.current) return;
       if (greetSeqRef.current !== seq) {
         // 그사이 다음 사람이 인식됨 — 들어오던 회원의 출석은 화면 없이 확정한다(출석이 빠지지 않게)
-        if (kind === "enter") void attendFor({ ...newGreet(seq, p, ""), ...base, kind: "enter", deadline: null }, true);
+        if (kind === "enter" && sure) void attendFor({ ...newGreet(seq, p, ""), ...base, kind: "enter", deadline: null }, true);
         return;
       }
       const now = Date.now();
       if (kind === "enter") {
-        upsertGreet(seq, (g) => ({ ...(g ?? newGreet(seq, p, greetLineOf(kioskRef.current))), ...base, kind, deadline: now + KIOSK_AUTO_ATTEND_MS }));
-        chime("ok");
-        speak(kioskVoiceLine(kioskRef.current.voice_text, name)); // 호명은 통과 확정 후 — 거절자에게 환영 음성이 나가는 모순 방지
+        upsertGreet(seq, (g) => ({ ...(g ?? newGreet(seq, p, greetLineOf(kioskRef.current))), ...base, kind, deadline: sure ? now + KIOSK_AUTO_ATTEND_MS : null }));
+        chime(sure ? "ok" : "ping");
+        if (sure) speak(kioskVoiceLine(kioskRef.current.voice_text, name)); // 호명은 통과 확정 후 — 거절자에게 환영 음성이 나가는 모순 방지
         holdGreet(seq, KIOSK_AUTO_ATTEND_MS + 15_000); // 안전 타이머 — 자동 출석은 카운트다운이 한다
       } else if (kind === "exit") {
         upsertGreet(seq, (g) => ({ ...(g ?? newGreet(seq, p, "")), ...base, kind, deadline: now + KIOSK_EXIT_IDLE_MS }));
@@ -601,15 +618,15 @@ const FaceKioskPage = () => {
   }, [api, osApi, chime, speak, holdGreet, upsertGreet, attendFor]);
 
   /** 얼굴이 맞으면 — 앞사람 [출석] 카드가 떠 있으면 그 출석을 먼저 확정하고 새 카드 */
-  const showGreet = useCallback((p: FaceProfile) => {
+  const showGreet = useCallback((p: FaceProfile, sure: boolean, others: FaceProfile[]) => {
     const prev = greetRef.current;
-    if (prev && prev.kind === "enter" && !prev.busy) void attendFor(prev, true);
+    if (prev && prev.kind === "enter" && prev.sure && !prev.busy) void attendFor(prev, true);
     const seq = ++greetSeqRef.current;
-    setGreet(newGreet(seq, p, greetLineOf(kioskRef.current)));
+    setGreet(newGreet(seq, p, greetLineOf(kioskRef.current), sure, others));
     chime("ping"); // 인식됨 신호(중립음) — 통과/거절음과 호명은 판정 확정 후
     // 안전 타이머는 넉넉히(15초). 실제 소멸 시간은 결과 도착 시 holdGreet 이 다시 정한다.
     holdGreet(seq, 15_000);
-    void resolveCard(p, seq);
+    void resolveCard(p, seq, sure, others);
   }, [attendFor, chime, holdGreet, resolveCard]);
   const showGreetRef = useRef(showGreet);
   showGreetRef.current = showGreet;
@@ -727,6 +744,7 @@ const FaceKioskPage = () => {
     if (!ready) return;
     const fa = (window as any).faceapi;
     const OPTS = detOpts(fa);
+    const voter = createFaceVoter<FaceProfile>();
     let alive = true;
     let timer: number | undefined;
 
@@ -745,20 +763,19 @@ const FaceKioskPage = () => {
         // await 사이에 언마운트·등록시트 진입이 일어났을 수 있다 — 그 프레임의 결과로
         // 인사·출입기록·문열기를 실행하면 안 된다(검수 반영).
         if (alive && !enrollOpen && det?.descriptor && profilesRef.current.length > 0) {
-          let best: { p: FaceProfile; d: number } | null = null;
-          for (const { p, f32 } of profilesRef.current) {
-            const d = fa.euclideanDistance(det.descriptor, f32);
-            if (!best || d < best.d) best = { p, d };
-          }
-          if (best && best.d < MATCH_DIST) {
+          const verdict = voter.push(det.descriptor, profilesRef.current);
+          const best = verdict?.near[0];
+          // 확인을 기다리는 카드가 떠 있으면 애매한 얼굴로는 바꾸지 않는다(같은 분이 앞에 서 계신다)
+          const waiting = greetRef.current !== null && !greetRef.current.sure;
+          if (verdict && best && !(waiting && verdict.kind === "check")) {
             const now = Date.now();
             const last = lastSeenRef.current.get(best.p.user_id) || 0;
             if (now - last > rematchMs(kioskRef.current)) {
               lastSeenRef.current.set(best.p.user_id, now);
-              showGreetRef.current(best.p);
+              showGreetRef.current(best.p, verdict.kind === "sure", verdict.near.slice(1).map((n) => n.p));
             }
           }
-        }
+        } else if (!det) voter.reset();
       } catch { /* 프레임 스킵 */ }
       if (!alive) return;
       timer = window.setTimeout(tick, idle);
