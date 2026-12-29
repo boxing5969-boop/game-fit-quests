@@ -13,7 +13,7 @@
  * /rest/v1/ 만 다룬다. 로그인(auth) · 파일 · 실시간 · 서버 함수는 그대로 지나간다.
  */
 
-export const MAX_ACTIVE = 6;
+export const MAX_ACTIVE = 4;
 export const HOLD_MS = 15_000;
 export const START_ACTIVE = 3;
 export const TV_ACTIVE = 2;
