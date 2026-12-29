@@ -1248,6 +1248,8 @@ const LiveBoardPage = () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wantToday = false;
     let wantSessions = false;
+    // 1번 TV 먼저, 다른 TV 는 2초 뒤 — 같은 출석 신호에 여러 대가 같은 초에 몰리지 않게 (2026-12-29 · 문서 85)
+    const pingDelay = !screen || only1 ? 700 : 2700;
     const flush = () => {
       timer = undefined;
       if (wantToday) { wantToday = false; void loadTodayRef.current(); }
@@ -1259,14 +1261,14 @@ const LiveBoardPage = () => {
         const kind = (msg?.payload as { t?: string } | undefined)?.t;
         if (kind === "activity_sessions") wantSessions = true;
         else wantToday = true;
-        if (!timer) timer = setTimeout(flush, 700);
+        if (!timer) timer = setTimeout(flush, pingDelay);
       })
       .subscribe((status) => setConnected(status === "SUBSCRIBED"));
     return () => {
       if (timer) clearTimeout(timer);
       supabase.removeChannel(channel);
     };
-  }, [branchName]);
+  }, [branchName, screen, only1]);
 
   // Reconnect fallback — 구독이 안 된 동안엔 10초마다 직접 읽는다
   useEffect(() => {

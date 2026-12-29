@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createQueuedFetch, laneOf } from "./restQueue";
+import { IDLE_RESET_MS, MAX_ACTIVE, TV_ACTIVE, activeLimitFor, createQueuedFetch, laneOf } from "./restQueue";
 
 const U = "https://x.supabase.co/rest/v1/";
 /** 풀어 줄 때까지 기다리는 가짜 서버 */
@@ -111,5 +111,30 @@ describe("나중 줄 (2026-12-23)", () => {
     }
     await Promise.all(ps);
     expect(order).toEqual(["first_one", "a_visible", "get_today_birthdays"]);
+  });
+  it("쉬다가 시작하면 적게 보내고 하나 끝날 때마다 늘린다 · 오래 쉬면 다시 적게 (2026-12-29)", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const s = server();
+    const f = createQueuedFetch(s.base, 4, 60_000, 2);
+    ["a", "b", "c", "d", "e", "g"].forEach((x) => void f(U + x));
+    expect(s.sent).toHaveLength(2);
+    s.done.a();
+    await tick();
+    expect(s.sent).toHaveLength(4); // 자리 3개(b · c · d)
+    s.done.b();
+    await tick();
+    expect(s.sent).toHaveLength(6); // 자리 4개
+    for (const x of ["c", "d", "e", "g"]) s.done[x]();
+    await tick();
+    now.mockReturnValue(1_000_000 + IDLE_RESET_MS + 1);
+    ["h", "i", "j"].forEach((x) => void f(U + x));
+    expect(s.sent).toHaveLength(8);
+    now.mockRestore();
+  });
+  it("TV 는 두 개까지", () => {
+    expect(activeLimitFor("/tv/sunreung/2")).toBe(TV_ACTIVE);
+    expect(activeLimitFor("/live-board/sunreung")).toBe(TV_ACTIVE);
+    expect(activeLimitFor("/home")).toBe(MAX_ACTIVE);
+    expect(activeLimitFor("/tvguide")).toBe(MAX_ACTIVE);
   });
 });

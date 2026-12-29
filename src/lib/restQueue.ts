@@ -6,11 +6,22 @@
  * → 한 기기는 한 번에 MAX_ACTIVE(6)개까지만 보내고 나머지는 이 기기 안에서 줄을 선다. 다른 사람 자리를 남겨 둔다.
  *   먼저: 로그인한 사람 정보 · 이용 동의 · 글쓰기(누른 단추가 기다리지 않게) / 나중에: 무거운 관리자 목록(한 번에 하나).
  * 요청 하나가 HOLD_MS 넘게 안 끝나면 그 자리는 비워 준다 — 하나가 막혀도 나머지가 멈추지 않게(요청은 계속 기다린다).
+ *
+ * 2026-12-29 「적은 사람이 쓰는데도 멈칫하면 안 돼」 (문서 85): 쉬던 서버에 요청 6개가 한꺼번에 가면 새 DB 연결 6개가 같은 순간
+ * 열려 평소 0.03초짜리가 모두 1.3~5초 걸렸다. → ① 한동안 쉬었으면 START_ACTIVE(3)개로 시작해 하나 끝날 때마다 한 자리씩 늘린다
+ * ② TV(/tv · /live-board)는 늘 TV_ACTIVE(2)개까지만 — 두 대가 같은 신호에 함께 움직인다.
  * /rest/v1/ 만 다룬다. 로그인(auth) · 파일 · 실시간 · 서버 함수는 그대로 지나간다.
  */
 
 export const MAX_ACTIVE = 6;
 export const HOLD_MS = 15_000;
+export const START_ACTIVE = 3;
+export const TV_ACTIVE = 2;
+/** 이만큼 요청이 없었으면 다시 조금씩 시작 — 서버는 30초쯤 쉰 연결을 닫는다 */
+export const IDLE_RESET_MS = 20_000;
+
+/** 이 화면이 한 번에 보낼 수 있는 요청 수 */
+export const activeLimitFor = (pathname: string): number => (/^\/(tv|live-board)(\/|$)/.test(pathname) ? TV_ACTIVE : MAX_ACTIVE);
 
 type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 type Lane = "first" | "normal" | "later" | "heavy";
@@ -33,13 +44,15 @@ export function laneOf(url: string, method: string): Lane {
   return "normal";
 }
 
-export function createQueuedFetch(base: FetchFn, maxActive = MAX_ACTIVE, holdMs = HOLD_MS): FetchFn {
+export function createQueuedFetch(base: FetchFn, maxActive = MAX_ACTIVE, holdMs = HOLD_MS, startActive = maxActive): FetchFn {
   const waiting: Record<Lane, Array<() => void>> = { first: [], normal: [], later: [], heavy: [] };
   let active = 0;
   let heavy = 0;
+  let limit = Math.min(startActive, maxActive);
+  let lastEnd = Date.now();
 
   const pump = () => {
-    while (active < maxActive) {
+    while (active < limit) {
       const lane: Lane | null = waiting.first.length
         ? "first"
         : waiting.normal.length
@@ -75,6 +88,8 @@ export function createQueuedFetch(base: FetchFn, maxActive = MAX_ACTIVE, holdMs 
           held = false;
           clearTimeout(timer);
           active--;
+          if (limit < maxActive) limit++;
+          lastEnd = Date.now();
           if (lane === "heavy") heavy--;
           pump();
         };
@@ -89,6 +104,7 @@ export function createQueuedFetch(base: FetchFn, maxActive = MAX_ACTIVE, holdMs 
       };
       if (signal?.aborted) return onAbort();
       signal?.addEventListener("abort", onAbort, { once: true });
+      if (active === 0 && Date.now() - lastEnd > IDLE_RESET_MS) limit = Math.min(startActive, maxActive);
       waiting[lane].push(start);
       pump();
     });
