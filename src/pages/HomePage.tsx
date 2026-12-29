@@ -77,7 +77,6 @@ import WorkoutFinishPrompt from "@/components/guardian/WorkoutFinishPrompt";
 import GuestEventPopup from "@/components/notices/GuestEventPopup";
 import HomeNoticeBoard from "@/components/home/HomeNoticeBoard";
 import BirthdayCongratsCard from "@/components/home/BirthdayCongratsCard";
-import GrowthLessonCard from "@/components/home/GrowthLessonCard";
 import HomeAffirmLine from "@/components/home/HomeAffirmLine";
 import { useKidsMode } from "@/hooks/useKidsMode";
 import { useHomeStages } from "@/hooks/useHomeStages";
@@ -127,6 +126,8 @@ const useOpenedOnce = (open: boolean): boolean => {
   }, [open]);
   return open || opened;
 };
+// 화면 아래(③) 칸 — 회원이 내려올 때 받는다 (2026-12-29 · 문서 96)
+const GrowthLessonCard = lazy(() => import("@/components/home/GrowthLessonCard").catch(() => ({ default: () => null })));
 const KidsHome = lazy(() => import("@/components/kids/KidsHome").catch(() => ({ default: () => null })));
 const LeaderHome = lazy(() => import("@/components/leader/LeaderHome").catch(() => ({ default: () => null })));
 // 광고 소식 받기 감사 마일리지 카드 — 그릴 회원만 받는다 (2026-12-22 · 문서 93)
@@ -810,7 +811,11 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {!kids.on && renderRankingPreview(true)}
 
           <HomeSection title="오늘 읽을거리">
-            {!kids.on && <GrowthLessonCard />}
+            {!kids.on && (
+              <Suspense fallback={<div className="h-40 animate-pulse rounded-2xl bg-card" aria-hidden />}>
+                <GrowthLessonCard />
+              </Suspense>
+            )}
             {!kids.on && <HomeAffirmLine />}
           </HomeSection>
 

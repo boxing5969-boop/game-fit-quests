@@ -31,7 +31,7 @@
  *     「카드에 숫자 붙이기」를 켜면 타일마다 본 회원 · 담기 · ♥ · 어려워요 한 줄(이 기기에 기억) · 편집 카드 창에 숫자 전부
  *   · 회원 · 코치진: 담은 회원이 5명을 넘는 카드에 「많이 담은」(숫자 없이 · 결정 5번)
  */
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -88,7 +88,6 @@ import { realTechBook } from "@/lib/realTech";
 import { REAL_TECH } from "@/data/realTech";
 import { useCardPopular, useCardStats } from "@/services/cardDataService";
 import { DEFAULT_DATA_DAYS, periodLabel, statParts, type FilmTarget } from "@/lib/cardData";
-import ShelfDataSheet from "@/components/training/shelfEdit/ShelfDataSheet";
 import TrainingDrillSheet from "@/components/TrainingDrillSheet";
 import { DRAG_ROOT, useMenuDrag, type MenuDrop } from "@/components/home/menuEdit/useMenuDrag";
 import { FadeTag, FolderThumb, Thumb } from "@/components/training/ShelfTiles";
@@ -106,11 +105,14 @@ import { askKey, cleanQuery } from "@/lib/cardReact";
 import { titleMatches } from "@/lib/learnMissions";
 import { primeLearnAudio } from "@/lib/learnAudio";
 import { logSearchMiss, useCardOpinions, useCardReactActions } from "@/services/cardReactService";
-import OpinionsSheet from "@/components/training/react/OpinionsSheet";
 import { useVideoFixes } from "@/services/videoFixService";
 import { fixCounts } from "@/lib/videoFix";
 import { sceneCardFor } from "@/lib/learnScene";
-import VideoFixListSheet from "@/components/training/videoFix/VideoFixListSheet";
+
+// 코치진만 여는 창 — 회원은 받지 않는다 (2026-12-29 · 문서 96)
+const ShelfDataSheet = lazy(() => import("@/components/training/shelfEdit/ShelfDataSheet").catch(() => ({ default: () => null })));
+const OpinionsSheet = lazy(() => import("@/components/training/react/OpinionsSheet").catch(() => ({ default: () => null })));
+const VideoFixListSheet = lazy(() => import("@/components/training/videoFix/VideoFixListSheet").catch(() => ({ default: () => null })));
 
 export interface ShelfWarmup {
   id: string;
@@ -1308,19 +1310,21 @@ const TrainingShelf = ({ audience = "member", warmups = [], onOpenWarmup, sheetF
       <MyClassLayer flow={flow} posterOf={posterOf} sections={arranged} onToPlan={toPlan} />
 
       {staff && (
-        <OpinionsSheet
-          open={opinionsOpen}
-          list={opinionState?.list ?? null}
-          demo={!!opinionState?.demo}
-          focusId={opinionFocus}
-          onClose={() => setOpinionsOpen(false)}
-          onOpenCard={(item) => {
-            const c = item.startsWith("c:") ? (cardsQ.data ?? []).find((x) => x.id === item.slice(2)) : undefined;
-            if (!c) return;
-            setOpinionsOpen(false);
-            setOpen({ card: c, list: [c] });
-          }}
-        />
+        <Suspense fallback={null}>
+          <OpinionsSheet
+            open={opinionsOpen}
+            list={opinionState?.list ?? null}
+            demo={!!opinionState?.demo}
+            focusId={opinionFocus}
+            onClose={() => setOpinionsOpen(false)}
+            onOpenCard={(item) => {
+              const c = item.startsWith("c:") ? (cardsQ.data ?? []).find((x) => x.id === item.slice(2)) : undefined;
+              if (!c) return;
+              setOpinionsOpen(false);
+              setOpen({ card: c, list: [c] });
+            }}
+          />
+        </Suspense>
       )}
 
       {canEdit && (
@@ -1353,51 +1357,55 @@ const TrainingShelf = ({ audience = "member", warmups = [], onOpenWarmup, sheetF
       )}
 
       {canEdit && fixData && (
-        <VideoFixListSheet
-          open={fixListOpen}
-          data={fixData}
-          onClose={() => setFixListOpen(false)}
-          onOpenCard={(cardId) => {
-            const c = (cardsQ.data ?? []).find((x) => x.id === cardId);
-            if (!c) return;
-            primeLearnAudio();
-            setOpen({ card: c, list: [c] });
-          }}
-        />
+        <Suspense fallback={null}>
+          <VideoFixListSheet
+            open={fixListOpen}
+            data={fixData}
+            onClose={() => setFixListOpen(false)}
+            onOpenCard={(cardId) => {
+              const c = (cardsQ.data ?? []).find((x) => x.id === cardId);
+              if (!c) return;
+              primeLearnAudio();
+              setOpen({ card: c, list: [c] });
+            }}
+          />
+        </Suspense>
       )}
 
       {canEdit && (
-        <ShelfDataSheet
-          open={dataOpen}
-          onClose={() => setDataOpen(false)}
-          days={dataDays}
-          onDays={setDataDays}
-          branch={dataBranch}
-          onBranch={setDataBranch}
-          stats={stats}
-          loading={statsQ.isLoading}
-          error={statsQ.error ? (statsQ.error as Error).message : null}
-          nameOf={itemName}
-          targets={filmTargets}
-          matchQuery={matchQuery}
-          tileNumbers={tileNumbers}
-          onTileNumbers={setTileNumbers}
-          onOpenItem={(key) => {
-            setDataOpen(false);
-            if (key.startsWith("m:")) {
-              openMission(key.slice(2));
-              return;
-            }
-            const c = (cardsQ.data ?? []).find((x) => x.id === key.slice(2));
-            if (!c) return;
-            primeLearnAudio(); // 누른 순간 소리를 깨워 둔다 — 카드 시트가 소리 켠 영상 · 설명 듣기를 자동으로
-            setOpen({ card: c, list: [c] });
-          }}
-          onOpenOpinions={() => {
-            setDataOpen(false);
-            navigate("/office?tab=strategy&s=video");
-          }}
-        />
+        <Suspense fallback={null}>
+          <ShelfDataSheet
+            open={dataOpen}
+            onClose={() => setDataOpen(false)}
+            days={dataDays}
+            onDays={setDataDays}
+            branch={dataBranch}
+            onBranch={setDataBranch}
+            stats={stats}
+            loading={statsQ.isLoading}
+            error={statsQ.error ? (statsQ.error as Error).message : null}
+            nameOf={itemName}
+            targets={filmTargets}
+            matchQuery={matchQuery}
+            tileNumbers={tileNumbers}
+            onTileNumbers={setTileNumbers}
+            onOpenItem={(key) => {
+              setDataOpen(false);
+              if (key.startsWith("m:")) {
+                openMission(key.slice(2));
+                return;
+              }
+              const c = (cardsQ.data ?? []).find((x) => x.id === key.slice(2));
+              if (!c) return;
+              primeLearnAudio(); // 누른 순간 소리를 깨워 둔다 — 카드 시트가 소리 켠 영상 · 설명 듣기를 자동으로
+              setOpen({ card: c, list: [c] });
+            }}
+            onOpenOpinions={() => {
+              setDataOpen(false);
+              navigate("/office?tab=strategy&s=video");
+            }}
+          />
+        </Suspense>
       )}
 
       {dragTile &&

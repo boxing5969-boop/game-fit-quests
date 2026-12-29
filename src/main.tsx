@@ -9,6 +9,13 @@ import { mountTvShell, shouldUseTvShell } from "@/lib/tvShell";
 import { applyTvLite, captureLiteFromUrl } from "@/lib/tvLite";
 import { chunkUrlsFromError, chunkUrlsFromFactory, repairChunkCache } from "@/lib/chunkCacheRepair";
 
+// 브라우저는 요청 기록을 250개까지만 남긴다 — 화면 파일이 먼저 채워 홈 DB 요청이 빠지던 것(lib/speedLog · 2026-12-29)
+try {
+  performance.setResourceTimingBufferSize(1500);
+} catch {
+  /* 오래된 브라우저 */
+}
+
 // 화면 파일을 다 받았다는 표시 — index.html 의 '뒤로가기 흰 화면 복구'는 이 표시가 없을 때(첫 화면 파일을
 // 못 받았을 때)만 새로 받는다. 그 뒤 화면별 파일 실패는 lazyWithRetry 가 맡는다 (2026-11-13).
 // (2026-11-21 앱 화면 파일을 따로 받게 되어 — 표시는 그 파일을 받은 뒤 아래에서 켠다)

@@ -51,6 +51,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDmSummary } from "@/hooks/useDm";
@@ -58,14 +59,8 @@ import { AppPage, PageHeader } from "@/components/ui/rankingup";
 import OfficeScene from "@/components/office/OfficeScene";
 import { MeetingSummaryCard, MinutesSheet, OpenMeetingSheet } from "@/components/office/OfficeMeeting";
 import { ScheduleSection } from "@/components/office/OfficeSchedule";
-import StrategyRoom from "@/components/strategy/StrategyRoom";
-import OpsWorkTab from "@/components/ops/OpsWorkTab";
-import { OpsPtBookDemo } from "@/components/ops/OpsPtBook";
-import { OpsPtRecordDemo } from "@/components/ops/OpsPtRecord";
-import OpsPlanTab from "@/components/ops/OpsPlanTab";
 import { OpsCleanEntry } from "@/components/ops/OpsClean";
 import { OpsBoxrawEntry } from "@/components/ops/OpsBoxrawEntry";
-import OpsSalesTab from "@/components/ops/OpsSalesTab";
 import { useOpsMe } from "@/services/opsService";
 import { useOpsSalesScope } from "@/services/opsSalesService";
 import { useCrmScope } from "@/services/crmOn";
@@ -89,6 +84,27 @@ import {
 const ManualTab = lazy(() => import("@/components/manual/ManualTab"));
 // CRM 탭도 따로 — 관장 · 지점장 · 본사만 받는다 (2026-11-27)
 const OpsCrmTab = lazy(() => import("@/components/ops/OpsCrmTab"));
+
+// 나머지 탭도 탭마다 — 보는 탭 하나만 먼저 받고, 다른 탭은 화면이 뜬 뒤 한가할 때 (2026-12-29 · 문서 96)
+const loadTab = {
+  strategy: () => import("@/components/strategy/StrategyRoom"),
+  work: () => import("@/components/ops/OpsWorkTab"),
+  plan: () => import("@/components/ops/OpsPlanTab"),
+  sales: () => import("@/components/ops/OpsSalesTab"),
+};
+const StrategyRoom = lazyWithRetry(loadTab.strategy);
+const OpsWorkTab = lazyWithRetry(loadTab.work);
+const OpsPlanTab = lazyWithRetry(loadTab.plan);
+const OpsSalesTab = lazyWithRetry(loadTab.sales);
+const OpsPtBookDemo = lazy(() => import("@/components/ops/OpsPtBook").then((m) => ({ default: m.OpsPtBookDemo })));
+const OpsPtRecordDemo = lazy(() => import("@/components/ops/OpsPtRecord").then((m) => ({ default: m.OpsPtRecordDemo })));
+
+const TabLoading = () => (
+  <div className="space-y-3" aria-hidden>
+    <div className="h-36 animate-pulse rounded-2xl bg-card" />
+    <div className="h-72 animate-pulse rounded-2xl bg-card" />
+  </div>
+);
 
 const STATUSES: OfficeStatus[] = ["on", "class", "away"];
 
@@ -188,6 +204,14 @@ const OfficePage = () => {
       },
       { replace: true },
     );
+  // 보이는 다른 탭 조각은 미리 — 눌렀을 때 기다리지 않게(첫 화면이 자리 잡은 뒤)
+  const tabKeys = tabs.map((t) => t.v).join(",");
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      for (const k of tabKeys.split(",")) if (k in loadTab) void loadTab[k as keyof typeof loadTab]().catch(() => undefined);
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, [tabKeys]);
   // 회의록의 '확인하러 가기'(→ 전략 회의)로 탭이 바뀌면 열려 있던 회의록을 닫는다
   useEffect(() => {
     // 내 사무실을 아직 모를 때(앱을 막 켠 때)는 닫지 않는다 — 알림으로 연 회의록이 바로 사라졌다 (2026-12-28)
@@ -337,14 +361,20 @@ const OfficePage = () => {
         )}
 
       {tab === "work" && ptDemoOnly ? (
-        <div className="space-y-4">
-          <OpsPtBookDemo />
-          <OpsPtRecordDemo />
-        </div>
+        <Suspense fallback={<TabLoading />}>
+          <div className="space-y-4">
+            <OpsPtBookDemo />
+            <OpsPtRecordDemo />
+          </div>
+        </Suspense>
       ) : tab === "work" && opsMe ? (
-        <OpsWorkTab me={opsMe} />
+        <Suspense fallback={<TabLoading />}>
+          <OpsWorkTab me={opsMe} />
+        </Suspense>
       ) : tab === "sales" ? (
-        <OpsSalesTab branches={salesBranches} />
+        <Suspense fallback={<TabLoading />}>
+          <OpsSalesTab branches={salesBranches} />
+        </Suspense>
       ) : tab === "crm" && crmScope?.on ? (
         <Suspense
           fallback={
@@ -357,7 +387,9 @@ const OfficePage = () => {
           <OpsCrmTab scope={crmScope} />
         </Suspense>
       ) : tab === "plan" ? (
-        <OpsPlanTab />
+        <Suspense fallback={<TabLoading />}>
+          <OpsPlanTab />
+        </Suspense>
       ) : tab === "manual" ? (
         <Suspense
           fallback={
@@ -370,7 +402,9 @@ const OfficePage = () => {
           <ManualTab reviewerFallback={adminRole} />
         </Suspense>
       ) : tab === "strategy" ? (
-        <StrategyRoom />
+        <Suspense fallback={<TabLoading />}>
+          <StrategyRoom />
+        </Suspense>
       ) : stateQ.isLoading ? (
         <div className="space-y-3" aria-hidden>
           <div className="aspect-[4/5] w-full animate-pulse rounded-3xl bg-card shadow-elev-1" />

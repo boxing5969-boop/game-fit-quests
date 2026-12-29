@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { Suspense, useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useBackClose } from "@/hooks/useBackClose";
 import { whiteLevels, WhiteLevelDetail } from "@/data/whiteLevelData";
@@ -18,11 +18,9 @@ import {
   WHITE_LV2_LEARNING,
 } from "@/data/whiteLevel2Data";
 import { ALL_LEVELS, getLevelById, type UnifiedLevel } from "@/data/allLevelsData";
-import { getCurriculumReview } from "@/data/curriculumReviewCriteria";
 import { levelHeroImage, levelDetailImages } from "@/data/curriculumImages";
 import { useComposedSession, usePriorityDrills, type TrainingExercise } from "@/hooks/useTrainingLibrary";
 import TrainingDrillSheet from "@/components/TrainingDrillSheet";
-import LevelVideoMaster from "@/components/LevelVideoMaster";
 import CoachTodayCard from "@/components/CoachTodayCard";
 import LessonTodayCard from "@/components/lesson/LessonTodayCard";
 import LessonClassActions from "@/components/lesson/LessonClassActions";
@@ -32,12 +30,9 @@ import LessonDayList from "@/components/lesson/LessonDayList";
 import LessonDaySheet from "@/components/lesson/LessonDaySheet";
 import { useLessonDays, useLessonToday } from "@/hooks/useLessonDays";
 import { groupByLevel } from "@/lib/lessonDays";
-import MyLevelPractice from "@/components/MyLevelPractice";
 import { getChecklistForLevel } from "@/data/levelRuleEngine";
 import { useLocalProgress } from "@/hooks/useLocalProgress";
 import { useTutorialState } from "@/hooks/useTutorialState";
-import SessionRunner from "@/components/SessionRunner";
-import SessionTemplateEditor from "@/components/SessionTemplateEditor";
 import { useSessionTemplate } from "@/hooks/useSessionTemplate";
 import {
   CheckCircle2, Lock, ChevronRight, ChevronDown, Clock, Zap, Target,
@@ -51,12 +46,22 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useMemberCharacterAssignment } from "@/hooks/useCharacterData";
 import CharacterSprite from "@/components/CharacterSprite";
 import { toast } from "sonner";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { supabase } from "@/integrations/supabase/client";
-import SparringConsentModal, { type SparringConsentRow } from "@/components/SparringConsentModal";
+import type { SparringConsentRow } from "@/components/SparringConsentModal";
 import SparringVideoEntry from "@/components/sparring/SparringVideoEntry";
 import RingCameraEntry from "@/components/sparring/RingCameraEntry";
 import { SPARRING_CAMERA_ON } from "@/lib/sparringVideo";
 import { toGlobalLevel } from "@/lib/rankLabels";
+
+// 눌러야 뜨는 화면 · 코치진만 보는 자료(교육과정 심사 기준 gz 20KB)는 그때 받는다 — 훈련 화면 첫 파일을 가볍게 (2026-12-29 · 문서 96)
+const LevelVideoMaster = lazyWithRetry(() => import("@/components/LevelVideoMaster"));
+const MyLevelPractice = lazyWithRetry(() => import("@/components/MyLevelPractice"));
+const SessionRunner = lazyWithRetry(() => import("@/components/SessionRunner"));
+const SessionTemplateEditor = lazyWithRetry(() => import("@/components/SessionTemplateEditor"));
+const SparringConsentModal = lazyWithRetry(() => import("@/components/SparringConsentModal"));
+const CurriculumReviewCard = lazyWithRetry(() => import("@/components/CurriculumReviewCard"));
+const PartLoading = () => <div className="h-40 animate-pulse rounded-2xl bg-card" aria-hidden />;
 
 type LevelState = "complete" | "active" | "locked";
 // detail: 훈련 탭 첫 화면의 '자세히 보기'로 열면 바로 자세히 (같은 코치 카드를 한 번 더 보여 주지 않는다 — 2026-10-28)
@@ -137,7 +142,11 @@ const WhiteLeagueTab = ({ onOpenMissionVideos, warmups, onOpenWarmup }: WhiteLea
   useBackClose(!!detailView, () => setDetailView(null));
 
   if (practiceView) {
-    return <MyLevelPractice league={practiceView.league} levelNumber={practiceView.level} onBack={() => setPracticeView(null)} />;
+    return (
+      <Suspense fallback={<PartLoading />}>
+        <MyLevelPractice league={practiceView.league} levelNumber={practiceView.level} onBack={() => setPracticeView(null)} />
+      </Suspense>
+    );
   }
 
   if (detailView) {
@@ -326,7 +335,6 @@ const UnifiedLevelDetailView = ({ league, levelNum, onBack, initialDetail = fals
   // 심플 모드(기본) — 오삼 코치 지시 카드 하나만. "상세 보기"를 누르면 기존 전체 화면.
   const [detailMode, setDetailMode] = useState(initialDetail);
   const [showChecklist, setShowChecklist] = useState(false);
-  const [showCurriculumReview, setShowCurriculumReview] = useState(false);
   const [expandedBlock, setExpandedBlock] = useState<string | null>(null);
   // 수업실행 탭의 "수업 시작"으로 세션 러너를 연다.
   // (메인 코스 3번 '50분 수업하기' 바로가기는 2026-09-28 '내 레벨 연습하기'로 바뀌어 폐지)
@@ -422,7 +430,11 @@ const UnifiedLevelDetailView = ({ league, levelNum, onBack, initialDetail = fals
   if (!ul) return <div className="p-4 text-center text-muted-foreground">레벨 데이터를 불러올 수 없습니다</div>;
 
   if (showPractice) {
-    return <MyLevelPractice league={league} levelNumber={levelNum} onBack={() => setShowPractice(false)} />;
+    return (
+      <Suspense fallback={<PartLoading />}>
+        <MyLevelPractice league={league} levelNumber={levelNum} onBack={() => setShowPractice(false)} />
+      </Suspense>
+    );
   }
 
   // Use whiteLevel1/2 detailed session data if available, else use routineA
@@ -477,7 +489,9 @@ const UnifiedLevelDetailView = ({ league, levelNum, onBack, initialDetail = fals
         <button onClick={() => setShowSession(false)} className="flex items-center gap-1.5 text-body font-bold text-primary active:scale-95">
           <ArrowLeft className="h-4 w-4" /> 돌아가기
         </button>
-        <SessionRunner blocks={composedBlocks ?? sessionBlocks} levelLabel={`${league.charAt(0).toUpperCase()}${league.slice(1)} Lv.${toGlobalLevel(league, levelNum)}`} onComplete={() => setShowSession(false)} />
+        <Suspense fallback={<PartLoading />}>
+          <SessionRunner blocks={composedBlocks ?? sessionBlocks} levelLabel={`${league.charAt(0).toUpperCase()}${league.slice(1)} Lv.${toGlobalLevel(league, levelNum)}`} onComplete={() => setShowSession(false)} />
+        </Suspense>
       </div>
     );
   }
@@ -657,7 +671,9 @@ const UnifiedLevelDetailView = ({ league, levelNum, onBack, initialDetail = fals
 
       {/* ═══ 🎬 영상 마스터 Section — 집에서 예습 ═══ */}
       {activeSection === "video" && (
-        <LevelVideoMaster league={league} levelNumber={levelNum} />
+        <Suspense fallback={<PartLoading />}>
+          <LevelVideoMaster league={league} levelNumber={levelNum} />
+        </Suspense>
       )}
 
       {/* ═══ 배우기 Section ═══ */}
@@ -863,16 +879,18 @@ const UnifiedLevelDetailView = ({ league, levelNum, onBack, initialDetail = fals
             onOpenDay={setLessonDayNo}
           />
           {showSessionEditor && sessionLevelKey && (
-            <SessionTemplateEditor
-              levelKey={sessionLevelKey}
-              levelLabel={`${league.charAt(0).toUpperCase()}${league.slice(1)} Lv.${toGlobalLevel(league, levelNum)}`}
-              initialBlocks={sessionBlocks ?? []}
-              onClose={() => setShowSessionEditor(false)}
-              onSaved={() => {
-                refetchSession();
-                setShowSessionEditor(false);
-              }}
-            />
+            <Suspense fallback={null}>
+              <SessionTemplateEditor
+                levelKey={sessionLevelKey}
+                levelLabel={`${league.charAt(0).toUpperCase()}${league.slice(1)} Lv.${toGlobalLevel(league, levelNum)}`}
+                initialBlocks={sessionBlocks ?? []}
+                onClose={() => setShowSessionEditor(false)}
+                onSaved={() => {
+                  refetchSession();
+                  setShowSessionEditor(false);
+                }}
+              />
+            </Suspense>
           )}
           {/* Routine blocks from unified data */}
           <div
@@ -1131,63 +1149,11 @@ const UnifiedLevelDetailView = ({ league, levelNum, onBack, initialDetail = fals
 
           {/* 판매급 심사 기준(커리큘럼) — 기존 체크리스트와 별개인 추가 참고 카드, 있을 때만 렌더.
               코치 · 지점장 · 운영진만 (회원 화면에 '판매급 · 루브릭' 같은 안쪽 말을 두지 않는다, 2026-10-28) */}
-          {isStaffView && (() => {
-            const curriculumReview = getCurriculumReview(ul.globalLevel);
-            if (!curriculumReview) return null;
-            return (
-              <div className="rounded-2xl border border-border bg-card p-4 shadow-elev-1">
-                <button
-                  onClick={() => setShowCurriculumReview(v => !v)}
-                  className="flex w-full items-center justify-between"
-                >
-                  <div className="flex items-center gap-2">
-                    <Info className="h-4 w-4 text-primary" />
-                    <span className="text-body font-bold text-foreground">판매급 심사 기준(커리큘럼)</span>
-                  </div>
-                  <ChevronDown
-                    className={`h-4 w-4 text-muted-foreground transition-transform ${showCurriculumReview ? "rotate-180" : ""}`}
-                  />
-                </button>
-                {showCurriculumReview && (
-                  <div className="mt-3 space-y-3">
-                    {curriculumReview.mission && (
-                      <p className="text-label leading-relaxed text-muted-foreground">{curriculumReview.mission}</p>
-                    )}
-                    {curriculumReview.quantitative.length > 0 && (
-                      <div>
-                        <p className="mb-1 text-micro font-bold text-primary">정량 기준</p>
-                        <div className="space-y-0.5">
-                          {curriculumReview.quantitative.map((q, i) => (
-                            <p key={i} className="text-micro text-foreground">· {q}</p>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {curriculumReview.qualitative.length > 0 && (
-                      <div>
-                        <p className="mb-1 text-micro font-bold text-primary">정성 루브릭</p>
-                        <div className="space-y-0.5">
-                          {curriculumReview.qualitative.map((q, i) => (
-                            <p key={i} className="text-micro text-foreground">· {q}</p>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {curriculumReview.instantFail.length > 0 && (
-                      <div>
-                        <p className="mb-1 text-micro font-bold text-destructive">즉시실패 조건</p>
-                        <div className="space-y-0.5">
-                          {curriculumReview.instantFail.map((q, i) => (
-                            <p key={i} className="text-micro text-foreground">· {q}</p>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {isStaffView && (
+            <Suspense fallback={null}>
+              <CurriculumReviewCard globalLevel={ul.globalLevel} />
+            </Suspense>
+          )}
 
           {/* Status — '이 기기' 기록 기준이라 서버 판정과 다를 수 있다 → 운영진 참고용만 (2026-10-28) */}
           {isMaster && (
@@ -1291,14 +1257,16 @@ const UnifiedLevelDetailView = ({ league, levelNum, onBack, initialDetail = fals
 
       {/* 🥊 스파링 참가 동의서 모달 */}
       {showSparring && (
-        <SparringConsentModal
-          participantDefaultName={profile?.name ?? ""}
-          onClose={() => setShowSparring(false)}
-          onSigned={(row) => {
-            setSparringConsent(row);
-            setShowSparring(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <SparringConsentModal
+            participantDefaultName={profile?.name ?? ""}
+            onClose={() => setShowSparring(false)}
+            onSigned={(row) => {
+              setSparringConsent(row);
+              setShowSparring(false);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

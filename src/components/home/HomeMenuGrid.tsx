@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useDmSummary } from "@/hooks/useDm";
-import { useAppUpdates } from "@/hooks/useAppUpdates";
+import { useAppUpdatesDot } from "@/hooks/useAppUpdatesCore";
 import { useMenuLayout } from "@/hooks/useMenuLayout";
 import { useStrategyBadge } from "@/services/strategyService";
 import { useOfficeMe } from "@/services/officeService";
@@ -185,7 +185,7 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
   const office = (officeMe?.offices.length ?? 0) > 0;
   const officeLive = !!officeMe?.offices.some((o) => o.meeting);
   // 공지사항 칸 — 아직 안 본 앱 업데이트가 있으면 빨간 점 (lib/appUpdates · 2026-11-15)
-  const { hasNew: updatesNew } = useAppUpdates();
+  const updatesNew = useAppUpdatesDot();
 
   // 153 마켓 칸 — 우리 지점 마켓이 켜져 있을 때만 (서버 market_home · 2026-11-17)
   const market = useMarketOn();

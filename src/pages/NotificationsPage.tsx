@@ -16,7 +16,7 @@ import { AppPage, PageHeader } from "@/components/ui/rankingup";
 import PushOptInCard from "@/components/notifications/PushOptInCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMarkNotificationsRead, useMyNotifications, useUnreadNotificationCount } from "@/hooks/useNotifications";
-import { useAppUpdates } from "@/hooks/useAppUpdates";
+import { useAppUpdatesDot } from "@/hooks/useAppUpdatesCore";
 import { groupNotificationsByDay, notificationTime, type AppNotification } from "@/lib/notifications";
 import {
   historyIdx,
@@ -92,7 +92,7 @@ const NotificationsPage = () => {
   // 👦 키즈 화면 — 숨긴 곳(커뮤니티 · 수강권 등)으로 가는 알림 링크는 키즈 홈(오늘 스티커)으로. 출석 알림이 커뮤니티로 열리던 것 (문서 89 · 2026-12-15 검수)
   const kidsOn = useKidsMode().on;
   const uid = user?.id ?? null;
-  const { hasNew: updatesNew } = useAppUpdates();
+  const updatesNew = useAppUpdatesDot();
   const list = useMyNotifications();
   const unread = useUnreadNotificationCount();
   const { mutate: markAllRead } = useMarkNotificationsRead();
