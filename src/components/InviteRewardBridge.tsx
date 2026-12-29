@@ -12,13 +12,15 @@ import { useAuth } from "@/contexts/AuthContext";
 import { clearStoredInviteCode, readStoredInviteCode } from "@/lib/appInvite";
 import { claimInviteReward } from "@/services/boxingEngagementService";
 
-export const runInviteClaim = async (): Promise<void> => {
+/** 서버가 확인을 끝냈다고 하면 true */
+export const runInviteClaim = async (): Promise<boolean> => {
   try {
     const r = await claimInviteReward(readStoredInviteCode());
     if (r.done) clearStoredInviteCode();
     if (r.inviter) toast.success(`${r.inviter}님이 초대해 주셨어요. 마이복서153에 오신 걸 환영해요!`);
+    return !!r.done;
   } catch {
-    /* 다음에 다시 */
+    return false; // 다음에 다시
   }
 };
 
@@ -29,11 +31,20 @@ const InviteRewardBridge = () => {
     const key = `invite-claim:${user.id}`;
     try {
       if (sessionStorage.getItem(key)) return;
+      // 확인이 이미 끝난 회원은 앱을 열 때마다 묻지 않는다 — 새 초대 코드가 있으면 다시 (2026-12-29 · 문서 85)
+      if (localStorage.getItem(key) === "done" && !readStoredInviteCode()) return;
       sessionStorage.setItem(key, "1");
     } catch {
       /* 저장소를 못 쓰면 그냥 한 번 부른다 */
     }
-    void runInviteClaim();
+    void runInviteClaim().then((done) => {
+      if (!done) return;
+      try {
+        localStorage.setItem(key, "done");
+      } catch {
+        /* 저장소를 못 쓰면 다음에 다시 묻는다 */
+      }
+    });
   }, [user?.id]);
   return null;
 };

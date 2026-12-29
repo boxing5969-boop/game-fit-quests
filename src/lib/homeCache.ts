@@ -2,7 +2,8 @@
  * 🏠 지난번 홈 내용 — 다시 켰을 때 칸이 찬 채로 뜨고 바뀐 것만 뒤에서 새로 받는다 (2026-12-22 대표님 「혁신적인 방법없을까」 · 문서 96)
  *
  *   React Query 가 받은 답 중 아래 목록에 있는 것만 이 기기에 남긴다(회원마다 · 로그아웃하면 지움).
- *   받은 때를 그대로 넣어 두므로 오래된 답은 화면에 보이는 동안 뒤에서 새로 받는다 — 요청을 줄이는 게 아니라 기다림을 없앤다.
+ *   받은 때를 그대로 넣어 두므로 오래된 답은 화면에 보이는 동안 뒤에서 새로 받는다 — 기다림을 없앤다.
+ *   거의 안 바뀌는 답(레벨 표 · 규칙 · 메달 · 명예의 전당 · 설문 주소 · 마켓 켜짐 …)은 각 훅의 staleTime 을 1~12시간으로 두어 다시 열어도 묻지 않는다 (2026-12-29 · 문서 85)
  *   남기지 않는 것: 결제 · 마일리지 잔액 · 수강권 · QR · 운동 시작/끝 · 알림 · 쪽지 · 신체 정보 · 이용 동의 · 팝업을 띄우는 값.
  *   새로 넣을 땐 답이 순수한 값(JSON)인지, 어제 것이 보여도 되는지(ANY_DAY) 오늘 것만인지(SAME_DAY) 정한다.
  */
@@ -17,6 +18,7 @@ const SAVE_WAIT_MS = 2500;
 const ANY_DAY = [
   "levels", "levelup-rules", "level-videos", "character-assignment", "member-license", "153deco/me", "member-medals",
   "is-hall-of-fame", "division-ranking", "survey-links", "153mileage/rules", "153team/me", "153guardian/state",
+  "153market/on", "ringcam/rec", "goods-campaign",
 ];
 const SAME_DAY = ["153attendance/stats", "153attendance/history", "level-cycle", "my-level-status", "today-birthdays", "community-home-strip", "affirm153"];
 

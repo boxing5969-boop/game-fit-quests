@@ -163,7 +163,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   // 첫 화면 → 바로 아래 칸 → 내려올 때 나머지 (2026-12-23 · 문서 96 4단계). 알림 링크(주소에 ? 가 붙음) · MY복서는 한 번에
   const stages = useHomeStages(view !== "menu" || homeParams.toString() !== "");
   // 순위는 아래쪽 칸 — 그 칸을 그릴 때 읽는다
-  const { data: ranking } = useDivisionRanking(50, undefined, stages.far);
+  const { data: ranking } = useDivisionRanking(50, undefined, stages.far, 5 * 60_000);
   const lvDemoParam = homeParams.get("lvdemo");
   // 알림 · TV QR · 앱 업데이트의 옛 운동 달력 링크 '/home?cal=날짜' → 스케줄러 화면으로 (2026-12-03 홈에서 뺌)
   const calParam = homeParams.get("cal");
@@ -251,12 +251,22 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   useEffect(() => {
     if (!progress) return;
     // 앱접속 출석(record_attendance)은 서버가 같은 날 중복을 무시하므로,
-    // 성공한 날은 sessionStorage 로 표시해 홈 재진입마다 나가던
-    // RPC + progress 재조회 체인을 차단한다 (실패 시엔 다음 진입에 재시도).
-    const attKey = `153_att_${progress.user_id}_${new Date().toDateString()}`;
-    if (sessionStorage.getItem(attKey)) return;
+    // 성공한 날은 이 휴대폰에 표시해 그날은 다시 보내지 않는다 (실패 시엔 다음 진입에 재시도).
+    // 창을 닫으면 지워지던 것(sessionStorage) → 하루 동안 (2026-12-29 · 문서 85). 서버와 같은 한국 날짜.
+    const today = `${progress.user_id}|${new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)}`;
+    try {
+      if (localStorage.getItem("153_att") === today) return;
+    } catch {
+      /* 저장이 막힌 창 — 그냥 보낸다 */
+    }
     attendance.mutate(undefined, {
-      onSuccess: () => sessionStorage.setItem(attKey, "1"),
+      onSuccess: () => {
+        try {
+          localStorage.setItem("153_att", today);
+        } catch {
+          /* noop */
+        }
+      },
     });
   }, [progress?.user_id]); // eslint-disable-line
 

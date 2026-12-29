@@ -23,7 +23,7 @@ const CommunityTodayStrip = () => {
     queryKey: ["community-home-strip", uid, since],
     queryFn: () => getCommunityHomeStrip(since),
     enabled: !!uid,
-    staleTime: 60_000,
+    staleTime: 3 * 60_000,
   });
 
   if (!data?.success || data.visible === false || (!data.branch && !data.all_branches)) return null;

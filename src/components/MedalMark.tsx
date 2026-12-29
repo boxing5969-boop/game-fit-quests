@@ -40,29 +40,37 @@ export const setPreviewMedal = (userId: string, medal: MedalKind, count = 1) => 
   PREVIEW_MEDALS.set(userId, { medal, title, count, all: Array.from({ length: count }, () => ({ medal, title })) });
 };
 
-/** user_id → 메달 요약 (10분 캐시 · 실패해도 화면은 그대로) */
+interface MedalRow { user_id: string; medal: MedalKind; event_title: string }
+
+const medalsByUser = (rows: MedalRow[]): Map<string, MemberMedal> => {
+  const map = new Map<string, MemberMedal>();
+  // 서버가 사람별로 금 → 은 → 동, 최근 대회 순으로 준다
+  for (const r of rows) {
+    const cur = map.get(r.user_id);
+    if (!cur) {
+      map.set(r.user_id, { medal: r.medal, title: r.event_title, count: 1, all: [{ medal: r.medal, title: r.event_title }] });
+    } else {
+      cur.all.push({ medal: r.medal, title: r.event_title });
+      if (r.medal === cur.medal) cur.count += 1;
+    }
+  }
+  return map;
+};
+
+/** user_id → 메달 요약 (3시간 캐시 · 실패해도 화면은 그대로) */
 export const useMemberMedals = () =>
   useQuery({
     queryKey: MEMBER_MEDALS_KEY,
-    staleTime: 10 * 60_000,
+    staleTime: 3 * 60 * 60_000,
     gcTime: 60 * 60_000,
     retry: 1,
-    queryFn: async (): Promise<Map<string, MemberMedal>> => {
+    // 받은 줄 그대로 두고 화면에서 묶는다 — Map 은 휴대폰에 남기지 못해 열 때마다 다시 받던 것 (2026-12-29 · homeCache)
+    select: medalsByUser,
+    queryFn: async (): Promise<MedalRow[]> => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase.rpc as any)("get_member_medals");
       if (error) throw error;
-      const map = new Map<string, MemberMedal>();
-      // 서버가 사람별로 금 → 은 → 동, 최근 대회 순으로 준다
-      for (const r of (data ?? []) as { user_id: string; medal: MedalKind; event_title: string }[]) {
-        const cur = map.get(r.user_id);
-        if (!cur) {
-          map.set(r.user_id, { medal: r.medal, title: r.event_title, count: 1, all: [{ medal: r.medal, title: r.event_title }] });
-        } else {
-          cur.all.push({ medal: r.medal, title: r.event_title });
-          if (r.medal === cur.medal) cur.count += 1;
-        }
-      }
-      return map;
+      return (data ?? []) as MedalRow[];
     },
   });
 

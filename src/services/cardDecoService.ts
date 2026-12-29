@@ -43,10 +43,10 @@ export function useMyCardDeco(enabled = true) {
   return useQuery<MyCardDeco>({
     queryKey: [DECO_KEY, "me", user?.id ?? "anon"],
     enabled: enabled && !!user?.id,
-    staleTime: 5 * 60_000,
+    staleTime: 60 * 60_000,
     queryFn: async () => {
       const { data, error } = await rpc("get_my_card_deco");
-      if (error) return parseMyCardDeco(null);
+      if (error) throw error; // 못 읽은 것을 「꾸미기 없음」으로 기억하지 않는다 (12-29)
       return parseMyCardDeco(data);
     },
   });

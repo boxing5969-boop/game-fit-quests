@@ -77,7 +77,7 @@ export const useLevelVideos = (league: string, levelNumber: number) =>
   useQuery({
     queryKey: ["level-videos", league, levelNumber],
     enabled: !!league && levelNumber > 0,
-    staleTime: 5 * 60_000,
+    staleTime: 60 * 60_000, // 거의 안 바뀜 · 고친 기기는 invalidate 로 바로 (12-29)
     queryFn: async (): Promise<LevelVideo[]> => {
       const { data, error } = await supabase
         .from("missions")

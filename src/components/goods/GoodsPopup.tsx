@@ -16,7 +16,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useOnboardingState } from "@/hooks/useOnboardingState";
@@ -38,7 +37,7 @@ import {
   won,
   type GoodsCampaign,
 } from "@/lib/goodsPreorder";
-import { getGoodsCampaign, getGoodsMyPage } from "@/services/goodsService";
+import { useGoodsNudge } from "@/hooks/useGoodsNudge";
 
 /** 저장이 막힌 기기(사생활 보호 모드 등)에서도 이번에 앱을 연 동안은 다시 안 뜨게 */
 const closedThisRun = new Set<string>();
@@ -90,16 +89,7 @@ const GoodsPopup = () => {
   const userId = user?.id ?? null;
 
   // 홈 안내 카드(GoodsNudgeCard)와 같은 캐시 — 홈을 열 때 서버를 한 번만 부른다
-  const { data } = useQuery({
-    queryKey: ["goods-nudge", GOODS_FLEECE_SLUG, userId],
-    queryFn: async () => {
-      const [campaign, mine] = await Promise.all([getGoodsCampaign(GOODS_FLEECE_SLUG), getGoodsMyPage(GOODS_FLEECE_SLUG)]);
-      return { campaign, mine };
-    },
-    enabled: !!userId,
-    staleTime: 10 * 60 * 1000,
-    retry: false,
-  });
+  const data = useGoodsNudge(userId);
   const c = data?.campaign ?? null;
   const want =
     !!userId && onboardingDone && !!c && (preview ? isAccepting(c) : shouldShowGoodsPopup(c, data?.mine?.orders));

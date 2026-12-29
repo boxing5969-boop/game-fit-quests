@@ -25,11 +25,12 @@ export interface BranchSurveyLinks {
 
 export async function getBranchSurveyLinks(branchName: string | null | undefined): Promise<BranchSurveyLinks | null> {
   if (!branchName) return null;
-  const { data } = await (supabase as any)
+  const { data, error } = await (supabase as any)
     .from("branch_survey_links")
     .select("branch_name, feedback_slug, survey_slug")
     .eq("branch_name", branchName)
     .maybeSingle();
+  if (error) throw error;
   return (data as BranchSurveyLinks | null) ?? null;
 }
 

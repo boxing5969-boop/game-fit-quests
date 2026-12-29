@@ -7,19 +7,17 @@
  * 서버 함수가 없거나(적용 전 · 미리보기 주소) 실패하면 조용히 숨긴다.
  * 선착순(2026-11-12 23시 대표님 「2만5천원 … 50장 선착순」): 다 차면 아직 신청 전인 회원에게는 안 보인다(결제 전 안내는 그대로).
  */
-import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   GOODS_FLEECE_PATH,
-  GOODS_FLEECE_SLUG,
   deadlineLabel,
   isSoldOut,
   shortBranch,
   won,
   type GoodsCampaign,
 } from "@/lib/goodsPreorder";
-import { getGoodsCampaign, getGoodsMyPage } from "@/services/goodsService";
+import { useGoodsNudge } from "@/hooks/useGoodsNudge";
 import { leaveApp } from "@/lib/docCache";
 
 /** 한 줄에 들어가게 짧게 — '50벌 한정' · '남은 12벌' · (제한 없으면) '11월 26일(목)까지' */
@@ -31,16 +29,7 @@ const stockShort = (c: GoodsCampaign): string => {
 
 const GoodsNudgeCard = () => {
   const { user } = useAuth();
-  const { data } = useQuery({
-    queryKey: ["goods-nudge", GOODS_FLEECE_SLUG, user?.id ?? null],
-    queryFn: async () => {
-      const [campaign, mine] = await Promise.all([getGoodsCampaign(GOODS_FLEECE_SLUG), getGoodsMyPage(GOODS_FLEECE_SLUG)]);
-      return { campaign, mine };
-    },
-    enabled: !!user,
-    staleTime: 10 * 60 * 1000,
-    retry: false,
-  });
+  const data = useGoodsNudge(user?.id ?? null);
   const c = data?.campaign;
   if (!c?.ok || !c.open) return null;
   const orders = data?.mine?.orders ?? [];

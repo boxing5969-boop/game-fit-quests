@@ -13,19 +13,19 @@ import { useAuth } from "@/contexts/AuthContext";
  * 영상 찍기 — 우리 지점에 링 카메라가 있나(회원 · 코치님 모두 · 2026-12-03 밤 대표님 「영상 촬영 홈화면에도 있고 전체 화면에도 있고」)
  *   서버 sparvid_rec_on() — 읽기만 하는 가벼운 확인(승인된 회원 · 보호자 계정 아님 · 링 카메라 지점 = sparvid_self_status.available 과 같은 기준).
  *   12-04: 홈 · 전체 메뉴가 부를 때마다 촬영 자동 닫기(쓰기)까지 돌던 sparvid_self_status 대신(12/03 밤 DB 디스크 장애 뒤 · 문서 64).
- *   홈 「● 지금 찍기」 줄 · 전체 메뉴 「영상 찍기」 칸. 거절 · 함수 없음이면 꺼진 것으로. 5분 동안 다시 묻지 않는다.
+ *   홈 「● 지금 찍기」 줄 · 전체 메뉴 「영상 찍기」 칸. 거절 · 함수 없음이면 꺼진 것으로. 1시간 동안 다시 묻지 않는다(12-29).
  */
 export const useRingRecOn = (enabled = true): boolean => {
   const { user } = useAuth();
   const { data } = useQuery({
     queryKey: ["ringcam", "rec", user?.id ?? "anon"],
     enabled: enabled && !!user,
-    staleTime: 300_000,
+    staleTime: 60 * 60_000,
     retry: false,
     queryFn: async (): Promise<boolean> => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase.rpc as any)("sparvid_rec_on", {});
-      if (error) return false;
+      if (error) throw error; // 못 읽은 것을 「꺼짐」으로 기억하지 않는다 (12-29)
       return data === true;
     },
   });
@@ -42,8 +42,8 @@ export const useRingReady = (enabled = true): boolean => {
   const { data } = useQuery({
     queryKey: ["ringcam", "ready", user?.id ?? "anon"],
     enabled: enabled && !!user,
-    staleTime: 60_000,
-    refetchInterval: 120_000,
+    staleTime: 180_000,
+    refetchInterval: 300_000,
     retry: false,
     queryFn: async (): Promise<boolean> => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

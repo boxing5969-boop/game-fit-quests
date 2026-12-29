@@ -20,7 +20,7 @@ const SurveyNudgeCard = () => {
     queryKey: ["survey-links", branch],
     queryFn: () => getBranchSurveyLinks(branch),
     enabled: !!branch && !staff,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 12 * 60 * 60_000,
   });
   const rewards = useQuery({
     queryKey: ["survey-rewards"],

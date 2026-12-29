@@ -117,7 +117,8 @@ const LiveBoardQrCard = ({ branchName, variant = "sidebar", className = "", room
           setStaleAt(Date.now() + ((res.expires_in_sec ?? 300) + (res.rotate_sec ?? 300)) * 1000);
           // 토큰이 바뀌는 순간 바로 새 QR 로 — 단, 3초보다 잦게는 안 부른다.
           const untilRotate = ((res.expires_in_sec ?? 30) + 1) * 1000;
-          nextMs = Math.min(POLL_MS, Math.max(3_000, untilRotate));
+          // 받은 QR 은 바뀔 때까지 그대로라 그사이엔 묻지 않는다 — 1분마다 묻던 것 (2026-12-29 · 문서 85). 실패하면 예전처럼 POLL_MS.
+          nextMs = Math.min(5 * 60_000 + 1000, Math.max(3_000, untilRotate));
         }
       } catch {
         if (!alive) return;

@@ -51,6 +51,8 @@ interface TvBoard {
 }
 
 const REFRESH_MS = 60_000;
+/** 끝난 이벤트는 바뀔 일이 없다 — 1분마다 두 번씩(TV 2대 하루 약 1,950번) 묻던 것 (2026-12-29 · 문서 85) */
+const ENDED_REFRESH_MS = 10 * 60_000;
 
 const COLUMN: Record<string, { no: string; title: string; sub: string; Icon: typeof Crown }> = {
   attendance: { no: "①", title: "출석왕", sub: "이벤트 기간 얼굴 인식 출석 일수", Icon: CalendarCheck },
@@ -75,7 +77,10 @@ const LaunchEventBoard = ({ branchName }: Props) => {
   useEffect(() => {
     if (!branchName) return;
     let cancelled = false;
+    let ended = false;
+    let readAt = 0;
     const load = async () => {
+      if (ended && Date.now() - readAt < ENDED_REFRESH_MS - 1000) return;
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data: res, error } = await (supabase as any).rpc("get_launch_event_board", { p_branch: branchName, p_limit: 5 });
@@ -83,6 +88,8 @@ const LaunchEventBoard = ({ branchName }: Props) => {
         if (error || !res) { setStale(true); setLoaded(true); return; }
         setData(res as TvBoard);
         setStale(false);
+        ended = (res as TvBoard).status === "ended";
+        readAt = Date.now();
         if ((res as TvBoard).status === "ended") {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const { data: aw, error: awErr } = await (supabase as any).rpc("board_launch_awards", {

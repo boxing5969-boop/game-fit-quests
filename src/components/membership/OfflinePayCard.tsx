@@ -6,6 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Banknote, Copy, Store } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { OFFLINE_PAY_SETTING_KEY, branchShortName, offlinePayInfoFor } from "@/lib/branchPayment";
 import { cn } from "@/lib/utils";
@@ -18,8 +19,11 @@ interface Props {
 }
 
 const OfflinePayCard = ({ branch, context = "membership", className }: Props) => {
+  // 계좌는 로그인한 사람에게만 (2026-12-29 앱 설정 표 잠금) — 가입 신청을 마치면 승인 대기 화면에서 바로 보인다
+  const { user } = useAuth();
   const { data: setting } = useQuery({
     queryKey: ["app-settings", OFFLINE_PAY_SETTING_KEY],
+    enabled: !!user,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -75,7 +79,7 @@ const OfflinePayCard = ({ branch, context = "membership", className }: Props) =>
                 </button>
               </>
             ) : (
-              <p className="mt-0.5 text-label leading-relaxed text-foreground">계좌번호는 데스크에서 안내해 드려요. 입금자명은 가입한 이름으로 해 주세요.</p>
+              <p className="mt-0.5 text-label leading-relaxed text-foreground">{user ? "계좌번호는 데스크에서 안내해 드려요." : "가입 신청을 마치면 다음 화면에서 계좌번호를 보여 드려요."} 입금자명은 가입한 이름으로 해 주세요.</p>
             )}
           </div>
         </div>

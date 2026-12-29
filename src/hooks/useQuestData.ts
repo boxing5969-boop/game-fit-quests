@@ -8,7 +8,7 @@ export const useLevels = () =>
     queryKey: ["levels"],
     // levels 는 사실상 정적 테이블 — 페이지 이동마다 재조회할 필요 없음.
     // 관리 화면의 invalidateQueries(["levels"]) 는 staleTime 과 무관하게 즉시 갱신됨.
-    staleTime: 5 * 60_000,
+    staleTime: 12 * 60 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("levels")

@@ -37,13 +37,14 @@ export const useMarketOn = (): boolean => {
   const q = useQuery({
     queryKey: [...MARKET_ON_KEY, demo ? "demo" : (user?.id ?? "anon")],
     enabled: demo || !!user,
-    staleTime: 5 * 60_000,
+    staleTime: 60 * 60_000,
     retry: false,
     queryFn: async (): Promise<boolean> => {
       if (demo) return true;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase.rpc as any)("market_on");
-      return !error && data === true;
+      if (error) throw error; // 못 읽은 것을 「꺼짐」으로 기억하지 않는다 (12-29)
+      return data === true;
     },
   });
   return q.data === true;

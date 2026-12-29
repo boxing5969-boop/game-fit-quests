@@ -57,7 +57,9 @@ const normalize = (raw: unknown): TodayBirthdays => {
   };
 };
 
-/** 1분마다 다시 읽는다 — 동료가 운동하러 오거나 축하가 쌓이면 바로 보이게 */
+/** 오늘 생일인 사람이 있으면 1분마다(축하가 쌓이면 바로 보이게) · 없으면 10분마다 — 생일이 없는 날에도 모두가 1분마다 묻던 것 (2026-12-29 · 문서 85) */
+const birthdayEvery = (d: TodayBirthdays | undefined): number => (d && d.rows.length === 0 && !d.me ? 10 * 60_000 : 60_000);
+
 export const useTodayBirthdays = (enabled = true) =>
   useQuery({
     queryKey: KEY,
@@ -67,8 +69,8 @@ export const useTodayBirthdays = (enabled = true) =>
       return normalize(data);
     },
     enabled,
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: (q) => birthdayEvery(q.state.data) / 2,
+    refetchInterval: (q) => birthdayEvery(q.state.data),
   });
 
 export const useSendBirthdayCongrats = () => {

@@ -19,7 +19,7 @@ export function useLevelupRules(enabled = true) {
   return useQuery({
     queryKey: ["levelup-rules"],
     enabled,
-    staleTime: 10 * 60_000,
+    staleTime: 6 * 60 * 60_000,
     select,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

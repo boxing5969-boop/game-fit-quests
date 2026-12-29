@@ -41,7 +41,7 @@ export function useMileageRules(enabled = true) {
   return useQuery<MileageRules>({
     queryKey: [...MILEAGE_KEY, "rules"],
     enabled,
-    staleTime: 60_000,
+    staleTime: 6 * 60 * 60_000,
     queryFn: getMileageRules,
   });
 }

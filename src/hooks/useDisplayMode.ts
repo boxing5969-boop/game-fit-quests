@@ -18,6 +18,10 @@ export type DisplayMode = "auto" | "photo" | "character";
 
 const STORAGE_KEY = "myboxer153.displayMode";
 
+/** 마지막으로 서버와 맞춘 때 — `<회원>|<ms>` */
+const SYNC_KEY = "153card-mode-sync";
+const SYNC_FRESH_MS = 60 * 60_000;
+
 const isValidMode = (v: unknown): v is DisplayMode =>
   v === "auto" || v === "photo" || v === "character";
 
@@ -39,9 +43,24 @@ export function useDisplayMode() {
       // SSR / privacy mode
     }
     if (!userId) return;
+    // 이 기기에서 1시간 안에 서버 값과 맞췄으면 다시 묻지 않는다 — 홈에 올 때마다 묻던 것 (2026-12-29 · 문서 85)
+    try {
+      const [uid, at] = (localStorage.getItem(SYNC_KEY) ?? "").split("|");
+      const age = Date.now() - Number(at);
+      if (uid === userId && age >= 0 && age < SYNC_FRESH_MS) return;
+    } catch {
+      /* 저장이 막힌 창 — 그냥 묻는다 */
+    }
     let cancelled = false;
     void (async () => {
-      const { data } = await sb.from("member_card_display").select("mode").eq("user_id", userId).maybeSingle();
+      const { data, error } = await sb.from("member_card_display").select("mode").eq("user_id", userId).maybeSingle();
+      if (!error) {
+        try {
+          localStorage.setItem(SYNC_KEY, `${userId}|${Date.now()}`);
+        } catch {
+          // ignore
+        }
+      }
       const m = (data as { mode?: string } | null)?.mode;
       if (!cancelled && isValidMode(m)) {
         setModeState(m);
