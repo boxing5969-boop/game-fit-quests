@@ -1,13 +1,14 @@
 /**
  * 환불 예상액에 넣을 「이번 수강권」 고르기 (2026-12-31 결제 검수 · 대표님 「추천대로」 · 문서 21)
  *
- *   계산식은 그대로다 — 결제 금액 − 1개월 정상가 22만원 ÷ 30 × 이용일수 − 위약금 10% (lib/refundPolicy).
- *   바꾼 것은 넣는 값: 예전엔 누적 결제액(지난 수강권 · PT · 용품까지 더한 값)에서 첫 등록일부터 지난 날을 모두 뺐다.
+ *   계산식 = 결제 금액 − 1개월 정상가(무제한 22만원 · 주3회 18만원) ÷ 30 × 이용일수 − 위약금 10% (lib/refundPolicy).
+ *   앱에서 결제한 지 7일 안이고 아직 시작 전이면 위약금은 없다.
+ *   넣는 값: 예전엔 누적 결제액(지난 수강권 · PT · 용품까지 더한 값)에서 첫 등록일부터 지난 날을 모두 뺐다.
  *   오래 다닌 회원이 어제 결제한 수강권도 「예상 환불액 0원」으로 보였고, 용품만 산 회원은 용품 값으로 셈했다.
  *   이제 앱에서 결제한 수강권 가운데 아직 끝나지 않은 것만, 그 결제 금액과 시작일로 센다. 앱 결제 기록이 없으면 숫자를 보이지 않는다.
  */
 import { addDays, validYmd } from "@/lib/cartPricing";
-import { calcRefund, NORMAL_MONTHLY_DEFAULT, type RefundBreakdown } from "@/lib/refundPolicy";
+import { calcRefund, COOLING_OFF_DAYS, normalMonthlyOf, type RefundBreakdown } from "@/lib/refundPolicy";
 
 const DAY = 86_400_000;
 const daysBetween = (a: string, b: string): number => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
@@ -46,6 +47,8 @@ export interface PassRefundLine extends RefundBreakdown {
   days: number;
   /** 이용일수에서 뺀 홀딩 날 */
   held: number;
+  /** 결제한 지 7일 안 · 시작 전 — 위약금 없음 */
+  noPenalty: boolean;
 }
 
 export interface PassRefund {
@@ -93,11 +96,9 @@ export function passRefund(p: {
     if (last < p.today) continue;
     const days = daysBetween(pass.start, pass.end) + 1;
     const used = Math.min(days, Math.max(0, daysBetween(start, p.today) - held));
-    live.push({
-      pass,
-      last,
-      line: { ...calcRefund({ paid: pass.amount, normalDaily: NORMAL_MONTHLY_DEFAULT / 30, elapsedDays: used }), name: pass.name, start, days, held },
-    });
+    const noPenalty = start > p.today && daysBetween(kstDay(paidAt), p.today) <= COOLING_OFF_DAYS;
+    const sum = calcRefund({ paid: pass.amount, normalDaily: normalMonthlyOf(pass.name) / 30, elapsedDays: used, ...(noPenalty ? { penaltyRate: 0 } : {}) });
+    live.push({ pass, last, line: { ...sum, name: pass.name, start, days, held, noPenalty } });
   }
   if (!live.length) return null;
   live.sort((a, b) => (a.line.start < b.line.start ? -1 : 1));

@@ -65,6 +65,32 @@ describe("환불 예상액 — 이번 수강권만", () => {
   });
 });
 
+describe("환불 예상액 — 1개월 정상가 (2026-12-31 대표님 「추천대로」)", () => {
+  it("주3회는 18만원, 그 밖은 22만원 ÷ 30 — 약관 · 결제 전 안내표 · 경영리포트와 같은 값", () => {
+    const at = (name: string) => run({ passes: [pass({ name, amount: 669_000, start: "2026-11-11", end: "2027-04-10", paidAt: "2026-11-09T03:00:00Z" })], memEnd: "2027-04-10" })?.lines[0];
+    expect(at("주3회 기간권 5개월")).toMatchObject({ elapsedDays: 50, usedNormal: 300_000, penalty: 66_900, refund: 302_100 });
+    expect(at("수험생 주3회 3개월+1개월 (글러브·붕대 증정)")?.usedNormal).toBe(300_000);
+    expect(at("주5회 기간권 5개월")?.usedNormal).toBe(366_667);
+    expect(at("153 복싱짐 프리미엄 1년 무제한 회원권")?.usedNormal).toBe(366_667);
+  });
+});
+
+describe("환불 예상액 — 결제한 지 7일 안 · 시작 전은 위약금 없음", () => {
+  const soon = (paidAt: string, start = "2027-01-05") => run({ passes: [pass({ paidAt, start, end: "2027-06-04" })], memEnd: "2027-06-04" });
+  it("7일째까지는 전액 · 8일째부터 10%", () => {
+    expect(soon("2026-12-24T03:00:00Z")).toMatchObject({ refund: 790_000, loss: 0, lines: [{ noPenalty: true, penalty: 0 }] });
+    expect(soon("2026-12-23T03:00:00Z")).toMatchObject({ refund: 711_000, loss: 79_000, lines: [{ noPenalty: false }] });
+  });
+  it("결제한 날은 한국 날짜로 — 12/23 밤 11시 30분은 8일째, 자정을 넘기면 7일째", () => {
+    expect(soon("2026-12-23T14:30:00Z")?.loss).toBe(79_000);
+    expect(soon("2026-12-23T15:00:00Z")?.loss).toBe(0);
+  });
+  it("오늘 시작했거나 이미 다니면 7일 안이어도 그대로", () => {
+    expect(soon("2026-12-30T03:00:00Z", "2026-12-31")).toMatchObject({ refund: 711_000, lines: [{ noPenalty: false }] });
+    expect(soon("2026-12-28T03:00:00Z", "2026-12-28")?.lines[0]).toMatchObject({ elapsedDays: 3, penalty: 79_000 });
+  });
+});
+
 describe("환불 예상액 — 홀딩", () => {
   it("이미 지나간 홀딩 날만 이용일수에서 뺀다", () => {
     const hold = req({ hold_days: 15, processed_at: "2026-12-05T03:00:00Z" });
@@ -99,9 +125,9 @@ describe("환불 예상액 — 이어서 결제한 수강권", () => {
     const r = run({ passes: [next, now], memEnd: "2027-06-02" });
     expect(r?.lines.map((l) => [l.name, l.elapsedDays, l.refund])).toEqual([
       ["주5회 기간권 1개월", 28, 0],
-      ["주5회 기간권 5개월", 0, 711_000],
+      ["주5회 기간권 5개월", 0, 790_000],
     ]);
-    expect(r).toMatchObject({ paid: 1_010_000, refund: 711_000, loss: 299_000, partial: false });
+    expect(r).toMatchObject({ paid: 1_010_000, refund: 790_000, loss: 220_000, partial: false });
   });
 
   it("홀딩하면 다음 수강권 시작도 밀린다 — 날짜가 지나도 아직 안 쓴 것으로 센다", () => {
@@ -114,7 +140,7 @@ describe("환불 예상액 — 이어서 결제한 수강권", () => {
   });
 
   it("지금 쓰는 것은 데스크 결제 · 다음 것만 앱 결제면 「들어 있지 않은 기간이 있다」고 알린다", () => {
-    expect(run({ passes: [next], memEnd: "2027-06-02" })).toMatchObject({ refund: 711_000, partial: true });
+    expect(run({ passes: [next], memEnd: "2027-06-02" })).toMatchObject({ refund: 790_000, partial: true });
     // 앞 수강권이 이미 끝났고 시작일만 뒤로 고른 경우는 빠진 기간이 없다
     expect(run({ passes: [{ ...next, prevEnd: "2026-12-20" }], memEnd: "2027-06-02" })?.partial).toBe(false);
   });

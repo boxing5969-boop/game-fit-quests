@@ -30,7 +30,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import PromoBanner from "@/components/PromoBanner";
 import PayssamInspectPanel from "@/components/PayssamInspectPanel";
-import { calcRefund, normalDailyRate, SIM_MONTHS } from "@/lib/refundPolicy";
+import { calcRefund, COOLING_OFF_TEXT, normalDailyRate, SIM_MONTHS } from "@/lib/refundPolicy";
 import { useMyMileage } from "@/hooks/useMileage";
 import { useRentalGift } from "@/hooks/useRentalGift";
 import { EMPTY_GIFT_INFO, activeGift, giftActiveText, giftAddonText, giftsForProduct, rentalsWithoutGift } from "@/lib/rentalGift";
@@ -877,7 +877,7 @@ const MembershipProducts = ({ passOnly = false }: { passOnly?: boolean }) => {
                 )}
 
                 {isMem && p && (
-                  <p className="mt-3 text-label leading-relaxed text-muted-foreground">끝까지 이용하시면 하루 {(p.duration_days > 0 ? Math.round(p.price / p.duration_days) : 0).toLocaleString("ko-KR")}원으로 가장 이득입니다. 위약금(10%)·개인 위생용품은 별도이며, 최종 환불액은 관장님이 확정합니다.{promoGift > 0 ? ` 무료로 받은 ${EXAM_GIFT_TEXT}(${won(promoGift)})는 환불할 때 빼요.` : ""}</p>
+                  <p className="mt-3 text-label leading-relaxed text-muted-foreground">끝까지 이용하시면 하루 {(p.duration_days > 0 ? Math.round(p.price / p.duration_days) : 0).toLocaleString("ko-KR")}원으로 가장 이득입니다. 위약금(10%)·개인 위생용품은 별도이며, 최종 환불액은 관장님이 확정합니다. {COOLING_OFF_TEXT}{promoGift > 0 ? ` 무료로 받은 ${EXAM_GIFT_TEXT}(${won(promoGift)})는 환불할 때 빼요.` : ""}</p>
                 )}
                 {hasRentals && (
                   <p className="mt-2 text-label leading-relaxed text-muted-foreground">

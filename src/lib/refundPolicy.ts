@@ -12,6 +12,14 @@ export const PENALTY_RATE = 0.1; // 위약금 10%
 // 정상 1개월 이용요금 = 선릉역점 1개월권 실판매가(무제한·주5회 220,000원). 상품 정상가 미상 시 기준.
 // 경영리포트 환불계산기(REGULAR_MONTHLY_PRICES)·회원 이용계약서 제2조와 같은 값 — 바꾸면 함께.
 export const NORMAL_MONTHLY_DEFAULT = 220000;
+// 주3회 1개월권(180,000원) — 계약서 제2조 · 앱 약관 · 결제 전 안내표(상품 normal_price) · 경영리포트 환불계산기와 같은 값 (2026-12-31 대표님 「추천대로」)
+export const NORMAL_MONTHLY_WEEK3 = 180000;
+/** 수강권 이름 → 1개월 정상가 */
+export const normalMonthlyOf = (passName: string): number => (/주\s*3\s*회/.test(passName) ? NORMAL_MONTHLY_WEEK3 : NORMAL_MONTHLY_DEFAULT);
+
+// 앱(통신판매)에서 결제한 지 7일 안이고 아직 시작 전이면 위약금을 받지 않는다 — 전자상거래법 제17조 · 제18조 ⑨ (2026-12-31 대표님 「추천대로」)
+export const COOLING_OFF_DAYS = 7;
+export const COOLING_OFF_TEXT = "앱에서 결제한 지 7일 안이고 아직 시작 전이면 위약금 없이 전액 돌려드려요.";
 
 export interface RefundBreakdown {
   paid: number; // 결제(할인)금액

@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MILEAGE_KEY } from "@/hooks/useMileage";
 import { dayText } from "@/lib/cartPricing";
 import { passRefund } from "@/lib/passRefund";
+import { COOLING_OFF_TEXT } from "@/lib/refundPolicy";
 import { fetchPaidPasses } from "@/services/passRefundService";
 import { holdPolicy, type HoldTier, DOC_HOLD_MIN_DAYS, DOC_HOLD_MAX_DAYS, TRANSFER_FEE } from "@/data/gymPolicies";
 import { uploadHoldDoc, removeHoldDoc, HOLD_DOC_ACCEPT } from "@/lib/holdDocs";
@@ -226,7 +227,7 @@ const MembershipPage = () => {
   // 제15조 양도 — 1회만
   const transferUsed = requests.some((r) => r.type === "transfer" && (r.status === "approved" || r.status === "pending"));
 
-  // 환불 예상액 — 이번 수강권(앱 결제)의 결제 금액 − 1개월 정상가 22만원 ÷ 30 × 이용일수 − 위약금 10% (lib/passRefund · 2026-12-31).
+  // 환불 예상액 — 이번 수강권(앱 결제)의 결제 금액 − 1개월 정상가 ÷ 30 × 이용일수 − 위약금 10% (lib/passRefund · 2026-12-31).
   // 최종은 관장이 153경영앱에서 확정. 환불 창을 열 때만 읽고, 못 읽어도 신청은 막지 않는다.
   const paidPassesQ = useQuery({
     queryKey: ["membership", "paid-passes", uid],
@@ -448,7 +449,7 @@ const MembershipPage = () => {
                     </li>
                     <li>양도 1회 가능 · 수수료 {won(TRANSFER_FEE)} (관장 승인 후 처리, 재양도 불가).</li>
                     <li>
-                      환불은 결제금액에서 이용하신 기간(홀딩 기간 제외)과 위약금(결제금액의 10%)을 빼서 산정하며, 지급 장비(글러브 50,000원·붕대 10,000원)·부대서비스는 별도 반영될 수 있습니다. 카드 수수료 등 다른 비용은 받지 않으며, 최종 금액은 관장님이 확정합니다.
+                      환불은 결제금액에서 이용하신 기간(홀딩 기간 제외)과 위약금(결제금액의 10%)을 빼서 산정하며, 지급 장비(글러브 50,000원·붕대 10,000원)·부대서비스는 별도 반영될 수 있습니다. 카드 수수료 등 다른 비용은 받지 않으며, 최종 금액은 관장님이 확정합니다. {COOLING_OFF_TEXT}
                     </li>
                   </ul>
                 )}
@@ -703,6 +704,15 @@ const MembershipPage = () => {
                       예상 환불액 {won(est.refund)} · 최종 금액은 관장님이 확정해요
                     </p>
                   </div>
+                ) : est ? (
+                  // 손해가 없는 때 = 결제한 지 7일 안 · 시작 전
+                  <div className="rounded-xl bg-muted/40 px-3 py-3 text-center">
+                    <p className="text-body font-black text-foreground">{won(est.refund)}을 모두 돌려받아요</p>
+                    <p className="mt-0.5 text-micro text-muted-foreground">
+                      {est.lines.map((l) => l.name).join(" + ")} · 결제한 지 7일 안이고 시작 전이라 위약금이 없어요
+                    </p>
+                    <p className="mt-0.5 text-micro text-muted-foreground">최종 금액은 관장님이 확정해요</p>
+                  </div>
                 ) : (
                   <p className="rounded-xl bg-muted/40 px-3 py-2.5 text-label leading-relaxed text-muted-foreground">
                     {paidPassesQ.isPending
@@ -783,8 +793,8 @@ const MembershipPage = () => {
                           <span className="font-semibold text-destructive">{l.usedNormal > 0 ? "-" : ""}{won(l.usedNormal)}</span>
                         </div>
                         <div className="mt-1 flex items-center justify-between">
-                          <span className="text-muted-foreground">위약금 (10%)</span>
-                          <span className="font-semibold text-destructive">-{won(l.penalty)}</span>
+                          <span className="text-muted-foreground">위약금 {l.noPenalty ? "(결제 7일 안 · 시작 전)" : "(10%)"}</span>
+                          <span className={l.noPenalty ? "text-foreground" : "font-semibold text-destructive"}>{l.noPenalty ? "없음" : `-${won(l.penalty)}`}</span>
                         </div>
                         {est.lines.length > 1 && (
                           <div className="mt-1 flex items-center justify-between">
@@ -806,7 +816,7 @@ const MembershipPage = () => {
                     {est.partial && (
                       <p className="mt-1.5 text-micro text-foreground">앱에서 결제하지 않은 기간은 이 금액에 들어 있지 않아요. 관장님이 함께 계산해 드려요.</p>
                     )}
-                    <p className="mt-1.5 text-micro text-muted-foreground">할인 상품은 중도 해지 시 이용기간이 정상가로 재산정됩니다. 예상액은 1개월 정상가 22만원 ÷ 30일 기준이며, 주3회권은 확정할 때 18만원 기준으로 다시 계산합니다. 앱에서 승인된 홀딩 기간은 빼고 계산하며, 지급 장비·부대서비스는 별도이고 최종 금액은 관장님이 확정합니다.</p>
+                    <p className="mt-1.5 text-micro text-muted-foreground">할인 상품은 중도 해지 시 이용기간이 정상가로 재산정됩니다. 예상액은 1개월 정상가(무제한 22만원 · 주3회 18만원) ÷ 30일 기준이고, 앱에서 승인된 홀딩 기간은 빼고 계산합니다. 지급 장비·부대서비스는 별도이며 최종 금액은 관장님이 확정합니다.</p>
                   </>
                 ) : (
                   <p className="text-muted-foreground">
