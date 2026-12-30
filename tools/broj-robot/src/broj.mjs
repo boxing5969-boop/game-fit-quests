@@ -316,7 +316,7 @@ export class Broj {
 
   /** 줄 글 첫 칸에서 브로제이 이름 — 확인: 줄 글 모양 */
   brojNameFrom(rowText, fallback) {
-    const first = String(rowText).split(/\n|\t/).map((s) => s.trim()).find((s) => /^[가-힣A-Za-z][가-힣A-Za-z\s]{0,19}$/.test(s));
+    const first = String(rowText ?? "").split(/\n|\t/).map((s) => s.trim()).find((s) => /^[가-힣A-Za-z][가-힣A-Za-z\s]{0,19}$/.test(s));
     return first || fallback || "";
   }
 

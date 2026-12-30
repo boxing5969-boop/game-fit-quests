@@ -114,7 +114,7 @@ export function kstDate(v) {
     return Number.isFinite(t) ? new Date(t + 9 * 3600e3).toISOString().slice(0, 10) : v.slice(0, 10);
   }
   const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0) return null;
+  if (!Number.isFinite(n) || n <= 0 || n > 253402268399999) return null; // 9999년이 넘는 날짜(끝 없음 표시 등)는 날짜로 보지 않는다 — 한 줄 때문에 맞추기 전체가 멈췄다
   return new Date(n + 9 * 3600e3).toISOString().slice(0, 10);
 }
 

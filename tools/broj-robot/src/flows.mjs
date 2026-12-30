@@ -6,7 +6,7 @@ import { BrojError } from "./broj.mjs";
 import { coverage, liveMemberships, rentalRows } from "./tap.mjs";
 import {
   ASK, carryAsk, deskTwin, doneNote, errText, existingCoverage, findOrder, followOn, holdNote, kstDay, kwsaAgain, last4, maskName, mmdd, monthsBack, nearPass,
-  otherPayment, passOverlap, scrub, transferNote, won,
+  otherName, otherPayment, passOverlap, scrub, transferNote, unseen, won,
 } from "./plan.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -72,6 +72,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       const saved = await mark("done", gap ? `${note} · 앱 끝 ${appEnd} 과 다름` : note, customer, { items: r.items, ends: r.ends ?? {} });
       if (gap) res.extra.push(`확인: 홀딩 ${who} 수강권 끝이 앱 ${mmdd(appEnd)} · 브로제이 ${mmdd(r.mem.newEnd)}`);
       if (saved?.ok === false) res.extra.push(`확인 필요: 홀딩 ${who} 두 번 들어갔을 수 있어요`);
+      if (otherName(h.member?.name, found.cust?.name)) res.extra.push(`확인 필요: 홀딩한 앱 회원은 ${who}인데 브로제이의 이 번호 고객은 ${maskName(found.cust.name)} — 맞는 분에게 들어갔는지 봐 주세요`);
       res.holds.push(`${who} ${h.kind_label} ${h.days}일 ${h.start.slice(5).replace("-", "/")}~${h.end.slice(5).replace("-", "/")}`);
     } catch (e) {
       const msg = errText(e).slice(0, 160);
@@ -172,7 +173,8 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
   async function deskWork(db, s, res, notifyLines) {
     for (const c of s.cancels) {
       const r = await keep(() => db.entryMark(c.order_id, "cancel_noticed", `${maskName(c.customer)} · ${won(c.amount)}원 · ${c.paid_at}`));
-      if (r?.refund_mode === "confirm") notifyLines.push(`앱 결제 취소 — 마이복서153 「브로제이」 칸에서 「브로제이 환불 진행」을 눌러 주세요: ${won(c.amount)}원`);
+      // 로봇은 환불을 넣지 않는다(환불 시험 전) — 예전 글은 「브로제이 환불 진행」을 누르라고 했는데, 눌러도 아무도 환불하지 않았다(12/30)
+      if (r?.refund_mode === "confirm") notifyLines.push(`앱 결제 취소 ${maskName(c.customer)} ${won(c.amount)}원 — 데스크에서 브로제이 환불을 하고, 마이복서153 「브로제이」 칸에서 「데스크가 환불했어요」를 눌러 주세요`);
       else if (r?.refund_mode === "off") notifyLines.push(`앱 결제 취소 ${maskName(c.customer)} ${won(c.amount)}원 — 브로제이에 넣어 둔 결제면 데스크에서 환불 기록을 해 주세요`);
     }
     for (const o of s.orderDesk) {
@@ -258,7 +260,8 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
     // 노트북 결제 기록 — 지난 회차에 결제 단추까지 눌렀는데 DB 기록이 안 남은 건이면 여기 남아 있다
     const jkey = `${job.kind}:${job.code}`;
     const left = DRY ? null : journal.get(jkey);
-    const back = monthsBack([job.paidDay, left ? kstDay(new Date(left.at)) : null], now()); // 매출내역을 몇 달 앞까지 볼까
+    // 매출내역을 몇 달 앞까지 볼까 — 진흥회는 결제한 날이 없다(명단에서 빼고 다음 달에 다시 올리면 앞서 넣은 것을 못 보고 또 넣었다) → 늘 석 달
+    const back = job.kind === "kwsa" ? 3 : monthsBack([job.paidDay, Number(left?.at) > 0 ? kstDay(new Date(Number(left.at))) : null], now());
     const okd = (k) => (job.asked ?? []).includes(k); // 관리자가 그 까닭을 보고 「다시 시도」를 눌렀나
     let found = null;
     let before = null; // 결제 전 누적 결제 금액
@@ -304,7 +307,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         orders = await broj.ordersOf(phone, { back });
       } catch (e) {
         // 처음 보는 결제이고 기간으로 알아볼 수 있는 상품뿐이면 고객 정보만 보고 이어 간다. 아니면 두 번 넣지 않게 멈춘다
-        if (job.tried || left || job.lines.some((l) => !l.start)) throw e;
+        if (job.tried || left || job.lines.some(unseen)) throw e;
         log("매출내역을 못 봐 고객 정보만으로 확인:", scrub(e.message).slice(0, 100));
       }
       found = await broj.searchCustomer(phone);
@@ -341,6 +344,13 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
           if (!orders) throw new BrojError("매출내역 확인", "같은 이용권이 있는데 누가 넣은 것인지 못 봄 — 다시 볼게요");
           const other = okd("twice") ? null : otherPayment(orders, job);
           if (other) { await toDesk(`같은 상품 · 같은 기간이 ${ASK.twice}(${won(other.paid)}원 · ${mmdd(other.at) || "?"}) — 두 번 산 것인지 데스크에서 확인해 주세요`, "같은 상품을 두 번 결제"); return; }
+          // 앱에서 같은 상품을 두 번 샀고 첫 건은 데스크가 넣었다 — 보이는 이용권 · 매출은 첫 건 것이라, 둘째를 「이미 있음」으로 넘기면 조용히 빠진다(12/30)
+          const twin0 = deskTwin(orders, job);
+          const hands = twin0?.why === "twin" ? twin0.n : 0;
+          if (job.samePaid > 0 && hands <= job.samePaid) {
+            await toDesk(`같은 상품 · 같은 기간이 ${ASK.twice}(앱에서 ${job.samePaid + 1}번 샀는데 브로제이에 이 금액 매출은 ${hands}건) — 두 번 산 것인지 데스크에서 확인해 주세요`, "같은 상품을 두 번 결제");
+            return;
+          }
           // 데스크가 먼저 넣은 것 — 금액까지 같은지 본다(12/20 · 12/22 PT 두 건은 데스크 금액이 앱과 달랐는데 아무도 몰랐다)
           const sameAmount = orders?.some((o) => o.paid === Number(job.total)) ?? null;
           const money = sameAmount == null ? "금액은 확인 못 함" : sameAmount ? "금액도 같음"
@@ -363,8 +373,8 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
           return;
         }
         const twin = deskTwin(orders, job);
-        if (twin && !okd(twin.why)) {
-          await toDesk(`${ASK[twin.why]}(${won(twin.order.paid)}원 · ${mmdd(twin.order.at) || "?"}) — ${PRESS}`, `${won(job.total)}원 — ${ASK[twin.why]}`);
+        if (twin && !(okd(twin.why) && twin.n <= (job.askedHand ?? Infinity))) {
+          await toDesk(`${ASK[twin.why]}(${won(twin.order.paid)}원 · ${mmdd(twin.order.at) || "?"} · 데스크 매출 ${twin.n}건) — ${PRESS}`, `${won(job.total)}원 — ${ASK[twin.why]}`);
           return;
         }
         const near = nearPass(job.lines, found.cust?.tickets);
@@ -392,6 +402,9 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       if (follow.ask && !okd("follow")) { await toDesk(`${follow.ask} — ${app ? "데스크에서 넣고 「건너뛰기」, 앱 날짜 그대로 넣어도 되면 「다시 시도」를 눌러 주세요" : "데스크에서 넣어 주세요"}`, follow.ask); return; }
       if (follow.moved.length) { job = { ...job, lines: follow.lines, checks: [...job.checks, ...follow.moved] }; log("이어 넣기:", follow.moved.join(" / ")); }
       const overlap = passOverlap(job.lines, found.cust?.tickets);
+      // 부모 번호로 가입한 자녀처럼 브로제이의 그 번호 고객이 다른 이름이면 넣기는 하되 알린다(12/30 — 다른 분에게 들어가도 아무 말이 없었다)
+      const there = isNew ? "" : found.cust?.name ?? ""; // 데이터로 읽은 이름만(줄 글에서 어림한 이름은 쓰지 않는다)
+      if (otherName(job.member.name, there)) overlap.push(`앱 이름은 ${maskName(job.member.name)}인데 브로제이의 이 번호 고객은 ${maskName(there)} — 맞는 분에게 들어갔는지 봐 주세요`);
       if (overlap.length) job = { ...job, checks: [...job.checks, ...overlap] };
       broj.lockerReleased = false;
       dirty = true;

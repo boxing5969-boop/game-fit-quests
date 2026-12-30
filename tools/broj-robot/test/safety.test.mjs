@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { until } from "../src/broj.mjs";
@@ -64,6 +64,18 @@ test("결제 기록 — 누르기 전 · 끝난 뒤 · 지우기 · 깨진 파�
   writeFileSync(file, "{깨짐");
   assert.equal(j.get("order:new"), null);
   assert.equal(j.put("order:new", "pressed", 1), true);
+  // 메모장으로 열었다 저장하면 앞에 BOM 이 붙는다 — 그래도 읽는다
+  writeFileSync(file, `\uFEFF${JSON.stringify({ "order:bom": { s: "paid", at: now, total: 1 } })}`);
+  assert.equal(j.get("order:bom").s, "paid");
+});
+
+test("결제 기록 — 파일은 있는데 못 읽으면(잠김 · 권한) 빈 것으로 보고 덮어쓰지 않는다 → 결제 전에 멈춘다", () => {
+  const file = join(dir(), "journal.json");
+  mkdirSync(file); // 읽으면 오류가 나는 것
+  const j = new Journal(file);
+  assert.equal(j.get("order:a"), null);
+  assert.equal(j.put("order:a", "pressed", 1), false);
+  assert.equal(j.done("order:a"), false);
 });
 
 test("될 때까지 보기(until) — 늦게 바뀌면 기다리고 · 되면 바로 · 끝까지 아니면 마지막 값 · 오류는 「아직」으로", async () => {

@@ -15,11 +15,13 @@ export class Journal {
 
   read() {
     if (!existsSync(this.file)) return {};
+    // 파일은 있는데 못 읽으면(잠김 · 권한) 오류를 그대로 올린다 — 빈 것으로 보고 덮어쓰면 앞의 결제 기록이 사라진다(put 은 false → 결제하지 않음)
+    const text = readFileSync(this.file, "utf8").replace(/^\uFEFF/, "");
     try {
-      const v = JSON.parse(readFileSync(this.file, "utf8"));
+      const v = JSON.parse(text);
       return v && typeof v === "object" && !Array.isArray(v) ? v : {};
     } catch {
-      return {}; // 깨졌으면 빈 것으로 — 이때는 예전처럼 DB 기록만 믿는다
+      return {}; // 글이 깨졌으면 빈 것으로 — 이때는 예전처럼 DB 기록만 믿는다
     }
   }
 
@@ -32,7 +34,8 @@ export class Journal {
     renameSync(tmp, this.file);
   }
 
-  get(key) { return this.read()[key] ?? null; }
+  /** 못 읽는 날에는 null — 이때 결제는 put 이 막는다 */
+  get(key) { try { return this.read()[key] ?? null; } catch { return null; } }
 
   /** 못 쓰면 false — 결제 직전에 못 쓰면 결제하지 않는다(부르는 쪽) */
   put(key, state, total) {

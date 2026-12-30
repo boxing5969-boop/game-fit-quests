@@ -180,9 +180,9 @@ const isEmpty = (a) => !Array.isArray(a) || a.length === 0;
  * 로봇이 할 일 목록으로 나눈다. desk 는 브로제이에 넣지 않고 기록만 한다.
  */
 export function splitPending({ q, kwsa, naver, photos }) {
-  const orders = Array.isArray(q?.orders) ? q.orders : [];
-  const kRows = Array.isArray(kwsa?.rows) ? kwsa.rows : [];
-  const nRows = Array.isArray(naver?.rows) ? naver.rows : [];
+  const orders = (Array.isArray(q?.orders) ? q.orders : []).filter(Boolean);
+  const kRows = (Array.isArray(kwsa?.rows) ? kwsa.rows : []).filter(Boolean);
+  const nRows = (Array.isArray(naver?.rows) ? naver.rows : []).filter(Boolean);
   const photoOn = q?.photo_enabled === true;
   const photoRows = photoOn && Array.isArray(photos) ? photos : [];
   return {
@@ -232,8 +232,8 @@ const memoWithCode = (memo, code) => (code ? `${memo} · 입력번호 ${code}` :
 const needles = (code, ...more) => [code ? `입력번호 ${code}` : null, ...more]
   .map((x) => String(x ?? "").replace(/\s+/g, " ").trim()).filter((x) => x.length >= 6);
 
-/** 로봇(프로그램 · 클로드)이 남긴 매출 메모인가 */
-const ROBOT_MEMO = /입력번호 |마이복서153 (앱 결제|데스크 확인|진흥회 명단)|자동 입력/;
+/** 로봇(프로그램 · 클로드)이 남긴 매출 메모인가 — 「자동 입력」만으로는 보지 않는다(데스크가 「로봇 자동 입력 안 돼서 직접 넣음」이라고 적으면 로봇 것으로 읽혔다) */
+const ROBOT_MEMO = /입력번호 |마이복서153 (앱 결제|데스크 확인|진흥회 명단)/;
 
 /**
  * 사람이 확인해 달라고 데스크로 넘기는 까닭(12/30). 관리자가 그 글을 보고 「다시 시도」를 누르면 그 확인 하나만 건너뛴다 —
@@ -251,8 +251,13 @@ export const ASK = {
 };
 const RETRIED = /다시 시도\(/;
 const askedIn = (row) => { const n = String(row?.last_note ?? ""); return RETRIED.test(n) ? Object.keys(ASK).filter((k) => n.includes(ASK[k])) : []; };
+/** 그때 사람이 본 데스크 매출 수 — 「다시 시도」를 누른 뒤 화면이 막힌 사이 데스크가 또 넣었으면(수가 늘었으면) 다시 묻는다. 안 적혀 있으면 null */
+const askedHandIn = (row) => { const m = [...String(row?.last_note ?? "").matchAll(/데스크 매출 (\d+)건/g)].map((x) => Number(x[1])); return m.length ? Math.max(...m) : null; };
 /** 확인을 마친 건이 다시 막히면 그 확인을 기록에 이어 적는다 — 막힌 글이 앞 글을 덮어 다음 회차에 또 묻지 않게 */
-export const carryAsk = (job) => (job.asked?.length ? ` · 확인됨: ${job.asked.map((k) => ASK[k]).join(" / ")} · 다시 시도(앞에서 확인)` : "");
+export const carryAsk = (job) => (job.asked?.length ? ` · 확인됨: ${job.asked.map((k) => ASK[k]).join(" / ")}${job.askedHand ? ` · 데스크 매출 ${job.askedHand}건` : ""} · 다시 시도(앞에서 확인)` : "");
+
+/** 고객 정보에 안 보일 수 있는 줄 — 글러브 · 붕대, 락커(번호를 안 정하면 「미배정 락커」로 고객 창에만 나온다) */
+export const unseen = (l) => !l.start || l.type === "락커";
 
 /** 결제한 날 며칠 전부터 데스크 매출을 볼까 — 데스크가 먼저 넣고 회원이 나중에 앱에서 결제하기도 한다 */
 const HAND_DAYS = 3;
@@ -261,22 +266,24 @@ const nearDays = 7;
 /**
  * 데스크가 손으로 먼저 넣은 것 같은 매출(12/30) — 로봇 메모가 없는 주문 가운데 { why: 'twin' 같은 금액 · 'goods' 용품만 산 결제인데 금액이 다름, order }.
  * 앱 결제가 들어오면 관리자에게도 「브로제이에 입력해 주세요」 알림이 가서 손으로 먼저 넣는 일이 있다(PT 두 건 — 둘 다 금액이 앱과 달랐다).
- * 글러브 · 붕대는 고객 정보에 안 보여 이용권으로는 알아볼 수 없다 → 용품만 산 결제는 금액이 달라도 묻는다.
+ * 글러브 · 붕대, 그리고 번호를 안 정한 락커는 고객 정보에 안 보여 이용권으로는 알아볼 수 없다 → 그런 것만 산 결제는 금액이 달라도 묻는다.
+ * n = 그런 데스크 매출 수(확인한 뒤에 늘었는지 보려고)
  */
 export function deskTwin(orders, job) {
   const total = Number(job.total);
   if (!(total > 0)) return null;
   const from = job.paidDay ? addDays(job.paidDay, -HAND_DAYS) : "";
   const hand = (orders ?? []).filter((o) => o.paid > 0 && !ROBOT_MEMO.test(String(o.memo)) && (!from || !o.at || o.at >= from));
-  const same = hand.find((o) => o.paid === total);
-  if (same) return { why: "twin", order: same };
-  if (hand.length && (job.lines ?? []).every((l) => !l.start)) return { why: "goods", order: hand[0] };
+  const same = hand.filter((o) => o.paid === total);
+  if (same.length) return { why: "twin", order: same[0], n: same.length };
+  if (hand.length && (job.lines ?? []).every(unseen)) return { why: "goods", order: hand[0], n: hand.length };
   return null;
 }
 
 /**
  * 시작일이 며칠 다른 같은 이용권(12/30) — 데스크가 하루 이틀 다르게 넣었으면 기간이 안 같아 「이미 있음」으로 안 보인다.
  * 같은 종류 · 같은 상품(락커는 이름이 없어 종류만)이고 시작일이 7일 안쪽인 살아 있는 이용권. 기간이 똑같은 것은 coverage 가 본다.
+ * 이름이 달라도 종류가 같고 시작 · 끝이 하루 안이면 같은 것으로 묻는다 — 데스크가 「운동복 1개월」을 석 달로 늘려 넣는 일이 있다(예약권 PT 는 뺀다).
  */
 export function nearPass(lines, tickets) {
   for (const l of lines ?? []) {
@@ -284,8 +291,9 @@ export function nearPass(lines, tickets) {
     const type = !l.type || l.type === "수강권" ? "멤버십" : l.type;
     const [s, e] = [String(l.start).slice(0, 10), String(l.end ?? "").slice(0, 10)];
     const name = String(l.product ?? "").replace(/\s+/g, " ").trim();
-    const t = (tickets ?? []).find((x) => x.type === type && alive(x) && x.start && (type === "락커" || x.name === name)
-      && Math.abs(daysBetween(x.start, s)) <= nearDays && !(x.start === s && (!e || x.end === e)));
+    const t = (tickets ?? []).find((x) => x.type === type && alive(x) && x.start && (type === "락커" || x.name === name
+      ? Math.abs(daysBetween(x.start, s)) <= nearDays && !(x.start === s && (!e || x.end === e))
+      : type !== "예약권" && Boolean(e && x.end) && Math.abs(daysBetween(x.start, s)) <= 1 && Math.abs(daysBetween(x.end, e)) <= 1));
     if (t) return { line: l, ticket: t };
   }
   return null;
@@ -343,9 +351,21 @@ export function isMonthBefore(was, now) {
   return Boolean(m(was) && m(now)) && addMonths(`${m(was)}-01`, -1).slice(0, 7) === m(now);
 }
 
-/** 매출내역 주문들(tap.ordersFrom) 가운데 이 결제가 이미 있나 */
+/**
+ * 매출내역 주문들(tap.ordersFrom) 가운데 이 결제가 이미 있나.
+ * 다른 결제의 입력번호가 적힌 주문은 아니다 — 네이버는 예약번호가 없으면 같은 날 확인한 두 건의 메모가 똑같아, 둘째가 「이미 있음」으로 빠졌다(12/30).
+ * (진흥회 입력번호는 시작일이 들어 있어, 시작일만 바꿔 다시 넣은 것을 알아보려고 빼지 않는다)
+ */
 export function findOrder(orders, job) {
-  return (orders ?? []).find((o) => job.dupNeedles.some((n) => String(o.memo).includes(n))) ?? null;
+  const others = (o) => { const m = /입력번호 ([0-9A-Za-z]+)/.exec(String(o.memo)); return Boolean(m && job.kind !== "kwsa" && job.code && m[1] !== job.code); };
+  return (orders ?? []).find((o) => !others(o) && job.dupNeedles.some((n) => String(o.memo).includes(n))) ?? null;
+}
+
+/** 앱 이름과 브로제이 이름이 서로 다른 사람 것인가(부모 번호로 가입한 자녀 등) — 빈칸 · 괄호는 빼고, 한쪽이 다른 쪽을 품으면(홍길동 · 홍길동A) 같은 사람으로 본다 */
+export function otherName(app, broj) {
+  const n = (v) => String(v ?? "").replace(/[\s()·.,_-]/g, "").toLowerCase();
+  const [a, b] = [n(app), n(broj)];
+  return Boolean(a && b) && !a.includes(b) && !b.includes(a);
 }
 
 /**
@@ -374,6 +394,7 @@ export function toSaleJob(kind, row, now = new Date()) {
       attempts: Number(row.attempts ?? 0),
       tried: triedBefore(row),
       asked: askedIn(row),
+      askedHand: askedHandIn(row),
       checks: [],
     };
   }
@@ -391,6 +412,8 @@ export function toSaleJob(kind, row, now = new Date()) {
     attempts: Number(row.attempts ?? 0),
     tried: triedBefore(row),
     asked: askedIn(row),
+    askedHand: askedHandIn(row),
+    samePaid: Number(row.same_paid ?? 0) || 0, // 같은 회원이 이틀 안에 같은 상품을 산 다른 앱 결제 가운데 브로제이에 있다고 적힌 수(DB)
     checks: Array.isArray(row.checks) ? row.checks : [],
   };
   if (kind === "naver") {
@@ -641,8 +664,12 @@ export function followOn(lines, tickets) {
 export function passOverlap(lines, tickets) {
   return (lines ?? []).filter((l) => l.start && (l.type === "멤버십" || l.type === "수강권")).flatMap((l) => {
     const s = String(l.start).slice(0, 10);
-    const t = (tickets ?? []).find((x) => x.type === "멤버십" && alive(x) && x.end && x.start <= s && x.end >= s);
-    return t ? [`수강권이 ${mmdd(t.end)}까지 남아 있는데 ${mmdd(s)}부터 넣음 — ${daysBetween(s, t.end) + 1}일 겹쳐요`] : [];
+    const e = String(l.end ?? l.start).slice(0, 10);
+    const live = (tickets ?? []).filter((x) => x.type === "멤버십" && alive(x) && x.start && x.end);
+    const t = live.find((x) => x.start <= s && x.end >= s);
+    if (t) return [`수강권이 ${mmdd(t.end)}까지 남아 있는데 ${mmdd(s)}부터 넣음 — ${daysBetween(s, t.end) + 1}일 겹쳐요`];
+    const f = live.find((x) => x.start > s && x.start <= e); // 뒤에 예정된 수강권과도 겹칠 수 있다(12/30)
+    return f ? [`${mmdd(f.start)}부터 예정된 수강권이 있는데 ${mmdd(s)}~${mmdd(e)}로 넣음 — ${daysBetween(f.start, f.end < e ? f.end : e) + 1}일 겹쳐요`] : [];
   });
 }
 

@@ -257,7 +257,7 @@ test("같은 회원의 결제 두 건이 한 회차에 — 둘 다 한 번씩", 
   assert.deepEqual(db.marks.map((x) => x.status), ["done", "done"]);
 });
 
-const hold = { request_id: "h1", kind_label: "일반 홀딩", days: 15, start: "2026-12-30", end: "2027-01-13", member: { name: "김철수", phone: PHONE }, memo: "x", attempts: 0 };
+const hold = { request_id: "h1", kind_label: "일반 홀딩", days: 15, start: "2026-12-30", end: "2027-01-13", member: { name: "홍길동", phone: PHONE }, memo: "x", attempts: 0 };
 
 test("홀딩 — 단추 뒤 막힘: 수강권 끝 날짜로 확인해 넣음, 모르면 데스크(확인 없이 「넣음」이라 하지 않는다)", async () => {
   const mem = { end: "2027-03-22", newEnd: "2027-04-06" };
@@ -324,7 +324,7 @@ test("데스크가 손으로 먼저 넣은 글러브 세트(메모 없음) → �
   await flows.saleOne(db, broj, order(goods), res);
   assert.equal(broj.pays, 0);
   assert.equal(db.last.status, "desk");
-  assert.match(db.last.note, /같은 금액 매출이 이미 있음\(40,000원 · 12\/30\)/);
+  assert.match(db.last.note, /같은 금액 매출이 이미 있음\(40,000원 · 12\/30 · 데스크 매출 1건\)/);
   await flows.saleOne(db, broj, order({ ...goods, last_note: `${db.last.note} · 다시 시도(대표)` }), res);
   assert.equal(broj.pays, 1);
   assert.equal(db.last.status, "done");
@@ -749,4 +749,114 @@ test("한 번 막혔다가 같은 회차에 다시 할 때 — 결제 창이 덧
   assert.equal(broj.pays, 1);
   assert.equal(db.last.note.match(/할부 6개월/g).length, 1);
   assert.equal(job.checks.filter((c) => /할부/.test(c)).length, 0); // 받은 일은 그대로
+});
+
+// ── 무작위 · 경계값 검수에서 나온 것(12/30 밤) ─────────────────────
+
+test("진흥회 — 12월에 넣고 명단에서 뺐다가 1월에 시작일을 바꿔 다시 올림 → 석 달 앞 매출까지 보고 또 넣지 않는다", async () => {
+  for (const day of ["2027-01-07", "2027-01-08", "2027-02-20"]) {
+    let t = "2026-12-28";
+    const { broj, db, res, flows } = setup({ now: () => new Date(`${t}T01:00:00Z`) });
+    const k = (start, end) => toSaleJob("kwsa", {
+      phone: PHONE, name: "이영희", gender: "여성", start, end, product: "153복싱짐 프리미엄 무제한 3개월 수강권",
+      list_price: 540000, discount: 378000, amount: 162000, memo: `생활건강체육진흥회 3개월(진흥회 결제 · 계좌이체) · 마이복서153 진흥회 명단 ${t.slice(5).replace("-", "/")}`, customer_note: "x", attempts: 0,
+    });
+    broj.today = t;
+    await flows.saleOne(db, broj, k("2026-12-28", "2027-03-27"), res);
+    assert.equal(broj.pays, 1);
+    t = day; broj.today = day;
+    await flows.saleOne(db, broj, k("2027-03-01", "2027-05-31"), res);
+    assert.equal(broj.pays, 1, day);
+    assert.equal(db.last.status, "desk");
+  }
+});
+
+test("번호를 안 정한 락커는 고객 정보에 안 보인다 → 데스크가 다른 금액으로 먼저 넣었으면 묻고, 매출을 못 본 날은 멈춘다", async () => {
+  const locker = order({ lines: [{ ...mou().lines[3], amount: 27000 }], pay: { total: 27000, card: "HANA", appr_num: "87654321" } });
+  const a = setup();
+  a.broj.add(PHONE);
+  a.broj.orders.push({ phone: PHONE, memo: "", paid: 30000, at: "2026-12-30" });
+  await a.flows.saleOne(a.db, a.broj, locker, a.res);
+  assert.equal(a.broj.pays, 0);
+  assert.match(a.db.last.note, /데스크에서 따로 넣은 매출이 있음/);
+  const b = setup();
+  b.broj.add(PHONE);
+  b.broj.noSales = true;
+  await b.flows.saleOne(b.db, b.broj, locker, b.res);
+  assert.equal(b.broj.pays, 0);
+  assert.equal(b.db.last.status, "failed");
+});
+
+test("데스크가 다른 상품 이름으로 같은 기간을 먼저 넣음 → 뒤로 밀어 또 넣지 않고 묻는다", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE, { tickets: [{ type: "대여권", name: "운동복 1개월", start: "2026-12-30", end: "2027-03-29", status: "ACTIVE" }] });
+  await flows.saleOne(db, broj, order({ lines: [{ ...mou().lines[2], amount: 27000 }], pay: { total: 27000, card: "HANA", appr_num: "87654321" } }), res);
+  assert.equal(broj.pays, 0);
+  assert.match(db.last.note, /비슷한 이용권이 이미 있음\(운동복 1개월/);
+});
+
+test("같은 번호인데 브로제이 고객 이름이 다름(부모 번호로 가입한 자녀) → 넣되 알린다 · 별칭 · 빈칸 차이는 조용히", async () => {
+  const run = async (name) => {
+    const x = setup();
+    x.broj.add(PHONE, { name });
+    await x.flows.saleOne(x.db, x.broj, order(), x.res);
+    assert.equal(x.broj.pays, 1);
+    return x.res.extra.join(" ");
+  };
+  assert.match(await run("김부모"), /앱 이름은 홍○○인데 브로제이의 이 번호 고객은 김○○/);
+  for (const same of ["홍길동", "홍 길동", "홍길동A", "홍길동(9월)"]) assert.equal(await run(same), "", same);
+});
+
+test("확인하고 「다시 시도」를 눌렀는데 화면이 막힌 사이 데스크가 또 넣음 → 확인한 수보다 늘었으니 다시 묻는다", async () => {
+  const { broj, db, res, flows } = setup();
+  const band = { lines: [mou().lines[1]], pay: { total: 10000, card: "HANA", appr_num: "87654321" } };
+  broj.add(PHONE);
+  broj.orders.push({ phone: PHONE, memo: "", paid: 10000, at: "2026-12-29" });
+  await flows.saleOne(db, broj, order(band), res);
+  assert.match(db.last.note, /데스크 매출 1건/);
+  broj.pay_ = "stuck-before";
+  await flows.saleOne(db, broj, order({ ...band, ...pressed(db) }), res);
+  assert.equal(db.last.status, "failed");
+  assert.match(db.last.note, /확인됨: 같은 금액 매출이 이미 있음 · 데스크 매출 1건/);
+  broj.pay_ = "ok";
+  // 그대로면 이어서 넣고, 데스크가 하나 더 넣었으면 묻는다
+  broj.orders.push({ phone: PHONE, memo: "", paid: 10000, at: "2026-12-30" });
+  await flows.saleOne(db, broj, order({ ...band, attempts: 1, last_note: db.last.note }), res);
+  assert.equal(broj.pays, 0);
+  assert.equal(db.last.status, "desk");
+  assert.match(db.last.note, /데스크 매출 2건/);
+  await flows.saleOne(db, broj, order({ ...band, ...pressed(db) }), res);
+  assert.equal(broj.pays, 1);
+});
+
+test("데스크가 메모에 「자동 입력 안 돼서 직접 넣음」이라고 적음 → 로봇이 넣은 것으로 읽지 않는다", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  broj.orders.push({ phone: PHONE, memo: "로봇 자동 입력 안 돼서 직접 넣음", paid: 10000, at: "2026-12-30" });
+  await flows.saleOne(db, broj, order({ lines: [mou().lines[1]], pay: { total: 10000, card: "HANA", appr_num: "87654321" } }), res);
+  assert.equal(broj.pays, 0);
+  assert.equal(db.last.status, "desk");
+});
+
+test("네이버 — 예약번호 없이 같은 날 확인한 두 건(메모가 같음) → 둘째도 들어간다 · 같은 건을 다시 하면 안 들어간다", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  const n = (id, start, end) => toSaleJob("naver", {
+    id, paid_day: "2026-12-30", memo: "네이버 예약 결제 12/30 · 마이복서153 데스크 확인 12/30", member: { name: "홍길동", phone: PHONE, gender: "남성" },
+    pay: { total: 198000 }, lines: [{ product: "153복싱짐 1개월 주3회 기간권", type: "멤버십", start, end, amount: 198000 }], attempts: 0,
+  }, new Date("2026-12-30T09:00:00Z"));
+  await flows.saleOne(db, broj, n("7f3a91c2-1111", "2026-12-30", "2027-01-29"), res);
+  await flows.saleOne(db, broj, n("c04be8d7-2222", "2027-01-30", "2027-02-27"), res);
+  assert.equal(broj.pays, 2);
+  await flows.saleOne(db, broj, n("c04be8d7-2222", "2027-01-30", "2027-02-27"), res);
+  assert.equal(broj.pays, 2);
+  assert.match(db.last.note, /매출내역에 이미 있음/);
+});
+
+test("뒤에 예정된 수강권과 겹쳐도 알린다", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE, { tickets: [{ type: "멤버십", name: "153복싱짐 1개월 주3회 기간권", start: "2027-01-10", end: "2027-04-09", status: "SOON_ACTIVE" }] });
+  await flows.saleOne(db, broj, order({ lines: [{ product: "153복싱짐 프리미엄 무제한 3개월 수강권", type: "멤버십", start: "2026-12-30", end: "2027-03-29", amount: 100000 }] }), res);
+  assert.equal(broj.pays, 1);
+  assert.match(res.extra.join(" "), /01\/10부터 예정된 수강권이 있는데 12\/30~03\/29로 넣음 — 79일 겹쳐요/);
 });
