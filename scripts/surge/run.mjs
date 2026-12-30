@@ -2,7 +2,7 @@ import { surge, Q } from "./engine.mjs";
 const [n = 700, sec = 60] = process.argv.slice(2).map(Number).filter((x) => x >= 0);
 const old = process.argv.includes("old");
 const tap = Number(process.argv.find((x) => x.startsWith("tap="))?.slice(4) ?? 0.3); // 켠 뒤 5초 안에 랭킹을 누르는 사람 비율
-const ticket = Number(process.argv.find((x) => x.startsWith("ticket="))?.slice(7) ?? 24); // 번호표 간격(ms) — 지금 서버는 16 (문서 85)
+const ticket = Number(process.argv.find((x) => x.startsWith("ticket="))?.slice(7) ?? 24); // 번호표 간격(ms) — 서버 _app_batch_ticket 과 같게 (문서 85)
 const runs = [7, 8, 9].map((seed) => surge(n, sec * 1000, { seed, ticket }, { old, tap }));
 const main = runs.flatMap((r) => r.main);
 const f = (ms) => `${(ms / 1000).toFixed(1)}초`;
