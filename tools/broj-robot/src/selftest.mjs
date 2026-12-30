@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { BrojError } from "./broj.mjs";
 import { kstDay } from "./plan.mjs";
 import { addDays, shapeToJob } from "./shapes.mjs";
-import { coverage, customerFrom, liveMemberships, rentalRows } from "./tap.mjs";
+import { coverage, customerFrom, digits, liveMemberships, rentalRows, rowsOf } from "./tap.mjs";
 
 /** 시험하기 좋은 회원 고르기 — one: 이용 중 수강권 하나 · 홀딩 아님 · 20일 넘게 남음 / two: 이용 중 + 예정 / held: 지금 홀딩 중 */
 export function pickPeople(rows, today = kstDay()) {
@@ -101,7 +101,9 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
   });
   await step("매출내역", async () => {
     const o = await b.ordersOf(A);
-    return { 이번달: o.length, 상태: [...new Set(o.map((x) => x.status))], 날짜있음: o.every((x) => x.at), 메모있음: o.filter((x) => x.memo).length };
+    // 검색 전에 화면이 받은 전체 목록 — 한 번에 몇 줄이 오고 무엇을 물었나(값 없이 줄 수 · 칸 이름만). 밤마다 앱 결제와 한 줄씩 맞춰 볼 수 있는지 보려고
+    const all = b.tap.all("orders").find((x) => !digits(x.keyword));
+    return { 이번달: o.length, 상태: [...new Set(o.map((x) => x.status))], 날짜있음: o.every((x) => x.at), 메모있음: o.filter((x) => x.memo).length, 전체목록: rowsOf(all)?.length ?? null, 물은칸: Object.keys(all?.query ?? {}).join(",") };
   });
   await step("매출내역 지난달", async () => {
     // 월초에는 지난달까지 봐야 말일 결제를 두 번 넣지 않는다 — 기간 칸 옆 「‹」가 정말 한 달 앞으로 가는가
