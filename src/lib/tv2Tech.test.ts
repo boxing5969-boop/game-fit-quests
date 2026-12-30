@@ -5,7 +5,7 @@ vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: vi.fn() } })
 import { REAL_TECH, TV_TECH } from "@/data/realTech";
 import { TECH_VIDEO_MS, planMs, techPlan, tv2TechTurnAt, tvTechVideosFor } from "@/lib/tv2Tech";
 
-const SHORT = tvTechVideosFor("153복싱짐 선릉역점", REAL_TECH);
+const SHORT = tvTechVideosFor("153복싱짐 선릉역점", REAL_TECH).filter((r) => !r.tv_ms);
 const PLAN = techPlan(SHORT);
 const TV2_CYCLE_MS = 120_000 + TECH_VIDEO_MS * 2;
 const BASE = TV2_CYCLE_MS * 1000;
@@ -44,7 +44,7 @@ describe("TV 2번 실전 기술 탭 시계", () => {
   it("선릉역점만 · 최근 영상이 맨 앞", () => {
     expect(tvTechVideosFor("153복싱짐 칠금점", REAL_TECH)).toHaveLength(0);
     const list = tvTechVideosFor("153복싱짐 선릉역점", REAL_TECH);
-    expect(list).toHaveLength(20);
+    expect(list).toHaveLength(23);
     expect(list.some((r) => r.full)).toBe(false);
     expect(list[0].uploaded_at >= list[1].uploaded_at).toBe(true);
   });

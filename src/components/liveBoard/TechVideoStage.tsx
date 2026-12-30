@@ -109,7 +109,7 @@ const TechVideoStage = ({ row, index, total, startedAt }: Props) => {
           <p className="whitespace-nowrap text-[30px] font-black leading-[1.25] text-[#0B0F12]">
             내 휴대폰으로
             <br />
-            {row.tv_ms ? "기술 영상 보기" : "다시 보기"}
+            {row.tv_only ? "기술 영상 보기" : "다시 보기"}
           </p>
         </div>
       </div>

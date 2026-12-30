@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261230-kim-series",
+    date: "2026-12-30",
+    title: "세계챔피언 스파링 시리즈 3편이 올라왔어요",
+    lines: [
+      "한 편에 1분, 기술을 3가지씩 볼 수 있어요",
+      "실제 속도로 보고 느리게 다시 보며 풀어 드려요",
+      "「영상으로 배우기」 실전 기술 맨 위에 있어요",
+    ],
+    link: { to: "/missions?learn=1&shelf=real", label: "시리즈 보기" },
+  },
+  {
     id: "20261229-face-enroll-fix",
     date: "2026-12-29",
     title: "얼굴 출석 등록이 막히던 문제를 고쳤어요",

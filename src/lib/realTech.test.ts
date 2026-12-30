@@ -45,12 +45,11 @@ describe("실전 기술 목록(data/realTech)", () => {
     }
     expect(realTechBook(REAL_TECH)?.video_url).toMatch(/\.pdf$/);
   });
-  it("스파링 풀영상 — 가로 칸으로 열고 맨 위에 온다 · 기술 편은 세로 칸 그대로", async () => {
+  it("스파링 풀영상 — 가로 칸으로 연다 · 기술 편은 세로 칸 그대로", async () => {
     const { REAL_TECH } = await import("@/data/realTech");
     const xs = realTechExtras(REAL_TECH);
     const full = realTechVideos(REAL_TECH).filter((r) => r.full).map((r) => r.id);
     expect(full.length).toBeGreaterThanOrEqual(2);
-    expect(xs.slice(0, full.length).map((x) => x.id)).toEqual(full);
     for (const x of xs) expect(x.aspect! > 1).toBe(full.includes(x.id));
   });
 });
