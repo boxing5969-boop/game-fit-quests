@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Broj } from "../src/broj.mjs";
-import { pickPeople, selfTest } from "../src/selftest.mjs";
+import { packNotices } from "../src/plan.mjs";
+import { checkupNotice, pickPeople, selfTest } from "../src/selftest.mjs";
 import { customerFrom } from "../src/tap.mjs";
 
 const at = (d) => Date.parse(`${d}T00:00:00+09:00`);
@@ -97,6 +98,19 @@ test("자체 점검 — 한 번 막힌 단계는 한 번 더 해 본다 · 두 �
   assert.equal(r2.bad, 1);
   assert.deepEqual(r2.again, []);
   assert.equal(m, 2);
+});
+
+test("점검 알림 — 회원 결제가 막힌 것처럼 읽히지 않는다(12/30 「결제 창 mou-full」을 회원 결제창으로 읽으셨다)", () => {
+  const text = checkupNotice(1);
+  assert.match(text, /^회원 결제와 상관없는 로봇 연습 점검에서 1곳을 통과하지 못했어요\./);
+  assert.doesNotMatch(text, /결제 ?창|막혔|막힘/);
+  assert.match(text, /「브로제이 로봇 점검 결과 봐 줘」/);
+  // 번호 가리기 · 300자 나누기를 거쳐도 그대로 한 통
+  assert.deepEqual(packNotices([text]), [text]);
+  // 회차가 보내는 글도 이것 하나 — run.mjs 에 단계 이름을 넣은 옛 글이 되살아나지 않게
+  const src = readFileSync(new URL("../src/run.mjs", import.meta.url), "utf8");
+  assert.match(src, /notifyLines\.push\(checkupNotice\(names\.length\)\)/);
+  assert.doesNotMatch(src, /화면 점검에서 \$\{/);
 });
 
 test("자체 점검 중 크롬이 닫히면 남은 단계마다 「막힘」을 쌓지 않고 그만둔다", async () => {

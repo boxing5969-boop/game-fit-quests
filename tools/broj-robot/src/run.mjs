@@ -22,7 +22,7 @@ import { makeFlows, sure } from "./flows.mjs";
 import { Journal } from "./journal.mjs";
 import { Lock } from "./lock.mjs";
 import { makeLogger } from "./log.mjs";
-import { selfTest } from "./selftest.mjs";
+import { checkupNotice, selfTest } from "./selftest.mjs";
 import { shapeToJob } from "./shapes.mjs";
 import { rentalRows } from "./tap.mjs";
 import {
@@ -247,7 +247,7 @@ async function checkup(db, broj, notifyLines) {
   try {
     const r = await selfTest(broj, { log, shapes: readShapes(), setAllOptions, homeDir: cfg.homeDir, stop });
     const names = r.out.filter((x) => !x.ok).map((x) => x.name);
-    if (names.length) notifyLines.push(`브로제이 화면 점검에서 ${names.length}곳이 막혔어요(${names.slice(0, 3).join(" · ")}) — 클로드에게 「브로제이 로봇 점검 결과 봐 줘」라고 말해 주세요`);
+    if (names.length) notifyLines.push(checkupNotice(names.length));
     return `자체 점검 ${r.out.length - r.bad}/${r.out.length} 통과${names.length ? `(막힘: ${names.join(" · ")})` : ""}${r.again.length ? ` · 두 번째에 된 것: ${r.again.join(" · ")}` : ""}${r.stopped ? " · 새 할 일이 와서 도중에 멈춤" : ""}`;
   } catch (e) {
     log("자체 점검 못 함:", e.message);

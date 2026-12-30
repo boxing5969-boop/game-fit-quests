@@ -37,6 +37,11 @@ export function fallbackState(homeDir) {
   return { 시작파일: "있음", 지시문: `${statSync(prompt).mtime.toISOString().slice(0, 10)} · ${text.length}자`, 홀딩: has("5-5)"), 네이버: has("5-4)"), PT: has("퍼스널 트레이닝"), 검색확인: has("검색이 안 먹은 경우"), 먼저확인: has("데스크가 손으로 먼저") };
 }
 
+/** 두 번 다 막힌 곳이 있을 때 휴대폰 알림 — 단계 이름은 넣지 않는다.
+ *    12/30 20:53 「1곳이 막혔어요(결제 창 mou-full)」을 받은 대표님이 회원 결제창이 막힌 줄 아셨다. 어디서 막혔는지는 실행 기록에 남는다.
+ *    다른 알림 뒤에 이어 붙을 수 있어(packNotices) 「회원 결제와 상관없는」이 점검에 바로 걸리게 쓴다 */
+export const checkupNotice = (n) => `회원 결제와 상관없는 로봇 연습 점검에서 ${n}곳을 통과하지 못했어요. 클로드에게 「브로제이 로봇 점검 결과 봐 줘」라고 말해 주세요`;
+
 /** stop = 단계마다 물어보는 「그만할까」(진짜 회차에 붙여 돌 때 새 결제가 오면 비켜 준다 — 점검이 10분 걸리는 날도 있다) */
 export async function selfTest(b, { log, shapes, setAllOptions, only = [], now = new Date(), homeDir = null, stop = null }) {
   const today = kstDay(now);
