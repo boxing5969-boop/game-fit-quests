@@ -17,6 +17,7 @@ import { Lock, Pencil, Shirt, Ticket, CalendarCheck, Receipt, Store, Tags } from
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAttendanceHistory } from "@/hooks/useAttendanceHistory";
+import { BROJ_ENTRY_BRANCH, BROJ_RENTAL_HINT } from "@/lib/brojEntry";
 import { daysUntil, leftText, lockerNumberText, lockerView, termStateOf, ymdText, type TermState } from "@/lib/gymTicketInfo";
 import SalesClaimPanel from "./SalesClaimPanel";
 import { kstToday } from "@/lib/levelPractice";
@@ -278,7 +279,7 @@ const MemberPassPanel = ({ profile }: { profile: MemberProfile }) => {
                 />
               </label>
             </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground">날짜를 비우면 '끝나는 날 없음'이 돼요. 앱에서 결제하면 끝나는 날은 저절로 늘어나요.</p>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">날짜를 비우면 '끝나는 날 없음'이 돼요. 앱에서 결제하면 끝나는 날은 저절로 늘어나요.{profile.branch_name === BROJ_ENTRY_BRANCH ? ` ${BROJ_RENTAL_HINT}` : ""}</p>
             <div className="flex gap-2">
               <button
                 type="button"

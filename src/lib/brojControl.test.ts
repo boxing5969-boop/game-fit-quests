@@ -49,6 +49,14 @@ describe("brojRowView", () => {
     expect(c(null).label).toContain("다음 회차");
     expect(brojRowView(order({ order_status: "canceled", entry: entry({}) }), "off").label).toContain("데스크");
   });
+  it("데스크가 먼저 넣어 둔 결제(건너뜀)의 취소 — 「데스크가 환불했어요」로 끝낸다", () => {
+    const c = (r: BrojEntryFull["refund_status"]) => brojRowView(order({ order_status: "canceled", entry: entry({ status: "skipped", refund_status: r }) }), "confirm");
+    expect(c(null)).toMatchObject({ tone: "bad", actions: ["refund_desk"] });
+    expect(c("done")).toMatchObject({ tone: "ok", actions: [] });
+    expect(brojRowView(order({ entry: entry({ status: "skipped" }) }), "confirm")).toMatchObject({ label: "건너뜀", actions: [] });
+    const n = (r: BrojEntryFull["refund_status"]) => brojCounts({ orders: [order({ order_status: "canceled", entry: entry({ status: "skipped", refund_status: r }) })], photos: { wait: 0, withdraw: 0, uploaded: 0 } });
+    expect([n(null).refundWait, n("done").refundWait]).toEqual([1, 0]);
+  });
   it("넣기 전에 취소되면 할 일 없음", () => {
     expect(brojRowView(order({ order_status: "canceled" }), "confirm").actions).toEqual([]);
   });

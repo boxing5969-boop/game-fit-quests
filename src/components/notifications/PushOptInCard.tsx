@@ -189,7 +189,7 @@ const PushOptInCard = ({ variant, className }: Props) => {
           {/* 설명은 한 줄 (2026-10-28 리디자인) */}
           <p className="mt-0.5 text-label leading-relaxed text-muted-foreground">
             {manager
-              ? "앱에서 결제·취소되면 1분 안에 이 기기가 울려요 — 브로제이 입력을 바로 하세요. 공지 소식도 함께 와요."
+              ? "앱에서 결제·취소되면 1분 안에 이 기기가 울려요. 공지 소식도 함께 와요."
               : team
               ? `합동훈련이 올라오거나 바뀌면 바로 알려 드려요${showReward ? ` · 켜면 ${rewardText}` : ""}`
               : showReward

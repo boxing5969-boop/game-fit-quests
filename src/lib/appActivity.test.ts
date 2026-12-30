@@ -174,12 +174,19 @@ describe("앱 현황 — 결제 줄", () => {
     expect(done.badge.label).toBe("취소 · 환불 기록 끝");
   });
 
-  it("브로제이 입력 끝이 아닌 취소 — 할 일 · 단추 없음(brojCounts 와 같은 셈)", () => {
-    const skipped = one(board({ orders: [order({ status: "canceled", entry: entry({ status: "skipped", note: "같은 번호 고객에 이미 있음" }) })] }));
-    expect(skipped.todo).toBeNull();
-    expect(skipped.buttons).toEqual([]);
-    expect(skipped.badge).toEqual({ label: "취소", tone: "muted" });
-    expect(skipped.broj?.label).toBe("앱 결제 취소 · 브로제이(데스크가 넣은 것) 환불 기록은 데스크가 해요");
+  it("데스크가 먼저 넣어 둔 결제의 취소 — 데스크가 환불하고 단추로 끝낸다(12/31)", () => {
+    const skipped = one(board({ orders: [order({ status: "canceled", entry: entry({ status: "skipped", note: "이미 있음: 운동복 3개월" }) })] }));
+    expect(skipped.todo).toBe("refund");
+    expect(skipped.buttons.map((b) => b.label)).toEqual(["데스크가 환불했어요"]);
+    expect(skipped.badge).toEqual({ label: "환불 확인 필요", tone: "bad" });
+    expect(skipped.broj?.label).toBe("앱 결제 취소 · 데스크가 넣어 둔 것이라 브로제이 환불도 데스크가");
+    const done = one(board({ orders: [order({ status: "canceled", entry: entry({ status: "skipped", refund_status: "done", refund_done_at: "2026-12-11T00:00:00Z" }) })] }));
+    expect(done.todo).toBeNull();
+    expect(done.buttons).toEqual([]);
+    expect(done.badge.label).toBe("취소 · 환불 기록 끝");
+  });
+
+  it("브로제이에 넣기 전 취소 — 할 일 · 단추 없음(brojCounts 와 같은 셈)", () => {
     const desk = one(board({ orders: [order({ status: "canceled", entry: entry({ status: "desk" }) })] }));
     expect(desk.todo).toBeNull();
     expect(desk.buttons).toEqual([]);
@@ -239,7 +246,7 @@ describe("앱 현황 — 신청 줄", () => {
       { label: "브로제이", state: "wait" },
     ]);
     expect(r.buttons).toEqual([{ type: "approve", label: "위 카드에서 승인 · 반려" }]);
-    expect(r.broj?.label).toBe("승인하면 클로드가 브로제이에도 홀딩을 넣어요");
+    expect(r.broj?.label).toBe("승인하면 로봇이 브로제이에도 홀딩을 넣어요");
     expect(r.when).toBe("12/16(수) 오후 2:04 신청");
     expect(r.now).toBe("수강권 ~12/31(15일 남음)");
   });
