@@ -7,6 +7,8 @@
 
 /** 자동 입력하는 지점 — DB broj_entry_settings.branch_name */
 export const BROJ_ENTRY_BRANCH = "153복싱짐 선릉역점";
+/** 락카 · 운동복 고치는 칸 아래 안내 — 이 지점은 매일 밤 브로제이 날짜 · 번호로 다시 맞춘다(DB broj_rental_sync · 2026-12-30) */
+export const BROJ_RENTAL_HINT = "선릉역점은 매일 밤 브로제이 날짜 · 번호로 다시 맞춰져요. 줄이거나 지울 때는 브로제이에서 바꿔 주세요.";
 /** 이 시각 뒤 결제부터 자동(그 전 결제 3건은 따로 넣음) — DB broj_entry_settings.go_live_at */
 export const BROJ_ENTRY_SINCE = "2026-12-07T16:02:13Z";
 /** 예약 작업이 깨어나는 시각(한국) — 예약 작업 cron `CRON_TZ=Asia/Seoul 12 7,23 * * *` 과 같게 (12/08 13:21 대표님 「오전 7시에 한번 저녁 11시에한번」) */
@@ -69,7 +71,7 @@ export function brojEntryView(
           return { label: "앱 결제 취소 · 브로제이 환불 기록 대기", tone: "warn", canResolve: false };
         }
         if (e.refund_status === "wait" || e.refund_status === "desk") {
-          return { label: "앱 결제 취소 · 「브로제이」 칸에서 환불 진행을 눌러 주세요", tone: "bad", canResolve: false };
+          return { label: "앱 결제 취소 · 브로제이에서 환불한 뒤 「브로제이」 칸 「데스크가 환불했어요」를 눌러 주세요", tone: "bad", canResolve: false };
         }
         return {
           label: e.cancel_noticed_at ? "앱 결제 취소 · 브로제이 환불은 데스크가 해 주세요" : "앱 결제 취소 · 브로제이 환불 필요",
@@ -85,6 +87,12 @@ export function brojEntryView(
       };
     }
     if (e.status === "skipped") {
+      // 데스크가 먼저 넣어 둔 결제의 취소 — 브로제이에 있는 것은 데스크가 환불한다(12/31)
+      if (o.status === "canceled") {
+        return e.refund_status === "done"
+          ? { label: "앱 결제 취소 · 브로제이 환불 기록 끝", tone: "muted", canResolve: false }
+          : { label: "앱 결제 취소 · 데스크가 넣어 둔 것이라 브로제이 환불도 데스크가 해 주세요", tone: "bad", canResolve: false };
+      }
       return { label: "브로제이에 이미 있어서 건너뜀", tone: "muted", note: clean(e.note), canResolve: false };
     }
     if (e.status === "desk") {

@@ -24,6 +24,7 @@ import MemberPassPanel from "@/components/admin/MemberPassPanel";
 import GuardianStaffSection from "@/components/guardian/GuardianStaffSection";
 import { useAttendanceHistory } from "@/hooks/useAttendanceHistory";
 import { minutesToHours } from "@/lib/achievement153";
+import { BROJ_ENTRY_BRANCH, BROJ_RENTAL_HINT } from "@/lib/brojEntry";
 import MemberFacePhoto from "@/components/leader/MemberFacePhoto";
 import {
   MILEAGE_GRANT_REASON_MAX,
@@ -602,7 +603,7 @@ const MemberDetailPage = () => {
                   </button>
                 </div>
                 <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                  <span>본인과 지도진만 볼 수 있어요</span>
+                  <span>본인과 지도진만 볼 수 있어요{p.branch_name === BROJ_ENTRY_BRANCH ? ` · ${BROJ_RENTAL_HINT}` : ""}</span>
                   {p.locker_label && (
                     <button
                       disabled={saveLocker.isPending}

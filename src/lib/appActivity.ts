@@ -340,7 +340,7 @@ function who(ctx: Ctx, userId: string | null, fallbackName?: string | null, fall
 
 const ORDER_OK: Record<Exclude<BrojAction, "skip">, string> = {
   retry: "다음 회차에 다시 넣어요",
-  refund_ok: "다음 회차에 브로제이 환불을 기록해요",
+  refund_ok: "로봇은 환불을 넣지 않아요 — 브로제이에서 환불한 뒤 「데스크가 환불했어요」를 눌러 주세요",
   refund_desk: "환불 끝으로 바꿨어요",
 };
 const ORDER_LABEL: Record<Exclude<BrojAction, "skip">, string> = {
@@ -419,15 +419,12 @@ export function payRow(o: ActOrderRaw, ctx: Ctx): ActRow {
     const e = o.entry;
     broj = { label: canceled || v.label.includes("브로제이") ? v.label : `브로제이 입력 · ${v.label}`, tone: v.tone, note: v.note };
     if (canceled) {
-      if (!e || e.status !== "done") {
+      if (!e || (e.status !== "done" && e.status !== "skipped")) {
         // 브로제이에 넣기 전 취소(데스크 확인 · 실패 중 취소 포함) — 환불 기록 할 일 없음.
-        // 건너뜀(데스크가 넣어 둔 것)은 로봇이 환불을 기록하지 않는다 — 「브로제이」 칸 brojCounts 와 같은 셈.
         badge = { label: "취소", tone: "muted" };
-        broj =
-          e?.status === "skipped"
-            ? { label: "앱 결제 취소 · 브로제이(데스크가 넣은 것) 환불 기록은 데스크가 해요", tone: "warn", note: v.note }
-            : { label: "앱 결제 취소 · 브로제이에 넣기 전이라 할 일 없음", tone: "muted" };
+        broj = { label: "앱 결제 취소 · 브로제이에 넣기 전이라 할 일 없음", tone: "muted" };
       } else {
+        // 건너뜀(데스크가 넣어 둔 것)도 브로제이에 있다 → 데스크가 환불하고 단추로 끝낸다(12/31 · 「브로제이」 칸 brojCounts 와 같은 셈)
         const r = e.refund_status;
         const state: StepState = r === "done" ? "done" : r === "approved" || r === "failed" ? "now" : "bad";
         brojStep = { label: "브로제이 환불", state };
@@ -455,7 +452,7 @@ export function payRow(o: ActOrderRaw, ctx: Ctx): ActRow {
     }
     for (const a of v.actions) {
       if (a === "skip") continue; // 건너뛰기는 「브로제이」 칸에서만
-      if (canceled && (!e || e.status !== "done")) continue; // 넣기 전 취소 — 누를 것 없음
+      if (canceled && (!e || (e.status !== "done" && e.status !== "skipped"))) continue; // 넣기 전 취소 — 누를 것 없음
       buttons.push({ type: "order", action: a, label: ORDER_LABEL[a], ok: ORDER_OK[a] });
     }
   }
@@ -534,7 +531,7 @@ export function requestRow(r: ActRequestRaw, ctx: Ctx): ActRow {
     if (pending && r.start && r.start < ctx.today && r.days) lines.push(`시작일이 지나 승인하면 오늘부터 ${r.days}일로 들어가요`);
     if (pending) {
       steps.push({ label: "브로제이", state: "wait" });
-      if (s.branch && r.branch === s.branch && s.hold_enabled) broj = { label: "승인하면 클로드가 브로제이에도 홀딩을 넣어요", tone: "muted" };
+      if (s.branch && r.branch === s.branch && s.hold_enabled) broj = { label: "승인하면 로봇이 브로제이에도 홀딩을 넣어요", tone: "muted" };
     } else if (rejected) {
       steps.push({ label: "브로제이", state: "skip" });
     } else if (r.entry || r.auto) {

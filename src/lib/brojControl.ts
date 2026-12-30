@@ -18,8 +18,8 @@ export type BrojRefundMode = "off" | "confirm" | "auto";
 export const BROJ_RUN_LABEL = `매일 ${BROJ_RUN_TIMES}`;
 
 export const BROJ_REFUND_MODES: readonly { v: BrojRefundMode; label: string; desc: string }[] = [
-  { v: "confirm", label: "관리자 확인 뒤", desc: "취소된 결제마다 「브로제이 환불 진행」을 누른 것만 기록" },
-  { v: "auto", label: "자동", desc: "앱에서 취소되면 다음 회차에 브로제이 환불 기록" },
+  { v: "confirm", label: "관리자 확인 뒤", desc: "취소되면 알려 드려요 · 브로제이 환불은 데스크가 하고 「데스크가 환불했어요」를 눌러요" },
+  { v: "auto", label: "자동", desc: "취소되면 누르지 않아도 데스크에 환불을 부탁해요 · 로봇은 아직 환불을 넣지 않아요" },
   { v: "off", label: "끔", desc: "알림만 · 브로제이 환불은 데스크가" },
 ];
 
@@ -221,6 +221,12 @@ export function brojRowView(o: BrojOrder, refundMode: BrojRefundMode): BrojRowVi
   if (e.status === "done") {
     return { label: `브로제이 입력 끝${e.entered_at ? ` · ${brojAt(e.entered_at)}` : ""}`, tone: "ok", note: clean(e.note), actions: [] };
   }
+  if (e.status === "skipped" && canceled) {
+    // 데스크가 먼저 넣어 둔 결제의 취소 — 로봇은 모른다. 데스크가 브로제이에서 환불하고 눌러 끝낸다(12/31 — 안 끝내면 그 회원이 다시 살 때마다 데스크로 간다)
+    return e.refund_status === "done"
+      ? { label: `브로제이 환불 기록 끝${e.refund_done_at ? ` · ${brojAt(e.refund_done_at)}` : ""}`, tone: "ok", note: clean(e.refund_note), actions: [] }
+      : { label: "앱 결제 취소 · 데스크가 넣어 둔 것이라 브로제이 환불도 데스크가", tone: "bad", note: clean(e.note), actions: ["refund_desk"] };
+  }
   if (e.status === "skipped") return { label: "건너뜀", tone: "muted", note: clean(e.note), actions: [] };
   if (e.status === "desk") return { label: "데스크 확인 필요", tone: "warn", note: clean(e.note), actions: ["retry", "skip"] };
   const tries = Math.max(0, e.attempts | 0);
@@ -322,7 +328,7 @@ export function brojCounts(c: Pick<BrojControl, "orders" | "photos" | "holds"> &
     if (e?.status === "done" && canceled) {
       if (e.refund_status === "wait" || e.refund_status === "desk" || e.refund_status == null) refundWait++;
       else if (e.refund_status === "approved" || e.refund_status === "failed") refundTodo++;
-    }
+    } else if (e?.status === "skipped" && canceled && e.refund_status !== "done") refundWait++; // 데스크가 넣어 둔 결제의 취소(12/31)
   }
   return { wait, desk, refundWait, refundTodo, photos: c.photos.wait + c.photos.withdraw };
 }

@@ -58,6 +58,12 @@ describe("brojEntryView", () => {
       canResolve: false,
     });
   });
+
+  it("데스크가 먼저 넣어 둔 결제의 취소 — 환불은 데스크가(12/31)", () => {
+    const o = { ...paid("2026-12-20T01:00:00Z"), status: "canceled" };
+    expect(brojEntryView(entry({ status: "skipped" }), o)).toMatchObject({ tone: "bad", label: expect.stringContaining("데스크가 해 주세요") });
+    expect(brojEntryView(entry({ status: "skipped", refund_status: "done" }), o)).toMatchObject({ tone: "muted", label: "앱 결제 취소 · 브로제이 환불 기록 끝" });
+  });
 });
 
 describe("brojWhen", () => {

@@ -106,7 +106,7 @@ const BrojControlPanel = () => {
           <h2 className="flex items-center gap-1.5 text-body font-black text-foreground">
             <Repeat2 className="h-4 w-4 text-primary" /> 브로제이 연동
           </h2>
-          <p className="text-micro text-muted-foreground">{s.branch.replace("153복싱짐 ", "")} · 앱 결제 · 홀딩 · 출입문 사진 · 환불 기록을 브로제이에 올려요</p>
+          <p className="text-micro text-muted-foreground">{s.branch.replace("153복싱짐 ", "")} · 앱 결제 · 홀딩 · 출입문 사진을 브로제이에 올려요(환불은 데스크가)</p>
         </div>
         <button
           onClick={() => q.refetch()}
@@ -132,7 +132,7 @@ const BrojControlPanel = () => {
           ))}
         </div>
         <p className={cn("mt-2 text-micro font-bold", BROJ_TONE_CLS[st.tone])}>{st.text}</p>
-        <p className="mt-1 text-micro text-muted-foreground">아침 7:12 · 밤 11:12 하루 두 번, 대표님 PC 크롬에서 클로드가 밀린 것을 모두 넣어요 · PC가 꺼져 있으면 다음 회차에</p>
+        <p className="mt-1 text-micro text-muted-foreground">아침 7:12 · 밤 11:12 하루 두 번, 로봇이 밀린 것을 모두 넣어요 · 로봇 노트북이 꺼져 있으면 다음 회차에</p>
       </div>
 
       {/* 설정 — 관리자만 바꾼다 */}

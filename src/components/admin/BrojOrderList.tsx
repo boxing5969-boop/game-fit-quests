@@ -17,7 +17,7 @@ const TONE: Record<string, string> = {
 const OK_MSG: Record<BrojAction | "queue" | "unqueue", string> = {
   retry: "다음 회차에 다시 넣어요",
   skip: "건너뛰었어요",
-  refund_ok: "다음 회차에 브로제이 환불을 기록해요",
+  refund_ok: "로봇은 환불을 넣지 않아요 — 브로제이에서 환불한 뒤 「데스크가 환불했어요」를 눌러 주세요",
   refund_desk: "환불 끝으로 바꿨어요",
   queue: "다음 회차에 브로제이에 넣어요 · 이미 있으면 건너뛰어요",
   unqueue: "넣기 목록에서 뺐어요",
