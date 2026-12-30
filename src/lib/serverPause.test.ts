@@ -108,6 +108,15 @@ describe("「업데이트 중」 화면", () => {
     expect(shown()).toBeNull();
   });
 
+  it("신호가 약해 확인이 늦어도, 그사이 다른 요청이 통하면 켜지 않는다", async () => {
+    server = "hang"; // 확인 요청만 답이 없다
+    void ask("hang");
+    await run(m.SLOW_MS + m.PROBE_MS);
+    void ask(200);
+    await run(m.RECHECK_MS + m.PROBE_MS + 500);
+    expect(shown()).toBeNull();
+  });
+
   it("함수 오류(500) · 권한(401) · 화면을 닫아 그만둔 요청 · 파일 요청은 의심하지 않는다", async () => {
     server = "down";
     void ask(500);

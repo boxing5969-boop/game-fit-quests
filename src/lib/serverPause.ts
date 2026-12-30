@@ -6,6 +6,7 @@
  *   ① 서버 요청 하나가 「서버가 없다」는 답(502 · 503 · 52x …)을 받거나 · 끊기거나 · SLOW_MS 넘게 답이 없으면 의심한다
  *   ② 가벼운 확인(db_health_ping)을 두 번 보내 **두 번 다** 실패하고
  *   ③ 그때마다 우리 앱 주소(Cloudflare)는 열려야 한다 — 회원 휴대폰의 인터넷이 끊긴 것이면 켜지 않는다
+ *   ④ 확인하는 사이 다른 요청이 하나라도 통하면 켜지 않는다 — 신호가 약해 확인만 늦은 것
  * 켜진 뒤에는 POLL_MS 마다 확인해서 답이 오면 닫는다. 쓰던 화면은 그대로 두고 자료만 새로 받고(onServerBack),
  * 켜자마자 멈춘 것이거나 TV 면 화면을 새로 연다.
  * 얼굴 키오스크는 빼 둔다 — 출석은 153OS 로 보내서 우리 서버가 멈춰도 된다.
@@ -31,6 +32,8 @@ const API = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
 
 let everOk = false;
+/** 마지막으로 요청이 통한 때 */
+let lastOk = 0;
 let okAtShow = false;
 let checking = false;
 let coolUntil = 0;
@@ -77,10 +80,11 @@ const skip = () => !API || typeof document === "undefined" || window.location.pa
 export async function suspectServer() {
   if (checking || el || skip() || Date.now() < coolUntil) return;
   checking = true;
+  const since = Date.now();
   try {
     for (let i = 0; i < 2; i++) {
       if (i) await wait(RECHECK_MS);
-      if ((await serverAlive()) || !(await siteAlive())) {
+      if ((await serverAlive()) || !(await siteAlive()) || lastOk > since) {
         coolUntil = Date.now() + COOL_MS;
         return;
       }
@@ -102,7 +106,10 @@ export function watchServer(base: FetchFn): FetchFn {
       (res) => {
         clearTimeout(slow);
         if (DOWN.has(res.status)) void suspectServer();
-        else everOk = true;
+        else {
+          everOk = true;
+          lastOk = Date.now();
+        }
         return res;
       },
       (err) => {
@@ -179,6 +186,6 @@ export const resetServerPause = () => {
   document.getElementById("root")?.removeAttribute("inert");
   el = null;
   everOk = okAtShow = checking = false;
-  coolUntil = 0;
+  coolUntil = lastOk = 0;
   backs.clear();
 };
