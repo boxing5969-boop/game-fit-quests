@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { rpc, getGoodsCampaign } = vi.hoisted(() => ({ rpc: vi.fn(), getGoodsCampaign: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+// 긴 편(TV_TECH)을 빼면 한 차례가 192초로 똑같다 — 장면 · 공지 시험은 이 시계로(긴 편 차례는 lib/tv2Tech.test.ts)
+vi.mock("@/data/realTech", async (orig) => ({ ...(await orig<typeof import("@/data/realTech")>()), TV_TECH: [] }));
 vi.mock("@/services/goodsService", () => ({ getGoodsCampaign }));
 
 import Tv2Screen, { type Tv2Rank, type Tv2Visit } from "./Tv2Screen";

@@ -5,12 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc } }));
+// 긴 편(TV_TECH)을 빼면 한 차례가 192초로 똑같다 — 장면 · 공지 시험은 이 시계로(긴 편 차례는 lib/tv2Tech.test.ts)
+vi.mock("@/data/realTech", async (orig) => ({ ...(await orig<typeof import("@/data/realTech")>()), TV_TECH: [] }));
 
 import AppValueReel from "./AppValueReel";
 import LaunchEventBoard from "./LaunchEventBoard";
 import { Tv2NowProvider, Tv2TechCtx, Tv2TopTabs } from "./Tv2TabPills";
 import { NOTICE_TAB_MS } from "@/lib/gymNotices";
-import { TECH_VIDEO_MS, TV2_CYCLE_MS } from "@/lib/tv2Tech";
+import { TECH_VIDEO_MS } from "@/lib/tv2Tech";
+
+const TV2_CYCLE_MS = NOTICE_TAB_MS * 2 + TECH_VIDEO_MS * 2;
 
 // 지어낸 숫자 · 이름만 (저장소가 공개)
 const SUNREUNG = "153복싱짐 선릉역점";

@@ -19,6 +19,8 @@ export interface RealTechRow {
   uploaded_at: string;
   /** 원본 스파링을 자르지 않은 긴 영상(가로 · 10분 넘음) — 앱에서만 튼다 · 36초씩 도는 TV 차례에는 넣지 않는다 */
   full?: boolean;
+  /** TV 2번에만 트는 편이 차지하는 시간(밀리초) — 영상 길이보다 1~3초 길게 */
+  tv_ms?: number;
 }
 
 /** 칸 이름 · 주소 — 전체 메뉴 · 공지 · TV QR 이 같이 쓴다 */

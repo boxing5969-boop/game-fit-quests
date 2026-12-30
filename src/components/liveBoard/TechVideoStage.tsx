@@ -37,6 +37,7 @@ const TechVideoStage = ({ row, index, total, startedAt }: Props) => {
   const placed = useRef(false);
   const steps = row.steps ?? [];
   const many = steps.length > 4;
+  const packed = steps.length > 8;
   const practice = many ? [] : (row.practice ?? []);
 
   return (
@@ -85,7 +86,7 @@ const TechVideoStage = ({ row, index, total, startedAt }: Props) => {
             </>
           )}
         </p>
-        <ol className={cn("flex flex-col", many ? "mt-7 gap-3" : "mt-8 gap-[18px]")}>
+        <ol className={cn("flex flex-col", packed ? "mt-6 gap-2" : many ? "mt-7 gap-3" : "mt-8 gap-[18px]")}>
           {steps.map((s, i) => (
             <li key={s} className={cn("flex break-keep font-extrabold", many ? "gap-3.5 text-[31px] leading-[1.25]" : "gap-4 text-[38px] leading-[1.25]")}>
               <span className="shrink-0 tabular-nums text-[#3FE8C0]">{i + 1}</span>
@@ -108,7 +109,7 @@ const TechVideoStage = ({ row, index, total, startedAt }: Props) => {
           <p className="whitespace-nowrap text-[30px] font-black leading-[1.25] text-[#0B0F12]">
             내 휴대폰으로
             <br />
-            다시 보기
+            {row.tv_ms ? "기술 영상 보기" : "다시 보기"}
           </p>
         </div>
       </div>

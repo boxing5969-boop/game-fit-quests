@@ -5,15 +5,15 @@
  *   짝수 분 = 가치 전달 장면 하나(AppValueReel — 이 칸이 시계를 주고 장면은 두 분에 하나씩) · 홀수 분 = 공지(GymNoticeBoard — 1분 안에서 차례로).
  *   시간 계산은 lib/gymNotices.ts(tv2TurnAt · 시계 기준이라 TV 를 껐다 켜도 같은 화면) · 공지 글은 data/gymNotices.ts.
  *   그 지점 공지가 없으면 예전 그대로 — AppValueReel 이 자기 시계로 1분마다(머리도 예전 「마이복서153」 그대로).
- *   2026-12-25 대표님 「사이니지에 영상 플레이되는 창을 만들어 기술분석영상을 보이게하자」: 영상을 켠 지점은 공지 → 가치 전달 → 기술 분석 영상 두 편(lib/tv2Tech.ts).
+ *   2026-12-25 대표님 「사이니지에 영상 플레이되는 창을 만들어 기술분석영상을 보이게하자」: 영상을 켠 지점은 공지 → 가치 전달 → 기술 분석 영상(lib/tv2Tech.ts · 짧은 편 둘 또는 긴 편 하나).
  */
 import { useEffect, useMemo, useState } from "react";
 
 import AppValueReel from "@/components/liveBoard/AppValueReel";
 import GymNoticeBoard from "@/components/liveBoard/GymNoticeBoard";
 import TechVideoStage from "@/components/liveBoard/TechVideoStage";
-import { REAL_TECH } from "@/data/realTech";
-import { tv2TechTurnAt, tvTechVideosFor } from "@/lib/tv2Tech";
+import { REAL_TECH, TV_TECH } from "@/data/realTech";
+import { techPlan, tv2TechTurnAt, tvTechVideosFor } from "@/lib/tv2Tech";
 import { kstToday } from "@/lib/attendanceCheer";
 import type { MileageRules } from "@/lib/appValueReel";
 import { NOTICE_TAB_MS, gymNoticesFor, msToNextTurn, tv2TurnAt } from "@/lib/gymNotices";
@@ -29,7 +29,8 @@ const Tv2Tabs = ({ branchName, awardsRules = null }: Props) => {
   const today = kstToday(now);
   const notices = useMemo(() => gymNoticesFor(branchName, today), [branchName, today]);
   const count = notices.length;
-  const videos = useMemo(() => tvTechVideosFor(branchName, REAL_TECH), [branchName]);
+  const videos = useMemo(() => tvTechVideosFor(branchName, [...TV_TECH, ...REAL_TECH]), [branchName]);
+  const plan = useMemo(() => techPlan(videos), [videos]);
 
   // 화면이 바뀌는 순간마다(분이 바뀔 때 · 공지가 넘어갈 때) 다시 그린다 — 공지가 없으면 AppValueReel 이 자기 시계로
   useEffect(() => {
@@ -37,7 +38,7 @@ const Tv2Tabs = ({ branchName, awardsRules = null }: Props) => {
     let t = 0;
     const schedule = () => {
       const at = Date.now();
-      const tech = videos.length ? tv2TechTurnAt(at, count, videos.length) : null;
+      const tech = plan.length ? tv2TechTurnAt(at, count, plan) : null;
       const wait = tech ? Math.max(1, tech.startedAt + tech.ms - at) : msToNextTurn(at, count);
       t = window.setTimeout(() => {
         setNow(Date.now());
@@ -46,10 +47,10 @@ const Tv2Tabs = ({ branchName, awardsRules = null }: Props) => {
     };
     schedule();
     return () => window.clearTimeout(t);
-  }, [count, videos.length]);
+  }, [count, plan, videos.length]);
 
   if (videos.length) {
-    const turn = tv2TechTurnAt(now, count, videos.length);
+    const turn = tv2TechTurnAt(now, count, plan);
     if (turn.tab === "tech") {
       const row = videos[turn.index];
       return <TechVideoStage key={`${row.id}:${turn.startedAt}`} row={row} index={turn.index} total={videos.length} startedAt={turn.startedAt} />;
