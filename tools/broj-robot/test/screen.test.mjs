@@ -14,20 +14,20 @@ const hold = { request_id: "h1", kind_label: "일반 홀딩", days: 15, start: "
 const pass = { name: "3개월", start_at: at("2026-12-01"), end_at: at("2027-02-28") + 86399999, ticket_status: "ACTIVE" };
 const DESK = H("2026-12-29", "2027-01-12", 15); // 데스크가 시작일을 하루 다르게 먼저 넣은 홀딩
 
-async function holding(prep) {
+async function holding(prep, h = hold) {
   clock.t = 0;
   const { w, b, said } = make({ people: [{ key: 507, name: "홍길동", phone_number: PHONE, total_payment_amount: 1, memberships: [pass] }] });
   w.extra.op = (d, m, a, ww) => {
     if (!(d.includes("role=button[홀딩하기]") && d.includes("last") && m === "click")) return undefined;
     ww.saved += 1; // 마지막 「홀딩하기」 = 저장 → 브로제이가 내역을 다시 부른다
-    setImmediate(() => ww.net("GET", `/customers/${ww.key}/holding-histories?size=20`, null, [H(hold.start, hold.end, hold.days)]));
+    setImmediate(() => ww.net("GET", `/customers/${ww.key}/holding-histories?size=20`, null, [H(h.start, h.end, h.days)]));
     return null;
   };
-  prep(w);
+  prep(w, b);
   const marks = [];
   const res = plan.newResult();
   await makeFlows({ log: (...x) => said.push(x.join(" ")), journal: memJournal(), sleep: async () => {} })
-    .holdOne({ holdMark: async (id, s, n) => { marks.push(`${s}: ${n}`); return { ok: true }; } }, b, hold, res);
+    .holdOne({ holdMark: async (id, s, n) => { marks.push(`${s}: ${n}`); return { ok: true }; } }, b, h, res);
   return { w, marks, res };
 }
 
@@ -60,6 +60,64 @@ test("홀딩 — 마지막에 온 답이 401 이거나 답이 두 쪽이어도 �
   });
   assert.equal(pages.w.saved, 0);
   assert.match(pages.marks[0], /^desk: .*날짜가 겹침/);
+});
+
+/** 열린 달력 흉내 — 「2026년 12월」 「오늘」 ‹ › · 넘기면 달이 바뀐다. turn = 한 번에 가는 달 수(0 이면 안 넘어감) */
+const fakeCalendar = (month, onPick = () => {}, turn = 1) => {
+  let at0 = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
+  const cal = { turns: 0 };
+  const pick = (d, side) => ({ click: async () => { cal.picked = `${Math.floor(at0 / 12)}-${String((at0 % 12) + 1).padStart(2, "0")}-${d.padStart(2, "0")}`; cal.side = side; onPick(cal.picked); } });
+  return Object.assign(cal, {
+    waitFor: async () => {},
+    innerText: async () => `${Math.floor(at0 / 12)}년 ${(at0 % 12) + 1}월\n오늘\n일 월 화 수 목 금 토`,
+    getByRole: () => ({ locator: (x) => ({ click: async () => { cal.turns += 1; at0 += /button\[1\]/.test(x) ? -turn : turn; } }) }),
+    getByText: (d) => ({ count: async () => 1, first: () => pick(d, "첫째"), last: () => pick(d, "마지막") }),
+  });
+};
+const pickDay = async (month, ymd, opt, turn) => {
+  const { b } = make();
+  const cal = fakeCalendar(month, undefined, turn);
+  b.calendar = () => cal;
+  const err = await b.clickCalendarDay(ymd, "달력", opt).then(() => null, (e) => e);
+  return { cal, err };
+};
+
+test("달력 — 홀딩 시작일은 다음 달 · 해를 넘겨서도 고른다 · 14일까지는 첫째 칸, 15일부터는 마지막 칸", async () => {
+  const next = await pickDay("2026-12", "2027-01-05", { ahead: 24 });
+  assert.equal(next.err, null);
+  assert.deepEqual([next.cal.picked, next.cal.turns, next.cal.side], ["2027-01-05", 1, "첫째"]);
+  const far = await pickDay("2026-12", "2027-03-29", { ahead: 24 });
+  assert.deepEqual([far.cal.picked, far.cal.turns, far.cal.side], ["2027-03-29", 3, "마지막"]);
+  const same = await pickDay("2026-12", "2026-12-31", { ahead: 24 });
+  assert.deepEqual([same.cal.picked, same.cal.turns], ["2026-12-31", 0]);
+});
+
+test("달력 — 결제일은 바로 앞 달까지만 · 앞날로는 넘기지 않고 데스크로", async () => {
+  const back = await pickDay("2027-01", "2026-12-31");
+  assert.deepEqual([back.err, back.cal.picked, back.cal.turns], [null, "2026-12-31", 1]);
+  for (const [month, ymd, opt] of [["2027-01", "2026-11-30"], ["2026-12", "2027-01-01"], ["2026-12", "2029-02-01", { ahead: 24 }]]) {
+    const r = await pickDay(month, ymd, opt);
+    assert.equal(r.err?.desk, true, `${month} → ${ymd}`);
+    assert.deepEqual([r.cal.picked, r.cal.turns], [undefined, 0]);
+  }
+});
+
+test("달력 — 눌러도 한 달씩 안 가면(단추 순서가 바뀜 · 안 눌림) 날을 누르지 않고 데스크로", async () => {
+  for (const turn of [0, -1, 2]) {
+    const r = await pickDay("2026-12", "2027-03-05", { ahead: 24 }, turn);
+    assert.equal(r.err?.desk, true, `한 번에 ${turn}달`);
+    assert.deepEqual([r.cal.picked, r.cal.turns], [undefined, 1]);
+  }
+});
+
+test("홀딩 — 회원이 고른 다음 달 시작일로 넣는다 · 엉뚱한 날이 골라지면 저장하지 않는다", async () => {
+  const later = { ...hold, start: "2027-01-05", end: "2027-01-19" };
+  const ok = await holding((w, b) => { b.calendar = () => fakeCalendar("2026-12", (d) => { w.holdStart = d; }); }, later);
+  assert.equal(ok.w.saved, 1, ok.marks.join(" / "));
+  assert.match(ok.marks[0], /^done: 일반 홀딩 15일 · 2027-01-05~2027-01-19/);
+  const wrong = await holding((w, b) => { b.calendar = () => fakeCalendar("2026-12", () => { w.holdStart = "2027-01-06"; }); }, later);
+  assert.equal(wrong.w.saved, 0);
+  assert.match(wrong.marks[0], /^failed: .*끝 날짜 2027-01-20 ≠ 2027-01-19/);
 });
 
 // ── 결제 ────────────────────────────────────────────────────────

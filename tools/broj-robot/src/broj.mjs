@@ -539,7 +539,7 @@ export class Broj {
     const cal = this.page.locator("[class*=calendar], [class*=Calendar], [class*=picker], [class*=Picker]").last();
     // 12/17: 클래스 이름으로 못 찾으면 글자(「2026년 12월」 머리글 · 요일 「토」)로 찾은 달력에서 누른다
     if (!(await cal.count()) || !/(\d{4})\s*[년.\-/]\s*(\d{1,2})/.test(await cal.innerText().catch(() => ""))) {
-      await this.clickCalendarDay(ymd, where);
+      await this.clickCalendarDay(ymd, where, { ahead: 24 }); // 홀딩은 회원이 앞날 시작일을 고른다(12/31)
       return;
     }
     for (let i = 0; i < 30; i += 1) {
@@ -845,11 +845,12 @@ export class Broj {
   }
 
   /**
-   * 열린 달력에서 그날 누르기. 바로 앞 달까지만 넘긴다(12/30: 말일 밤 결제를 1일에 넣을 때) — 그보다 멀면 데스크로(err.desk).
-   * 넘기는 단추는 글 없는 그림 단추: 「2026년 12월」 · 「오늘」 · ‹ · › 순서라 「오늘」 바로 다음이 ‹(12/30 화면).
+   * 열린 달력에서 그날 누르기. 지난 쪽은 바로 앞 달까지만 넘긴다(12/30: 말일 밤 결제를 1일에 넣을 때) ·
+   * 앞날 쪽은 부르는 쪽이 허락한 달 수(ahead)까지 — 그보다 멀면 데스크로(err.desk).
+   * 넘기는 단추는 글 없는 그림 단추: 「2026년 12월」 · 「오늘」 · ‹ · › 순서라 「오늘」 다음이 ‹, 그다음이 ›(12/30 화면).
    * 앞뒤 달 날짜도 같이 보여서(앞 달 29 · 30 / 다음 달 1 · 2) 14일까지는 첫째 칸, 15일부터는 마지막 칸이 이번 달이다.
    */
-  async clickCalendarDay(ymd, where) {
+  async clickCalendarDay(ymd, where, { ahead = 0 } = {}) {
     const [y, mo, d] = ymd.split("-").map(Number);
     const cal = this.calendar();
     try {
@@ -858,9 +859,15 @@ export class Broj {
       throw new BrojError(where, "달력이 안 열림");
     }
     let head = await this.calendarMonth(cal);
-    if (head && (head[0] - y) * 12 + (head[1] - mo) === 1) {
-      await cal.getByRole("button", { name: "오늘", exact: true }).locator("xpath=following::button[1]").click();
-      await until(async () => { head = await this.calendarMonth(cal); return head && head[0] === y && head[1] === mo; }, 5000);
+    const gap = () => (head ? (y - head[0]) * 12 + (mo - head[1]) : null); // 보이는 달에서 몇 달 뒤인가(앞 달이면 음수)
+    const far = gap();
+    if (far !== null && far !== 0 && far >= -1 && far <= ahead) {
+      const arrow = cal.getByRole("button", { name: "오늘", exact: true }).locator(`xpath=following::button[${far < 0 ? 1 : 2}]`);
+      for (let left = Math.abs(far) - 1; left >= 0; left -= 1) {
+        await arrow.click();
+        // 한 번 누를 때마다 정말 한 달 가까워졌는지 — 아니면 그만 누르고 아래에서 데스크로
+        if (!(await until(async () => { head = await this.calendarMonth(cal); return head && Math.abs(gap()) === left; }, 5000))) break;
+      }
     }
     if (!head || head[0] !== y || head[1] !== mo) {
       throw Object.assign(new BrojError(where, `달력이 ${head ? `${head[0]}년 ${head[1]}월` : "?"}이라 ${ymd} 는 데스크에서`), { desk: true });

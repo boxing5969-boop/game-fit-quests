@@ -64,7 +64,7 @@ export class World {
     this.people = people ?? [{ key: Number(key), name: "홍길동", phone_number: phone, total_payment_amount: 162000, memberships: [], lockers: [], rental_tickets: [] }];
     this.orders = []; this.shown = []; this.search = ""; this.range = "2026-12-01 ~ 2026-12-31";
     this.sale = false; this.cart = []; this.opt = null; this.pad = null; this.pay = null; this.done = false; this.cal = false;
-    this.cust = false; this.holdTab = false; this.holdWin = 0; this.holdings = []; this.saved = 0;
+    this.cust = false; this.holdTab = false; this.holdWin = 0; this.holdings = []; this.saved = 0; this.holdStart = "2026-12-30";
     this.terminal = false; this.goButton = true; this.goEnabled = true; this.goCovered = false; this.extra = {};
   }
   // 네트워크 — 화면이 부른 요청과 답(tap.mjs 가 옆에서 듣는다)
@@ -204,10 +204,10 @@ export class World {
     if (d.includes("검색 결과가 없습니다")) return m === "isVisible" ? !!this.emptyShown : null;
     if (d.includes("role=button[홀딩하기]")) { if (m === "click") { if (d.includes("first")) this.holdWin = 1; else { this.saved += 1; this.log.push("홀딩 저장"); } } return null; }
     if (this.holdWin) {
-      if (d.startsWith("ph=시작일")) return m === "inputValue" ? "2026-12-30" : null;
+      if (d.startsWith("ph=시작일")) return m === "inputValue" ? this.holdStart : null; // 칸에 바로 못 쓰는 달력 칸
       if (d.startsWith("ph=만료일")) {
         if (d.includes("@type='checkbox'")) return m === "isChecked" ? true : null;
-        if (d.includes("following::input[1]")) { if (m === "fill") this.hEnd = plan.addDays("2026-12-30", Number(a[0]) - 1); return null; }
+        if (d.includes("following::input[1]")) { if (m === "fill") this.hEnd = plan.addDays(this.holdStart, Number(a[0]) - 1); return null; }
         return m === "inputValue" ? this.hEnd ?? "" : m === "isVisible" ? true : null;
       }
       if (d.includes("f(홀딩 기간 설정) > f(홀딩 상품 선택)")) return "멤버십\n3개월\n2026-12-01 ~ 2027-02-28\n2026-12-01 ~ 2027-03-15";

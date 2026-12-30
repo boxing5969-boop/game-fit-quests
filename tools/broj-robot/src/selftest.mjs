@@ -183,6 +183,15 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
     const r = await b.hold(holdOf(7, addDays(today, -1)), { dryRun: true, passes: 1 }).catch((e) => { if (e.desk && /겹침/.test(e.message)) return { already: true }; throw e; });
     return r.already ? "앞 홀딩과 겹쳐 막음" : `${r.mem.end}→${r.mem.newEnd}`;
   });
+  // 회원이 앞날 시작일을 고를 수 있다(12/31) — 달력을 다음 달로 넘기는 길. 시험 회원 수강권이 다음 달 전에 끝나면 내일로
+  await step("홀딩 창 · 앞날 시작", async () => {
+    const f = await b.searchCustomer(A);
+    await b.openCustomer(f, A);
+    const next = addDays(`${today.slice(0, 7)}-01`, 32).slice(0, 7) + "-03";
+    const start = next < liveMemberships(who.one, today)[0].end ? next : addDays(today, 1);
+    const r = await b.hold(holdOf(7, start), { dryRun: true, passes: 1 }).catch((e) => { if (e.desk && /겹침/.test(e.message)) return { already: true }; throw e; });
+    return r.already ? `${start} · 다른 홀딩과 겹쳐 막음` : `${start} · ${r.mem.end}→${r.mem.newEnd}`;
+  });
   if (who.two) {
     // 이용 중 + 예정 수강권 — 브로제이가 뒤 수강권도 같이 미는지
     await step("홀딩 창 · 수강권 둘", async () => {
