@@ -24,17 +24,19 @@ export interface ActivitySession {
 export function useActivitySession(userId?: string, branchName?: string) {
   const [activeSession, setActiveSession] = useState<ActivitySession | null>(null);
   const [loading, setLoading] = useState(true);
-  const [elapsed, setElapsed] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [, setMinute] = useState(0);
+  /** 시작 · 끝 · 퇴장을 누르거나 사람이 바뀔 때마다 올라간다 — 누르기 전에 떠난 읽기 답이 늦게 와서 방금 시작한 세션을 지우지 않게 (2026-12-30 검수) */
+  const actRef = useRef(0);
 
   // Load today's active session on mount
-  const loadActiveSession = useCallback(async (): Promise<ActivitySession | null> => {
+  const loadActiveSession = useCallback(async (retry = true): Promise<ActivitySession | null> => {
     if (!userId || !branchName) {
       setLoading(false);
       return null;
     }
 
-    const { data } = await supabase
+    const act = actRef.current;
+    const { data, error } = await supabase
       .from("activity_sessions")
       .select("*")
       .eq("user_id", userId)
@@ -44,30 +46,30 @@ export function useActivitySession(userId?: string, branchName?: string) {
       .order("started_at", { ascending: false })
       .limit(1);
 
-    const nextSession = data && data.length > 0 ? (data[0] as unknown as ActivitySession) : null;
-    setActiveSession(nextSession);
     setLoading(false);
+    if (error) {
+      // 못 읽은 것은 「운동 안 함」이 아니다 — 보던 것을 그대로 두고 조금 뒤 한 번 더 (2026-12-30 검수)
+      if (retry) setTimeout(() => void (act === actRef.current && loadActiveSession(false)), 3_000);
+      return null;
+    }
+    const nextSession = data && data.length > 0 ? (data[0] as unknown as ActivitySession) : null;
+    if (act === actRef.current) setActiveSession(nextSession);
     return nextSession;
   }, [userId, branchName]);
 
   useEffect(() => {
-    loadActiveSession();
+    actRef.current++; // 사람 · 지점이 바뀌면 앞의 답은 버린다
+    void loadActiveSession();
   }, [loadActiveSession]);
 
-  // Timer: tick every second when active session exists
+  // 운동 중에는 「N분째」가 바뀔 때만 다시 그린다 — 1초마다 홈 전체를 다시 그리던 것 (2026-12-30 검수 · 배터리)
   useEffect(() => {
-    if (activeSession && activeSession.status === "active") {
-      const updateElapsed = () => {
-        const start = new Date(activeSession.started_at).getTime();
-        setElapsed(Math.floor((Date.now() - start) / 1000));
-      };
-      updateElapsed();
-      timerRef.current = setInterval(updateElapsed, 1000);
-    } else {
-      setElapsed(0);
-      if (timerRef.current) clearInterval(timerRef.current);
-    }
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    if (activeSession?.status !== "active") return;
+    const start = new Date(activeSession.started_at).getTime();
+    const tick = () => setMinute(Math.floor((Date.now() - start) / 60_000));
+    tick();
+    const timer = setInterval(tick, 10_000);
+    return () => clearInterval(timer);
   }, [activeSession]);
 
   /**
@@ -99,6 +101,7 @@ export function useActivitySession(userId?: string, branchName?: string) {
     }
 
     const session = data as unknown as ActivitySession;
+    actRef.current++;
     setActiveSession(session);
     return session;
   }, [userId, branchName, activeSession]);
@@ -127,8 +130,8 @@ export function useActivitySession(userId?: string, branchName?: string) {
     }
 
     const minutes = Math.floor((now.getTime() - new Date(activeSession.started_at).getTime()) / 60000);
+    actRef.current++;
     setActiveSession(null);
-    setElapsed(0);
     return { minutes };
   }, [activeSession]);
 
@@ -152,8 +155,8 @@ export function useActivitySession(userId?: string, branchName?: string) {
       return false;
     }
 
+    actRef.current++;
     setActiveSession(null);
-    setElapsed(0);
     return true;
   }, [activeSession]);
 
@@ -166,16 +169,11 @@ export function useActivitySession(userId?: string, branchName?: string) {
   }, [loadActiveSession]);
 
   const isActive = !!activeSession && activeSession.status === "active";
-  const elapsedMinutes = Math.floor(elapsed / 60);
-  const elapsedSeconds = elapsed % 60;
 
   return {
     activeSession,
     isActive,
     loading,
-    elapsed,
-    elapsedMinutes,
-    elapsedSeconds,
     startChallenge,
     completeChallenge,
     leaveChallenge,

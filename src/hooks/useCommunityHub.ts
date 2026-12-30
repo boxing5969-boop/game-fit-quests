@@ -14,7 +14,6 @@ import { useGymRaidContributeTrigger } from "@/hooks/useGymRaid";
 import {
   EMPTY_GEAR_POSTS,
   EMPTY_PARTNER_CALLS,
-  EMPTY_TIME_CREW,
   EMPTY_TITLEMATCH_FEED,
   clapTitleMatch,
   closeGearPost,
@@ -167,12 +166,6 @@ export function useTimeCrew() {
     enabled: !!user?.id,
     // 출석 데이터 기반이라 자주 바뀌지 않는다
     staleTime: 10 * 60_000,
-    queryFn: async () => {
-      try {
-        return await getTimeCrew();
-      } catch {
-        return EMPTY_TIME_CREW;
-      }
-    },
+    queryFn: getTimeCrew, // 못 읽은 것을 「기록 없음」으로 기억하지 않는다 — 답이 없으면 카드를 감춘다
   });
 }

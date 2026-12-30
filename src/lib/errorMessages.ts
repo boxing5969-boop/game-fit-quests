@@ -230,3 +230,6 @@ export function translateAuthError(
 
 /** 일반 에러용 — translateAuthError 와 동일 매핑 사용. 의미적 별칭. */
 export const translateError = translateAuthError;
+
+/** 저장이 안 됐을 때 알릴 말 — 실패해도 아무 말이 없으면 된 줄 안다 */
+export const saveFailed = (err: unknown): string => translateError(err, "저장하지 못했어요. 잠시 뒤 다시 눌러 주세요.");

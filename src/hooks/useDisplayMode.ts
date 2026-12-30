@@ -29,6 +29,13 @@ const isValidMode = (v: unknown): v is DisplayMode =>
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = supabase as any;
 
+/** 서버에도 저장 — TV 가 같은 선택을 따른다. supabase 요청은 then 을 붙여야 나간다(전에는 한 번도 저장되지 않았다 · 2026-12-30 검수) */
+const saveMode = (userId: string, mode: DisplayMode) =>
+  sb.from("member_card_display").upsert({ user_id: userId, mode, updated_at: new Date().toISOString() }).then(
+    () => undefined,
+    () => undefined,
+  );
+
 export function useDisplayMode() {
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -36,9 +43,15 @@ export function useDisplayMode() {
 
   // 첫 mount 시 localStorage 로부터 복원 → 로그인했으면 서버 값으로 맞춘다
   useEffect(() => {
+    let mine: DisplayMode | null = null;
+    let lastUid = "";
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (isValidMode(raw)) setModeState(raw);
+      if (isValidMode(raw)) {
+        mine = raw;
+        setModeState(raw);
+      }
+      lastUid = (localStorage.getItem(SYNC_KEY) ?? "").split("|")[0];
     } catch {
       // SSR / privacy mode
     }
@@ -54,22 +67,21 @@ export function useDisplayMode() {
     let cancelled = false;
     void (async () => {
       const { data, error } = await sb.from("member_card_display").select("mode").eq("user_id", userId).maybeSingle();
-      if (!error) {
-        try {
-          localStorage.setItem(SYNC_KEY, `${userId}|${Date.now()}`);
-        } catch {
-          // ignore
-        }
-      }
+      if (error) return;
       const m = (data as { mode?: string } | null)?.mode;
-      if (!cancelled && isValidMode(m)) {
-        setModeState(m);
-        try {
-          localStorage.setItem(STORAGE_KEY, m);
-        } catch {
-          // ignore
-        }
+      // 이 기기에 남은 값이 앞사람이 고른 것이면 물려받지 않는다
+      const others = !!lastUid && lastUid !== userId;
+      const next = isValidMode(m) ? m : others ? "auto" : null;
+      // 화면을 떠난 뒤에 온 답도 적어 둔다 — 「맞췄다」만 적으면 한 시간 동안 옛 모양이 보인다 (2026-12-30 검수)
+      try {
+        if (next) localStorage.setItem(STORAGE_KEY, next);
+        localStorage.setItem(SYNC_KEY, `${userId}|${Date.now()}`);
+      } catch {
+        // ignore
       }
+      if (!cancelled && next) setModeState(next);
+      // 이 기기에서 골라 뒀는데 서버에 없는 회원 — 저장이 안 되던 때 고른 것이니 지금 올린다
+      if (!data && !others && mine && mine !== "auto") void saveMode(userId, mine);
     })();
     return () => {
       cancelled = true;
@@ -85,7 +97,7 @@ export function useDisplayMode() {
         // ignore
       }
       if (userId) {
-        void sb.from("member_card_display").upsert({ user_id: userId, mode: next, updated_at: new Date().toISOString() });
+        void saveMode(userId, next);
       }
     },
     [userId],

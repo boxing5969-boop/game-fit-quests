@@ -9,6 +9,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { isNoServerThing } from "@/lib/noServerThing";
 import {
   TRAINING_VIDEO_BUCKET,
   cardMedia,
@@ -38,7 +39,7 @@ export function isTrainingDemo(): boolean {
 
 export const TRAINING_CARDS_KEY = ["training-library", "cards"] as const;
 
-/** 켜진 카드 전부 (순서대로) — 회원 · 코치진 화면이 같이 쓴다. 표가 없거나 못 읽으면 빈 목록 */
+/** 켜진 카드 전부 (순서대로) — 회원 · 코치진 화면이 같이 쓴다. 표가 없으면 빈 목록 */
 export function useTrainingCards(enabled = true) {
   const demo = isTrainingDemo();
   return useQuery({
@@ -53,9 +54,9 @@ export function useTrainingCards(enabled = true) {
         .eq("is_active", true)
         .order("sort_order", { ascending: true });
       if (error) {
-        // 옛 DB(미리보기)에 표가 없거나 권한이 없으면 카드 없이 — 화면은 칸을 숨긴다
         if (import.meta.env.DEV) console.warn("[training-cards]", error.message);
-        return [];
+        if (!isNoServerThing(error)) throw error; // 잠깐 못 읽은 것 — 보이던 카드를 그대로 둔다
+        return []; // 카드 없이 — 화면은 칸을 숨긴다
       }
       return ((data ?? []) as Record<string, unknown>[]).map(normalizeCard).filter((c) => c.id && c.name);
     },

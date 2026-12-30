@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Coins, Save } from "lucide-react";
 import { toast } from "sonner";
 
-import { useMileageRules, useSetMileageRules } from "@/hooks/useMileage";
+import { useMileageRulesForEdit, useSetMileageRules } from "@/hooks/useMileage";
 import { type MileageRules } from "@/services/mileageService";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,7 +46,7 @@ const toForm = (r: MileageRules): Record<AmountField, string> => ({
 });
 
 const MileageSettingsCard = () => {
-  const { data: rules, isLoading } = useMileageRules();
+  const { data: rules, isLoading } = useMileageRulesForEdit();
   const save = useSetMileageRules();
   const [enabled, setEnabled] = useState(true);
   const [vals, setVals] = useState<Record<AmountField, string>>({ attendance: "", level_up: "", title_match: "", record: "" });

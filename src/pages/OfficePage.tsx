@@ -47,7 +47,7 @@
  *   · 첫 탭(들어오면 처음 보이는 탭)의 탭 줄 아래 한 장(OpsBoxrawEntry) — 「옷 고르기」 = 내 지점 전용 코치 페이지 · 「현황판」 = 대표님 · 관리자 · 그 지점 지점장
  *   · 무엇을 보여 줄지는 서버 boxraw_staff_entry 가 정한다(지금 회차에 없는 지점은 칸이 없다) · 예시 ?boxrawdemo=coach|manager|hq
  */
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -81,9 +81,9 @@ import {
 } from "@/services/officeService";
 
 // 매뉴얼 탭은 따로 받는 조각 — 읽기 화면 · 앱 안 예시 책이 커서 (2026-11-11)
-const ManualTab = lazy(() => import("@/components/manual/ManualTab"));
+const ManualTab = lazyWithRetry(() => import("@/components/manual/ManualTab"));
 // CRM 탭도 따로 — 관장 · 지점장 · 본사만 받는다 (2026-11-27)
-const OpsCrmTab = lazy(() => import("@/components/ops/OpsCrmTab"));
+const OpsCrmTab = lazyWithRetry(() => import("@/components/ops/OpsCrmTab"));
 
 // 나머지 탭도 탭마다 — 보는 탭 하나만 먼저 받고, 다른 탭은 화면이 뜬 뒤 한가할 때 (2026-12-29 · 문서 96)
 const StrategyRoom = lazyWithRetry(() => import("@/components/strategy/StrategyRoom"));
@@ -91,8 +91,8 @@ const OpsWorkTab = lazyWithRetry(() => import("@/components/ops/OpsWorkTab"));
 const OpsPlanTab = lazyWithRetry(() => import("@/components/ops/OpsPlanTab"));
 const OpsSalesTab = lazyWithRetry(() => import("@/components/ops/OpsSalesTab"));
 const TABS_LATER = { strategy: StrategyRoom, work: OpsWorkTab, plan: OpsPlanTab, sales: OpsSalesTab };
-const OpsPtBookDemo = lazy(() => import("@/components/ops/OpsPtBook").then((m) => ({ default: m.OpsPtBookDemo })));
-const OpsPtRecordDemo = lazy(() => import("@/components/ops/OpsPtRecord").then((m) => ({ default: m.OpsPtRecordDemo })));
+const OpsPtBookDemo = lazyWithRetry(() => import("@/components/ops/OpsPtBook").then((m) => ({ default: m.OpsPtBookDemo })));
+const OpsPtRecordDemo = lazyWithRetry(() => import("@/components/ops/OpsPtRecord").then((m) => ({ default: m.OpsPtRecordDemo })));
 
 const TabLoading = () => (
   <div className="space-y-3" aria-hidden>

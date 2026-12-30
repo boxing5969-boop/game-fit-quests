@@ -148,4 +148,61 @@ describe("「업데이트 중」 화면", () => {
     await run(m.POLL_MS + 2_100);
     expect(back).not.toHaveBeenCalled();
   });
+
+  it("확인은 늦어도 뒤에서 가던 요청이 통하면 닫고, 1분은 다시 켜지 않는다", async () => {
+    await ask(200);
+    server = "hang";
+    void ask("hang");
+    await run(m.SLOW_MS + m.PROBE_MS * 2 + m.RECHECK_MS + 100);
+    expect(shown()).toBeTruthy();
+    void ask(200);
+    await run(m.POLL_MS + m.PROBE_MS + 2_100);
+    expect(shown()).toBeNull();
+    void ask("hang");
+    await run(40_000);
+    expect(shown()).toBeNull();
+    await run(m.WEAK_COOL_MS - 40_000);
+    void ask("hang");
+    await run(m.SLOW_MS + m.PROBE_MS * 2 + m.RECHECK_MS + 100);
+    expect(shown()).toBeTruthy();
+  });
+
+  it("켜자마자 신호가 약해 덮였다가 다른 요청이 통한 것이면 새로 열지 않는다 — 끝없이 다시 열리지 않게", async () => {
+    const reload = vi.spyOn(console, "error").mockImplementation(() => undefined); // jsdom 은 새로고침을 못 해 오류를 적는다
+    const back = vi.fn();
+    m.onServerBack(back);
+    server = "hang";
+    void ask("hang");
+    await run(m.SLOW_MS + m.PROBE_MS * 2 + m.RECHECK_MS + 100);
+    expect(shown()).toBeTruthy();
+    void ask(200);
+    await run(m.POLL_MS + m.PROBE_MS + 2_100);
+    expect(shown()).toBeNull();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(reload).not.toHaveBeenCalled();
+    reload.mockRestore();
+  });
+
+  it("열려 있던 창도 함께 못 누르게 하고, 덮은 화면을 눌러도 그 창이 닫히지 않는다 · 돌아오면 그대로", async () => {
+    document.body.innerHTML = '<div id="root"></div><div id="sheet"></div><div id="was" inert></div>';
+    document.body.style.pointerEvents = "none"; // Radix 창이 열려 있을 때
+    const outside = vi.fn();
+    document.addEventListener("pointerdown", outside);
+    await ask(200);
+    server = "down";
+    void ask(521);
+    await run(m.RECHECK_MS + 50);
+    const inert = () => ["root", "sheet", "was"].map((id) => document.getElementById(id)!.hasAttribute("inert"));
+    expect(inert()).toEqual([true, true, true]);
+    expect(shown()!.hasAttribute("inert")).toBe(false);
+    expect(shown()!.style.pointerEvents).toBe("auto");
+    shown()!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(outside).not.toHaveBeenCalled();
+    server = "up";
+    await run(m.POLL_MS + 2_100);
+    expect(shown()).toBeNull();
+    expect(inert()).toEqual([false, false, true]);
+    document.removeEventListener("pointerdown", outside);
+    document.body.style.pointerEvents = "";
+  });
 });

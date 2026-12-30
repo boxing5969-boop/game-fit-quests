@@ -9,6 +9,7 @@ import { formatRank, RANK_LABELS, RANK_ICONS, RANK_ORDER, isManagerRole } from "
 import { STAFF_CHAMPION_LABEL, STAFF_CHAMPION_LEVEL, isStaffProfile, staffChampionLine } from "@/lib/staffDisplay";
 import RankBadge from "@/components/RankBadge";
 import { toast } from "sonner";
+import { saveFailed } from "@/lib/errorMessages";
 import type { Enums } from "@/integrations/supabase/types";
 import LevelStatusActionSheet from "@/components/LevelStatusActionSheet";
 import MissionVideoUpload from "@/components/MissionVideoUpload";
@@ -288,6 +289,7 @@ const MemberDetailPage = () => {
       refreshMemberList(qc);
       setActionNote("");
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const rejectMission = useMutation({
@@ -300,6 +302,7 @@ const MemberDetailPage = () => {
       qc.invalidateQueries({ queryKey: ["member-mission-subs", memberId] });
       setActionNote("");
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const revisionMission = useMutation({
@@ -312,6 +315,7 @@ const MemberDetailPage = () => {
       qc.invalidateQueries({ queryKey: ["member-mission-subs", memberId] });
       setActionNote("");
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const setLevelStatusMut = useMutation({
@@ -331,6 +335,7 @@ const MemberDetailPage = () => {
       qc.invalidateQueries({ queryKey: ["member-level-status", memberId] });
       qc.invalidateQueries({ queryKey: ["member-detail", memberId] });
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const bossBattleMut = useMutation({
@@ -348,6 +353,7 @@ const MemberDetailPage = () => {
       qc.invalidateQueries({ queryKey: ["member-detail", memberId] });
       qc.invalidateQueries({ queryKey: ["member-level-status", memberId] });
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const addNote = useMutation({

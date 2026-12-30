@@ -68,7 +68,7 @@ const useUid = () => useAuth().user?.id ?? null;
 export function useOsNotices() {
   const uid = useUid();
   return useQuery({
-    queryKey: ["os", uid, "notices"],
+    queryKey: ["os", "notices", uid], // 앞 두 칸은 lib/homeCache 가 알아보는 이름 — 지난번 공지가 먼저 떠서 홈이 뒤늦게 밀리지 않게
     enabled: !!uid,
     staleTime: 60_000,
     retry: retryUnlessFinal,

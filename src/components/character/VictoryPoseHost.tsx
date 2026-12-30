@@ -5,11 +5,12 @@
  *   닫았을 때 기준을 새 레벨로 적는다(보기 전에 앱을 나가면 다음에 다시). 지도진 계정은 띄우지 않는다.
  *   ?demo=victory · ?demo=victory-league 면 예시로 바로.
  */
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { lazyOptional } from "@/lib/lazyWithRetry";
 import { useSearchParams } from "react-router-dom";
 
 // 승리 포즈 창은 띄울 때 받는다 — 홈 첫 파일을 가볍게 (2026-12-23 · 문서 96)
-const VictoryPoseSheet = lazy(() => import("@/components/character/VictoryPoseSheet").catch(() => ({ default: () => null })));
+const VictoryPoseSheet = lazyOptional(() => import("@/components/character/VictoryPoseSheet"));
 import { useAuth } from "@/contexts/AuthContext";
 import { isStaffProfile } from "@/lib/staffDisplay";
 import { baselineOf, decideVictory, parseBaseline, victoryKey, type VictoryMoment } from "@/lib/victoryPose";

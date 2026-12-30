@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createUserDataGate, keepIfSame } from "./userDataGate";
+import { RETRY_MS, createUserDataGate, keepIfSame } from "./userDataGate";
 
 function deferred() {
   let resolve!: (v: boolean) => void;
@@ -82,6 +82,33 @@ describe("createUserDataGate — 로그인한 사람 정보 한 번만 받기 (�
     await gate.load("u1");
     await gate.load("u1");
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("못 받았으면 스스로 몇 번 더(4분쯤까지) — 그사이 로그아웃했거나 받았으면 그만", async () => {
+    vi.useFakeTimers();
+    try {
+      const bad = vi.fn(async () => false);
+      const gate = createUserDataGate(bad, 60_000);
+      await gate.load("u1");
+      await vi.advanceTimersByTimeAsync(RETRY_MS[0] + 10);
+      expect(bad).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(bad).toHaveBeenCalledTimes(1 + RETRY_MS.length);
+
+      const once = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+      await createUserDataGate(once, 60_000).load("u1");
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(once).toHaveBeenCalledTimes(2);
+
+      const out = createUserDataGate(bad, 60_000);
+      bad.mockClear();
+      await out.load("u1");
+      out.reset();
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(bad).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("knows · reset — 로그아웃하면 잊고, 받는 중인 답도 버린다", async () => {

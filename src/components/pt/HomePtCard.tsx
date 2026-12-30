@@ -12,7 +12,8 @@
  *   서버 함수가 없는 DB(적용 전 · 옛 DB 미리보기) · PT 예약을 안 켠 지점 · PT 회원이 아니면 아무것도 그리지 않는다.
  *   예시 화면: `/home?ptdemo=1`(지어낸 자료 · 서버를 부르지 않음).
  */
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useSearchParams } from "react-router-dom";
 import { CalendarPlus, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
@@ -26,7 +27,7 @@ import { usePtDeductAsks } from "@/services/opsPtCheckService";
 import PtDeductAskBand from "./PtDeductAskBand";
 import { cn } from "@/lib/utils";
 
-const PtSheet = lazy(() => import("./PtSheet"));
+const PtSheet = lazyWithRetry(() => import("./PtSheet"));
 
 const n = (v: number) => v.toLocaleString("ko-KR");
 

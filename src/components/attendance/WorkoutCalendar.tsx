@@ -58,6 +58,7 @@ import {
   type ReactNode,
   type TouchEvent as ReactTouchEvent,
 } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -114,20 +115,20 @@ import { MonthTools, RenewalBlock, WeekRecapPanel } from "@/components/attendanc
 import { cn } from "@/lib/utils";
 
 // 그날 카드에서 누를 때만 받는 창 (홈 첫 화면 묶음을 키우지 않게)
-const CheckItemsSheet = lazy(() => import("@/components/attendance/CheckItemsSheet"));
-const ChampionJournalSheet = lazy(() => import("@/components/engagement/ChampionJournalSheet"));
-const SecondCheerSheet = lazy(() => import("@/components/engagement/SecondCheerSheet"));
-const DdaySheet = lazy(() => import("@/components/attendance/DdaySheet"));
-const QuickDaySheet = lazy(() => import("@/components/attendance/QuickDaySheet"));
-const MonthCardSheet = lazy(() => import("@/components/attendance/MonthCardSheet"));
-const AlbumSheet = lazy(() => import("@/components/attendance/AlbumSheet"));
-const CalendarFeedSheet = lazy(() => import("@/components/calendar/CalendarFeedSheet"));
+const CheckItemsSheet = lazyWithRetry(() => import("@/components/attendance/CheckItemsSheet"));
+const ChampionJournalSheet = lazyWithRetry(() => import("@/components/engagement/ChampionJournalSheet"));
+const SecondCheerSheet = lazyWithRetry(() => import("@/components/engagement/SecondCheerSheet"));
+const DdaySheet = lazyWithRetry(() => import("@/components/attendance/DdaySheet"));
+const QuickDaySheet = lazyWithRetry(() => import("@/components/attendance/QuickDaySheet"));
+const MonthCardSheet = lazyWithRetry(() => import("@/components/attendance/MonthCardSheet"));
+const AlbumSheet = lazyWithRetry(() => import("@/components/attendance/AlbumSheet"));
+const CalendarFeedSheet = lazyWithRetry(() => import("@/components/calendar/CalendarFeedSheet"));
 // (3-5) 내 일정 · 찾기 · 보일 것 · 목록 · 한 해 — 누를 때만
-const MyEventSheet = lazy(() => import("@/components/attendance/MyEventSheet"));
-const CalendarSearchSheet = lazy(() => import("@/components/attendance/CalendarSearchSheet"));
-const CalendarViewSheet = lazy(() => import("@/components/attendance/CalendarViewSheet"));
-const CalendarListView = lazy(() => import("@/components/attendance/CalendarListView"));
-const CalendarYearView = lazy(() => import("@/components/attendance/CalendarYearView"));
+const MyEventSheet = lazyWithRetry(() => import("@/components/attendance/MyEventSheet"));
+const CalendarSearchSheet = lazyWithRetry(() => import("@/components/attendance/CalendarSearchSheet"));
+const CalendarViewSheet = lazyWithRetry(() => import("@/components/attendance/CalendarViewSheet"));
+const CalendarListView = lazyWithRetry(() => import("@/components/attendance/CalendarListView"));
+const CalendarYearView = lazyWithRetry(() => import("@/components/attendance/CalendarYearView"));
 
 /** (3-5) 펼친 달력 보기 */
 type CalMode = "month" | "list" | "year";

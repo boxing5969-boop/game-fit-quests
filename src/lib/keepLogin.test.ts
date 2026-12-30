@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { keepLogin } from "./keepLogin";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { keepLogin, takeHeld } from "./keepLogin";
 
 const answer = (status: number) => keepLogin(async () => new Response('{"code":"over_request_rate_limit"}', { status }));
 const REFRESH = "https://x.supabase.co/auth/v1/token?grant_type=refresh_token";
@@ -29,5 +29,43 @@ describe("붐빌 때 로그아웃되지 않게", () => {
     };
     expect(await left(false)).toBe(false);
     expect(await left(true)).toBe(true);
+  });
+});
+
+describe("로그인해 둔 기기는 비로그인 키로 묻지 않는다", () => {
+  const LEVELS = "https://x.supabase.co/rest/v1/levels?select=*";
+  const login = () => localStorage.setItem("sb-x-auth-token", JSON.stringify({ refresh_token: "r", user: { id: "a" } }));
+  const setup = () => {
+    vi.stubEnv("VITE_SUPABASE_URL", "https://x.supabase.co");
+    // 회원에게만 주는 표를 비로그인 키로 물으면 오류가 아니라 빈 목록이 온다
+    const base = vi.fn(async () => new Response("[]"));
+    const f = keepLogin(base, "anon");
+    return { base, ask: (key: string, url = LEVELS) => f(url, { headers: { Authorization: `Bearer ${key}` } }) };
+  };
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    localStorage.clear();
+    window.history.replaceState(null, "", "/");
+    takeHeld();
+  });
+
+  it("새 로그인 표를 못 받는 동안의 요청은 보내지 않고 실패로 — 빈 목록을 답으로 기억하지 않게", async () => {
+    const { base, ask } = setup();
+    login();
+    expect((await ask("anon")).status).toBe(401);
+    expect(base).not.toHaveBeenCalled();
+    expect([takeHeld(), takeHeld()]).toEqual([true, false]);
+    expect((await ask("member.jwt")).status).toBe(200);
+    expect(takeHeld()).toBe(false);
+  });
+
+  it("로그인 안 한 사람 · 로그인 요청 · TV 는 그대로", async () => {
+    const { base, ask } = setup();
+    await ask("anon");
+    login();
+    await ask("anon", "https://x.supabase.co/auth/v1/user");
+    window.history.replaceState(null, "", "/tv/sunreung/1");
+    await ask("anon");
+    expect(base).toHaveBeenCalledTimes(3);
   });
 });

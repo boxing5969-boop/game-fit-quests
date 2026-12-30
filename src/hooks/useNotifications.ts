@@ -75,6 +75,7 @@ export function useMarkNotificationsRead() {
       if (error) throw error;
       return typeof data === "number" ? data : 0;
     },
+    onMutate: () => qc.cancelQueries({ queryKey: [...NOTIF_KEY, "unread", user?.id ?? "anon"] }), // 먼저 떠난 옛 숫자가 늦게 와서 배지를 되살리지 않게
     onSuccess: (_n, ids) => {
       const uid = user?.id ?? "anon";
       if (!ids) qc.setQueryData([...NOTIF_KEY, "unread", uid], 0);

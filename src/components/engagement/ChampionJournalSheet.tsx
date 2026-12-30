@@ -143,18 +143,24 @@ const ChampionJournalSheet = ({ open, onClose, defaultVisibility = "branch", rem
   };
 
   useEffect(() => {
-    if (open) {
-      setPrompt(pickPromptOfDay());
-      setContent("");
-      // 오늘 이미 컨디션 기록이 있으면 미리 채워둔다 — 중복 저장은 submit 시 skip.
-      setCondition(todayCondition?.condition_type ?? null);
-      setPainArea(todayCondition?.pain_area ?? []);
-      setResult(null);
-      setPending(false);
-      setVisibility(readLastVisibility(user?.id, rememberKey, defaultVisibility));
-      setPhotos([]);
-    }
-  }, [open, todayCondition?.condition_type, todayCondition?.pain_area, user?.id, rememberKey, defaultVisibility]);
+    if (!open) return;
+    setPrompt(pickPromptOfDay());
+    setContent("");
+    setCondition(null);
+    setPainArea([]);
+    setResult(null);
+    setPending(false);
+    setVisibility(readLastVisibility(user?.id, rememberKey, defaultVisibility));
+    setPhotos([]);
+  }, [open, user?.id, rememberKey, defaultVisibility]);
+  // 오늘 이미 적은 컨디션이 있으면 고르기 전에만 미리 채운다(중복 저장은 submit 시 skip) — 위와 따로 둔다:
+  // 함께 두었더니 글을 올리며 저장한 컨디션이 돌아오는 순간 결과 화면이 비워졌다 (2026-12-31 검수 · 저녁 6시 뒤 그날 첫 글마다)
+  useEffect(() => {
+    const type = open && todayCondition?.condition_type;
+    if (!type) return;
+    setCondition((c) => c ?? type);
+    setPainArea((p) => (p.length ? p : (todayCondition.pain_area ?? [])));
+  }, [open, todayCondition?.condition_type, todayCondition?.pain_area]);
 
   const showPainArea = condition === "pain";
   const alreadyHasTodayCondition = !!todayCondition?.has_today;

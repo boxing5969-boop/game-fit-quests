@@ -40,15 +40,16 @@ export function parseMyCardDeco(raw: unknown): MyCardDeco {
 
 export function useMyCardDeco(enabled = true) {
   const { user } = useAuth();
-  return useQuery<MyCardDeco>({
+  return useQuery<unknown, Error, MyCardDeco>({
     queryKey: [DECO_KEY, "me", user?.id ?? "anon"],
     enabled: enabled && !!user?.id,
     staleTime: 60 * 60_000,
     queryFn: async () => {
       const { data, error } = await rpc("get_my_card_deco");
       if (error) throw error; // 못 읽은 것을 「꾸미기 없음」으로 기억하지 않는다 (12-29)
-      return parseMyCardDeco(data);
+      return data ?? null; // 서버 답 그대로 — Set 은 휴대폰에 남길 수 없어(lib/homeCache) 쓸 때 다듬는다 (12-30)
     },
+    select: parseMyCardDeco,
   });
 }
 
@@ -63,7 +64,7 @@ export function useSaveMyCardDeco() {
     });
     if (error) throw new Error(translateError(error));
     const parsed = parseMyCardDeco(data);
-    qc.setQueriesData({ queryKey: [DECO_KEY, "me"] }, parsed);
+    qc.setQueriesData({ queryKey: [DECO_KEY, "me"] }, data);
     void qc.invalidateQueries({ queryKey: [DECO_KEY, "others"] });
     return parsed;
   };

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { OWN_CHANNEL, type LearnProgramSource } from "@/lib/learnExtras";
+import { isNoServerThing } from "@/lib/noServerThing";
 
 const COLS = "id, yt_id, title, league, tags, train_type, platform, summary, channel, is_active, visibility";
 
@@ -21,7 +22,10 @@ export function useLearnPrograms(enabled = true) {
         .eq("is_active", true)
         .order("id", { ascending: true })
         .limit(500);
-      if (error) return [];
+      if (error) {
+        if (isNoServerThing(error)) return [];
+        throw error; // 잠깐 못 읽은 것을 「영상 없음」으로 6시간 기억하지 않는다 (2026-12-30 검수)
+      }
       return (data ?? []) as LearnProgramSource[];
     },
   });

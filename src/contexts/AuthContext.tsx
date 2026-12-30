@@ -7,7 +7,9 @@ import { translateAuthError } from "@/lib/errorMessages";
 import { isIosApp } from "@/lib/iosApp";
 import { canViewAsMember as canViewAsMemberFor, effectiveRole, readViewAsMember, writeViewAsMember } from "@/lib/viewAsMember";
 import { clearAuthSnapshot, readAuthSnapshot, saveAuthSnapshot } from "@/lib/authSnapshot";
-import { hasStoredSession } from "@/lib/firstLoad";
+import { dropStoredSession, hasStoredSession } from "@/lib/firstLoad";
+import { takeHeld } from "@/lib/keepLogin";
+import { onServerBack } from "@/lib/serverPause";
 import { createUserDataGate, keepIfSame, type UserDataGate } from "@/lib/userDataGate";
 
 type AppRole = Enums<"app_role">;
@@ -62,10 +64,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const queryClient = useQueryClient();
   // 로그인이 signOut() 밖에서 끝나거나(다른 탭 로그아웃 · 로그인 만료) 다른 사람으로 바뀌어도 앞사람 자료를 비운다 (2026-12-28 검수)
   const lastUidRef = useRef<string | null>((snap?.user as User | undefined)?.id ?? null);
+  // 레벨 정보는 나중에 물은 답이 이긴다 — 여러 읽기를 한 번에 받으면(lib/rpcBatch) 먼저 물은 답이 늦게 오기도 해서,
+  // 출석 뒤 새로 받은 XP · 연속일을 옛 답이 덮을 수 있었다 (2026-12-30 검수)
+  const askedRef = useRef(0);
+  const tookRef = useRef(0);
+  const putProgress = useCallback((n: number, next: Tables<"member_progress">) => {
+    if (n < tookRef.current) return;
+    tookRef.current = n;
+    setProgress((prev) => keepIfSame(prev, next));
+  }, []);
   const dropPreviousUser = useCallback(
     (nextUid: string | null) => {
       const prev = lastUidRef.current;
       lastUidRef.current = nextUid;
+      if (prev !== nextUid) tookRef.current = ++askedRef.current; // 앞사람 것으로 떠난 답은 모두 버린다
       if (!prev || prev === nextUid) return;
       queryClient.clear();
       setProfile(null);
@@ -76,6 +88,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   );
 
   const fetchUserData = useCallback(async (userId: string, isCurrent: () => boolean = () => true) => {
+    const n = ++askedRef.current;
     const [profileRes, roleRes, progressRes] = await Promise.all([
       supabase.from("profiles").select("*").eq("user_id", userId).single(),
       supabase.from("user_roles").select("role").eq("user_id", userId).single(),
@@ -93,12 +106,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setProfile((prev) => keepIfSame(prev, nextProfile));
     }
     if (roleRes.data) setRole(roleRes.data.role);
-    if (progressRes.data) {
-      const nextProgress = progressRes.data;
-      setProgress((prev) => keepIfSame(prev, nextProgress));
-    }
-    return !!profileRes.data;
-  }, []);
+    if (progressRes.data) putProgress(n, progressRes.data);
+    // 셋 다 와야 잘 받은 것 — 하나라도 못 읽었으면 조금 뒤 다시(「없음」은 답이다)
+    const answered = (r: { data: unknown; error: { code?: string } | null }) => !!r.data || r.error?.code === "PGRST116";
+    return !!profileRes.data && answered(roleRes) && answered(progressRes);
+  }, [putProgress]);
 
   // 같은 사람 정보를 여러 번 받지 않게 — 앱 시작 때 두 번 · 앱으로 돌아올 때마다 · 토큰 새로 받을 때마다 받던 것 (2026-12-09 문서 85 2단계 ②)
   const gateRef = useRef<UserDataGate | null>(null);
@@ -106,13 +118,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const refreshProgress = useCallback(async () => {
     if (!user) return;
+    const n = ++askedRef.current;
     const { data } = await supabase
       .from("member_progress")
       .select("*")
       .eq("user_id", user.id)
       .single();
-    if (data) setProgress((prev) => keepIfSame(prev, data));
-  }, [user]);
+    if (data) putProgress(n, data);
+  }, [user, putProgress]);
 
   const refreshProfile = useCallback(async () => {
     if (!user) return;
@@ -126,6 +139,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // 서버가 느려 토큰을 새로 못 받았을 뿐 이 기기 로그인은 남아 있다 — 로그인 화면으로 내보내지 않는다(다음 갱신 때 이어진다)
         if (!session && event !== "SIGNED_OUT" && snap && hasStoredSession()) return;
         if (event === "SIGNED_OUT") clearAuthSnapshot();
+        if (session && takeHeld()) void queryClient.invalidateQueries(); // 새 로그인 표를 기다리느라 못 물은 것들
         setSession(session);
         const nextUser = session?.user ?? null;
         dropPreviousUser(nextUser?.id ?? null);
@@ -159,7 +173,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setLoading(false);
     });
 
-    return () => subscription.unsubscribe();
+    // 서버가 멈췄다 돌아왔는데 아직 내 정보를 못 받았으면 다시
+    const offBack = onServerBack(() => {
+      const id = lastUidRef.current;
+      if (id && !gate.knows(id)) void gate.load(id);
+    });
+    return () => {
+      subscription.unsubscribe();
+      offBack();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -272,6 +294,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
     clearAuthSnapshot();
     await supabase.auth.signOut();
+    if (hasStoredSession()) {
+      // 새 로그인 표를 못 받는 동안의 로그아웃 — 그대로 두면 다시 켤 때 앞사람으로 들어간다 (2026-12-31 검수)
+      dropStoredSession();
+      void import("@/lib/pushClient").then((m) => m.forgetPushOnThisDevice()).catch(() => undefined); // SIGNED_OUT 이 오지 않는다
+    }
     gateRef.current?.reset();
     setUser(null);
     setSession(null);

@@ -11,7 +11,8 @@
  *   서버에 함수가 없으면(DB 적용 전 · 옛 DB 미리보기) 아무것도 그리지 않는다 — 예시만 보인다.
  *   읽고 쓰기 src/services/opsCleanService.ts · 계산 src/lib/opsClean.ts · DB 20261116211742_ops_clean_stage1.sql
  */
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useSearchParams } from "react-router-dom";
 import { BarChart3, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
@@ -39,7 +40,7 @@ import { OpsChip, kstToday } from "./OpsParts";
 
 const isDay = (v: string | null): v is string => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 // 2단계 「청소 현황」 · 「항목 고치기」 — 대표님 · 지점 관리자만 열어서 따로 받는다
-const OpsCleanReport = lazy(() => import("./OpsCleanReport"));
+const OpsCleanReport = lazyWithRetry(() => import("./OpsCleanReport"));
 const kstNowHm = (): string =>
   new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
 

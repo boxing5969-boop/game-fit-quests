@@ -4,9 +4,10 @@ import { X, Send, AlertTriangle, Sparkles, ChevronRight, Bot } from "lucide-reac
 import { ensureAiConsent } from "@/lib/aiConsent";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { findOsamiFaq, type OsamiFaqLink } from "@/data/osamiFaq";
-import { buildKbContext, isCoachingTopic, matchOsamiFaq, planOsamiReply, type OsamiMatch } from "@/lib/osamiKb";
+import type { OsamiFaqLink } from "@/data/osamiFaq";
+import type { OsamiMatch } from "@/lib/osamiKb";
 import { dropUnknownEmoji } from "@/lib/emoji3d/core";
+import { canPrefetch, whenIdle } from "@/lib/firstLoad";
 
 /**
  * 🥊 오삼 코치 — 2단 답변 (2026-10-03)
@@ -16,6 +17,20 @@ import { dropUnknownEmoji } from "@/lib/emoji3d/core";
  *        이때 같은 지식 베이스에서 고른 관련 항목(kb)을 함께 보내 AI 가 앱 사실을 틀리지 않게 한다 — 서버에 복사본 없음.
  * 경로는 하나다 — 이 컴포넌트 + supabase/functions/chat-assistant. 새 챗 박스를 만들지 않는다.
  */
+
+/** 지식 베이스는 단추가 뜬 뒤 한가할 때(늦어도 창을 열 때) 받는다 — 홈이 채워지는 때에 끼어들지 않게 (2026-12-30 · 문서 96) */
+type Brain = typeof import("@/lib/osamiBrain");
+let brain: Brain | null = null;
+let brainLoading: Promise<Brain> | null = null;
+const loadBrain = (): Promise<Brain> =>
+  (brainLoading ??= import("@/lib/osamiBrain").then(
+    (m) => (brain = m),
+    (e) => {
+      brainLoading = null; // 다음에 다시 받는다
+      throw e;
+    },
+  ));
+const warmBrain = () => void loadBrain().catch(() => undefined);
 
 type Suggestion = { id: string; q: string };
 
@@ -80,10 +95,11 @@ const toSuggestions = (list: OsamiMatch[], excludeId?: string, max = 3): Suggest
     .map((m) => ({ id: m.entry.id, q: m.entry.q }));
 
 /** 로그인 전 안내 칩 — 계정·로그인 도움말 (문구는 지식 베이스에서) */
-const LOGIN_HELP: Suggestion[] = ["start-first-login", "acct-find-id", "acct-reset-pw"]
-  .map((id) => findOsamiFaq(id))
-  .filter((f): f is NonNullable<typeof f> => !!f)
-  .map((f) => ({ id: f.id, q: f.q }));
+const loginHelp = (b: Brain): Suggestion[] =>
+  ["start-first-login", "acct-find-id", "acct-reset-pw"]
+    .map((id) => b.findOsamiFaq(id))
+    .filter((f): f is NonNullable<typeof f> => !!f)
+    .map((f) => ({ id: f.id, q: f.q }));
 
 /**
  * AI 요청에 실을 앱 지식 — 질문과 관련 있는 항목 + 바로 앞에 보여 준 앱 안내 답.
@@ -91,11 +107,11 @@ const LOGIN_HELP: Suggestion[] = ["start-first-login", "acct-find-id", "acct-res
  * history 의 마지막은 방금 보낸 회원 말이고, 그 바로 앞이 앱 안내 답일 때만 붙인다.
  * 복싱·식단·마음가짐 질문은 그 자체로 완결된 새 화제라 붙이지 않는다 (토큰 절약·엉뚱한 참고 방지).
  */
-const kbFor = (text: string, history: Msg[]) => {
-  const kb = buildKbContext(text);
-  if (isCoachingTopic(text)) return kb;
+const kbFor = (b: Brain, text: string, history: Msg[]) => {
+  const kb = b.buildKbContext(text);
+  if (b.isCoachingTopic(text)) return kb;
   const prev = history[history.length - 2];
-  const f = prev?.role === "assistant" && prev.source === "faq" && prev.faqId ? findOsamiFaq(prev.faqId) : undefined;
+  const f = prev?.role === "assistant" && prev.source === "faq" && prev.faqId ? b.findOsamiFaq(prev.faqId) : undefined;
   if (f && !kb.hints.some((h) => h.q === f.q)) kb.hints = [{ q: f.q, answer: f.answer }, ...kb.hints].slice(0, 4);
   return kb;
 };
@@ -118,6 +134,7 @@ const ChatAssistant = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, open, isLoading]);
+  useEffect(() => (open ? warmBrain() : canPrefetch() ? whenIdle(warmBrain, 5000) : undefined), [open]);
 
   // 로그아웃·다른 계정 로그인 — 앞 사람의 대화와 AI 답 캐시(개인화 답 포함)를 남기지 않는다
   const userId = user?.id ?? null;
@@ -132,7 +149,7 @@ const ChatAssistant = () => {
 
   /** 지식 베이스 항목 하나를 답으로 보여 준다 */
   const showFaq = useCallback((id: string, others: Suggestion[] = [], askAi?: string) => {
-    const f = findOsamiFaq(id);
+    const f = brain?.findOsamiFaq(id); // 칩은 지식을 받은 뒤에만 나온다
     if (!f) return;
     push({ role: "assistant", source: "faq", faqId: f.id, content: f.answer, links: f.links, suggestions: others, askAi });
   }, [push]);
@@ -168,11 +185,12 @@ const ChatAssistant = () => {
         convo.push({ role: "assistant", content: stripMarkdown(m.content) });
       });
 
+      const kb = kbFor(await loadBrain(), text, history);
       const resp = await fetch(CHAT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         // kb: 지식 베이스에서 고른 관련 항목 + (앱 화제면) 기능 지도 — 서버가 [앱 안내]·[앱 기능 지도] 로 프롬프트에 끼운다
-        body: JSON.stringify({ messages: [...convo, { role: "user", content: text }], kb: kbFor(text, history) }),
+        body: JSON.stringify({ messages: [...convo, { role: "user", content: text }], kb }),
       });
 
       if (!resp.ok || !resp.body) {
@@ -263,7 +281,7 @@ const ChatAssistant = () => {
     } catch (e) {
       if (stale()) return; // 그사이 로그아웃·계정 전환 — 앞 계정의 오류를 새 대화에 띄우지 않는다
       // AI 가 막혀도 앱 안내는 보여 줄 수 있다 — 비슷한 항목이 있으면 칩으로
-      const near = toSuggestions(matchOsamiFaq(text).candidates, undefined, 3);
+      const near = brain ? toSuggestions(brain.matchOsamiFaq(text).candidates, undefined, 3) : [];
       push({
         role: "assistant",
         isError: true,
@@ -288,10 +306,23 @@ const ChatAssistant = () => {
     push(userMsg);
     setInput("");
 
+    let b = brain;
+    if (!b) {
+      const session = sessionRef.current;
+      setIsLoading(true); // 받는 동안 같은 질문이 또 나가지 않게
+      b = await loadBrain().catch(() => null);
+      setIsLoading(false);
+      if (sessionRef.current !== session) return; // 그사이 로그아웃 · 계정 전환
+    }
+    if (!b) {
+      push({ role: "assistant", isError: true, content: "답을 준비하지 못했어요. 인터넷 연결을 확인하고 다시 물어봐 주세요. 계속 그러면 앱을 껐다 켜 주세요." });
+      return;
+    }
+
     // 어디로 보낼지는 lib/osamiKb.ts planOsamiReply 가 정한다 (테스트로 고정된 판단)
     let trailing: Suggestion[] = [];
     if (!opts.forceAi) {
-      const plan = planOsamiReply(text);
+      const plan = b.planOsamiReply(text);
       if (plan.kind === "small") { push({ role: "assistant", source: "local", content: plan.reply }); return; }
       if (plan.kind === "faq") { showFaq(plan.best.entry.id, toSuggestions(plan.others, undefined, 2), text); return; }
       if (plan.kind === "suggest") {
@@ -314,7 +345,7 @@ const ChatAssistant = () => {
         role: "assistant",
         source: "local",
         content: "AI 코치의 자세한 답은 로그인한 회원에게 드려요 🥊 로그인·계정 문제라면 아래 안내를 눌러 보세요.",
-        suggestions: trailing.length > 0 ? trailing : LOGIN_HELP,
+        suggestions: trailing.length > 0 ? trailing : loginHelp(b),
       });
       return;
     }
@@ -354,6 +385,7 @@ const ChatAssistant = () => {
           콘텐츠 위로 들어오는 폭이 80px → 44px 로 줄고, 가장자리에 붙어 글줄을 가리지 않는다. */}
       {!open && (
         <button
+          onPointerDown={warmBrain}
           onClick={() => setOpen(true)}
           className="fixed bottom-28 right-0 z-50 group"
           aria-label="오삼 코치에게 물어보기"

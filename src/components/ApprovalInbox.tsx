@@ -6,6 +6,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, X, Pencil, ChevronDown, CheckSquare, Square, Clock } from "lucide-react";
 import { formatRank, RANK_ICONS, TEMPLATE_COMMENTS } from "@/lib/rankLabels";
 import { toast } from "sonner";
+import { saveFailed } from "@/lib/errorMessages";
 import { useNavigate } from "react-router-dom";
 
 interface PendingItem {
@@ -37,7 +38,7 @@ const ApprovalInbox = () => {
   const [sortBy, setSortBy] = useState<"recent" | "today">("today");
 
   // Fetch all pending approvals
-  const { data: pendingItems, isLoading } = useQuery({
+  const { data: pendingItems, isLoading, isError, refetch } = useQuery({
     queryKey: ["approval-inbox", branchName, isSuperAdmin],
     enabled: !!branchName || isSuperAdmin,
     queryFn: async () => {
@@ -296,6 +297,7 @@ const ApprovalInbox = () => {
       }
     },
     onSuccess: () => { toast.success("승인 완료! ✅"); invalidateAll(); },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const revisionSingle = useMutation({
@@ -311,6 +313,7 @@ const ApprovalInbox = () => {
       }
     },
     onSuccess: () => { toast.info("수정요청 완료"); invalidateAll(); },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const rejectSingle = useMutation({
@@ -330,6 +333,7 @@ const ApprovalInbox = () => {
       }
     },
     onSuccess: () => { toast.info("반려 완료"); invalidateAll(); },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const invalidateAll = () => {
@@ -346,6 +350,18 @@ const ApprovalInbox = () => {
     return (
       <div className="space-y-3">
         {[1, 2, 3].map(i => <div key={i} className="h-28 animate-pulse rounded-2xl bg-muted" />)}
+      </div>
+    );
+  }
+
+  // 못 읽은 것을 「모두 처리했습니다」로 보이지 않게 (2026-12-31 검수)
+  if (isError && !pendingItems) {
+    return (
+      <div className="rounded-2xl border border-dashed border-border p-12 text-center">
+        <p className="text-sm font-bold text-foreground">승인 목록을 불러오지 못했어요</p>
+        <button onClick={() => void refetch()} className="mt-3 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-primary-foreground active:scale-95">
+          다시 불러오기
+        </button>
       </div>
     );
   }

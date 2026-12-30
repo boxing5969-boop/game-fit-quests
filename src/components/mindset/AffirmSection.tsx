@@ -10,7 +10,8 @@
  *   2026-12-06 대표님 「예씨의 모든 기능이 다 들어가야 돼」 — 카테고리 11개(사랑 · 행복 · 건강 · 성공 · 동기부여 더함) ·
  *     나만의 문구 5종(확언 · 목표 · 명언 · 할 일 · 아이디어) · 감사 일기(하루 5줄 · 날짜별 · 이어 쓴 날) · 동물 테마(잠금화면처럼 보기).
  */
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import {
   Apple,
   BellRing,
@@ -73,8 +74,8 @@ import {
   type AffirmState,
 } from "@/lib/affirm153";
 
-const AffirmWallpaperSheet = lazy(() => import("./AffirmWallpaperSheet"));
-const AffirmFullscreen = lazy(() => import("./AffirmFullscreen"));
+const AffirmWallpaperSheet = lazyWithRetry(() => import("./AffirmWallpaperSheet"));
+const AffirmFullscreen = lazyWithRetry(() => import("./AffirmFullscreen"));
 
 const CAT_ICON: Record<AffirmCat, LucideIcon> = {
   confidence: Flame,

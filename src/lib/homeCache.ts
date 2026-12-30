@@ -34,7 +34,7 @@ export const HOME: Shelf = {
   any: [
     "levels", "levelup-rules", "level-videos", "character-assignment", "member-license", "153deco/me", "member-medals",
     "is-hall-of-fame", "division-ranking", "survey-links", "153mileage/rules", "153team/me", "153guardian/state",
-    "153market/on", "ringcam/rec", "goods-campaign",
+    "153market/on", "ringcam/rec", "goods-campaign", "os/notices",
   ],
   sameDay: ["153attendance/stats", "153attendance/history", "level-cycle", "my-level-status", "today-birthdays", "community-home-strip", "affirm153"],
   shaped: [],
@@ -54,8 +54,8 @@ export const TABS: Shelf = {
   maxChars: 600_000,
 };
 const SHELVES = [HOME, TABS];
-/** 다른 화면에 있다 와도 채워 둔 답이 남아 있게 — 보통은 5분이면 지워진다 */
-const TAB_KEEP_MS = 60 * 60_000;
+/** 다른 화면에 있다 와도 채워 둔 답이 남아 있게 — 보통은 5분이면 지워져 「홈」을 누르면 빈 칸부터 떴다 (홈도 같이 · 2026-12-30 검수) */
+const KEEP_MS = 60 * 60_000;
 
 /** 지금 앱의 판 — 배포하면 파일 이름이 바뀐다 */
 const BUILD = import.meta.url;
@@ -77,6 +77,8 @@ export function isPlain(v: unknown, depth = 0): boolean {
 }
 
 const isEmpty = (v: unknown) => v == null || (Array.isArray(v) && !v.length);
+/** 있을 수 없는 빈 답 — 레벨 표는 늘 40줄이다. 로그인 표 없이 물으면 빈 목록이 왔다 (lib/keepLogin · 2026-12-31 검수) */
+const isBroken = (key: readonly unknown[], v: unknown) => key[0] === "levels" && isEmpty(v);
 
 export function clearHomeCache(): void {
   try {
@@ -91,8 +93,9 @@ function read(shelf: Shelf, uid: string, now: number): Item[] {
     const s = JSON.parse(window.localStorage.getItem(shelf.key) ?? "null") as Saved | null;
     if (!s || s.uid !== uid || !(now - s.at < MAX_AGE_MS)) return [];
     return s.items.filter(
-      ({ k, t, b }) =>
+      ({ k, d, t, b }) =>
         Array.isArray(k) &&
+        !isBroken(k, d) &&
         (matches(shelf.any, k) || (matches(shelf.sameDay, k) && kstDay(t) === kstDay(now))) &&
         (b === BUILD || !matches(shelf.shaped, k)) &&
         now - t <= MAX_AGE_MS &&
@@ -117,15 +120,13 @@ export function saveHomeCache(qc: QueryClient, uid: string, now = Date.now(), sh
     for (const q of qc.getQueryCache().getAll()) {
       const key = q.queryKey;
       if (q.state.status !== "success" || !(matches(shelf.any, key) || matches(shelf.sameDay, key)) || !isPlain(q.state.data)) continue;
-      if (shelf === TABS && isEmpty(q.state.data)) continue; // 못 읽어 빈 칸이 된 답은 남기지 않는다
+      if ((shelf === TABS && isEmpty(q.state.data)) || isBroken(key, q.state.data)) continue; // 못 읽어 빈 칸이 된 답은 남기지 않는다
       add({ k: key, d: q.state.data, t: q.state.dataUpdatedAt, ...(shelf.shaped.length ? { b: BUILD } : {}) });
     }
     if (!items.length) return;
-    if (shelf === TABS) {
-      // 이번에 안 연 화면의 답은 지난번 것을 그대로 둔다 — 훈련만 열어도 랭킹 것이 지워지지 않게
-      const have = new Set(items.map((i) => JSON.stringify(i.k)));
-      read(shelf, uid, now).forEach((old) => !have.has(JSON.stringify(old.k)) && add(old));
-    }
+    // 이번에 안 연 화면의 답은 지난번 것을 그대로 둔다 — 훈련만 열어도 랭킹 것이 지워지지 않게
+    const have = new Set(items.map((i) => JSON.stringify(i.k)));
+    read(shelf, uid, now).forEach((old) => !have.has(JSON.stringify(old.k)) && add(old));
     window.localStorage.setItem(shelf.key, JSON.stringify({ uid, at: now, items } satisfies Saved));
   } catch {
     /* 저장 공간이 없으면 다음에도 서버를 기다린다 */
@@ -137,11 +138,8 @@ let filling = false;
 
 export function restoreHomeCache(qc: QueryClient, uid: string, now = Date.now(), shelf: Shelf = HOME): number {
   try {
-    if (shelf === TABS) {
-      // 켠 뒤 나중에 채운다 — 그사이 로그아웃 · 다른 계정으로 바뀌었으면 쓰지 않는다
-      if (readStoredUser()?.id !== uid) return 0;
-      shelf.any.forEach((k) => qc.setQueryDefaults(k.split("/"), { gcTime: TAB_KEEP_MS }));
-    }
+    // 켠 뒤 나중에 채운다 — 그사이 로그아웃 · 다른 계정으로 바뀌었으면 쓰지 않는다
+    if (shelf === TABS && readStoredUser()?.id !== uid) return 0;
     filling = true;
     let n = 0;
     for (const { k, d, t } of read(shelf, uid, now)) {
@@ -159,6 +157,7 @@ export function restoreHomeCache(qc: QueryClient, uid: string, now = Date.now(),
 
 /** 새로 받은 답이 잠잠해지면 한 번 남긴다 */
 export function startHomeCache(qc: QueryClient): void {
+  for (const s of SHELVES) [...s.any, ...s.sameDay].forEach((k) => qc.setQueryDefaults(k.split("/"), { gcTime: KEEP_MS }));
   const timers = new Map<Shelf, ReturnType<typeof setTimeout>>();
   qc.getQueryCache().subscribe((e) => {
     if (filling || e.type !== "updated" || e.action.type !== "success") return;

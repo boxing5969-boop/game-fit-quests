@@ -31,7 +31,8 @@
  *     「카드에 숫자 붙이기」를 켜면 타일마다 본 회원 · 담기 · ♥ · 어려워요 한 줄(이 기기에 기억) · 편집 카드 창에 숫자 전부
  *   · 회원 · 코치진: 담은 회원이 5명을 넘는 카드에 「많이 담은」(숫자 없이 · 결정 5번)
  */
-import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -110,9 +111,9 @@ import { fixCounts } from "@/lib/videoFix";
 import { sceneCardFor } from "@/lib/learnScene";
 
 // 코치진만 여는 창 — 회원은 받지 않는다 (2026-12-29 · 문서 96)
-const ShelfDataSheet = lazy(() => import("@/components/training/shelfEdit/ShelfDataSheet").catch(() => ({ default: () => null })));
-const OpinionsSheet = lazy(() => import("@/components/training/react/OpinionsSheet").catch(() => ({ default: () => null })));
-const VideoFixListSheet = lazy(() => import("@/components/training/videoFix/VideoFixListSheet").catch(() => ({ default: () => null })));
+const ShelfDataSheet = lazyWithRetry(() => import("@/components/training/shelfEdit/ShelfDataSheet"));
+const OpinionsSheet = lazyWithRetry(() => import("@/components/training/react/OpinionsSheet"));
+const VideoFixListSheet = lazyWithRetry(() => import("@/components/training/videoFix/VideoFixListSheet"));
 
 export interface ShelfWarmup {
   id: string;

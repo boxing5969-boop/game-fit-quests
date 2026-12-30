@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
+import { saveFailed } from "@/lib/errorMessages";
 import { Upload, Loader2, Video, X, Play, Clock, Send, RotateCcw } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -76,6 +77,7 @@ const MissionVideoUpload = ({ submissionId, videoUrl, timestampComments = [], is
       qc.invalidateQueries({ queryKey: ["member-mission-subs"] });
       qc.invalidateQueries({ queryKey: ["my-mission-submissions"] });
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const requestReshoot = useMutation({
@@ -90,6 +92,7 @@ const MissionVideoUpload = ({ submissionId, videoUrl, timestampComments = [], is
       toast.info("재촬영 요청 완료");
       qc.invalidateQueries({ queryKey: ["member-mission-subs"] });
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const formatTime = (seconds: number) => {

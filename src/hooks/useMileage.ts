@@ -46,6 +46,19 @@ export function useMileageRules(enabled = true) {
   });
 }
 
+/**
+ * 관리자 고치기 화면용 — 열 때마다 서버에서 새로 받는다 (2026-12-30 검수).
+ * 회원 화면용(useMileageRules)은 6시간 · 휴대폰에 14일 남아 있어, 다른 기기에서 바꾼 값을 모른 채 옛 값으로 덮어쓸 수 있다.
+ */
+export function useMileageRulesForEdit() {
+  return useQuery<MileageRules>({
+    queryKey: [...MILEAGE_KEY, "rules-edit"],
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: getMileageRules,
+  });
+}
+
 /** 관리자 — 규칙 저장. 규칙·내 마일리지를 다시 읽는다. */
 export function useSetMileageRules() {
   const qc = useQueryClient();

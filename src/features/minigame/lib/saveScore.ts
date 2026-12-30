@@ -62,7 +62,8 @@ export function useAutoSaveScore(record: MinigameRecordInput | null) {
           .update({ player_name: displayName })
           .eq('user_id', userId)
           .eq('game_type', finalRecord.game_type)
-          .neq('player_name', displayName);
+          .neq('player_name', displayName)
+          .then(() => undefined, () => undefined); // then 이 있어야 요청이 나간다 (2026-12-30 검수)
 
         toast.success(`${displayName} 님 기록이 랭킹에 저장됐어요`, { duration: 2500 });
       } catch (err: any) {

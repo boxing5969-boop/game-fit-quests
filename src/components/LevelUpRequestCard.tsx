@@ -160,10 +160,11 @@ const LevelUpRequestCard = ({
     staleTime: 30_000,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from("level_status").select("status")
         .eq("user_id", user!.id).eq("rank_name", league).eq("level_number", level)
         .maybeSingle();
+      if (error) throw error; // 못 읽은 것을 「신청 전」으로 기억하지 않게
       return (data?.status as string) ?? null;
     },
   });

@@ -4,15 +4,16 @@
  *   ② 휴대폰 캘린더 가져오기 — .ics 파일 → 내 일정
  *   ①은 서버 함수가 없으면(DB 적용 전) 숨긴다. 시트는 누를 때 받는다.
  */
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { CalendarCheck, ChevronRight, FileUp } from "lucide-react";
 
 import { fetchedAgo } from "@/lib/calendarFeed";
 import type { OpsPlan } from "@/lib/opsPlans";
 import { useCalendarFeed } from "@/services/calendarFeedService";
 
-const CalendarFeedSheet = lazy(() => import("@/components/calendar/CalendarFeedSheet"));
-const OpsIcsImportSheet = lazy(() => import("./OpsIcsImportSheet"));
+const CalendarFeedSheet = lazyWithRetry(() => import("@/components/calendar/CalendarFeedSheet"));
+const OpsIcsImportSheet = lazyWithRetry(() => import("./OpsIcsImportSheet"));
 
 /** 그리기만 — 화면 확인 · 시험용 */
 export const OpsPhoneCalendarView = ({

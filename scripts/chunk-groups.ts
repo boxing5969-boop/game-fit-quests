@@ -24,7 +24,7 @@ const SLACK_MS = 5;
 /** 앱을 켜자마자 그 화면부터 여는 정도 — 앱 아이콘 · 알림 · QR · 링크 · TV. 화면 파일 이름으로 적는다 */
 const OPEN: Record<string, number> = {
   HomePage: 100, BranchManagerHome: 20, QrCheckinPage: 12, MissionsPage: 9, MyBoxerCommunityPage: 9, OfficePage: 9, SignupApply: 8,
-  LiveBoardPage: 8, MyPage: 6, HallOfFamePage: 5, MembershipPage: 5, NotificationsPage: 5, SettingsPage: 5, CharacterStudioPage: 5,
+  LiveBoardPage: 8, LoginPage: 6, MyPage: 6, HallOfFamePage: 5, MembershipPage: 5, NotificationsPage: 5, SettingsPage: 5, CharacterStudioPage: 5,
   MemberDetailPage: 5, SuperAdminDashboard: 5, SignageBoardPage: 5, MessagesPage: 3, MessageThreadPage: 3, FaceKioskPage: 3,
 };
 /** 앞 화면을 연 다음에 여는 정도 — 앞 화면이 받은 것은 다시 받지 않는다 */

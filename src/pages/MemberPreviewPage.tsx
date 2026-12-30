@@ -8,6 +8,7 @@ import { formatRank, RANK_LABELS, RANK_ICONS, RANK_ORDER, isManagerRole } from "
 import RankBadge from "@/components/RankBadge";
 import { isStaffProfile, staffChampionLine } from "@/lib/staffDisplay";
 import { toast } from "sonner";
+import { saveFailed } from "@/lib/errorMessages";
 import type { Enums } from "@/integrations/supabase/types";
 import { useLevels } from "@/hooks/useQuestData";
 import { useMissions } from "@/hooks/useMissionData";
@@ -77,6 +78,7 @@ const MemberPreviewPage = () => {
       qc.invalidateQueries({ queryKey: ["member-detail", memberId] });
       setActionNote("");
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const revisionMission = useMutation({
@@ -89,6 +91,7 @@ const MemberPreviewPage = () => {
       qc.invalidateQueries({ queryKey: ["member-mission-subs", memberId] });
       setActionNote("");
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const rejectMission = useMutation({
@@ -101,6 +104,7 @@ const MemberPreviewPage = () => {
       qc.invalidateQueries({ queryKey: ["member-mission-subs", memberId] });
       setActionNote("");
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const levelUpMut = useMutation({
@@ -113,6 +117,7 @@ const MemberPreviewPage = () => {
       qc.invalidateQueries({ queryKey: ["member-detail", memberId] });
       qc.invalidateQueries({ queryKey: ["member-level-status", memberId] });
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const bossBattleMut = useMutation({
@@ -130,6 +135,7 @@ const MemberPreviewPage = () => {
       qc.invalidateQueries({ queryKey: ["member-detail", memberId] });
       qc.invalidateQueries({ queryKey: ["member-level-status", memberId] });
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const setLevelStatusMut = useMutation({
@@ -144,6 +150,7 @@ const MemberPreviewPage = () => {
       qc.invalidateQueries({ queryKey: ["member-level-status", memberId] });
       qc.invalidateQueries({ queryKey: ["member-detail", memberId] });
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   if (!member?.profile || !member?.progress) {

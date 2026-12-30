@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { compressImage } from "@/lib/imageCompression";
+import { isNoServerThing } from "@/lib/noServerThing";
 import { translateError } from "@/lib/errorMessages";
 
 export type ReviewPlatform = "naver" | "google" | "daangn";
@@ -130,6 +131,7 @@ export function useMyReviewMissions(enabled = true) {
     queryFn: async () => {
       const { data, error } = await rpc("get_my_review_missions");
       if (error) {
+        if (!isNoServerThing(error)) throw error;
         // 서버 함수가 아직 없는 옛 DB · 지도진 등 — 미션을 안 보인다
         return parseMyReviewMissions(null);
       }

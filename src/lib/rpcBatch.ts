@@ -3,17 +3,21 @@
  *
  * 회원이 앱을 한 번 열면 서버에 37번 물었다. 브라우저의 미리 묻기(OPTIONS)까지 치면 오가는 것은 두 배였다.
  * 같은 때 나가는 「회원 본인 읽기」를 요청 하나에 담아 보내고, 돌아온 답을 원래 요청마다 나눠 준다.
+ * (읽다가 자기 줄을 조금 고치는 함수도 있다 — team153_me · get_my_cornerman_status · sparvid_self_status. 두 번 불러도 되는 것들이다)
  *
  * - 화면 코드는 그대로다: Supabase 클라이언트의 fetch 자리에서 가로채 PostgREST 와 같은 모양의 응답을 만들어 준다.
  * - 담는 것: 로그인한 회원의 ① CALLS 의 서버 함수(앱이 넘기는 값 이름이 정확히 같을 때만) ② TABLES 의 표 읽기(주소가 정확히 그 모양일 때만).
  *   글쓰기 · 목록에 없는 것 · 모양이 조금이라도 다른 것 · 비로그인 TV 는 그대로 지나간다 — 어긋나도 예전처럼 하나씩 갈 뿐이다.
  * - 모으는 법: GATHER_MS 동안 새 요청이 없으면 보낸다(길어도 GATHER_MAX_MS). 이미 MAX_FLYING 개가 가 있으면 돌아올 때까지 모은다 —
  *   서버가 바쁠수록 저절로 더 크게 묶인다.
+ * - 급한 것(NOW · ME)은 따로 묶고, 자리가 다 찼어도 한 자리를 더 준다 — 함께 묶인 느린 함수 하나를 기다리지 않게.
  * - 묶음이 통째로 실패하면(서버 바쁨 · 끊김) 그 실패를 요청마다 그대로 돌려준다 — 하나씩 다시 보내 바쁜 서버를 더 밀지 않는다.
- *   화면이 스스로 한 번 더 물을 때는 SMALL(3)개씩 묶고, 그 작은 묶음도 실패하면 하나씩 — 묶음 안 하나가 문제여도 나머지는 받는다.
- * - 서버가 바쁘면 — 번호표: 급한 것(오늘 운동 시작/끝 · 방금 누른 화면 · 처음 켠 휴대폰의 내 정보)이 아닌 칸은 서버가 하지 않고
- *   「몇 ms 뒤에 다시」를 준다. 그때까지 이 기기의 급하지 않은 칸은 모두 기다렸다가 함께 간다(두 번까지, 그다음은 그냥 한다).
- *   홈에는 지난번 내용이 떠 있으므로(lib/homeCache) 회원은 기다리는 줄 모르고, 급한 것과 누른 것은 줄 없이 나간다.
+ *   급한 것만은 그 자리에서 하나씩 한 번 더 — 받는 쪽이 다시 묻지 않는다(내 정보가 비거나 「운동 중」이 사라진다).
+ * - 500 은 안의 함수 하나가 너무 느리거나(시간 제한) 틀린 것이다 → 화면이 스스로 한 번 더 물을 때(SMALL_FOR_MS 동안) SMALL(3)개씩 묶고,
+ *   그 작은 묶음도 500 이면 하나씩 — 나머지는 받는다. 503 · 끊김은 서버가 넘친 것이니 나누지 않는다(요청만 늘어난다).
+ * - 서버가 바쁘면 — 번호표: 급하지 않은 칸은 서버가 하지 않고 「몇 ms 뒤에 다시」를 준다. 그때까지 이 기기의 급하지 않은 칸은
+ *   모두 기다렸다가 함께 간다(두 번까지, 그다음은 그냥 한다). 홈에는 지난번 내용이 떠 있으므로(lib/homeCache) 회원은 기다리는 줄 모르고,
+ *   급한 것과 방금 누른 화면이 새로 묻는 것은 줄 없이 나간다. (누를 때 기다리던 칸까지 함께 내보내면 1,000명이 몰릴 때 서버가 넘친다 — scripts/surge)
  * - 끄기: 서버 app_settings.app_batch.mode = off → {"off":true} → 이 기기는 한 시간 동안 하나씩.
  *
  * (12/11 의 첫 판은 11시간 만에 껐다: 메모리 0.5GB 서버에서 새 연결의 첫 호출이 느려 5개 묶음이 0.8~3.1초.
@@ -69,10 +73,10 @@ export const TABLES: ReadonlyArray<{ fn: string; table: string; kind: Kind; q: R
   { fn: "@world_why", table: "world_me", kind: "rows", q: [["select", "why"]] },
 ];
 
-/** 서버가 바빠도 늘 바로 — 오늘 운동 시작/끝 */
-const NOW = new Set(["@active_session", "get_my_workout_today"]);
-/** 처음 켠 휴대폰이면 이것도 바로 — 없으면 첫 화면을 못 그린다. 다시 켠 휴대폰은 남겨 둔 것으로 이미 그렸다(lib/authSnapshot) */
-const NOW_FIRST_TIME = new Set(["@profile", "@role", "@progress", "get_my_marketing_consent"]);
+/** 서버가 바빠도 늘 바로 — 오늘 운동 시작/끝 · 첫 화면을 막는 이용 동의 · 촬영 상태 */
+const NOW = new Set(["@active_session", "get_my_workout_today", "get_my_marketing_consent", "sparvid_self_status"]);
+/** 내 정보 — 다시 켠 휴대폰이 처음 물을 때만 기다릴 수 있다(남겨 둔 것으로 이미 그렸다 · lib/authSnapshot). 처음 켠 휴대폰 · 저장하고 다시 읽을 때는 바로 */
+const ME = new Set(["@profile", "@role", "@progress"]);
 /** 기다리게 하는 것은 두 번까지 */
 export const MAX_WAITS = 2;
 
@@ -82,12 +86,16 @@ export const GATHER_MS = 8;
 export const GATHER_MAX_MS = 30;
 /** 묶음 하나에 담는 수 — 서버는 32개까지 받는다 */
 export const BATCH_SIZE = 24;
-/** 묶음이 실패한 뒤에 담는 수 */
+/** 묶음이 500 으로 실패한 뒤에 담는 수 */
 export const SMALL = 3;
-/** 한 기기가 함께 보내 두는 묶음 수 */
+/** 묶음이 500 이면 이만큼은 작게 — 화면이 1초 뒤 다시 물을 때 모두 작은 묶음이게 */
+export const SMALL_FOR_MS = 10_000;
+/** 한 기기가 함께 보내 두는 묶음 수(급한 것은 한 자리 더) */
 export const MAX_FLYING = 2;
 /** 이만큼 답이 없으면 그 자리는 비워 준다 */
 export const FLYING_HOLD_MS = 10_000;
+/** 번호표는 길어도 이만큼(서버와 같게) */
+const MAX_LATER_MS = 60_000;
 
 export const OFF_STORAGE_KEY = "mb153:batch-off-until";
 export const OFF_FOR_MS = 60 * 60_000;
@@ -103,6 +111,8 @@ type Entry = Call & {
   init: RequestInit | undefined;
   headers: Headers;
   rank: number;
+  /** 급한 것(NOW · ME) */
+  now: boolean;
   /** 서버가 바쁘면 조금 뒤에 와도 되는가 */
   mayWait: boolean;
   /** 번호표를 받은 횟수 · 그 시각 */
@@ -113,16 +123,17 @@ type Entry = Call & {
   done: boolean;
 };
 
-/** PostgREST 가 SQLSTATE 를 HTTP 상태로 바꾸는 규칙 중 앱이 만나는 것 */
+const STATUS: Record<string, number> = {
+  "42501": 403, "42883": 404, "42P01": 404, "42P17": 500, "23503": 409, "23505": 409, "25006": 405, "53400": 500, P0001: 400,
+};
+/** PostgREST 가 SQLSTATE 를 HTTP 상태로 바꾸는 규칙(로그인한 회원) */
 export function statusForSqlState(code: string | null | undefined): number {
   if (!code) return 400;
   if (/^PT\d{3}$/.test(code)) return Number(code.slice(2));
-  if (code === "42501") return 403;
-  if (code === "42883" || code === "42P01") return 404;
-  if (code === "23505" || code === "23503") return 409;
-  if (code === "57014" || code.startsWith("XX")) return 500;
-  if (code.startsWith("53")) return 503;
-  return 400;
+  if (STATUS[code]) return STATUS[code];
+  if (/^(08|53)/.test(code)) return 503;
+  if (/^(0L|0P|28)/.test(code)) return 403;
+  return /^(09|25|2D|38|39|3B|40|54|55|57|58|F0|HV|P0|XX)/.test(code) ? 500 : 400;
 }
 
 const JSON_TYPE = { "Content-Type": "application/json; charset=utf-8" };
@@ -208,8 +219,12 @@ export function matchCall(fn: string, method: string, headers: Headers, body: un
   }
 }
 
-/** 방금(약 5초 안) 화면을 눌렀나 — 누른 사람은 기다리게 하지 않는다 */
-const justTapped = () => typeof navigator !== "undefined" && !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
+/** 뒤로 가지 않는 시계 — 휴대폰 시계(Date.now)는 기다리는 사이 고쳐질 수 있다 */
+const tick = () => performance.now();
+let tappedAt = -Infinity;
+if (typeof window !== "undefined") window.addEventListener("pointerdown", () => (tappedAt = tick()), { capture: true, passive: true });
+/** 방금(약 5초 안) 화면을 눌렀나 — 누른 사람은 기다리게 하지 않는다. userActivation 은 아이폰 iOS 16.4 부터 있다 */
+const justTapped = () => (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive ?? tick() - tappedAt < 5_000;
 
 /** 한 번에 받는 목록에 있는 읽기인가 — 맞으면 무엇인지와 누구 것인지. @param rest …/rest/v1/ */
 function matchRead(rest: string, url: string, init?: RequestInit): { call: Call; uid: string; auth: string; headers: Headers; method: string } | null {
@@ -260,12 +275,20 @@ export function createBatchingFetch(
     if (!box) boxes.set(auth, (box = { list: [], flying: 0, timer: null, since: 0, hold: 0 }));
     return box;
   };
-  let size = BATCH_SIZE;
+  let smallUntil = 0;
   /** 이 기기에 내 정보가 남아 있어 첫 화면이 이미 떴나 — 처음 물을 때 한 번만 본다 */
   const shown = new Map<string, boolean>();
   const isShown = (uid: string) => {
     if (!shown.has(uid)) shown.set(uid, readAuthSnapshot()?.uid === uid);
     return shown.get(uid)!;
+  };
+  const asked = new Set<string>();
+  /** 이 창에서 내 정보를 처음 묻는 것이고 첫 화면이 이미 떴나 */
+  const meCanWait = (uid: string, fn: string) => {
+    const key = `${uid} ${fn}`;
+    const first = !asked.has(key);
+    asked.add(key);
+    return first && isShown(uid);
   };
   const canWait = (e: Entry) => e.mayWait && e.waits < MAX_WAITS;
 
@@ -274,19 +297,15 @@ export function createBatchingFetch(
     base(e.input, e.init).then(e.settle, e.fail);
   };
 
-  const send = async (auth: string, group: Entry[]) => {
+  /** @param wait 서버가 바쁘면 미뤄도 되는 칸들인가 */
+  const send = async (auth: string, group: Entry[], wait: boolean) => {
     // 같은 것을 두 칸이 물으면 한 번만 부른다
     const keys = new Map<string, number>();
     const calls: Array<{ fn: string; args: Record<string, unknown>; w?: 1 }> = [];
     const at = group.map((e) => {
       const key = `${e.fn} ${JSON.stringify(e.args)}`;
-      const wait = canWait(e);
-      let i = keys.get(key);
-      if (i === undefined) {
-        i = calls.push({ fn: e.fn, args: e.args, ...(wait ? { w: 1 as const } : {}) }) - 1;
-        keys.set(key, i);
-      } else if (!wait) delete calls[i].w;
-      return i;
+      if (!keys.has(key)) keys.set(key, calls.push({ fn: e.fn, args: e.args, ...(wait && { w: 1 as const }) }) - 1);
+      return keys.get(key)!;
     });
     const headers = new Headers({ "Content-Type": "application/json", "Content-Profile": "public", Authorization: auth });
     for (const name of ["apikey", "X-Client-Info"]) {
@@ -299,16 +318,19 @@ export function createBatchingFetch(
       res = await base(`${rest}rpc/app_batch`, { method: "POST", headers, body: JSON.stringify({ p_calls: calls }) });
       text = await res.text();
     } catch (err) {
-      size = SMALL;
       group.forEach((e) => e.fail(err));
       return;
     }
     if (!res.ok) {
+      const oneBad = res.status === 500;
       const busy = res.status >= 500 || res.status === 429 || res.status === 408;
-      if (busy) size = SMALL;
-      if (res.status === 401 || (busy && group.length > SMALL)) {
+      if (oneBad) smallUntil = tick() + SMALL_FOR_MS;
+      if (res.status === 401 || (busy && !(oneBad && group.length <= SMALL))) {
         const type = res.headers.get("Content-Type") ?? "application/json";
-        group.forEach((e) => e.settle(new Response(e.kind === "count" ? null : text, { status: res.status, headers: { "Content-Type": type } })));
+        for (const e of group) {
+          if (busy && (NOW.has(e.fn) || ME.has(e.fn))) alone(e);
+          else e.settle(new Response(e.kind === "count" ? null : text, { status: res.status, headers: { "Content-Type": type } }));
+        }
         return;
       }
       if (!busy) turnOff(); // 서버에 이 함수가 없거나(미리보기 옛 DB) 약속이 어긋났다
@@ -326,18 +348,25 @@ export function createBatchingFetch(
       group.forEach(alone);
       return;
     }
-    size = Math.min(BATCH_SIZE, size * 2);
-    const { r, e: errs, skip = [], later = 0 } = out;
+    const { r, e: errs } = out;
+    const skip = Array.isArray(out.skip) ? out.skip : [];
+    const later = Math.min(Number(out.later) || 0, MAX_LATER_MS);
     const back: Entry[] = [];
     group.forEach((e, i) => {
-      if (skip.includes(at[i])) {
+      const skipped = skip.includes(at[i]);
+      if (skipped && wait) {
         e.waits++;
-        e.after = Date.now() + later;
+        e.after = tick() + later;
         back.push(e);
         return;
       }
-      const err = errs?.[at[i]];
-      const made = err?.code && RETRY_ALONE_CODES.has(err.code) ? null : responseOf(e.kind, r[at[i]], err);
+      let made: Response | null = null;
+      try {
+        const err = errs?.[at[i]];
+        if (!skipped && !(err?.code && RETRY_ALONE_CODES.has(err.code))) made = responseOf(e.kind, r[at[i]], err);
+      } catch {
+        /* 응답으로 못 만드는 모양 — 그 칸만 원래대로 */
+      }
       if (made) e.settle(made);
       else alone(e);
     });
@@ -345,16 +374,17 @@ export function createBatchingFetch(
       const box = boxOf(auth);
       box.list.push(...back);
       box.hold = Math.max(box.hold, back[0].after);
-      setTimeout(() => flush(auth), box.hold - Date.now() + 5); // 시계가 조금 일러도 문이 열린 뒤에
+      setTimeout(() => flush(auth), box.hold - tick() + 5); // 시계가 조금 일러도 문이 열린 뒤에
     }
   };
 
   const put = (auth: string, entry: Entry) => {
     const box = boxOf(auth);
-    if (!box.timer) box.since = Date.now();
+    if (!box.timer) box.since = tick();
     else clearTimeout(box.timer);
+    if (tick() < box.hold) entry.waits = 1; // 남이 받은 번호표를 함께 기다리는 것도 한 번
     box.list.push(entry);
-    box.timer = setTimeout(() => flush(auth), Math.max(0, Math.min(GATHER_MS, box.since + GATHER_MAX_MS - Date.now())));
+    box.timer = setTimeout(() => flush(auth), Math.max(0, Math.min(GATHER_MS, box.since + GATHER_MAX_MS - tick())));
   };
 
   const flush = (auth: string) => {
@@ -363,13 +393,17 @@ export function createBatchingFetch(
     if (box.timer) clearTimeout(box.timer);
     box.timer = null;
     box.list = box.list.filter((e) => !e.done);
-    while (box.flying < MAX_FLYING) {
-      const now = Date.now();
-      const ready = box.list.filter((e) => now >= e.after && (now >= box.hold || !canWait(e)));
-      if (!ready.length) break;
-      // 급한 것 · 먼저 보여야 하는 것부터(같으면 온 차례대로)
-      ready.sort((a, b) => Number(canWait(a)) - Number(canWait(b)) || a.rank - b.rank);
-      const group = ready.slice(0, size);
+    for (;;) {
+      const now = tick();
+      const due = box.list.filter((e) => now >= e.after && (now >= box.hold || !canWait(e)));
+      // 급한 것 → 더 미루지 않는 것(누른 화면 · 이미 두 번 기다림) → 나머지. 섞어 묶지 않는다
+      const level = (e: Entry) => (e.now ? 0 : canWait(e) ? 2 : 1);
+      const top = Math.min(...due.map(level));
+      if (!due.length || box.flying >= MAX_FLYING + (top < 2 ? 1 : 0)) break;
+      const group = due
+        .filter((e) => level(e) === top)
+        .sort((a, b) => a.rank - b.rank) // 먼저 보여야 하는 것부터(같으면 온 차례대로)
+        .slice(0, now < smallUntil ? SMALL : BATCH_SIZE);
       box.list = box.list.filter((e) => !group.includes(e));
       if (Date.now() < offUntil) {
         group.forEach(alone);
@@ -386,7 +420,7 @@ export function createBatchingFetch(
         else if (!box.flying && !box.timer) boxes.delete(auth);
       };
       const hold = setTimeout(release, FLYING_HOLD_MS);
-      void send(auth, group).finally(release);
+      void send(auth, group, top === 2).finally(release);
     }
   };
 
@@ -398,6 +432,7 @@ export function createBatchingFetch(
     const signal = init?.signal;
     if (signal?.aborted) return Promise.reject(aborted(signal));
 
+    const now = NOW.has(call.fn) || (ME.has(call.fn) && !meCanWait(uid, call.fn));
     return new Promise<Response>((resolve, reject) => {
       const onAbort = () => entry.fail(aborted(signal));
       const end = () => {
@@ -405,8 +440,8 @@ export function createBatchingFetch(
         signal?.removeEventListener("abort", onAbort);
       };
       const entry: Entry = {
-        ...call, input, init, headers, rank: RANK[laneOf(url, method)], waits: 0, after: 0,
-        mayWait: !NOW.has(call.fn) && !(NOW_FIRST_TIME.has(call.fn) && !isShown(uid)) && !justTapped(), done: false,
+        ...call, input, init, headers, rank: RANK[laneOf(url, method)], waits: 0, after: 0, done: false,
+        now, mayWait: !now && !justTapped(),
         settle: (r) => { if (!entry.done) { end(); resolve(r); } },
         fail: (e) => { if (!entry.done) { end(); reject(e); } },
       };

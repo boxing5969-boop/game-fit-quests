@@ -365,15 +365,6 @@ export interface TimeCrewResult {
   slots: { slot: CrewSlot; count: number }[];
 }
 
-export const EMPTY_TIME_CREW: TimeCrewResult = {
-  success: true,
-  slot: null,
-  myVisits: 0,
-  crewCount: 0,
-  members: [],
-  slots: [],
-};
-
 export async function getTimeCrew(): Promise<TimeCrewResult> {
   return unwrap(await sbRpc<TimeCrewResult>("get_time_crew"), "시간대 정보를 불러오지 못했습니다.");
 }

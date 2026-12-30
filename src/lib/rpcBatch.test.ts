@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  BATCH_SIZE, CALLS, GATHER_MAX_MS, MAX_FLYING, OFF_STORAGE_KEY, SMALL, TABLES,
+  BATCH_SIZE, CALLS, FLYING_HOLD_MS, GATHER_MAX_MS, MAX_FLYING, OFF_STORAGE_KEY, SMALL, SMALL_FOR_MS, TABLES,
   createBatchingFetch, responseOf, statusForSqlState, userOfJwt,
 } from "./rpcBatch";
 
@@ -46,6 +46,10 @@ const rpc = (f: typeof fetch, fn: string, args: object = {}, extra: Record<strin
 const get = (f: typeof fetch, q: string, extra: Record<string, string> = {}, method = "GET") => f(`${REST}${q}`, { method, headers: head(extra) });
 const make = (s: ReturnType<typeof server>, store = mem()) => createBatchingFetch(BASE, s.fetch, store) as typeof fetch;
 const ONE = { Accept: "application/vnd.pgrst.object+json" };
+const PROFILE = "profiles?select=*&user_id=eq.u1";
+/** 값 없이 부르는 급하지 않은 함수 */
+const PLAIN = Object.keys(CALLS).filter((fn) => !CALLS[fn].length && !["get_my_workout_today", "get_my_marketing_consent", "sparvid_self_status"].includes(fn));
+const names = (s: ReturnType<typeof server>) => s.batches().map((b) => b.calls!.map((c) => c.fn));
 
 beforeEach(() => {
   snap.uid = "u1";
@@ -140,7 +144,7 @@ describe("요청 한 번에 받기 — app_batch", () => {
   it("같은 것을 두 칸이 물으면 한 번만 부르고, 많으면 나눠 보낸다", async () => {
     const s = server(echo);
     const f = make(s);
-    const none = Object.keys(CALLS).filter((fn) => !CALLS[fn].length).slice(0, BATCH_SIZE + 3);
+    const none = PLAIN.slice(0, BATCH_SIZE + 3);
     const [a, b] = await Promise.all([rpc(f, "dm_summary"), rpc(f, "dm_summary"), ...none.filter((fn) => fn !== "dm_summary").map((fn) => rpc(f, fn))]);
     expect([await a.json(), await b.json()]).toEqual([{ fn: "dm_summary" }, { fn: "dm_summary" }]);
     expect(s.batches().length).toBe(2);
@@ -187,30 +191,67 @@ describe("요청 한 번에 받기 — app_batch", () => {
     void rpc(f, "dm_summary").then(() => got.push("쪽지"));
     await vi.advanceTimersByTimeAsync(50);
     expect(got).toEqual(["운동"]);
-    expect(s.batches()[0].calls).toEqual([{ fn: "get_my_workout_today", args: {} }, { fn: "dm_summary", args: {}, w: 1 }]);
-    // 기다리는 동안 새로 온 급하지 않은 것은 보내지 않고 함께 기다린다 · 급한 것은 나간다
+    expect(s.batches().map((b) => b.calls)).toEqual([[{ fn: "get_my_workout_today", args: {} }], [{ fn: "dm_summary", args: {}, w: 1 }]]);
+    // 기다리는 동안 새로 온 급하지 않은 것은 보내지 않고 함께 기다린다(그것도 한 번으로 친다) · 급한 것은 나간다
     void rpc(f, "affirm_state").then(() => got.push("확언"));
     void get(f, "activity_sessions?select=*&user_id=eq.u1&branch_name=eq.a&status=eq.active&ended_at=is.null&order=started_at.desc&limit=1").catch(() => undefined);
     await vi.advanceTimersByTimeAsync(500);
-    expect(s.batches().map((b) => b.calls!.map((c) => c.fn))).toEqual([["get_my_workout_today", "dm_summary"], ["@active_session"]]);
+    expect(names(s).slice(2)).toEqual([["@active_session"]]);
+    // 휴대폰 시계가 뒤로 가도 제때 나간다
+    vi.setSystemTime(Date.now() - 3 * 3600_000);
     await vi.advanceTimersByTimeAsync(600);
-    expect(s.batches()[2].calls!.map((c) => [c.fn, c.w])).toEqual([["dm_summary", 1], ["affirm_state", 1]]);
+    expect(s.batches()[3].calls!.map((c) => [c.fn, c.w])).toEqual([["dm_summary", 1], ["affirm_state", 1]]);
     await vi.advanceTimersByTimeAsync(1100);
-    expect(s.batches()[3].calls!.map((c) => [c.fn, c.w])).toEqual([["dm_summary", undefined], ["affirm_state", 1]]);
-    await vi.advanceTimersByTimeAsync(1100);
+    expect(s.batches()[4].calls!.map((c) => [c.fn, c.w])).toEqual([["dm_summary", undefined], ["affirm_state", undefined]]);
     expect(got).toEqual(["운동", "쪽지", "확언"]);
   });
 
-  it("처음 켠 휴대폰의 내 정보 · 방금 누른 화면은 기다리게 하지 않는다", async () => {
+  it("기다려도 되는 것 — 다시 켠 휴대폰이 처음 묻는 내 정보. 처음 켠 휴대폰 · 저장하고 다시 읽기 · 방금 누른 화면은 아니다", async () => {
     const s = server(echo);
-    const profile = "profiles?select=*&user_id=eq.u1";
-    await get(make(s), profile, ONE);
+    const again = make(s);
+    await get(again, PROFILE, ONE);
+    await get(again, PROFILE, ONE);
     snap.uid = null;
-    await get(make(s), profile, ONE);
+    await get(make(s), PROFILE, ONE);
     vi.stubGlobal("navigator", { userActivation: { isActive: true } });
     await rpc(make(s), "affirm_state");
     vi.unstubAllGlobals();
-    expect(s.batches().map((b) => b.calls![0].w)).toEqual([1, undefined, undefined]);
+    expect(s.batches().map((b) => b.calls![0].w)).toEqual([1, undefined, undefined, undefined]);
+  });
+
+  it("함께 묶인 느린 함수를 급한 것이 기다리지 않는다 — 따로 묶고, 자리가 다 찼어도 한 자리 더", async () => {
+    vi.useFakeTimers();
+    snap.uid = null; // 처음 켠 휴대폰
+    // 급하지 않은 묶음은 답이 없는 서버
+    const s = server((calls) => (calls.some((c) => c.w) ? new Promise<Response>(() => undefined) : echo(calls)));
+    const f = make(s);
+    const got: string[] = [];
+    void rpc(f, "dm_summary");
+    void get(f, PROFILE, ONE).then(() => got.push("내 정보"));
+    await vi.advanceTimersByTimeAsync(20);
+    void rpc(f, "affirm_state");
+    await vi.advanceTimersByTimeAsync(20);
+    void rpc(f, "market_on"); // 셋째 묶음은 자리가 날 때까지
+    void rpc(f, "get_my_workout_today").then(() => got.push("운동"));
+    await vi.advanceTimersByTimeAsync(20);
+    expect(got).toEqual(["내 정보", "운동"]);
+    expect(names(s)).toEqual([["@profile"], ["dm_summary"], ["affirm_state"], ["get_my_workout_today"]]);
+    vi.stubGlobal("navigator", { userActivation: { isActive: true } });
+    void rpc(f, "my_classes").then(() => got.push("누른 화면"));
+    vi.unstubAllGlobals();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(got).toEqual(["내 정보", "운동", "누른 화면"]);
+    // 답이 영영 없으면 그 자리는 비워 준다
+    await vi.advanceTimersByTimeAsync(FLYING_HOLD_MS);
+    expect(names(s).at(-1)).toEqual(["market_on"]);
+  });
+
+  it("로그인 표가 다르면(계정을 바꾸는 순간) 섞어 묶지 않는다", async () => {
+    const s = server(echo);
+    const f = make(s);
+    const YOU = jwt({ role: "authenticated", sub: "u2" });
+    await Promise.all([rpc(f, "dm_summary"), rpc(f, "dm_summary", {}, {}, YOU), rpc(f, "affirm_state", {}, {}, YOU)]);
+    expect(s.batches().map((b) => [(b.init!.headers as Headers).get("Authorization"), b.calls!.length])).toEqual([[ME, 1], [YOU, 2]]);
   });
 
   it("묶음이 통째로 실패하면 그 실패를 돌려주고(하나씩 다시 밀지 않는다) 다음엔 작게 · 작은 묶음도 실패하면 하나씩", async () => {
@@ -225,6 +266,70 @@ describe("요청 한 번에 받기 — app_batch", () => {
     expect(s.batches().slice(1).every((b) => b.calls!.length <= SMALL)).toBe(true);
     expect(again.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
     expect(s.alone()).toHaveLength(5);
+  });
+
+  it("늘 실패하는 함수가 하나 있어도 다시 물으면 나머지는 다 받는다 — 작은 묶음이 성공해도 한동안은 작게", async () => {
+    vi.useFakeTimers();
+    const s = server((calls) => (calls.some((c) => c.fn === "my_classes") ? json({ code: "57014", message: "느림" }, 500) : echo(calls)));
+    const f = make(s);
+    const ask = async (fns: string[]) => {
+      const all = Promise.all(fns.map((fn) => rpc(f, fn)));
+      await vi.advanceTimersByTimeAsync(100);
+      return (await all).map((r, i) => [fns[i], r.ok] as const).filter(([, ok]) => !ok).map(([fn]) => fn);
+    };
+    const fns = PLAIN.slice(0, 20).concat("my_classes");
+    const failed = await ask([...new Set(fns)]);
+    expect(failed.length).toBeGreaterThan(10);
+    expect(await ask(failed)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(SMALL_FOR_MS);
+    const n = s.batches().length;
+    await ask(PLAIN.filter((fn) => fn !== "my_classes").slice(0, 20));
+    expect(s.batches().length).toBe(n + 1); // 한동안 뒤에는 다시 크게
+  });
+
+  it("서버가 넘친 것(503)이면 다시 물을 때도 나누지 않는다 — 요청만 늘어난다", async () => {
+    const s = server(() => json({ message: "upstream" }, 503));
+    const f = make(s);
+    const fns = PLAIN.slice(0, 8);
+    for (let i = 0; i < 2; i++) expect((await Promise.all(fns.map((fn) => rpc(f, fn)))).every((r) => r.status === 503)).toBe(true);
+    expect((await rpc(f, "dm_summary")).status).toBe(503);
+    expect(s.batches().map((b) => b.calls!.length)).toEqual([8, 8, 1]);
+    expect(s.alone()).toEqual([]);
+  });
+
+  it("급한 것이 든 묶음이 실패하면 급한 것은 그 자리에서 하나씩 한 번 더 — 받는 쪽이 다시 묻지 않는다", async () => {
+    snap.uid = null;
+    const s = server(() => json({ message: "upstream" }, 503));
+    const f = make(s);
+    const r = await Promise.all([
+      get(f, PROFILE, ONE), get(f, "user_roles?select=role&user_id=eq.u1", ONE), get(f, "member_progress?select=*&user_id=eq.u1", ONE),
+      rpc(f, "get_my_workout_today"), ...PLAIN.slice(0, 5).map((fn) => rpc(f, fn)),
+    ]);
+    expect(r.map((x) => x.status)).toEqual([200, 200, 200, 200, 503, 503, 503, 503, 503]);
+    expect(s.alone()).toHaveLength(4);
+  });
+
+  it("로그인 표가 만료됐으면(401) 요청마다 401 · 개수 읽기는 몸통 없이", async () => {
+    const s = server(() => json({ code: "PGRST303", message: "JWT expired" }, 401));
+    const f = make(s);
+    const [a, n] = await Promise.all([rpc(f, "dm_summary"), get(f, "notifications?select=id&user_id=eq.u1&read_at=is.null", { Prefer: "count=exact" }, "HEAD")]);
+    expect([a.status, n.status, await n.text()]).toEqual([401, 401, ""]);
+    expect((await a.json()).code).toBe("PGRST303");
+    expect(s.seen).toHaveLength(1);
+  });
+
+  it.each([
+    ["빈 skip", { skip: null }], ["글자 later", { skip: [0], later: "곧" }], ["엉뚱한 later", { skip: [0], later: -5 }],
+    ["만들 수 없는 상태 번호", { e: { 0: { code: "PT204", message: "" }, 1: { code: "PT099" } } }], ["숫자 오류 번호", { e: { 0: { code: 42 } } }], ["빈 e", { e: null }],
+  ])("서버 답이 이상해도 끝나지 않는 요청이 없다 — %s", async (_n, odd) => {
+    vi.useFakeTimers();
+    const s = server((calls) => json({ r: calls.map(() => ({ ok: 1 })), e: {}, ...odd }));
+    const f = make(s);
+    let done = 0;
+    for (const fn of ["dm_summary", "affirm_state", "market_on"]) void rpc(f, fn).then(() => done++);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(done).toBe(3);
+    expect(s.batches().length).toBeLessThanOrEqual(4);
   });
 
   it("끊기면 요청마다 끊긴 것으로", async () => {
@@ -270,7 +375,8 @@ describe("요청 한 번에 받기 — app_batch", () => {
   });
 
   it("오류 번호 → HTTP 상태 · 알림 0개 · JWT 판정", () => {
-    expect(["42501", "42883", "23505", "57014", "53300", "PT402", "P0001", undefined].map(statusForSqlState)).toEqual([403, 404, 409, 500, 503, 402, 400, 400]);
+    expect(["42501", "42883", "23505", "57014", "53300", "53400", "08006", "25006", "40P01", "P0002", "PT402", "P0001", "22P02", undefined].map(statusForSqlState))
+      .toEqual([403, 404, 409, 500, 503, 500, 503, 405, 500, 500, 402, 400, 400, 400]);
     expect(responseOf("count", 0)!.headers.get("Content-Range")).toBe("*/0");
     expect([responseOf("one", null), responseOf("rows", null), responseOf("count", null)]).toEqual([null, null, null]);
     expect([userOfJwt(ME), userOfJwt(ANON), userOfJwt(null), userOfJwt("Bearer sb_publishable_x")]).toEqual(["u1", null, null, null]);

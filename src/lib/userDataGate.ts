@@ -6,7 +6,9 @@
  *     그 값을 보는 화면들도 다시 돌았다.
  * 후: 받는 중이면 그 결과를 같이 쓰고, 방금(freshMs 안) 받았으면 건너뛴다. 바로 새로 받아야 할 때는 force.
  *     늦게 도착한 앞 요청의 답은 버린다(isCurrent) — 고친 뒤 새로 읽은 값을 옛 값이 덮지 않게.
+ *     못 받았으면 RETRY_MS 뒤에 스스로 다시 — 처음 켠 휴대폰은 이것이 없으면 첫 화면을 못 그린다 (2026-12-30 검수)
  */
+export const RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000, 120_000];
 
 export interface UserDataGate {
   /** uid 의 정보를 받는다 — 받는 중이면 같이 기다리고, 방금 받았으면 건너뛴다(force 면 새로 받는다) */
@@ -19,7 +21,7 @@ export interface UserDataGate {
 
 /**
  * @param fetcher 정보를 받는다. 화면에 넣기 전에 isCurrent() 로 아직 맞는 요청인지 본다.
- *                잘 받았으면 true(실패면 false — 다음에 다시 받는다)
+ *                잘 받았으면 true(실패면 false — 조금 뒤 다시 받는다)
  * @param freshMs 이 시간 안에 받은 것은 다시 받지 않는다
  */
 export function createUserDataGate(
@@ -31,13 +33,16 @@ export function createUserDataGate(
   let at = 0;
   let inflight: Promise<void> | null = null;
   let seq = 0;
+  /** 잇달아 못 받은 횟수 */
+  let failed = 0;
 
-  return {
+  const gate: UserDataGate = {
     load(target, opts) {
       if (uid !== target) {
         uid = target;
         at = 0;
         inflight = null;
+        failed = 0;
       }
       const force = !!opts?.force;
       if (inflight && !force) return inflight;
@@ -45,10 +50,18 @@ export function createUserDataGate(
       const mySeq = ++seq;
       const isCurrent = () => uid === target && seq === mySeq;
       const p: Promise<void> = fetcher(target, isCurrent)
+        .catch(() => false)
         .then((ok) => {
-          if (ok && isCurrent()) at = now();
+          if (!isCurrent()) return;
+          if (ok) {
+            at = now();
+            failed = 0;
+          } else if (failed < RETRY_MS.length) {
+            setTimeout(() => {
+              if (isCurrent()) void gate.load(target, { force: true });
+            }, RETRY_MS[failed++]);
+          }
         })
-        .catch(() => undefined)
         .finally(() => {
           if (inflight === p) inflight = null;
         });
@@ -65,6 +78,7 @@ export function createUserDataGate(
       seq += 1;
     },
   };
+  return gate;
 }
 
 /** 값이 같으면 앞 객체를 그대로 — 화면이 같은 값으로 다시 돌지 않게 */

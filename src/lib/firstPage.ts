@@ -7,6 +7,7 @@
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { isManagerRole } from "@/lib/rankLabels";
 
+export const LoginPage = lazyWithRetry(() => import("@/pages/LoginPage"));
 export const HomePage = lazyWithRetry(() => import("@/pages/HomePage"));
 export const MissionsPage = lazyWithRetry(() => import("@/pages/MissionsPage"));
 export const HallOfFamePage = lazyWithRetry(() => import("@/pages/HallOfFamePage"));
@@ -32,3 +33,7 @@ const BY_PATH: Record<string, { preload: () => Promise<void> }> = {
 /** 이 주소로 켜면 맨 먼저 그릴 화면 — 앱 아이콘(「/」)은 코치진이면 관리 화면, 회원이면 홈으로 간다(App.tsx RoleBasedRedirect). 모르는 주소는 null */
 export const firstPageOf = (pathname: string, role: string | null | undefined): { preload: () => Promise<void> } | null =>
   pathname === "/" ? (isManagerRole(role) ? BranchManagerHome : HomePage) : (BY_PATH[pathname.replace(/\/+$/, "")] ?? null);
+
+/** 로그인 안 한 사람이 켜면 맨 먼저 그릴 화면 — 앱 아이콘과 간편 로그인에서 돌아오는 주소(App.tsx 의 LoginPage 길과 같게). 그 밖은 null */
+export const loginPageOf = (pathname: string): { preload: () => Promise<void> } | null =>
+  pathname === "/" || /^\/(auth|oauth|login|auth\/v1)\/callback\/?$/.test(pathname) ? LoginPage : null;

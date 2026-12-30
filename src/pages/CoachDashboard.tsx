@@ -13,6 +13,7 @@ import RankUpCeremony from "@/components/RankUpCeremony";
 import CoachLevelReviewInbox from "@/components/CoachLevelReviewInbox";
 import CoachSparringInbox from "@/components/CoachSparringInbox";
 import { toast } from "sonner";
+import { saveFailed } from "@/lib/errorMessages";
 import { Input } from "@/components/ui/input";
 import QuestCoachSummaryPanel from "@/components/engagement/coach/QuestCoachSummaryPanel";
 import { toGlobalLevel } from "@/lib/rankLabels";
@@ -86,6 +87,7 @@ const CoachDashboard = () => {
       qc.invalidateQueries({ queryKey: ["assigned-members"] });
       toast.success("관장님 승인 완료! 코치 권한이 부여되었습니다.");
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const rejectCoachMutation = useMutation({
@@ -97,6 +99,7 @@ const CoachDashboard = () => {
       qc.invalidateQueries({ queryKey: ["coach-requests"] });
       toast.info("관장님 가입 거절 완료");
     },
+    onError: (e) => toast.error(saveFailed(e)),
   });
 
   const [activeTab, setActiveTab] = useState<"pending" | "members" | "branches" | "missions" | "quests" | "levels" | "coach-requests" | "level-review" | "sparring">("pending");

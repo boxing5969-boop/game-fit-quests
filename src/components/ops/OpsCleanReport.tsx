@@ -4,7 +4,8 @@
  *   → 문제(처리했어요) → 항목별 걸린 시간(보통 n분 · 목표) → 「항목 · 시간대 고치기」
  *   보여 주기만 한다 — 읽고 쓰기는 OpsClean 이 넘긴 actions(서버 또는 예시)로. 계산 · 글 src/lib/opsCleanReport.ts
  */
-import { lazy, Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, ChevronRight, CircleHelp, Pencil, X } from "lucide-react";
 import { toast } from "sonner";
@@ -34,7 +35,7 @@ import {
 } from "@/lib/opsCleanReport";
 import { OpsButton, OpsChip, OpsLabel, OpsSheet, opsInput } from "./OpsParts";
 
-const OpsCleanEdit = lazy(() => import("./OpsCleanEdit"));
+const OpsCleanEdit = lazyWithRetry(() => import("./OpsCleanEdit"));
 
 export interface CleanReportActions {
   resolve: (itemId: string, date: string, note: string | null, done: () => void) => void;

@@ -34,6 +34,6 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
         HOLD_MS,
         START_ACTIVE,
       ),
-    )),
+    ), SUPABASE_PUBLISHABLE_KEY),
   },
 });

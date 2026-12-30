@@ -7,7 +7,7 @@
  *   ② 가벼운 확인(db_health_ping)을 두 번 보내 **두 번 다** 실패하고
  *   ③ 그때마다 우리 앱 주소(Cloudflare)는 열려야 한다 — 회원 휴대폰의 인터넷이 끊긴 것이면 켜지 않는다
  *   ④ 확인하는 사이 다른 요청이 하나라도 통하면 켜지 않는다 — 신호가 약해 확인만 늦은 것
- * 켜진 뒤에는 POLL_MS 마다 확인해서 답이 오면 닫는다. 쓰던 화면은 그대로 두고 자료만 새로 받고(onServerBack),
+ * 켜진 뒤에는 POLL_MS 마다 확인해서 답이 오면(또는 뒤에서 가던 다른 요청이 통하면) 닫는다. 쓰던 화면은 그대로 두고 자료만 새로 받고(onServerBack),
  * 켜자마자 멈춘 것이거나 TV 면 화면을 새로 연다.
  * 얼굴 키오스크는 빼 둔다 — 출석은 153OS 로 보내서 우리 서버가 멈춰도 된다.
  * React 없이 그린다 — 앱이 덜 떴거나 오류 화면이어도 보이게.
@@ -24,6 +24,8 @@ export const POLL_MS = 3_000;
 export const LONG_MS = 5 * 60_000;
 /** 의심했다가 아니었으면 이만큼은 다시 묻지 않는다 */
 export const COOL_MS = 5_000;
+/** 확인은 늦는데 다른 요청이 통해서 닫았으면(신호가 약한 곳) 이만큼은 다시 켜지 않는다 — 켜졌다 닫혔다 하지 않게 */
+export const WEAK_COOL_MS = 60_000;
 
 /** 서버가 아예 답을 못 할 때의 상태 번호 — 500 은 함수 하나의 오류라 뺀다 */
 const DOWN = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530, 540, 544]);
@@ -38,6 +40,8 @@ let okAtShow = false;
 let checking = false;
 let coolUntil = 0;
 let el: HTMLElement | null = null;
+/** 덮는 동안 못 누르게 해 둔 것들 — 창(Radix)은 #root 밖에 뜨므로 body 바로 아래를 모두 */
+let locked: Element[] = [];
 const backs = new Set<() => void>();
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -138,7 +142,7 @@ function show() {
   el.id = "server-pause";
   el.setAttribute("role", "alertdialog");
   el.setAttribute("aria-label", "업데이트 중이에요");
-  el.style.cssText = `position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:${dark ? "#0b0f17" : "#f2f4f6"};color:${dark ? "#fff" : "#14181d"}`;
+  el.style.cssText = `position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;pointer-events:auto;background:${dark ? "#0b0f17" : "#f2f4f6"};color:${dark ? "#fff" : "#14181d"}`;
   const logo = document.createElement("div");
   logo.style.cssText = `width:${tv ? "420px" : "clamp(130px,36vw,200px)"};opacity:.9`;
   logo.innerHTML = LOGO;
@@ -150,27 +154,38 @@ function show() {
   sub.textContent = "잠시 뒤 저절로 다시 열려요";
   sub.style.cssText = `margin:${tv ? "16px 0 0" : "8px 0 0"};font-size:${tv ? "38px" : "15px"};line-height:1.5;opacity:.65`;
   el.append(logo, title, sub);
+  // 뒤에 열려 있던 창이 「바깥을 눌렀다」고 보고 닫히지 않게 — 쓰던 글이 사라진다 (창이 떠 있으면 body 의 누르기가 꺼져 있어 위에서 pointer-events 도 켠다)
+  for (const type of ["pointerdown", "mousedown", "touchstart", "click"]) el.addEventListener(type, (e) => e.stopPropagation());
+  locked = [...document.body.children].filter((x) => !x.hasAttribute("inert")); // 뒤에 있는 단추가 눌리지 않게
+  for (const x of locked) x.setAttribute("inert", "");
   document.body.appendChild(el);
-  document.getElementById("root")?.setAttribute("inert", ""); // 뒤에 있는 단추가 눌리지 않게
   void poll(Date.now());
 }
 
+const uncover = () => {
+  for (const x of locked) x.removeAttribute("inert");
+  locked = [];
+  el?.remove();
+  el = null;
+};
+
 async function poll(since: number) {
+  let weak = false;
   for (;;) {
     await wait(POLL_MS);
     if (await serverAlive()) break;
+    if ((weak = lastOk > since)) break;
     const sub = el?.querySelector<HTMLElement>("[data-sub]");
     if (sub && Date.now() - since > LONG_MS) sub.textContent = "조금 더 걸리고 있어요. 잠시 뒤 다시 열려요";
   }
   await wait(Math.random() * 2_000); // 모두 같은 순간에 몰려가지 않게
-  if (isTv() || !okAtShow) {
+  // 다른 요청이 통해서 닫는 것이면(weak) 자료가 오고 있다 — 새로 열면 신호가 약한 곳에서 끝없이 다시 열린다
+  if (!weak && (isTv() || !okAtShow)) {
     window.location.reload();
     return;
   }
-  document.getElementById("root")?.removeAttribute("inert");
-  el?.remove();
-  el = null;
-  coolUntil = Date.now() + COOL_MS;
+  uncover();
+  coolUntil = Date.now() + (weak ? WEAK_COOL_MS : COOL_MS);
   for (const fn of backs) {
     try {
       fn();
@@ -182,9 +197,7 @@ async function poll(since: number) {
 
 /** 시험용 */
 export const resetServerPause = () => {
-  el?.remove();
-  document.getElementById("root")?.removeAttribute("inert");
-  el = null;
+  uncover();
   everOk = okAtShow = checking = false;
   coolUntil = lastOk = 0;
   backs.clear();

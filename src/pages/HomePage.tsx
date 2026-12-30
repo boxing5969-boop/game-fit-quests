@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, useRef, Fragment, lazy, Suspense } from "react";
+import { useEffect, useState, useCallback, useRef, Fragment, Suspense } from "react";
+import { lazyOptional, lazyWithRetry } from "@/lib/lazyWithRetry";
 import { createPortal } from "react-dom";
 import { useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -113,11 +114,11 @@ import {
 // 아이 홈 · 지도자 홈은 그 사람만 받는다 — 회원 홈이 먼저 뜨게 (2026-12-22 · 문서 96)
 // 누를 때만 뜨는 창 · 도전 화면은 열 때 받는다 — 홈 첫 파일을 가볍게 (2026-12-23 대표님 「로딩이 아예없는 앱」 · 문서 96).
 // 한 번 열면 계속 두어 닫힐 때 움직임이 그대로다(useOpenedOnce).
-const SelfChallengeFlow = lazy(() => import("@/components/SelfChallengeFlow"));
-const LevelUpModal = lazy(() => import("@/components/LevelUpModal").catch(() => ({ default: () => null })));
-const HomeCustomizeSheet = lazy(() => import("@/components/home/HomeCustomizeSheet").catch(() => ({ default: () => null })));
-const NicknameLikeSheet = lazy(() => import("@/components/engagement/NicknameLikeSheet").catch(() => ({ default: () => null })));
-const NicknameEditSheet = lazy(() => import("@/components/license/NicknameEditSheet").catch(() => ({ default: () => null })));
+const SelfChallengeFlow = lazyWithRetry(() => import("@/components/SelfChallengeFlow"));
+const LevelUpModal = lazyOptional(() => import("@/components/LevelUpModal"));
+const HomeCustomizeSheet = lazyWithRetry(() => import("@/components/home/HomeCustomizeSheet"));
+const NicknameLikeSheet = lazyWithRetry(() => import("@/components/engagement/NicknameLikeSheet"));
+const NicknameEditSheet = lazyWithRetry(() => import("@/components/license/NicknameEditSheet"));
 /** 한 번이라도 열렸는가 — 그 뒤로는 그려 둔다 */
 const useOpenedOnce = (open: boolean): boolean => {
   const [opened, setOpened] = useState(open);
@@ -127,11 +128,11 @@ const useOpenedOnce = (open: boolean): boolean => {
   return open || opened;
 };
 // 화면 아래(③) 칸 — 회원이 내려올 때 받는다 (2026-12-29 · 문서 96)
-const GrowthLessonCard = lazy(() => import("@/components/home/GrowthLessonCard").catch(() => ({ default: () => null })));
-const KidsHome = lazy(() => import("@/components/kids/KidsHome").catch(() => ({ default: () => null })));
-const LeaderHome = lazy(() => import("@/components/leader/LeaderHome").catch(() => ({ default: () => null })));
+const GrowthLessonCard = lazyOptional(() => import("@/components/home/GrowthLessonCard"));
+const KidsHome = lazyWithRetry(() => import("@/components/kids/KidsHome"));
+const LeaderHome = lazyOptional(() => import("@/components/leader/LeaderHome"));
 // 광고 소식 받기 감사 마일리지 카드 — 그릴 회원만 받는다 (2026-12-22 · 문서 93)
-const AdConsentOfferCard = lazy(() => import("@/components/consent/AdConsentOfferCard").catch(() => ({ default: () => null })));
+const AdConsentOfferCard = lazyOptional(() => import("@/components/consent/AdConsentOfferCard"));
 
 /**
  * 2026-09-29 대표님: "로그인해서 들어가면 전체 메뉴만 보이게 · 1번 메뉴 MY복서에 기존 홈 화면".
@@ -160,8 +161,8 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const { data: levelCycle } = useLevelCycleProgress();
   // 「다음 레벨까지」 예시 (?lvdemo=1 · 4 · 10 · wait) — 지도진 · 마스터 계정에는 이 카드가 없어서, 회원 화면 모습을 볼 수 있게 (운영진 미리 보기)
   const [homeParams] = useSearchParams();
-  // 첫 화면 → 바로 아래 칸 → 내려올 때 나머지 (2026-12-23 · 문서 96 4단계). 알림 링크(주소에 ? 가 붙음) · MY복서는 한 번에
-  const stages = useHomeStages(view !== "menu" || homeParams.toString() !== "", useNavigationType() === "POP");
+  // 첫 화면 → 바로 아래 칸 → 내려올 때 나머지 (2026-12-23 · 문서 96 4단계). 알림 링크(주소에 ? 가 붙음) · MY복서 · 키즈 화면(메뉴가 맨 아래라 나중에 온 칸이 메뉴를 밀어낸다)은 한 번에
+  const stages = useHomeStages(view !== "menu" || kids.on || homeParams.toString() !== "", useNavigationType() === "POP");
   // 순위는 아래쪽 칸 — 그 칸을 그릴 때 읽는다
   const { data: ranking } = useDivisionRanking(50, undefined, stages.far, 5 * 60_000);
   const lvDemoParam = homeParams.get("lvdemo");

@@ -10,7 +10,8 @@
  *   세 번째 칸(2026-12-28): 「세금 · 영수증」(?view=tax — tax/TaxPanel · 문서 106) — 켠 지점(tax_scope)이 있을 때만. 예시 &demo=1.
  *   순이익 연결을 켠 지점은 순이익 카드의 비용을 사업자 가계부가 채우고, 카드 단추가 '가계부 보기'가 된다.
  */
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
 import { useSearchParams } from "react-router-dom";
 import { FileSpreadsheet } from "lucide-react";
 import { toast } from "sonner";
@@ -44,8 +45,8 @@ import { MonthSwitcher, OpsChip, fmtDay, kstToday, monthOf, shiftMonth } from ".
 const card = "rounded-2xl border border-border bg-card p-5";
 const PAGE = 40;
 // 사업자 가계부는 누를 때만 받는다
-const BizLedgerPanel = lazy(() => import("./biz/BizLedgerPanel"));
-const TaxPanel = lazy(() => import("./tax/TaxPanel"));
+const BizLedgerPanel = lazyWithRetry(() => import("./biz/BizLedgerPanel"));
+const TaxPanel = lazyWithRetry(() => import("./tax/TaxPanel"));
 
 const OpsSalesTab = ({ branches }: { branches: string[] }) => {
   const today = kstToday();

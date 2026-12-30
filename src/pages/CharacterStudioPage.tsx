@@ -165,13 +165,23 @@ const CharacterStudioPage = () => {
   // Sync local state from server assignment exactly once after it loads.
   // Without this, a page refresh leaves selectedStyle stuck on "male_01"
   // (루키) and saving would clobber the real preset in DB.
-  const hasSyncedFromAssignmentRef = useRef(false);
+  // 휴대폰에 남겨 둔 지난번 것(lib/homeCache)으로 먼저 맞췄다가 서버 것이 다르면 다시 맞춘다 — 다른 기기에서 바꾼 캐릭터를 옛 모습으로 덮지 않게.
+  // 회원이 하나라도 골랐으면 그 뒤로는 맞추지 않는다 — 처음 것을 다시 골라도 되돌리지 않게 (2026-12-30 검수)
+  const syncedRef = useRef<{ style: string; custom: string } | null>(null);
+  const touchedRef = useRef(false);
   useEffect(() => {
-    if (!assignment || hasSyncedFromAssignmentRef.current) return;
-    if (currentStyle) setSelectedStyle(currentStyle);
+    if (!assignment || touchedRef.current) return;
+    const prev = syncedRef.current;
+    if (prev && (selectedStyle !== prev.style || JSON.stringify(pendingCustomization) !== prev.custom)) {
+      touchedRef.current = true;
+      return;
+    }
+    const next = { style: currentStyle ?? selectedStyle, custom: JSON.stringify(currentCustomization) };
+    if (prev && prev.style === next.style && prev.custom === next.custom) return;
+    syncedRef.current = next;
+    setSelectedStyle(next.style);
     setPendingCustomization(currentCustomization);
-    hasSyncedFromAssignmentRef.current = true;
-  }, [assignment, currentStyle, currentCustomization]);
+  }, [assignment, currentStyle, currentCustomization, selectedStyle, pendingCustomization]);
 
   const purchaseBoxer = usePurchaseCustomization();
   const [purchaseModal, setPurchaseModal] = useState<typeof PREBUILT_CHARACTERS[0] | null>(null);

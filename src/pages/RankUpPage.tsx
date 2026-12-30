@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Gift, ChevronDown, Lock, Star, Trophy, User, Play, CheckCircle2, ArrowUp, Crown, Sparkles, ExternalLink, X, Pencil, Trash2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -43,6 +43,10 @@ const RankUpPage = () => {
   const bossBattleMutation = usePassBossBattle();
   const qc = useQueryClient();
   const isAdmin = role === "admin" || role === "super_admin";
+  // 관리자는 여기서 레벨을 고친다 — 12시간 묵힌 목록으로 칸을 채우지 않게 열 때 새로 받는다 (2026-12-30 검수)
+  useEffect(() => {
+    if (isAdmin) void qc.invalidateQueries({ queryKey: ["levels"] });
+  }, [isAdmin, qc]);
 
   const [editLevelModal, setEditLevelModal] = useState(false);
   const [editLevelForm, setEditLevelForm] = useState({ title: "", xp_required: 0, reward_name: "", is_boss: false });

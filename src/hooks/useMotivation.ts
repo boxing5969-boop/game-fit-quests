@@ -7,6 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
+import { isNoServerThing } from "@/lib/noServerThing";
 import {
   MOTIVATION_OFF,
   normalizeMotivation,
@@ -20,7 +21,10 @@ export const MOTIVATION_KEY = ["153motivation", "me"] as const;
 async function fetchMotivation(): Promise<Motivation> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase as any).rpc("get_my_motivation");
-  if (error) return MOTIVATION_OFF;
+  if (error) {
+    if (!isNoServerThing(error)) throw error; // 잠깐 못 읽은 것은 한 번 더 묻는다
+    return MOTIVATION_OFF;
+  }
   return normalizeMotivation(data);
 }
 

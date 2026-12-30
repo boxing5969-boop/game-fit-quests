@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useLevels } from "@/hooks/useQuestData";
 import { useQueryClient } from "@tanstack/react-query";
@@ -30,6 +30,8 @@ const emptyForm: LevelForm = {
 const LevelManager = () => {
   const { data: levels, isLoading } = useLevels();
   const qc = useQueryClient();
+  // 고치기 화면 — 12시간 묵힌 목록으로 칸을 채우면 다른 기기에서 고친 것을 되돌릴 수 있다 → 열 때 새로 받는다 (2026-12-30 검수)
+  useEffect(() => void qc.invalidateQueries({ queryKey: ["levels"] }), [qc]);
   const [form, setForm] = useState<LevelForm>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);

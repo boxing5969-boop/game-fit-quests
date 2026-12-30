@@ -29,7 +29,7 @@ export class Server{
   take(){ while(this.free.length){ const c=this.free.pop(); if(this.t-c.since<=this.idle) return c; this.open--; } if(this.open<this.pool){ this.open++; return {seen:new Set(),fresh:true}; } return null; }
   exec(c,job){ job.started=true; let ms=0; const many=Array.isArray(job.key); let keys=many?job.key:[job.key]; let slot=false; job.extra={}; if(many&&keys.some(k=>Array.isArray(k))){ if(this.slot<(this.slots??4)){ this.slot++; slot=true; } else { job.extra.skip=keys.map((k,i)=>Array.isArray(k)?i:-1).filter(i=>i>=0); keys=keys.filter(k=>!Array.isArray(k)); } } for(const k0 of keys){ const k=Array.isArray(k0)?k0[0]:k0; const [a,b]=this.costs.get(k)||[4,1.5]; ms+=(c.seen.has(k)?b:a)*this.noise()*this.speed; if(k[0]==='t') ms+=this.rls*this.speed; if(many) ms+=.02*this.speed; c.seen.add(k); } if(many) ms+=.1*this.speed; if(c.fresh){ ms+=this.conn*this.speed; c.fresh=false; }
     this.at(this.t+this.wait,()=>this.cpu(ms,()=>{ // 자리를 돌려주고 다음 사람
-      if(slot) this.slot--; if(job.extra.skip){ this.nextAt=Math.max(this.nextAt,this.t)+(this.ticket??16); job.extra.later=Math.min(60000,Math.max(40,this.nextAt-this.t)); }
+      if(slot) this.slot--; if(job.extra.skip){ this.nextAt=Math.max(this.nextAt,this.t)+(this.ticket??24); job.extra.later=Math.min(60000,Math.max(40,this.nextAt-this.t)); }
       let nx; while((nx=this.q.shift())&&nx.dead); if(nx) this.exec(c,nx); else { c.since=this.t; this.free.push(c); }
       this.cpu(this.over*this.speed*.6,()=>job.done({ok:true,start:job.t0,end:this.t,...job.extra})); })); }
 }
@@ -42,17 +42,22 @@ const ALONE=/^r:(record_attendance|claim_|log_app_speed|mark_|push_|update_|fini
 export const batchName=k=>k[0]==='r'?(ALONE.test(k)?null:k):TABLE[k]||null;
 export function device(S,tr,t0,out,o={}){ return o.old?deviceOld(S,tr,t0,out,o):deviceNew(S,tr,t0,out,o); }
 /** 늘 바로 받는 것 — 처음 켜는 휴대폰은 내 정보도(다시 켠 휴대폰은 지난 내용이 떠 있다) */
-const NOW=new Set(['@active_session','r:get_my_workout_today']), NEW=new Set(['@profile','@role','@progress','r:get_my_marketing_consent']);
+const NOW=new Set(['@active_session','r:get_my_workout_today','r:get_my_marketing_consent','r:sparvid_self_status']), NEW=new Set(['@profile','@role','@progress']);
+/** 켠 뒤 누르는 사람(tap 비율)이 여는 화면 — 랭킹 */
+const TAP=['r:get_division_ranking','r:get_weekly_activity_ranking','r:get_streak_ranking','r:get_boss_conquerors','r:get_monthly_risers_v2','r:get_my_ranking_positions','r:get_153_records','r:get_my_received_153'];
 /** 새 앱 — 기록의 시각은 예전 앱이 넷씩 줄 서던 시각이다. 잇달아(0.3초 안) 나간 것은 화면이 한꺼번에 물은 것이니 한 무리로 보고, 무리마다 size 개씩 묶어(함께 fly 묶음까지) 보낸다 */
-export function deviceNew(S,tr,t0,out,{filter=null,size=24,fly=2,gapMs=300,first:isNew=S.rnd()<.1}={}){ const ev=(filter?filter(tr):tr).map(e=>({...e})).sort((x,y)=>x.o-y.o); const D={t0,main:0,first:0,now:0,all:0,fail:0,n:0,mainN:ev.filter(e=>e.o<=3500).length}; out.push(D);
+export function deviceNew(S,tr,t0,out,{filter=null,size=24,fly=2,gapMs=300,tap=.3,first:isNew=S.rnd()<.1}={}){ const ev=(filter?filter(tr):tr).map(e=>({...e})).sort((x,y)=>x.o-y.o); const D={t0,main:0,first:0,now:0,all:0,fail:0,n:0,mainN:ev.filter(e=>e.o<=3500).length}; out.push(D);
   const urgent=e=>{ const n=batchName(e.key); return NOW.has(n)||(isNew&&NEW.has(n)); };
   let left=D.mainN,first=Math.min(10,ev.length),act=0,flying=0,hold=0; let nowN=ev.filter(e=>e.o<=3500&&urgent(e)).length; const wait=[]; let box=[];
   const token=ev.find(e=>e.key==='a:token'); const rest=ev.filter(e=>e!==token); const groups=[]; rest.forEach((e,i)=>{ if(!i||e.o-rest[i-1].o>gapMs) groups.push([]); groups[groups.length-1].push(e); });
-  const end=(e,r)=>{ if(!r.ok) D.fail++; const el=S.t-t0; D.all=el; if(e.o<=3500&&--left===0) D.main=el; if(--first===0) D.first=el; if(e.o<=3500&&urgent(e)&&--nowN===0) D.now=el; };
-  const send=(key,g,isBox)=>{ act++; D.n++; if(isBox) flying++; S.request(key,r=>{ act--; if(isBox) flying--; const back=[]; for(const e of g){ if(r.skip?.some(i=>key[i][0]===batchName(e.key))){ e.w=(e.w||0)+1; back.push(e); } else end(e,r); } if(back.length){ hold=Math.max(hold,S.t+r.later); box.push(...back); S.at(hold,()=>{ flush(); pump(); }); } flush(); pump(); }); };
+  const end=(e,r)=>{ if(!r.ok) D.fail++; if(e.tap){ e.tap(); return; } const el=S.t-t0; D.all=el; if(e.o<=3500&&--left===0) D.main=el; if(--first===0) D.first=el; if(e.o<=3500&&urgent(e)&&--nowN===0) D.now=el; };
+  const send=(key,g,isBox)=>{ act++; D.n++; if(isBox) flying++; S.request(key,r=>{ act--; if(isBox) flying--; const back=[]; for(const e of g){ if(r.skip?.some(i=>key[i][0]===batchName(e.key))){ e.w=(e.w||0)+1; e.at=S.t+r.later; back.push(e); } else end(e,r); } if(back.length){ hold=Math.max(hold,S.t+r.later); box.push(...back); S.at(hold,()=>{ flush(); pump(); }); } flush(); pump(); }); };
   const pump=()=>{ while(act<4&&wait.length){ const e=wait.shift(); send(e.key,[e],false); } };
-  const flush=()=>{ while(flying<fly&&act<4){ let can=S.t<hold-1e-6?box.filter(urgent):box; if(!can.length) return; can=[...can].sort((a,b)=>urgent(b)-urgent(a)).slice(0,size); box=box.filter(e=>!can.includes(e)); const names=new Map(); for(const e of can){ const n=batchName(e.key); names.set(n,(names.get(n)??true)&&!urgent(e)&&(e.w||0)<2); } send([...names].map(([n,w])=>w?[n,true]:n),can,true); } };
-  const go=g=>{ for(const e of g) (batchName(e.key)?box:wait).push(e); S.at(S.t+8,()=>{ flush(); pump(); }); };
+  // 급한 것 → 눌렀거나 두 번 기다린 것 → 나머지 차례로 따로 묶는다. 앞의 둘은 자리가 다 차도 한 자리 더 (rpcBatch.ts flush 와 같게)
+  const level=e=>urgent(e)?0:e.tap||(e.w||0)>=2?1:2;
+  const flush=()=>{ for(;;){ const due=box.filter(e=>S.t>=(e.at||0)-1e-6&&(S.t>=hold-1e-6||level(e)<2)); if(!due.length) return; const top=Math.min(...due.map(level)); if(act>=4||flying>=fly+(top<2?1:0)) return; const can=due.filter(e=>level(e)===top).slice(0,size); box=box.filter(e=>!can.includes(e)); const names=new Map(); for(const e of can) names.set(batchName(e.key),top===2); send([...names].map(([n,w])=>w?[n,true]:n),can,true); } };
+  if(S.rnd()<tap) S.at(t0+800+S.rnd()*4000,()=>{ const at=S.t; let n=TAP.length; D.tap=0; const names=TAP.map(key=>({key,o:9e9,tap:()=>{ if(--n===0) D.tap=S.t-at; }})); box.push(...names); S.at(S.t+8,()=>{ flush(); pump(); }); });
+  const go=g=>{ for(const e of g){ if(S.t<hold) e.w=1; (batchName(e.key)?box:wait).push(e); } S.at(S.t+8,()=>{ flush(); pump(); }); };
   const start=at=>groups.forEach((g,i)=>S.at(Math.max(at+(i?0:20),t0+(i?g[0].o:0)),()=>go(g)));
   if(token) S.at(t0,()=>{ D.n++; S.request('a:token',r=>{ end(token,r); start(S.t); }); }); else S.at(t0,()=>start(S.t+(groups[0]?.[0].o||0)));
   return D; }
@@ -61,4 +66,4 @@ export function deviceOld(S,tr,t0,out,{max=4,filter=null}={}){ const ev=filter?f
   const pump=()=>{ while(act<max&&wait.length){ const j=wait.shift(); act++; S.request(ev[j].key,r=>{ act--; if(!r.ok) D.fail++; const el=S.t-t0; D.all=el; if(ev[j].o<=3500&&--left===0) D.main=el; if(--first===0) D.first=el; for(const k of kids[j]) S.at(S.t+ev[k].gap,()=>{wait.push(k);pump();}); pump(); }); } };
   ev.forEach((e,j)=>{ if(e.dep<0) S.at(t0+e.o,()=>{wait.push(j);pump();}); }); return D; }
 export const Q=(a,p)=>{a=[...a].sort((x,y)=>x-y);return a.length?a[Math.min(a.length-1,Math.floor((a.length-1)*p+.5))]:NaN};
-export function surge(N,win,o={},d={}){ const S=new Server({seed:o.seed||7,...o}); const out=[]; const r=()=>S.rnd(); const cap=[]; for(let i=0;i<N;i++) device(S,traces[Math.floor(r()*traces.length)],1000+r()*win,out,d); S.run(); return {S,out,main:out.map(x=>x.main),now:out.map(x=>x.now).filter(x=>x>0),first:out.map(x=>x.first),fail:out.reduce((a,x)=>a+x.fail,0),req:out.reduce((a,x)=>a+x.n,0)}; }
+export function surge(N,win,o={},d={}){ const S=new Server({seed:o.seed||7,...o}); const out=[]; const r=()=>S.rnd(); const cap=[]; for(let i=0;i<N;i++) device(S,traces[Math.floor(r()*traces.length)],1000+r()*win,out,d); S.run(); return {S,out,main:out.map(x=>x.main),now:out.map(x=>x.now).filter(x=>x>0),tap:out.map(x=>x.tap).filter(x=>x>0),first:out.map(x=>x.first),fail:out.reduce((a,x)=>a+x.fail,0),req:out.reduce((a,x)=>a+x.n,0)}; }

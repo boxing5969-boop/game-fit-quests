@@ -1,22 +1,19 @@
 import { readAuthSnapshot } from "@/lib/authSnapshot";
 import { TABS, restoreHomeCache, startHomeCache } from "@/lib/homeCache";
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { lazyWithRetry } from "@/lib/lazyWithRetry";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { lazyOptional, lazyWithRetry } from "@/lib/lazyWithRetry";
 // 켜자마자 여는 화면 — main.tsx 가 그리기 전에 받아 둔다 (문서 96 6단계)
-import { BranchManagerHome, HallOfFamePage, HomePage, MembershipPage, MissionsPage, MyPage, NotificationsPage, TAB_PAGES } from "@/lib/firstPage";
+import { BranchManagerHome, HallOfFamePage, HomePage, LoginPage, MembershipPage, MissionsPage, MyPage, NotificationsPage, TAB_PAGES } from "@/lib/firstPage";
 import { peekPostLoginPath, rememberPostLoginPath } from "@/lib/postLoginRedirect";
 import { ThemeProvider } from "next-themes";
 import ThemeColorSync from "@/components/theme/ThemeColorSync";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
-import { Toaster } from "@/components/ui/toaster";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import BottomNav from "@/components/BottomNav";
 import NewScreenScrollTop from "@/components/NewScreenScrollTop";
 import InboxReturnBridge from "@/components/notifications/InboxReturnBridge";
-import LoginPage from "@/pages/LoginPage";
 import AndroidAppGate from "@/components/install/AndroidAppGate";
 // 📨 첫 화면 이용 동의(필수 개인정보 · 선택 광고 수신) — 홈 대신 한 번 (문서 93) · 작아서 바로 묶는다(홈 조각을 기다리는 줄이 길어지지 않게)
 import ConsentGate from "@/components/consent/ConsentGate";
@@ -41,22 +38,17 @@ import { rememberDocCache } from "@/lib/docCache";
 import { onServerBack } from "@/lib/serverPause";
 import { useKidsMode } from "@/hooks/useKidsMode";
 
-// Route-level code splitting — every page below is fetched on demand.
-// LoginPage + NotFound stay eager: Login is the cold-start screen
-// (no point in splitting the first paint), NotFound is a tiny fallback.
+// Route-level code splitting — every page below is fetched on demand. NotFound 만 바로 묶는다(아주 작음).
+// 로그인 화면은 로그인 안 한 사람만 받는다 — main.tsx 가 앱 파일과 함께 미리 받으므로 늦게 뜨지 않는다 (2026-12-30 · 문서 96 · lib/firstPage)
 const TvBranchPicker = lazyWithRetry(() => import("@/pages/TvBranchPicker"));
 // 오삼 코치 챗 — 지식 베이스(약 24KB gzip)가 첫 화면·TV 사이니지 번들에 실리지 않게 따로 받는다.
 // 떠 있는 보조 버튼이라 받기에 실패해도 화면을 새로고침하지 않고 조용히 숨긴다 (lazyWithRetry 를 쓰지 않는 이유).
-const ChatAssistant = lazy(() =>
-  import("@/components/ChatAssistant").catch(() => ({ default: () => null })),
-);
+const ChatAssistant = lazyOptional(() => import("@/components/ChatAssistant"));
 // 안내 창 · 지점 회의실 접속 신호 — 못 받아도 화면은 그대로 쓴다(새로고침하지 않음)
 // 초대 보상 확인 — 로그인한 뒤 한 번 · 첫 파일에서 뺀다 (2026-12-23 · 문서 96)
-const InviteRewardBridge = lazy(() => import("@/components/InviteRewardBridge").catch(() => ({ default: () => null })));
-const MemberOverlays = lazy(() => import("@/components/MemberOverlays").catch(() => ({ default: () => null })));
-const OfficePresenceBridge = lazy(() =>
-  import("@/components/office/OfficePresenceBridge").catch(() => ({ default: () => null })),
-);
+const InviteRewardBridge = lazyOptional(() => import("@/components/InviteRewardBridge"));
+const MemberOverlays = lazyOptional(() => import("@/components/MemberOverlays"));
+const OfficePresenceBridge = lazyOptional(() => import("@/components/office/OfficePresenceBridge"));
 
 // QR 수동 출석 — 라이브보드 QR 을 앱에서 찍어 출석 행을 바로 만든다 (2026-09-22, 브로제이 지연 보조).
 const QrCheckinPage = lazyWithRetry(() => import("@/pages/QrCheckinPage"));
@@ -184,6 +176,9 @@ const queryClient = new QueryClient({
 // 서버가 멈췄다 돌아오면(「업데이트 중」 화면) 보고 있던 화면의 자료를 새로 받는다 (lib/serverPause · 문서 108)
 onServerBack(() => void queryClient.invalidateQueries());
 
+// 채우기보다 먼저 — 여기서 정하는 보관 시간(1시간)이 채워 넣는 답에도 붙게
+startHomeCache(queryClient);
+
 // 로그인해 둔 회원은 지난번 홈 내용을 먼저 채운다 — TV · 카카오에서 돌아오는 주소 · 다른 계정이면 채우지 않는다 (문서 96)
 const lastUid = readAuthSnapshot()?.uid;
 if (lastUid) {
@@ -199,7 +194,6 @@ if (lastUid) {
     window.addEventListener("pointerdown", fillTabs, { once: true, capture: true });
   } else fillTabs();
 }
-startHomeCache(queryClient);
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, profile, loading } = useAuth();
@@ -323,7 +317,7 @@ const RoleBasedRedirect = () => {
 //   안내 칸이 = 를 못 받아 ?naver=1 대신 경로로 들어온다. 들어온 사람 상태에 맞는 화면으로 보낸다.
 const NaverEntry = () => {
   const { user, profile, loading } = useAuth();
-  if (loading) return <RouteLoader />;
+  if (loading || (user && !profile)) return <RouteLoader />; // 회원 정보가 오기 전에 보내면 승인 대기 손님의 ?naver=1 이 사라진다 (2026-12-31 검수)
   if (!user) return <Navigate to="/signup?naver=1" replace />;
   if (profile && !profile.is_approved) return <Navigate to="/waiting-approval?naver=1" replace />;
   return <Navigate to="/membership?naver=1" replace />;
@@ -549,7 +543,6 @@ const AppRoutes = () => {
       </Routes>
       </Suspense>
       {/* 토스트는 라우터 안에 둬야 경로를 알 수 있다 — TV에 토스트가 뜨면 안 된다 */}
-      {!signage && <Toaster />}
       {!signage && <Sonner />}
       {/* 📲 휴대폰 알림 — 구독 동기화 · 알림 눌러 이동 · 로그아웃 시 이 기기 구독 정리 */}
       {!signage && <PushBridge />}
@@ -624,14 +617,12 @@ const App = () => {
         {/* 브라우저 상단바(theme-color) 색을 지금 테마에 맞춤 */}
         <ThemeColorSync />
         <QueryClientProvider client={queryClient}>
-          <TooltipProvider>
-            <BrowserRouter>
-              <SignageThemeLock onChange={setForcedTheme} />
-              <AuthProvider>
-                <AppRoutes />
-              </AuthProvider>
-            </BrowserRouter>
-          </TooltipProvider>
+          <BrowserRouter>
+            <SignageThemeLock onChange={setForcedTheme} />
+            <AuthProvider>
+              <AppRoutes />
+            </AuthProvider>
+          </BrowserRouter>
         </QueryClientProvider>
       </ThemeProvider>
     </ErrorBoundary>

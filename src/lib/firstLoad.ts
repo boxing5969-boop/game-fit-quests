@@ -4,18 +4,34 @@
  *   · 로그인 화면이 뜬 뒤 한가할 때 가입 · 홈 파일을 미리 받는다.
  */
 
-/** 이 기기에 남은 로그인 기록의 사람 — supabase-js 저장 이름 sb-<프로젝트>-auth-token. 무엇을 먼저 받고 그릴지만 정한다(권한 판단 아님) */
+/** supabase-js 가 로그인을 저장하는 이름 */
+const loginKey = () => {
+  const ref = /^https?:\/\/([^.]+)\./.exec(import.meta.env.VITE_SUPABASE_URL ?? "")?.[1];
+  return ref ? `sb-${ref}-auth-token` : null;
+};
+
+/** 이 기기에 남은 로그인 기록의 사람. 무엇을 먼저 받고 그릴지만 정한다(권한 판단 아님) */
 export function readStoredUser(storage?: Pick<Storage, "getItem">): { id: string } | null {
   try {
-    const ref = /^https?:\/\/([^.]+)\./.exec(import.meta.env.VITE_SUPABASE_URL ?? "")?.[1];
-    if (!ref) return null;
-    const t = JSON.parse((storage ?? window.localStorage).getItem(`sb-${ref}-auth-token`) ?? "null");
+    const key = loginKey();
+    if (!key) return null;
+    const t = JSON.parse((storage ?? window.localStorage).getItem(key) ?? "null");
     return t?.refresh_token && typeof t.user?.id === "string" ? t.user : null;
   } catch {
     return null;
   }
 }
 export const hasStoredSession = (storage?: Pick<Storage, "getItem">): boolean => !!readStoredUser(storage);
+
+/** 남은 로그인 기록 지우기 — auth-js 의 signOut 은 새 로그인 표를 못 받는 동안이면 지우지 않고 오류로 돌아온다 */
+export function dropStoredSession(): void {
+  try {
+    const key = loginKey();
+    if (key) window.localStorage.removeItem(key);
+  } catch {
+    /* noop */
+  }
+}
 
 /** 켜자마자 홈이 필요한 주소 */
 export const startsAtHome = (pathname: string): boolean => pathname === "/" || pathname === "/home" || pathname === "/myboxer";

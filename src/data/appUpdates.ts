@@ -34,6 +34,15 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261231-many-people",
+    date: "2026-12-31",
+    title: "많은 분이 한꺼번에 들어와도 빨리 열려요",
+    lines: [
+      "새 내용을 한 번에 모아 받아서 홈이 더 빨리 채워져요",
+      "같은 와이파이에서 여럿이 함께 켜도 로그인이 풀리지 않아요",
+    ],
+  },
+  {
     id: "20261230-team-meets",
     date: "2026-12-30",
     title: "대회 합동훈련을 앱에서 알려 드려요",

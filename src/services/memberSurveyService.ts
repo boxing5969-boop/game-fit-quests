@@ -283,7 +283,8 @@ export type SurveyRewardKind = "satisfaction" | "feedback";
 export const SURVEY_REWARD: Record<SurveyRewardKind, number> = { satisfaction: 3000, feedback: 5000 };
 
 export async function getMySurveyRewards(): Promise<Record<SurveyRewardKind, boolean>> {
-  const { data } = await (supabase as any).rpc("get_my_survey_rewards");
+  const { data, error } = await (supabase as any).rpc("get_my_survey_rewards");
+  if (error) throw error; // 못 읽은 것을 「아직 안 했다」로 치면 이미 한 회원에게 설문 칸이 다시 뜬다 (2026-12-30 검수)
   return { satisfaction: !!data?.satisfaction, feedback: !!data?.feedback };
 }
 

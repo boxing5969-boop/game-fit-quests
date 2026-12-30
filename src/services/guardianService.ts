@@ -6,6 +6,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { isNoServerThing } from "@/lib/noServerThing";
 import {
   EMPTY_GUARDIAN_STATE,
   normalizeGuardianHome,
@@ -56,7 +57,11 @@ export function useMyGuardianState(enabled = true) {
     retry: false,
     queryFn: async (): Promise<GuardianStateResult> => {
       const { data, error } = await rpc("my_guardian_state");
-      if (error) return { available: false, state: EMPTY_GUARDIAN_STATE };
+      if (error) {
+        // 함수가 없는 DB 만 「꺼짐」 — 잠깐 못 읽은 것을 꺼짐으로 기억하면 쓰던 칸이 사라진다 (2026-12-30 검수)
+        if (!isNoServerThing(error)) throw error;
+        return { available: false, state: EMPTY_GUARDIAN_STATE };
+      }
       return { available: true, state: normalizeGuardianState(data) };
     },
   });
