@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef, Fragment, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useNavigationType, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { User, Ticket, Trophy, Settings, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { toast } from "sonner";
@@ -161,7 +161,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   // 「다음 레벨까지」 예시 (?lvdemo=1 · 4 · 10 · wait) — 지도진 · 마스터 계정에는 이 카드가 없어서, 회원 화면 모습을 볼 수 있게 (운영진 미리 보기)
   const [homeParams] = useSearchParams();
   // 첫 화면 → 바로 아래 칸 → 내려올 때 나머지 (2026-12-23 · 문서 96 4단계). 알림 링크(주소에 ? 가 붙음) · MY복서는 한 번에
-  const stages = useHomeStages(view !== "menu" || homeParams.toString() !== "");
+  const stages = useHomeStages(view !== "menu" || homeParams.toString() !== "", useNavigationType() === "POP");
   // 순위는 아래쪽 칸 — 그 칸을 그릴 때 읽는다
   const { data: ranking } = useDivisionRanking(50, undefined, stages.far, 5 * 60_000);
   const lvDemoParam = homeParams.get("lvdemo");

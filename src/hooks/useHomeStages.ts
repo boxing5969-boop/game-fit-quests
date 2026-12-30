@@ -5,7 +5,8 @@
  *   ① 첫 화면(공지 · 내 카드 · 오늘의 목표 …)은 바로  ② `below` 바로 아래 칸은 첫 화면이 보인 다음
  *   ③ `far` 더 아래 칸(내 운동 · 순위 · 안내 카드 …)은 회원이 그 근처로 내려올 때 — 안 내려오면 그 칸의 요청도 안 나간다.
  *
- *   · 이 창에서 한 번 다 그렸으면 다음부터는 처음부터 다 그린다 — 다른 화면에 갔다가 뒤로 왔을 때 보던 자리가 그대로.
+ *   · **뒤로 가기**로 왔고 이 창에서 한 번 다 그렸으면 처음부터 다 그린다 — 보던 자리가 그대로.
+ *     아래 메뉴 「홈」 · 단추로 오면 어차피 맨 위부터라(NewScreenScrollTop) 다시 나눠 그린다 — 누른 뒤 바뀌기까지가 절반 (2026-12-30)
  *   · 주소에 ?growth= 같은 것이 붙어 오면(알림 링크) 바로 다 그린다 — 그 칸이 스스로 열려야 한다.
  *   · IntersectionObserver 가 없는 기기는 기다리지 않고 다 그린다.
  */
@@ -25,9 +26,10 @@ export const resetHomeStages = () => {
   farSeen = false;
 };
 
-export function useHomeStages(all: boolean) {
-  const [below, setBelow] = useState(all || belowSeen);
-  const [far, setFar] = useState(all || farSeen);
+/** @param all 한 번에 다 그리기 · @param back 보던 자리로 돌아온 것(뒤로 가기) */
+export function useHomeStages(all: boolean, back = true) {
+  const [below, setBelow] = useState(all || (back && belowSeen));
+  const [far, setFar] = useState(all || (back && farSeen));
   const [mark, setMark] = useState<HTMLElement | null>(null);
   /** 「더 아래 칸」 자리에 두는 표시 */
   const farRef = useCallback((el: HTMLElement | null) => setMark(el), []);

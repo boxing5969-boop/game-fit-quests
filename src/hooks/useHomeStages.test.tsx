@@ -11,8 +11,8 @@ class IO {
   disconnect() {}
 }
 
-const Home = ({ all = false }: { all?: boolean }) => {
-  const { below, far, farRef } = useHomeStages(all);
+const Home = ({ all = false, back = true }: { all?: boolean; back?: boolean }) => {
+  const { below, far, farRef } = useHomeStages(all, back);
   return (
     <div>
       <p>첫 화면</p>
@@ -55,11 +55,24 @@ describe("홈 나눠 그리기 (2026-12-23)", () => {
     expect(hit).not.toBeNull();
   });
 
-  it("알림 링크로 오거나 이 창에서 이미 다 그렸으면 처음부터 다 그린다", () => {
+  it("알림 링크로 오거나, 이 창에서 이미 다 그린 뒤 뒤로 가기로 오면 처음부터 다 그린다", () => {
     const a = render(<Home all />);
     expect(screen.getByText("먼 칸")).toBeTruthy();
     a.unmount();
     render(<Home />);
+    expect(screen.getByText("먼 칸")).toBeTruthy();
+  });
+
+  it("이미 다 그렸어도 메뉴로 오면(맨 위부터) 다시 나눠 그린다 — 누른 뒤 바로 바뀌게 (2026-12-30)", () => {
+    render(<Home all />).unmount();
+    render(<Home back={false} />);
+    expect(screen.getByText("첫 화면")).toBeTruthy();
+    expect(screen.queryByText("아래 칸")).toBeNull();
+    act(() => void vi.advanceTimersByTime(400));
+    expect(screen.getByText("아래 칸")).toBeTruthy();
+    expect(screen.queryByText("먼 칸")).toBeNull();
+    act(() => void window.dispatchEvent(new Event("scroll")));
+    act(() => hit?.());
     expect(screen.getByText("먼 칸")).toBeTruthy();
   });
 
