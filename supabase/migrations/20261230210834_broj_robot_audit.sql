@@ -800,6 +800,8 @@ declare
   v_desk int := 0;
   v_list text;
   v_morning text;
+  v_lock int := 0;
+  v_lock_text text;
 begin
   select * into s from public.broj_entry_settings where id = 1;
   if not found or not s.enabled then
@@ -869,6 +871,21 @@ begin
       v_morning := '데스크에서 브로제이에 넣어 주셔야 할 것 ' || v_desk || '건: ' || v_list
         || case when v_desk > 5 then ' …' else '' end || ' · 넣은 뒤 「브로제이」 칸에서 「건너뛰기」나 「데스크가 넣었어요」를 누르면 알림이 멈춰요';
     end if;
+
+    -- ③ 락카를 샀는데 브로제이에 번호가 아직 없는 분(어젯밤 견주기에서) — 시작하고 사흘은 날마다, 그 뒤로는 월요일마다
+    select count(*), string_agg(t.txt, ' · ' order by t.since desc) filter (where t.no <= 5) into v_lock, v_list from (
+      select left(coalesce(nullif(btrim(p.name), ''), '회원'), 1) || '○○(' || to_char(u.since, 'FMMM/FMDD') || '부터)' txt, u.since,
+             row_number() over (order by u.since desc) no
+        from (select d.user_id, split_part(d.new_value, '~', 1)::date as since from public.broj_rental_diffs d
+               where d.held = 'unassigned'
+                 and d.sync_id = (select r.id from public.broj_rental_syncs r where r.ok and r.ran_at > now() - interval '36 hours' order by r.ran_at desc limit 1)) u
+        left join lateral (select pp.name from public.profiles pp where pp.user_id = u.user_id order by (pp.merged_into is null) desc limit 1) p on true
+       where u.since <= v_today and (u.since > v_today - 4 or extract(isodow from v_local) = 1)
+    ) t;
+    if v_lock > 0 then
+      v_lock_text := '락카를 사셨는데 브로제이에 번호가 아직 없는 분 ' || v_lock || '명: ' || v_list
+        || case when v_lock > 5 then ' …' else '' end || ' · 데스크에서 락커 번호를 정해 주세요(브로제이 고객 창 「상품내역」에 「미배정 락커」로 보여요)';
+    end if;
   end if;
 
   if not p_dry then
@@ -878,10 +895,15 @@ begin
     end if;
     if v_morning is not null then
       perform public.broj_robot_notify(v_key, '🥊 브로제이 자동 입력', v_morning);
+    end if;
+    if v_lock_text is not null then
+      perform public.broj_robot_notify(v_key, '🔐 락카 번호', v_lock_text);
+    end if;
+    if v_morning is not null or v_lock_text is not null then
       update public.broj_entry_settings set watchdog_day = v_today where id = 1;
     end if;
   end if;
-  return jsonb_build_object('ok', true, 'wait', v_wait, 'late', v_late, 'desk', v_desk, 'morning', v_morning, 'dry', p_dry);
+  return jsonb_build_object('ok', true, 'wait', v_wait, 'late', v_late, 'desk', v_desk, 'morning', v_morning, 'locker', v_lock, 'locker_text', v_lock_text, 'dry', p_dry);
 end;
 $function$;
 revoke all on function public.broj_watchdog_tick(boolean) from public, anon, authenticated;
@@ -905,11 +927,13 @@ create table if not exists public.broj_rental_diffs (
   old_value text,
   new_value text,
   -- 왜 안 고쳤나: shorter(앱이 더 길다 — 증정 · 확인 필요) · ended(브로제이에선 끝났거나 환불됐는데 앱엔 남아 있다) ·
-  --   busy(아직 안 들어간 결제 · 홀딩이 있다) · refunded(앱에서 돌려준 것이 브로제이엔 남아 있다)
+  --   busy(아직 안 들어간 결제 · 홀딩이 있다) · refunded(앱에서 돌려준 것이 브로제이엔 남아 있다) ·
+  --   unassigned(앱에서 산 락카인데 브로제이에 번호가 아직 없다 · new_value = 산 기간 「시작~끝」)
   held text,
   applied boolean not null default false,
   primary key (sync_id, user_id, field)
 );
+comment on column public.broj_rental_diffs.held is '왜 안 고쳤나: shorter 앱이 더 김 · ended 브로제이에선 끝남 · busy 아직 안 들어간 결제 · 홀딩 · refunded 앱에서 돌려준 것이 남음 · unassigned 앱에서 산 락카인데 번호가 아직 없음(new_value = 산 기간)';
 alter table public.broj_rental_syncs enable row level security;
 alter table public.broj_rental_diffs enable row level security;
 revoke all on public.broj_rental_syncs, public.broj_rental_diffs from anon, authenticated;
@@ -942,7 +966,8 @@ $function$;
  * 번호마다 한 줄(로봇 tap.rentalRows) → 앱 락카 · 운동복 끝나는 날 · 락카 번호와 견준다.
  *   고치는 것(rental_mode = 'apply' 일 때만): 브로제이에서 이용 중인데 앱이 비었거나 더 짧은 것 · 락카 번호.
  *   고치지 않고 적어만 두는 것(held): 앱이 더 긴 것 · 브로제이에선 끝난 것(증정 운동복은 브로제이에 없을 수 있다) · 아직 안 들어간 결제 · 홀딩이 있는 회원 ·
- *     앱에서 취소 · 부분 환불했는데 브로제이엔 남아 있는 것(12/17 운동복 2건 — 그대로 맞추면 5개월이 되살아난다).
+ *     앱에서 취소 · 부분 환불했는데 브로제이엔 남아 있는 것(12/17 운동복 2건 — 그대로 맞추면 5개월이 되살아난다) ·
+ *     앱에서 산 락카인데 브로제이에 번호가 아직 없는 것(「미배정 락커」는 락커 목록 · 고객 목록에 안 나오고 고객 창 상품내역에만 있다 — 12/30 화면 확인).
  */
 create or replace function public.broj_rental_sync(p_key text, p_rows jsonb, p_meta jsonb default '{}'::jsonb, p_by text default null)
  returns jsonb
@@ -1010,8 +1035,18 @@ begin
     select a.user_id, k.kind from public.promo_rental_applied a left join public.broj_entries e on e.order_id = a.order_id
      cross join lateral (values ('locker', a.locker_end), ('sportswear', a.sportswear_end)) k(kind, end_date)
      where a.reverted_at is not null and k.end_date >= v_today and coalesce(e.refund_status, '') <> 'done'
+  ), x as (
+    -- 앱에서 산 락카(돌려준 것 빼고 · 아직 안 끝난 것)
+    select o.user_id, min(z.s) as s, max(z.e) as e from (
+      select i.order_id, i.start_date as s, i.end_date as e from public.payment_order_items i
+       where i.kind = 'locker' and i.applied_at is not null and i.reverted_at is null and i.end_date >= v_today
+      union all
+      select a.order_id, (a.applied_at at time zone 'Asia/Seoul')::date, a.locker_end from public.promo_rental_applied a
+       where a.reverted_at is null and a.locker_end >= v_today
+    ) z join public.payment_orders o on o.id = z.order_id and o.status = 'paid' and o.branch_name = s.branch_name
+     group by o.user_id
   ), m as (
-    select p.user_id, p.locker_end, p.sportswear_end, p.locker_label, r.ll, r.lp, r.ln, r.wl, r.wp, r.lv, r.wv,
+    select p.user_id, p.locker_end, p.sportswear_end, p.locker_label, r.ll, r.lp, r.ln, r.wl, r.wp, r.lv, r.wv, x.s as xs, x.e as xe, r.phone is not null as hit,
            -- 앱에서 돌려준(취소 · 부분 환불) 락카 · 운동복인데 브로제이 환불 기록이 아직인 것
            exists (select 1 from g where g.user_id = p.user_id and g.kind = 'locker') as lr,
            exists (select 1 from g where g.user_id = p.user_id and g.kind = 'sportswear') as wr,
@@ -1024,14 +1059,16 @@ begin
             or exists (select 1 from public.membership_requests q left join public.broj_hold_entries h on h.request_id = q.id
                         where q.user_id = p.user_id and q.status = 'approved' and q.type in ('hold', 'postpone')
                           and q.processed_at >= s.hold_since and coalesce(h.status, '') not in ('done', 'skipped'))) as busy
-      from p join r on r.phone = p.phone
-     where p.same = 1
+      from p left join r on r.phone = p.phone left join x on x.user_id = p.user_id
+     where p.same = 1 and (r.phone is not null or x.user_id is not null)
   ), d as (
-    select m.user_id, 'locker_end'::text as field, m.locker_end::text as old_value, coalesce(m.ll, m.lp)::text as new_value,
-           case when m.busy then 'busy' when m.ll is null then 'ended' when m.locker_end > m.ll then 'shorter' when m.lr then 'refunded' end as held
+    select m.user_id, 'locker_end'::text as field, m.locker_end::text as old_value,
+           case when m.ll is null and m.xe is not null then m.xs::text || '~' || m.xe::text else coalesce(m.ll, m.lp)::text end as new_value,
+           case when m.busy then 'busy' when m.ll is null and m.xe is not null then 'unassigned' when m.ll is null then 'ended'
+                when m.locker_end > m.ll then 'shorter' when m.lr then 'refunded' end as held
       from m
      where (m.ll is not null and m.locker_end is distinct from m.ll)
-        or (m.ll is null and (m.lp is not null or m.lv) and m.locker_end >= v_today)
+        or (m.ll is null and (m.lp is not null or m.lv or m.xe is not null) and m.locker_end >= v_today)
     union all
     select m.user_id, 'sportswear_end', m.sportswear_end::text, coalesce(m.wl, m.wp)::text,
            case when m.busy then 'busy' when m.wl is null then 'ended' when m.sportswear_end > m.wl then 'shorter' when m.wr then 'refunded' end
@@ -1046,7 +1083,7 @@ begin
     select v_id, d.user_id, d.field, d.old_value, d.new_value, d.held from d
     returning 1
   )
-  select (select count(*) from m) into v_match;
+  select (select count(*) from m where m.hit) into v_match;
 
   if s.rental_mode = 'apply' then
     update public.profiles p set locker_end = d.new_value::date
@@ -1068,7 +1105,8 @@ begin
                                        'sportswear_end', count(*) filter (where held is null and field = 'sportswear_end'),
                                        'locker_label', count(*) filter (where held is null and field = 'locker_label')),
            'shorter', count(*) filter (where held = 'shorter'), 'ended', count(*) filter (where held = 'ended'),
-           'busy', count(*) filter (where held = 'busy'), 'refunded', count(*) filter (where held = 'refunded'), 'applied', v_applied)
+           'busy', count(*) filter (where held = 'busy'), 'refunded', count(*) filter (where held = 'refunded'),
+           'unassigned', count(*) filter (where held = 'unassigned'), 'applied', v_applied)
     into v_ready, v_res
     from public.broj_rental_diffs where sync_id = v_id;
   update public.broj_rental_syncs set matched = v_match, result = v_res where id = v_id;
