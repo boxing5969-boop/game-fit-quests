@@ -112,3 +112,4 @@ CLAUDE.md 는 세션마다 통째로 읽혀서(12/24 실측 3.2만 자 ≈ 2.5�
 - [106 세금 · 영수증](../../docs/features/106-세금-영수증.md) — 운영본부 「매출」 세 번째 칸: 안 끊은 현금영수증 5일 알림 · 발급 장부 · 세금 달력 · 세무 자료 (2026-12-28)
 - [107 웰니스 월드 — 온라인 체육관으로 들어가는 문 · 로그인 표 건네기 · 누가 들어가나 · 건강 정보 동의 · 지금 체육관 · 몇 시에 갈게요 · 쉰 회원 안부 · 연타 마루 · 손님 구경](../../docs/features/107-웰니스-월드.md) — `src/pages/WorldPage.tsx` · `src/services/worldService.ts` · `src/lib/worldGym.ts` · DB `world_*` (2026-12-29 · 12-30)
 - [108 「업데이트 중」 화면 — 서버가 멈추면 앱을 덮고 돌아오면 저절로 열기 · 회원 인터넷 문제와 가리기 · TV · 얼굴 키오스크는 빼 둠](../../docs/features/108-업데이트-중-화면.md) — `src/lib/serverPause.ts` · `src/integrations/supabase/client.ts` (2026-12-30)
+- [109 결제 확인서 — 회사 제출용 · 같은 결제는 한 번만(세트 · 마일리지 · 늦게 적은 줄)](../../docs/features/109-결제-확인서.md) — `supabase/functions/member-pay-cert/logic.ts`
