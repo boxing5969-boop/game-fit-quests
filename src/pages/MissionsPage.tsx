@@ -52,6 +52,7 @@ import {
 } from "@/lib/missionVideos";
 import { Input } from "@/components/ui/input";
 import { toGlobalLevel } from "@/lib/rankLabels";
+import { uploadMissionMedia } from "@/lib/missionMedia";
 import { parseVideoTitle } from "@/hooks/useLevelVideos";
 
 import {
@@ -438,17 +439,8 @@ const MissionsPage = () => {
       type === "video" ? setUploadingVideo : setUploadingPoster;
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop() || (type === "video" ? "mp4" : "jpg");
-      const path = `${type}s/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-      const { error } = await supabase.storage
-        .from("mission-videos")
-        .upload(path, file);
-      if (error) throw error;
-      const { data: urlData } = supabase.storage
-        .from("mission-videos")
-        .getPublicUrl(path);
-      if (type === "video") setForm((f) => ({ ...f, video_url: urlData.publicUrl }));
-      else setForm((f) => ({ ...f, poster_url: urlData.publicUrl }));
+      const url = await uploadMissionMedia(file, type);
+      setForm((f) => (type === "video" ? { ...f, video_url: url } : { ...f, poster_url: url }));
       toast.success(
         type === "video" ? "영상 업로드 완료" : "포스터 업로드 완료",
       );
