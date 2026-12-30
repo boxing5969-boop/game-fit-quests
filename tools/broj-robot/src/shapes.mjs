@@ -1,16 +1,9 @@
 // 저장 없는 시험용 주문 모양(test/probe-shapes.json) → 로봇 판매 일(job). 화면을 만지지 않는 순수 함수(시험 test/shapes.test.mjs).
 // 실제 앱 결제 · 진흥회 · 네이버 주문에서 회원 정보를 빼고 상품 줄만 남긴 모양이다(12/17 · 문서 82).
 // 날짜: "+7" = 오늘부터 7일 뒤 · "-3" = 3일 전 · 끝 = 시작 + 개월 − 1일(브로제이 상품 기간과 같은 셈).
-import { addDays, cardName, kstDay, payDayFor } from "./plan.mjs";
+import { addDays, addMonths, cardName, kstDay, payDayFor } from "./plan.mjs";
 
-/** YYYY-MM-DD 에 달 더하기 — 그달에 없는 날이면 그달 마지막 날 */
-export function addMonths(ymd, n) {
-  const [y, m, d] = String(ymd).slice(0, 10).split("-").map(Number);
-  const first = new Date(Date.UTC(y, m - 1 + Number(n), 1));
-  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  first.setUTCDate(Math.min(d, lastDay));
-  return first.toISOString().slice(0, 10);
-}
+export { addDays, addMonths };
 
 /** "+7" · "-3" · "+0" → 오늘(한국) 기준 날짜 */
 export function relDay(rel, now = new Date()) {
@@ -58,9 +51,11 @@ export function shapeToJob(shape, member, now = new Date()) {
     total,
     paidDay,
     payDay: shape.kind === "kwsa" ? null : payDayFor(paidDay, now),
-    memo: `로봇 시험(저장 안 함) · ${shape.key}`,
+    // 진짜 메모만큼 길게(가장 긴 진흥회 메모 80자 남짓) — 메모 칸이 다 받아 주는지도 같이 본다(12/30)
+    memo: `로봇 시험(저장 안 함) · 마이복서153 앱 결제 12/30 17:48 · 승인번호 00000000 · 클로드 확인용 · 입력번호 K0000000000 · ${shape.key}`,
     customerNote: "로봇 시험",
-    dupMemo: `로봇 시험(저장 안 함) · ${shape.key}`,
+    dupNeedles: [`로봇 시험(저장 안 함) · ${shape.key}`],
+    code: `probe-${shape.key}`,
     attempts: 0,
     checks: [],
   };

@@ -18,6 +18,7 @@ export class Db {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ p_key: this.key, ...args }),
+      signal: AbortSignal.timeout(30000), // 답이 안 오면 회차가 40분 제한까지 매달리지 않게(12/30)
     });
     const text = await res.text();
     if (!res.ok) {
@@ -62,16 +63,23 @@ export class Db {
     });
   }
   photoUploaded(userId) { return this.rpc("broj_photo_mark_uploaded", { p_user: userId, p_by: this.by }); }
+  /** 락커 · 운동복 날짜 맞추기(12/30) — 오늘 할 차례인가 → { due, mode } */
+  rentalDue(force = false) { return this.rpc("broj_rental_due", { p_force: force }); }
+  /** 번호마다 끝나는 날(tap.rentalRows)을 보낸다 — 적을지(apply) 세기만 할지(report)는 DB 설정이 정한다 */
+  rentalSync(rows, meta) { return this.rpc("broj_rental_sync", { p_rows: rows, p_meta: meta, p_by: this.by }); }
   photoWithdrawDone(userId) { return this.rpc("broj_photo_withdraw_done", { p_user: userId }); }
 
   /** 대표님 휴대폰 앱 알림(마이복서153 알림함 + 휴대폰 알림) — 함수가 아직 없으면 false */
   async notify(title, body) {
-    try {
-      await this.rpc("broj_robot_notify", { p_title: title, p_body: body });
-      return true;
-    } catch {
-      return false;
+    for (let i = 0; i < 2; i += 1) { // 잠깐 끊긴 것이면 한 번 더(같은 글은 DB 가 10분 안에 두 번 보내지 않는다)
+      try {
+        await this.rpc("broj_robot_notify", { p_title: title, p_body: body });
+        return true;
+      } catch {
+        if (i === 0) await new Promise((r) => setTimeout(r, 1500));
+      }
     }
+    return false;
   }
 
   /** 판매 한 건 기록 — 종류에 맞는 함수로 */

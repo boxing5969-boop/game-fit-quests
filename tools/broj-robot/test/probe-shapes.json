@@ -212,6 +212,59 @@
           "set_price": true
         }
       ]
+    },
+    {
+      "key": "exam-1m",
+      "what": "수험생 주5회 1개월 10% 할인 22,000 — 할인 키패드에서 같은 숫자 두 번(12/30) · 신한카드",
+      "kind": "order",
+      "card": "SHINHAN",
+      "paid": "today",
+      "lines": [
+        {
+          "type": "멤버십",
+          "product": "153복싱짐 프리미엄 무제한 1개월 수강권",
+          "price": 220000,
+          "discount": 22000,
+          "amount": 198000,
+          "start": "+0",
+          "months": 1
+        }
+      ]
+    },
+    {
+      "key": "year",
+      "what": "1년 회원권 — 브로제이 이름에 빈칸이 두 개 들어 이름으로 검색이 안 걸리는 상품(12/30) · 삼성카드",
+      "kind": "order",
+      "card": "SAMSUNG",
+      "paid": "today",
+      "lines": [
+        {
+          "type": "멤버십",
+          "product": "153 복싱짐 프리미엄 1년 무제한 회원권",
+          "price": 1580000,
+          "discount": 0,
+          "amount": 1580000,
+          "start": "+0",
+          "months": 12
+        }
+      ]
+    },
+    {
+      "key": "monthend",
+      "what": "지난달 말일 결제 — 결제일 달력을 한 달 앞으로(12/30) · 국민카드 · 붕대 하나",
+      "kind": "order",
+      "card": "KB",
+      "paid": "today",
+      "payDay": "지난달말일",
+      "lines": [
+        {
+          "type": "일반상품",
+          "product": "복싱 붕대",
+          "price": 10000,
+          "discount": 0,
+          "amount": 10000
+        }
+      ]
     }
   ],
   "cards": [

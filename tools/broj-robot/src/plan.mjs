@@ -40,6 +40,14 @@ export function cardName(code) {
   return CARD_NAMES[raw.toUpperCase()] ?? null;
 }
 
+/**
+ * 우리가 모르는 옵션 — 하나라도 있으면 아무것도 하지 않는다(12/30: 「--dry」 같은 오타가 진짜 회차로 돌던 것).
+ */
+const KNOWN_ARGS = /^--(dry-run|show|no-pull|again|rental-sync|selftest|probe-lists|probe-all|(only|steps|probe|probe-[a-z]+)=.*)$/s;
+export function strangeArgs(args) {
+  return (args ?? []).filter((a) => !KNOWN_ARGS.test(String(a)));
+}
+
 /** 옵션 창 · 장바구니 글에서 「이용일 YYYY-MM-DD ~ YYYY-MM-DD」(첫 번째) — 없으면 null */
 export function periodFrom(text) {
   const m = /이용일\s*[\n|]*\s*(\d{4}-\d{2}-\d{2})\s*[\n|]*\s*~\s*[\n|]*\s*(\d{4}-\d{2}-\d{2})/.exec(String(text ?? ""));
@@ -77,14 +85,26 @@ export function isThisMonthKst(day, now = new Date()) {
   return String(day).slice(0, 7) === kstDay(now).slice(0, 7);
 }
 
+/** 지난달 결제를 그날로 적어도 되는 날 수 — 153OS 매출 동기화는 밤 00:05 에 「이번 결산월 + 최근 3일」을 받는다 → 오늘 넣으면 그제까지 들어간다 */
+export const PAY_BACK_DAYS = 2;
+
+/** 두 날(YYYY-MM-DD) 사이의 날 수 */
+export function daysBetween(a, b) {
+  return Math.round((Date.parse(`${String(b).slice(0, 10)}T00:00:00Z`) - Date.parse(`${String(a).slice(0, 10)}T00:00:00Z`)) / 86400e3);
+}
+
 /**
  * 결제창에서 고를 결제일 — null 이면 결제창 「현재 시간」 그대로.
- * 오늘 결제는 null(12/17: 당일 결제인데도 결제일을 바꾸려다 결제일 단계에서 막혔다) · 이번 달 지난 날만 달력에서 고른다 · 지난달은 null.
+ * 오늘 결제는 null(12/17: 당일 결제인데도 결제일을 바꾸려다 결제일 단계에서 막혔다) · 이번 달 지난 날은 달력에서 고른다.
+ * 12/30: 말일 밤 결제를 1일 아침에 넣으면 「현재 시간」이 되어 매출이 다음 달로 갔다 → 이틀 안이면 지난달이라도 그날로(달력을 한 달 앞으로).
  */
 export function payDayFor(paidDay, now = new Date()) {
-  if (!paidDay || !isThisMonthKst(paidDay, now)) return null;
-  const d = String(paidDay).slice(0, 10);
-  return d === kstDay(now) ? null : d;
+  const d = String(paidDay ?? "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const today = kstDay(now);
+  if (d >= today) return null;
+  if (isThisMonthKst(d, now)) return d;
+  return daysBetween(d, today) <= PAY_BACK_DAYS ? d : null;
 }
 
 export function mmdd(day) {
@@ -100,6 +120,11 @@ export function won(n) {
 export function maskName(name) {
   const s = String(name ?? "").trim();
   return s ? `${[...s][0]}○○` : "회원";
+}
+
+/** 알림 · 기록 글에서 전화번호를 뒤 4자리만 — 오류 글에 번호가 통째로 실려 휴대폰 알림에 뜨던 것(12/30) */
+export function scrub(text) {
+  return String(text ?? "").replace(/(?<!\d)01\d[-\s]?\d{3,4}[-\s]?(\d{4})(?!\d)/g, "…$1");
 }
 
 export function last4(phone) {
@@ -122,6 +147,24 @@ export function phoneDashed(phone) {
 export function phoneTail8(phone) {
   const d = String(phone ?? "").replace(/\D/g, "");
   return d.startsWith("010") ? d.slice(3) : d.slice(-8);
+}
+
+/** 화면에서 찾을 때 — 010-1234-5678 · 01012345678 둘 다(뒤 4자리만 같은 다른 회원을 잡지 않게 · 12/30) */
+export function phoneRegex(phone) {
+  const d = String(phone ?? "").replace(/\D/g, "");
+  const m = /^(01\d)(\d{3,4})(\d{4})$/.exec(d);
+  return m ? new RegExp(`(?<!\\d)${m[1]}[-\\s]?${m[2]}[-\\s]?${m[3]}(?!\\d)`) : new RegExp(`(?<!\\d)${d || "(?!)"}(?!\\d)`);
+}
+
+/**
+ * 그 결제만의 번호 — 결제 메모 끝에 「입력번호 ab12cd34」로 남긴다(12/30).
+ * 예전엔 다시 시도할 때 「네이버 예약 결제」 · 「마이복서153 앱 결제」 같은 흔한 글로 매출내역을 찾아서,
+ * 같은 달에 산 다른 결제를 이번 것으로 보고 「이미 있음」으로 넘길 수 있었다.
+ */
+export function entryCode(kind, row) {
+  if (kind === "kwsa") return `K${String(row?.start ?? "").replace(/\D/g, "").slice(2)}${last4(row?.phone)}`;
+  const id = String((kind === "naver" ? row?.id : row?.order_id) ?? "").replace(/[^0-9a-z]/gi, "").toLowerCase();
+  return id.slice(0, 8);
 }
 
 const isEmpty = (a) => !Array.isArray(a) || a.length === 0;
@@ -173,9 +216,116 @@ export function needsBrowser(s, { refundMode = "skip" } = {}) {
   ) > 0;
 }
 
+/** 전에 넣어 본 적이 있나 — 관리자 「다시 시도」는 attempts 를 0 으로 돌리지만 지난 기록(last_note)은 남는다(12/30: 0 만 보고 매출 확인을 건너뛰면 두 번 넣는다) */
+const triedBefore = (row) => Number(row.attempts ?? 0) >= 1 || Boolean(String(row.last_note ?? "").trim());
+
+/** 결제 메모 — 예전 끝말(「클로드 없이 자동 입력」)을 입력번호로 바꿔 길이를 그대로 뒀다(브로제이 메모 칸이 받아 준 것을 본 길이 · 12/30) */
+const memoWithCode = (memo, code) => (code ? `${memo} · 입력번호 ${code}` : `${memo} · 자동 입력`);
+
+/** 매출내역에서 이 결제를 찾는 글들 — 입력번호(이 프로그램) · DB 가 만든 메모 그대로(클로드 크롬이 넣은 것 · 날짜 · 시각이 들어 있다) · 승인번호 */
+const needles = (code, ...more) => [code ? `입력번호 ${code}` : null, ...more]
+  .map((x) => String(x ?? "").replace(/\s+/g, " ").trim()).filter((x) => x.length >= 6);
+
+/** 로봇(프로그램 · 클로드)이 남긴 매출 메모인가 */
+const ROBOT_MEMO = /입력번호 |마이복서153 (앱 결제|데스크 확인|진흥회 명단)|자동 입력/;
+
+/**
+ * 사람이 확인해 달라고 데스크로 넘기는 까닭(12/30). 관리자가 그 글을 보고 「다시 시도」를 누르면 그 확인 하나만 건너뛴다 —
+ * 다른 까닭(화면 막힘 · 성별 없음)으로 누른 「다시 시도」가 이 확인까지 끄지 않게, 기록 글에 그 말이 들어 있을 때만.
+ */
+export const ASK = {
+  twin: "같은 금액 매출이 이미 있음",
+  goods: "데스크에서 따로 넣은 매출이 있음",
+  near: "비슷한 이용권이 이미 있음",
+  twice: "다른 앱 결제로 이미 들어 있음",
+  part: "금액이 달라 일부만 들어간 것일 수 있음",
+  unknown: "들어갔는지 확인 못 함",
+  follow: "어디에 이어 넣을지 정해야 함",
+};
+const RETRIED = /다시 시도\(/;
+const askedIn = (row) => { const n = String(row?.last_note ?? ""); return RETRIED.test(n) ? Object.keys(ASK).filter((k) => n.includes(ASK[k])) : []; };
+/** 확인을 마친 건이 다시 막히면 그 확인을 기록에 이어 적는다 — 막힌 글이 앞 글을 덮어 다음 회차에 또 묻지 않게 */
+export const carryAsk = (job) => (job.asked?.length ? ` · 확인됨: ${job.asked.map((k) => ASK[k]).join(" / ")} · 다시 시도(앞에서 확인)` : "");
+
+/** 결제한 날 며칠 전부터 데스크 매출을 볼까 — 데스크가 먼저 넣고 회원이 나중에 앱에서 결제하기도 한다 */
+const HAND_DAYS = 3;
+const nearDays = 7;
+
+/**
+ * 데스크가 손으로 먼저 넣은 것 같은 매출(12/30) — 로봇 메모가 없는 주문 가운데 { why: 'twin' 같은 금액 · 'goods' 용품만 산 결제인데 금액이 다름, order }.
+ * 앱 결제가 들어오면 관리자에게도 「브로제이에 입력해 주세요」 알림이 가서 손으로 먼저 넣는 일이 있다(PT 두 건 — 둘 다 금액이 앱과 달랐다).
+ * 글러브 · 붕대는 고객 정보에 안 보여 이용권으로는 알아볼 수 없다 → 용품만 산 결제는 금액이 달라도 묻는다.
+ */
+export function deskTwin(orders, job) {
+  const total = Number(job.total);
+  if (!(total > 0)) return null;
+  const from = job.paidDay ? addDays(job.paidDay, -HAND_DAYS) : "";
+  const hand = (orders ?? []).filter((o) => o.paid > 0 && !ROBOT_MEMO.test(String(o.memo)) && (!from || !o.at || o.at >= from));
+  const same = hand.find((o) => o.paid === total);
+  if (same) return { why: "twin", order: same };
+  if (hand.length && (job.lines ?? []).every((l) => !l.start)) return { why: "goods", order: hand[0] };
+  return null;
+}
+
+/**
+ * 시작일이 며칠 다른 같은 이용권(12/30) — 데스크가 하루 이틀 다르게 넣었으면 기간이 안 같아 「이미 있음」으로 안 보인다.
+ * 같은 종류 · 같은 상품(락커는 이름이 없어 종류만)이고 시작일이 7일 안쪽인 살아 있는 이용권. 기간이 똑같은 것은 coverage 가 본다.
+ */
+export function nearPass(lines, tickets) {
+  for (const l of lines ?? []) {
+    if (!l.start) continue;
+    const type = !l.type || l.type === "수강권" ? "멤버십" : l.type;
+    const [s, e] = [String(l.start).slice(0, 10), String(l.end ?? "").slice(0, 10)];
+    const name = String(l.product ?? "").replace(/\s+/g, " ").trim();
+    const t = (tickets ?? []).find((x) => x.type === type && alive(x) && x.start && (type === "락커" || x.name === name)
+      && Math.abs(daysBetween(x.start, s)) <= nearDays && !(x.start === s && (!e || x.end === e)));
+    if (t) return { line: l, ticket: t };
+  }
+  return null;
+}
+
+/**
+ * 고객 정보에 보이는 이용권이 「다른 결제」로 로봇이 넣은 것인가(12/30) — 같은 상품을 같은 날 두 번 샀거나, 취소하고 다시 산 경우.
+ * 그때 「이미 있음」으로 넘기면 두 번째 결제가 빠지고, 첫 결제를 환불하면 수강권이 사라진다.
+ * 마일리지를 쓰거나 상품 하나를 빼고 다시 사면 금액이 다르다 → 결제한 날 앞뒤 14일의 로봇 매출이면 금액이 달라도 묻는다.
+ */
+export function otherPayment(orders, job) {
+  const mine = (o) => job.dupNeedles.some((n) => String(o.memo).includes(n));
+  if ((orders ?? []).some((o) => o.paid === Number(job.total) && !ROBOT_MEMO.test(String(o.memo)))) return null; // 데스크가 넣은 것이 따로 있다
+  const from = job.paidDay ? addDays(job.paidDay, -14) : "";
+  return (orders ?? []).find((o) => ROBOT_MEMO.test(String(o.memo)) && !mine(o) && (o.paid === Number(job.total) || !from || !o.at || o.at >= from)) ?? null;
+}
+
+/** 진흥회 3개월은 한 사람에 한 번 — 이미 넣은 것이 있으면(명단에서 빼고 시작일을 바꿔 다시 넣은 경우) 다시 넣지 않는다 */
+export function kwsaAgain(orders, job) {
+  return job.kind === "kwsa" ? (orders ?? []).find((o) => o.paid === Number(job.total) && /진흥회/.test(String(o.memo))) ?? null : null;
+}
+
+/**
+ * 매출내역을 몇 달 앞까지 볼까(12/30) — 매출내역 화면은 이번 달만 보여서, 1일이 되면 말일에 넣은 결제를 못 보고 또 넣을 수 있었다.
+ * 결제한 달 · 지난번에 누른 달까지, 월초(7일까지)에는 늘 지난달까지. 최대 3달.
+ */
+export function monthsBack(days, now = new Date()) {
+  const today = kstDay(now);
+  const no = (d) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7));
+  const far = (days ?? []).filter((d) => /^\d{4}-\d{2}/.test(String(d ?? ""))).map((d) => no(today) - no(String(d)));
+  return Math.min(3, Math.max(0, Number(today.slice(8, 10)) <= 7 ? 1 : 0, ...far));
+}
+
+/** 「2026-12-01 ~ 2026-12-31」의 한 달 앞이 「2026-11-01 ~ 2026-11-30」인가 — 화면이 정말 앞 달로 넘어갔나 */
+export function isMonthBefore(was, now) {
+  const m = (t) => /^\s*(\d{4}-\d{2})-\d{2}\s*~/.exec(String(t ?? ""))?.[1] ?? null;
+  return Boolean(m(was) && m(now)) && addMonths(`${m(was)}-01`, -1).slice(0, 7) === m(now);
+}
+
+/** 매출내역 주문들(tap.ordersFrom) 가운데 이 결제가 이미 있나 */
+export function findOrder(orders, job) {
+  return (orders ?? []).find((o) => job.dupNeedles.some((n) => String(o.memo).includes(n))) ?? null;
+}
+
 /**
  * 판매 한 건 — 앱 결제 · 네이버 결제 · 진흥회 3개월을 같은 모양으로.
- * dupMemo = 다시 시도(attempts ≥ 1)일 때 매출내역에서 찾는 글.
+ * dupNeedles = 다시 시도(attempts ≥ 1)일 때 매출내역에서 찾는 글들.
  */
 export function toSaleJob(kind, row, now = new Date()) {
   if (kind === "kwsa") {
@@ -184,7 +334,7 @@ export function toSaleJob(kind, row, now = new Date()) {
       id: row.phone,
       member: { name: row.name, phone: row.phone, birth: row.birth ?? null, gender: row.gender },
       lines: [{
-        product: row.product, start: row.start, end: row.end,
+        type: "멤버십", product: row.product, start: row.start, end: row.end,
         price: row.list_price, discount: row.discount, amount: row.amount, custom: false, app_months: null,
       }],
       total: row.amount,
@@ -192,10 +342,13 @@ export function toSaleJob(kind, row, now = new Date()) {
       card: null,
       appr: null,
       payDay: null,
-      memo: `${row.memo} · 클로드 없이 자동 입력`,
+      memo: memoWithCode(row.memo, entryCode(kind, row)),
       customerNote: row.customer_note,
-      dupMemo: "생활건강체육진흥회 3개월",
+      dupNeedles: needles(entryCode(kind, row), row.memo),
+      code: entryCode(kind, row),
       attempts: Number(row.attempts ?? 0),
+      tried: triedBefore(row),
+      asked: askedIn(row),
       checks: [],
     };
   }
@@ -208,8 +361,11 @@ export function toSaleJob(kind, row, now = new Date()) {
     total: Number(row.pay?.total ?? 0),
     payDay: payDayFor(paidDay, now),
     paidDay,
-    memo: `${row.memo} · 클로드 없이 자동 입력`,
+    memo: memoWithCode(row.memo, entryCode(kind, row)),
+    code: entryCode(kind, row),
     attempts: Number(row.attempts ?? 0),
+    tried: triedBefore(row),
+    asked: askedIn(row),
     checks: Array.isArray(row.checks) ? row.checks : [],
   };
   if (kind === "naver") {
@@ -219,7 +375,7 @@ export function toSaleJob(kind, row, now = new Date()) {
       card: null,
       appr: null,
       customerNote: `마이복서153 앱 가입 · 네이버 예약 결제 ${mmdd(paidDay)}`,
-      dupMemo: "네이버 예약 결제",
+      dupNeedles: needles(entryCode(kind, row), row.memo),
     };
   }
   return {
@@ -229,7 +385,7 @@ export function toSaleJob(kind, row, now = new Date()) {
     cardCode: row.pay?.card ?? null,
     appr: row.pay?.appr_num ?? null,
     customerNote: `마이복서153 앱 가입 · 앱 결제 ${mmdd(paidDay)}`,
-    dupMemo: row.pay?.appr_num ? `승인번호 ${row.pay.appr_num}` : "마이복서153 앱 결제",
+    dupNeedles: needles(entryCode(kind, row), row.memo, row.pay?.appr_num ? `승인번호 ${row.pay.appr_num}` : null),
   };
 }
 
@@ -247,17 +403,24 @@ export function datesIn(text) {
 }
 
 /**
- * 고객 줄 글에 계획의 줄들이 이미 있나 — 'all' · 'some' · 'none'.
- * 상품 이름이 있고 시작 · 끝 날짜가 줄 글에 있으면 있는 것으로 본다(월요일 실제 줄 글로 확인할 곳).
+ * 고객 줄 글에 계획의 줄들이 이미 있나 — 'all' · 'some' · 'none'. (브로제이 데이터를 못 읽을 때만 쓰는 예전 방식 — 평소엔 tap.coverage)
+ * 상품 이름 바로 뒤에 붙은 「시작 ~ 끝」과 견준다. 12/30: 줄 전체에서 날짜를 모으면 다른 상품의 날짜(끝난 운동복 · 새 수강권)와 섞여
+ * 없는 것을 「이미 있음」으로 봤다.
  */
 export function existingCoverage(rowText, lines) {
-  const text = String(rowText ?? "");
-  const dates = datesIn(text);
+  const text = String(rowText ?? "").replace(/\s+/g, " ");
+  const d = (v) => String(v).slice(0, 10);
   let hit = 0;
   for (const l of lines) {
-    const named = l.product && text.includes(l.product);
-    const dated = !l.start || (dates.has(String(l.start).slice(0, 10)) && (!l.end || dates.has(String(l.end).slice(0, 10))));
-    if (named && dated) hit += 1;
+    const name = String(l.product ?? "").replace(/\s+/g, " ").trim();
+    if (!name) continue;
+    if (!l.start) { if (text.includes(name)) hit += 1; continue; }
+    for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+      const m = /^\s*(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})\s*~\s*(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/.exec(text.slice(at + name.length));
+      if (!m) continue;
+      const day = (y, mo, da) => `${y}-${mo.padStart(2, "0")}-${da.padStart(2, "0")}`;
+      if (day(m[1], m[2], m[3]) === d(l.start) && (!l.end || day(m[4], m[5], m[6]) === d(l.end))) { hit += 1; break; }
+    }
   }
   if (lines.length > 0 && hit === lines.length) return "all";
   return hit > 0 ? "some" : "none";
@@ -285,8 +448,9 @@ export function amountBefore(text, label) {
 
 /** 「검색 수: N」 */
 export function searchCount(text) {
-  const m = /검색\s*수\s*[:：]?\s*(\d+)/.exec(String(text ?? ""));
-  return m ? Number(m[1]) : null;
+  // 12/30: 「1,002」의 쉼표에서 끊겨 1 로 읽으면 전체 목록을 「딱 한 명」으로 본다(고객 738명 — 1,000명이 되기 전에 고침)
+  const m = /검색\s*수\s*[:：]?\s*(\d[\d,]*)/.exec(String(text ?? ""));
+  return m ? Number(m[1].replace(/,/g, "")) : null;
 }
 
 /**
@@ -312,8 +476,28 @@ export function doneNote(job, { isNew = false } = {}) {
   return `${lines} · 합계 ${won(job.total)}원 · ${pay} · 결제일 ${job.kind === "kwsa" ? "현재 시간" : day} · ${isNew ? "새 고객" : "기존 고객"} · 프로그램${checks}`;
 }
 
+/** 실패한 건이 언제 다시 되나 — 문지기는 07~23시에 20분마다 다시 본다 */
+export function nextTry(now = new Date()) {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", hourCycle: "h23" }).format(now));
+  return h >= 22 || h < 7 ? "아침 7시쯤 다시 해요" : "20분쯤 뒤 다시 해요";
+}
+
+/** 알림을 300자 안쪽 여러 통으로 — DB 가 300자에서 자르면 맨 뒤의 취소 안내가 사라진다(12/30) */
+export function packNotices(parts, max = 290) {
+  const out = [];
+  for (const p of parts.map((x) => scrub(x).trim()).filter(Boolean)) {
+    const part = p.length > max ? `${p.slice(0, max - 1)}…` : p;
+    const last = out[out.length - 1];
+    if (last != null && last.length + 3 + part.length <= max) out[out.length - 1] = `${last} · ${part}`;
+    else out.push(part);
+  }
+  return out;
+}
+
+export function summaryText(r, opts) { return summaryParts(r, opts).join(" · "); }
+
 /** 휴대폰 알림 글 — 넣은 것 · 데스크 · 실패가 있을 때만 */
-export function summaryText(r, { handoff = false } = {}) {
+export function summaryParts(r, { handoff = false, now = new Date() } = {}) {
   const parts = [];
   if (r.done.length) parts.push(`넣음 ${r.done.length}건(${r.done.slice(0, 3).join(" · ")}${r.done.length > 3 ? " …" : ""})`);
   if (r.naver.length) parts.push(`네이버 결제 ${r.naver.length}명(${r.naver.slice(0, 3).join(" · ")})`);
@@ -324,16 +508,16 @@ export function summaryText(r, { handoff = false } = {}) {
   if (r.refunds) parts.push(`환불 기록 ${r.refunds}건`);
   if (r.desk.length) parts.push(`데스크 확인 ${r.desk.length}건(${r.desk.slice(0, 3).join(" · ")})`);
   if (r.failed.length) {
-    const next = handoff ? "클로드 크롬이 바로 이어서 넣어요 · 끝나면 다시 알려 드려요" : "다음 회차에 다시";
+    const next = handoff ? "클로드 크롬이 이어서 해 봐요 · 끝나면 다시 알려 드려요" : nextTry(now);
     parts.push(`실패 ${r.failed.length}건(${r.failed.slice(0, 3).join(" · ")} — ${next})`);
   }
   if (r.extra.length) parts.push(...r.extra);
   if (r.locker) parts.push("락카 번호는 첫날 데스크에서 정해 주세요");
-  return parts.join(" · ");
+  return parts;
 }
 
 export function newResult() {
-  return { done: [], naver: [], kwsa: [], holds: [], transfers: [], desk: [], failed: [], skipped: 0, photos: 0, refunds: 0, extra: [], locker: false };
+  return { done: [], naver: [], kwsa: [], holds: [], transfers: [], desk: [], failed: [], skipped: 0, photos: 0, refunds: 0, extra: [], locker: false, osSync: false };
 }
 
 /** run_finish 결과 칸 — 0 은 뺀다 */
@@ -371,6 +555,72 @@ export function isForbiddenButton(label, { allowRefund = false, allowHold = fals
 
 // ── 홀딩(문서 82 5-5) ────────────────────────────────────────────
 
+/** YYYY-MM-DD 에 달 더하기 — 그 달에 없는 날이면 말일(1/31 + 1개월 = 2/28 · 앱 DB 와 같은 방식) */
+export function addMonths(ymd, n) {
+  const [y, m, d] = String(ymd).slice(0, 10).split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + Number(n), 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  first.setUTCDate(Math.min(d, lastDay));
+  return first.toISOString().slice(0, 10);
+}
+
+/** 시작 ~ 끝이 딱 몇 개월인가(시작 + m개월 − 1일 = 끝) — 아니면 null */
+export function monthsBetween(start, end) {
+  for (let m = 1; m <= 24; m += 1) if (addDays(addMonths(start, m), -1) === String(end).slice(0, 10)) return m;
+  return null;
+}
+
+/** 살아 있는 표(이용 중 · 예정 · 임박 · 홀딩) */
+const alive = (t) => ["ACTIVE", "SOON_ACTIVE", "SOON_INACTIVE", "HOLDING"].includes(t.status);
+
+/**
+ * 락커 · 운동복이 아직 남아 있는데 그 안에 새로 시작하는 줄 → 끝난 다음 날부터로 민다(개월 수 그대로 · 12/30).
+ * 앱에 적힌 끝이 브로제이보다 짧으면 앱은 남은 기간 안에서 새 기간을 판다 → 그대로 넣으면 산 날이 겹쳐 사라진다(12/18 락커).
+ * 12/11 에 넣은 락커도 브로제이 끝에 이어 넣었다(「51번 이어서」) — 끝 다음 날은 브로제이가 옵션 창에 제안하는 날이라 쓰던 번호도 이어진다.
+ * 이용 중 다음에 예정까지 잡혀 있으면 겹치지 않을 때까지 민다. 지금은 비어 있고 뒤에 예정만 있거나 락커를 두 칸 쓰면 어디에 이을지 알 수 없다 → ask(사람이 정함).
+ */
+export function followOn(lines, tickets) {
+  const moved = [];
+  let ask = null;
+  const out = (lines ?? []).map((l) => {
+    if (!l.start || !l.end || (l.type !== "락커" && l.type !== "대여권")) return l;
+    const what = l.type === "락커" ? "락커" : "운동복";
+    const [s0, e0] = [String(l.start).slice(0, 10), String(l.end).slice(0, 10)];
+    const mine = (tickets ?? []).filter((t) => t.type === l.type && alive(t) && t.start && t.end && (l.type === "락커" || /운동복/.test(t.name) === /운동복/.test(l.product)));
+    // 같은 때 두 칸을 쓰는 회원 — 한 칸이 끝나 연장한 것인지 다른 칸을 더 쓰는 것인지 알 수 없다
+    const two = l.type === "락커" && mine.some((a, i) => mine.some((b, k) => k > i && a.start <= b.end && b.start <= a.end));
+    const m = monthsBetween(s0, e0);
+    const endFrom = (s) => (m ? addDays(addMonths(s, m), -1) : addDays(e0, daysBetween(s0, s)));
+    let [s, e] = [s0, e0];
+    let last = null;
+    for (let i = 0; i < 12; i += 1) {
+      const hit = mine.filter((t) => t.start <= e && t.end >= s);
+      if (!hit.length) break;
+      const cover = hit.filter((t) => t.start <= s);
+      if (!cover.length || two) {
+        ask ??= `${what} ${two ? "두 칸을 쓰고 있어" : `예정(${mmdd(hit[0].start)}~${mmdd(hit[0].end)})과 겹쳐`} ${ASK.follow}`;
+        return l;
+      }
+      last = cover.map((t) => t.end).sort().pop();
+      s = addDays(last, 1);
+      e = endFrom(s);
+    }
+    if (s === s0) return l;
+    moved.push(`${what}${what === "락커" ? "가" : "이"} ${mmdd(last)}까지 남아 있어 ${mmdd(s)}~${mmdd(e)}로 이어 넣음(앱은 ${mmdd(s0)}~${mmdd(e0)})`);
+    return { ...l, start: s, end: e };
+  });
+  return { lines: out, moved, ask };
+}
+
+/** 남은 수강권과 겹치는 수강권 줄 — 넣기는 하되 알린다(회원이 시작일을 앞당겨 골랐을 수 있다) */
+export function passOverlap(lines, tickets) {
+  return (lines ?? []).filter((l) => l.start && (l.type === "멤버십" || l.type === "수강권")).flatMap((l) => {
+    const s = String(l.start).slice(0, 10);
+    const t = (tickets ?? []).find((x) => x.type === "멤버십" && alive(x) && x.end && x.start <= s && x.end >= s);
+    return t ? [`수강권이 ${mmdd(t.end)}까지 남아 있는데 ${mmdd(s)}부터 넣음 — ${daysBetween(s, t.end) + 1}일 겹쳐요`] : [];
+  });
+}
+
 /** YYYY-MM-DD 에 날 더하기 */
 export function addDays(ymd, n) {
   const d = new Date(`${String(ymd).slice(0, 10)}T00:00:00Z`);
@@ -384,7 +634,8 @@ export function addDays(ymd, n) {
  */
 export function parseHoldProducts(text) {
   const lines = String(text ?? "").split(/\n/).map((l) => l.trim()).filter(Boolean);
-  const kinds = { "멤버십": "membership", "락커": "locker", "대여권": "sportswear" };
+  // 「이용권」 · 「예약권」(PT) 칸이 있으면 따로 둔다 — 그 날짜를 앞 칸(수강권 · 운동복) 것으로 읽지 않게(12/30)
+  const kinds = { "멤버십": "membership", "락커": "locker", "대여권": "sportswear", "이용권": "other", "예약권": "other" };
   const out = [];
   let kind = null;
   for (const l of lines) {
@@ -392,10 +643,35 @@ export function parseHoldProducts(text) {
     const m = /(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})/.exec(l);
     if (!m || !kind) continue;
     const last = out[out.length - 1];
-    if (last && last.kind === kind && !last.newEnd) { last.newEnd = m[2]; continue; }
-    out.push({ kind, start: m[1], end: m[2], newEnd: null });
+    if (last && last.kind === kind && !last.newEnd) { last.newStart = m[1]; last.newEnd = m[2]; continue; }
+    out.push({ kind, start: m[1], end: m[2], newStart: null, newEnd: null });
   }
   return out;
+}
+
+/**
+ * 홀딩 창 미리보기가 맞나 — 돌려줌: { mem(가장 늦게 끝나는 수강권), items, ends } · { wait } 아직 덜 뜸 · { desk: 까닭 } 사람이 봐야 함.
+ * 수강권이 둘(이용 중 + 예정)이면 브로제이가 뒤 수강권도 같은 일수만큼 민다(12/30 실제 화면: 3/27~4/3 → 4/11~4/18) — 정말 그런지 날짜로 확인한다.
+ *   passes = 고객 정보에서 본 산 수강권 수(창에 덜 보이면 하나만 밀리는 것이라 넣지 않는다)
+ */
+export function holdPreview(prods, days, passes = 0) {
+  const mems = (prods ?? []).filter((p) => p.kind === "membership").sort((a, b) => a.start.localeCompare(b.start));
+  if (!mems.length) return { wait: true, why: "홀딩할 수강권이 없음" };
+  if (mems.length < passes) return { wait: true, why: `수강권이 ${passes}개인데 홀딩 창에는 ${mems.length}개만 보임` };
+  const blank = mems.filter((p) => !p.newEnd).length;
+  if (blank === mems.length) return { wait: true, why: null }; // 아직 하나도 안 뜸
+  if (blank) return { wait: true, why: `수강권 ${mems.length}개 가운데 ${blank}개는 새 날짜가 안 뜸` };
+  const off = mems.find((p) => p.newEnd !== addDays(p.end, days));
+  if (off) return { wait: true, why: `수강권 새 끝 ${off.newEnd} ≠ ${off.end} + ${days}일` };
+  for (let i = 1; i < mems.length; i += 1) {
+    // 홀딩 전부터 겹쳐 있던 둘은 그대로 겹치는 것이 맞다
+    if (mems[i].start > mems[i - 1].end && (mems[i].newStart ?? mems[i].start) <= mems[i - 1].newEnd) return { desk: `뒤 수강권(${mems[i].start}~)이 같이 안 밀려 날짜가 겹침` };
+  }
+  // 락커 · 운동복의 새 끝도 그대로 넘긴다 — 앱 날짜에 일수만 더하면 앱에 적힌 날이 틀렸을 때 같이 틀린다(두 건이 7일 · 46일 짧았다)
+  const ends = {};
+  for (const p of prods) if ((p.kind === "locker" || p.kind === "sportswear") && p.newEnd && !(ends[p.kind] >= p.newEnd)) ends[p.kind] = p.newEnd;
+  const mem = mems.reduce((a, b) => (b.end > a.end ? b : a));
+  return { mem, items: [...new Set(prods.filter((p) => p.newEnd && p.kind !== "other").map((p) => p.kind))], ends };
 }
 
 /** 홀딩 표 줄들(줄마다 innerText)에 같은 시작일 · 같은 일수 줄이 이미 있나(데스크가 먼저 넣었으면 skipped) */

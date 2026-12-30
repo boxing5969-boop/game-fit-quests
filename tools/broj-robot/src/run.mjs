@@ -10,16 +10,23 @@
 //   node src/run.mjs --probe-all=01012345678 [--probe-shapes=mou-full,exam-3p1]   실제 주문 모양 8가지 결제 창까지(저장 없음 · 12/17)
 //   node src/run.mjs --probe-refund=01012345678 [--probe-needle=승인번호 123]   환불 단추 직전까지 · --probe-photo=01012345678 사진 칸까지
 //   node src/run.mjs --probe-transfer=01012345678:01087654321   양도 창 4단계(사유)까지 · 마지막 「양도하기」는 누르지 않음(12/17)
-import { existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+//   node src/run.mjs --probe-lists   락커 · 대여권 목록 읽기 시험(줄 수만 찍음 · 보내지 않음 · 12/30)
+//   node src/run.mjs --selftest [--steps=결제 창 exam,홀딩]   저장 없는 전체 점검(시험할 회원도 로봇이 고름 · 고친 뒤마다 · 12/30)
+//   node src/run.mjs --rental-sync   락커 · 운동복 날짜 맞추기를 지금 한 번(12/30 — 평소엔 밤 23:12 회차가 하루 한 번)
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig, loadExportKey } from "./config.mjs";
 import { Db } from "./db.mjs";
 import { Broj, BrojError } from "./broj.mjs";
+import { makeFlows, sure } from "./flows.mjs";
+import { Journal } from "./journal.mjs";
+import { Lock } from "./lock.mjs";
 import { makeLogger } from "./log.mjs";
+import { selfTest } from "./selftest.mjs";
 import { shapeToJob } from "./shapes.mjs";
+import { rentalRows } from "./tap.mjs";
 import {
-  cardName, doneNote, existingCoverage, finishCounts, isIdle, kstDay, last4, maskName, needsBrowser, newResult,
-  splitPending, summaryText, toSaleJob, won, holdNote, transferNote,
+  cardName, finishCounts, isIdle, kstDay, last4, maskName, needsBrowser, newResult, packNotices, splitPending, strangeArgs, summaryParts, toSaleJob, won,
 } from "./plan.mjs";
 
 const args = process.argv.slice(2);
@@ -45,8 +52,14 @@ const PROBE_NEEDLE = argVal("--probe-needle");
 const PROBE_PHOTO = argVal("--probe-photo").replace(/\D/g, "");
 // --probe-transfer=양도인번호:양수인번호 : 양도 창 ①~④(사유)까지 채워 보고 닫는다 — 마지막 「양도하기」 · 기록 없음(12/17)
 const [PROBE_TR_FROM = "", PROBE_TR_TO = ""] = argVal("--probe-transfer").split(":").map((x) => x.replace(/\D/g, ""));
-const DRY = args.includes("--dry-run") || PROBE.length >= 10 || PROBE_HOLD.length >= 10 ||
-  PROBE_ALL.length >= 10 || PROBE_REFUND.length >= 10 || PROBE_PHOTO.length >= 10 || PROBE_TR_FROM.length >= 10;
+// --probe-lists : 락커 · 대여권 목록을 끝까지 읽어 줄 수만 본다 · --rental-sync : 날짜 맞추기를 지금 한 번(12/30)
+const PROBE_LISTS = args.includes("--probe-lists");
+const RENTAL_NOW = args.includes("--rental-sync");
+const SELFTEST = args.includes("--selftest");
+const STEPS = argVal("--steps").split(",").map((x) => x.trim()).filter(Boolean);
+// 12/30: 시험 옵션이 하나라도 있으면 무조건 시험이다 — 번호를 빠뜨린 「--probe-all」이 진짜 회차로 돌던 것
+const ANY_PROBE = SELFTEST || args.some((a) => a.startsWith("--probe"));
+const DRY = args.includes("--dry-run") || ANY_PROBE;
 const SHOW = args.includes("--show");
 const ONLY = (args.find((a) => a.startsWith("--only=")) ?? "").slice(7).split(",").filter(Boolean);
 const want = (k) => ONLY.length === 0 || ONLY.includes(k);
@@ -54,23 +67,18 @@ const want = (k) => ONLY.length === 0 || ONLY.includes(k);
 const cfg = cfg0();
 const log = makeLogger(cfg.logDir);
 
-// ── 잠금(PC 문지기와 같은 robot.lock · 45분 지나면 풀림) ───────────────
-function takeLock() {
-  mkdirSync(cfg.homeDir, { recursive: true });
-  if (existsSync(cfg.lockFile)) {
-    const age = Date.now() - Number(readFileSync(cfg.lockFile, "utf8").split(" ")[1] || 0);
-    if (age < 45 * 60 * 1000) return false;
-  }
-  writeFileSync(cfg.lockFile, `${process.pid} ${Date.now()} program`, "utf8");
-  return true;
-}
-function freeLock() {
-  try { unlinkSync(cfg.lockFile); } catch { /* 없음 */ }
-}
+const lock = new Lock(cfg.lockFile); // PC 문지기 · 클로드 크롬 로봇과 같은 robot.lock (lock.mjs)
+const journal = new Journal(cfg.journalFile); // 결제 단추 기록(journal.mjs)
+const { holdOne, transferOne, deskWork, setAllOptions, saleOne, rentalStep } = makeFlows({ log, journal, dry: DRY });
 
 async function main() {
-  if (!takeLock()) {
-    log("다른 로봇이 돌고 있어 이번엔 쉼(robot.lock)");
+  const strange = strangeArgs(args);
+  if (strange.length) {
+    log("모르는 옵션이라 아무것도 하지 않음:", strange.join(" ").replace(/\d{4,}/g, "…"));
+    return 2;
+  }
+  if (!lock.take()) {
+    log(`다른 로봇이 돌고 있어 이번엔 쉼(robot.lock · ${lock.why ?? ""})`);
     return 0;
   }
   const db = new Db(cfg, loadExportKey());
@@ -79,13 +87,14 @@ async function main() {
   let note = null;
   let broj = null;
   let notifyLines = [];
-  let robotMode = "program";
+  let handoff = false; // 실패가 남으면 문지기가 바로 클로드 크롬을 띄우는 회차인가
+  let checkupDue = false; // 이 회차 끝에 자체 점검을 하나(DB 에 적어 두었거나 일요일 밤 정시)
+  let code = 0;
   try {
     // 1) 차례 확인 — 시험(--dry-run)은 회차를 잡지 않는다
     if (!DRY) {
       // 실행 방식이 「클로드 크롬만」(처음 방식)이면 프로그램은 쉰다 — 문지기가 클로드 로봇을 깨운다(12/17 옵션)
       const mode = await db.robotMode().catch(() => "program");
-      robotMode = mode;
       if (mode === "claude") {
         log("실행 방식이 「클로드 크롬만」이라 프로그램은 이번 회차를 쉼");
         return 0;
@@ -96,19 +105,30 @@ async function main() {
         return 0;
       }
       runId = b.run_id;
+      // 넘김은 문지기가 부른 회차에만 있다(정시 07:12 · 23:12 에는 없음 · 하루 4번까지) — 정하는 것은 DB(broj_run_begin 의 handoff)
+      handoff = mode === "program_claude" && (b.handoff ?? b.manual) === true;
+      checkupDue = b.selftest === true;
       log("회차 시작", b.manual ? "(문지기 · 지금)" : "(정시)");
     }
 
-    if (PROBE) return await probe(PROBE);
-    if (PROBE_HOLD) return await probeHold(PROBE_HOLD);
-    if (PROBE_ALL) return await probeAll(PROBE_ALL);
-    if (PROBE_REFUND) return await probeRefund(PROBE_REFUND);
-    if (PROBE_PHOTO) return await probePhoto(PROBE_PHOTO);
-    if (PROBE_TR_FROM) return await probeTransfer(PROBE_TR_FROM, PROBE_TR_TO);
+    const phone = (v) => v.length >= 10; // 번호가 온전할 때만 시험한다
+    if (phone(PROBE)) return await probe(PROBE);
+    if (phone(PROBE_HOLD)) return await probeHold(PROBE_HOLD);
+    if (phone(PROBE_ALL)) return await probeAll(PROBE_ALL);
+    if (phone(PROBE_REFUND)) return await probeRefund(PROBE_REFUND);
+    if (phone(PROBE_PHOTO)) return await probePhoto(PROBE_PHOTO);
+    if (phone(PROBE_TR_FROM) && phone(PROBE_TR_TO)) return await probeTransfer(PROBE_TR_FROM, PROBE_TR_TO);
+    if (PROBE_LISTS) return await probeLists();
+    if (SELFTEST) return await runSelfTest();
+    if (ANY_PROBE) { log("시험할 번호가 없거나 이상해서 아무것도 하지 않음:", args.join(" ").replace(/\d{4,}/g, "…")); return 1; }
 
     // 2) 할 일 보기
-    const [q, kwsa, naver] = await Promise.all([db.entryPending(), db.kwsaPending(), db.naverPending()]);
-    const photos = q?.photo_enabled ? await db.photoPending() : [];
+    //   앱 결제 · 홀딩(entryPending)을 못 읽으면 멈춘다. 나머지는 하나가 안 읽혀도 결제까지 멈추지 않는다(12/30)
+    const q = await db.entryPending();
+    const soft = (name, ask) => ask.catch((e) => { log(`${name} 할 일을 못 읽음:`, e.message); notifyLines.push(`${name} 할 일을 못 읽어 이번엔 건너뛰었어요`); return null; });
+    const [kwsa, naver, photos] = await Promise.all([
+      soft("진흥회", db.kwsaPending()), soft("네이버 결제", db.naverPending()), q?.photo_enabled ? soft("출입문 사진", db.photoPending()) : [],
+    ]);
     const s = splitPending({ q, kwsa, naver, photos });
     log("할 일:", {
       orders: s.orders.length, orderDesk: s.orderDesk.length, cancels: s.cancels.length, refunds: s.refunds.length,
@@ -116,7 +136,10 @@ async function main() {
       photos: s.photos.length, withdraws: s.withdraws.length, holds: s.holds.length, holdDesk: s.holdDesk.length,
       transfers: s.transfers.length, transferDesk: s.transferDesk.length,
     });
-    if (isIdle(s)) {
+    // 락커 · 운동복 날짜 맞추기(12/30) — 하루 한 번, 밤 22시 뒤 첫 회차(보통 23:12)에. 정하는 것은 DB(broj_rental_due)
+    const rental = !DRY && want("rental") ? await db.rentalDue(RENTAL_NOW).catch((e) => { log("락커 · 운동복 차례 확인 실패:", e.message); return null; }) : null;
+    const rentalDue = rental?.due === true;
+    if (isIdle(s) && !rentalDue && !checkupDue) {
       note = "할 일 없음";
       return 0;
     }
@@ -124,7 +147,7 @@ async function main() {
     // 3) 크롬 없이 먼저 — 취소 알림 · 데스크 확인
     if (!DRY) await deskWork(db, s, res, notifyLines);
 
-    if (!needsBrowser(s, cfg) || !(want("orders") || want("naver") || want("kwsa") || want("holds") || want("transfers") || want("refunds") || want("photos"))) {
+    if (!rentalDue && !checkupDue && (!needsBrowser(s, cfg) || !(want("orders") || want("naver") || want("kwsa") || want("holds") || want("transfers") || want("refunds") || want("photos")))) {
       if (s.refunds.length && cfg.refundMode !== "auto") notifyLines.push(`브로제이 환불 기록 ${s.refunds.length}건 대기(프로그램 시험 전이라 데스크 · 클로드 로봇 몫)`);
       return 0;
     }
@@ -134,27 +157,35 @@ async function main() {
     if (!(await broj.isLoggedIn())) {
       const n = `앱 결제 ${s.orders.length}건 · 네이버 ${s.naver.length}명 · 진흥회 ${s.kwsa.length}명 · 홀딩 ${s.holds.length}건 · 양도 ${s.transfers.length}건 · 사진 ${s.photos.length}장 · 환불 ${s.refunds.length}건`;
       note = "브로제이 로그인 풀림";
-      notifyLines.push(`브로제이 로그인이 풀려 있어요 — ${n} 대기 중. 노트북에서 「로그인 준비」(setup-login)를 한 번 해 주세요`);
+      notifyLines.push(`브로제이 로그인이 풀려 있어요 — ${isIdle(s) ? "지금 밀린 건은 없어요" : `${n} 대기 중`}. 노트북에서 「로그인 준비」(setup-login)를 한 번 해 주세요`);
       return 0;
     }
 
+    // 크롬이 닫히거나 죽으면 남은 건에 실패를 쌓지 않고 멈춘다 — 할 일은 그대로 남고 문지기가 20분 뒤 다시 부른다(12/30)
+    const each = async (list, one) => {
+      for (const x of list) {
+        if (broj.dead) throw new Error("로봇 크롬이 닫혔어요 — 남은 건은 다음 회차에");
+        await one(x);
+      }
+    };
     // 5) 앱 결제 → 5-4) 네이버 → 5-2) 진흥회
-    if (want("orders")) for (const o of s.orders) await saleOne(db, broj, toSaleJob("order", o), res);
-    if (want("naver")) for (const r of s.naver) await saleOne(db, broj, toSaleJob("naver", r), res);
-    if (want("kwsa")) for (const r of s.kwsa) await saleOne(db, broj, toSaleJob("kwsa", r), res);
+    if (want("orders")) await each(s.orders, (o) => saleOne(db, broj, toSaleJob("order", o), res));
+    if (want("naver")) await each(s.naver, (r) => saleOne(db, broj, toSaleJob("naver", r), res));
+    if (want("kwsa")) await each(s.kwsa, (r) => saleOne(db, broj, toSaleJob("kwsa", r), res));
 
     // 5-5) 홀딩(앱에서 승인한 것)
-    if (want("holds")) for (const h of s.holds) await holdOne(db, broj, h, res);
+    if (want("holds")) await each(s.holds, (h) => holdOne(db, broj, h, res));
     // 5-6) 양도(앱에서 승인한 것 · 12/17)
-    if (want("transfers")) for (const t of s.transfers) await transferOne(db, broj, t, res);
+    if (want("transfers")) await each(s.transfers, (t) => transferOne(db, broj, t, res));
 
-    // 5-3) 153OS 명부 맞추기(진흥회 넣은 사람 · 홀딩이 있을 때만 — 앱 만료일이 153OS 이용권 끝으로 다시 맞춰지므로)
-    if (!DRY && (res.kwsa.length > 0 || res.holds.length > 0 || res.transfers.length > 0)) {
+    // 5-3) 153OS 명부 맞추기 — 수강권 기간이 바뀌었을 때(진흥회 · 홀딩 · 양도 · 12/30 부터 앱 결제 · 네이버 수강권도).
+    //   앱 만료일은 3시간마다 153OS 명부의 이용권 끝으로 다시 맞춰진다 → 명부를 안 맞추면 방금 산 수강권이 밤 00:05 까지 예전 날짜로 보인다
+    if (!DRY && (res.osSync || res.kwsa.length > 0 || res.holds.length > 0 || res.transfers.length > 0)) {
       const out = await broj.os153Sync().catch((e) => `ERR ${e.message}`);
       log("153OS 명부 맞추기:", out);
       if (out === "LOGIN") notifyLines.push("153OS 로그인이 풀려 있어 명부 맞추기를 못 했어요(가입 링크 문자는 밤 00:05 동기화 뒤 다음 날 아침)");
       else if (!/^200 ok=true/.test(out)) notifyLines.push(`153OS 명부 맞추기 실패: ${String(out).slice(0, 60)}`);
-      else res.extra.push("153OS 명부 맞춤 → 가입 링크 문자는 낮에 자동");
+      else if (res.kwsa.length > 0) res.extra.push("153OS 명부 맞춤 → 가입 링크 문자는 낮에 자동");
     }
 
     // 6) 환불 기록
@@ -167,126 +198,70 @@ async function main() {
     }
 
     // 7) 출입문 사진
-    if (want("photos") && !DRY) await photoWork(db, broj, s, res, notifyLines);
+    if (want("photos") && !DRY) {
+      const bad = await photoWork(db, broj, s, res, notifyLines);
+      if (bad) note = [note, `출입문 사진 ${bad}장을 못 올림(다음 회차에 다시)`].filter(Boolean).join(" · ");
+    }
+
+    // 8) 락커 · 운동복 날짜 맞추기(12/30) — 결제 · 홀딩을 다 넣은 뒤에 읽어야 방금 넣은 것까지 맞다
+    if (rentalDue) note = [note, await rentalStep(db, broj, rental, notifyLines)].filter(Boolean).join(" · ") || null;
+
+    // 9) 자체 점검(저장 없음) — 고친 뒤 원격으로(DB selftest_at) · 일요일 밤마다. 브로제이 화면이 바뀐 것을 결제가 오기 전에 안다
+    if (checkupDue) note = [note, await checkup(broj, notifyLines)].filter(Boolean).join(" · ");
     return 0;
   } catch (e) {
     note = `멈춤: ${String(e.message).slice(0, 200)}`;
     log("오류:", e.message);
     if (broj) await broj.shot("오류");
     notifyLines.push(`브로제이 자동 입력이 중간에 멈췄어요 — ${String(e.message).slice(0, 80)}`);
-    return 1;
+    code = 1;
+    return code;
   } finally {
-    if (broj) await broj.close();
-    rmSync(cfg.photoDir, { recursive: true, force: true });
-    // 8) 회차 기록 — go 였으면 무슨 일이 있어도
+    // 10) 회차 기록 · 알림이 먼저 — 크롬 닫기나 사진 지우기에서 막혀도 기록과 알림은 나간다(12/30 — 순서가 거꾸로라 막히면 아무도 몰랐다)
     if (runId) {
-      const failNote = note ?? (res.failed.length ? `실패: ${res.failed.join(" · ")}` : null);
-      await db.runFinish(runId, finishCounts(res), failNote).catch((e) => log("run_finish 실패:", e.message));
+      const failNote = [note, res.failed.length ? `실패: ${res.failed.join(" · ")}` : null].filter(Boolean).join(" · ") || null;
+      await sure(() => db.runFinish(runId, finishCounts(res), failNote)).catch((e) => log("run_finish 실패:", e.message));
     }
     // 12/18 대표님 「크롬으로 해도 안 된 거야?」: 실패 알림만 가고 클로드 크롬 대타가 1분 뒤 끝낸 일을 몰랐다 →
-    //   「클로드 크롬도 함께」 방식이면 실패 줄을 「클로드 크롬이 이어서」로 쓴다(끝나면 broj_run_finish 가 「해결」 알림)
-    const text = [summaryText(res, { handoff: robotMode === "program_claude" }), ...notifyLines].filter(Boolean).join(" · ");
-    if (text && !DRY) {
-      const sent = await db.notify("🥊 브로제이 자동 입력", text);
+    //   넘김이 있는 회차면 실패 줄을 「클로드 크롬이 이어서」로 쓴다(끝나면 broj_run_finish 가 「해결」 알림)
+    for (const text of packNotices([...summaryParts(res, { handoff }), ...notifyLines])) {
+      if (DRY) { log("시험 요약:", text); continue; }
+      const sent = await db.notify("🥊 브로제이 자동 입력", text).catch(() => false);
       log(sent ? "알림 보냄" : "알림 못 보냄(앱 기록에만):", text);
-    } else if (text) {
-      log("시험 요약:", text);
     }
-    freeLock();
+    if (broj) await broj.close().catch((e) => log("크롬 닫기 실패:", e.message));
+    try { rmSync(cfg.photoDir, { recursive: true, force: true }); } catch (e) { log("사진 폴더 못 지움:", e.message); }
+    lock.free();
     log("끝 · 로그:", log.file);
   }
 }
 
-/** 홀딩 한 건(문서 82 5-5) — 고객 찾기 → 고객 창 → 홀딩 표에 이미 있나 → 홀딩 창 → 기록 */
-async function holdOne(db, broj, h, res) {
-  const who = maskName(h.member?.name);
-  const mark = (status, note, customer = null, detail = null) =>
-    DRY ? Promise.resolve(log(`[시험] 기록 안 함: hold ${status} ${note}`)) : db.holdMark(h.request_id, status, note, customer, detail);
-  log(`홀딩 ${who}(${last4(h.member?.phone)}) 시작 · ${h.kind_label} ${h.days}일 ${h.start}~${h.end}`);
+const readShapes = () => JSON.parse(readFileSync(new URL("../test/probe-shapes.json", import.meta.url), "utf8")).shapes;
+
+/** 회차 끝의 자체 점검 → 실행 기록에 남길 한 줄. 막힌 곳이 있으면 휴대폰으로 알린다 */
+async function checkup(broj, notifyLines) {
   try {
-    const found = await broj.searchCustomer(h.member?.phone);
-    if (found.count === 0) { await mark("desk", "브로제이에 고객이 없음"); res.desk.push(`홀딩 ${who} 브로제이에 고객 없음`); return; }
-    if (found.count !== 1) { await mark("desk", `같은 번호 고객이 ${found.count}명`); res.desk.push(`홀딩 ${who} 같은 번호 ${found.count}명`); return; }
-    const brojName = broj.brojNameFrom(found.rowText, h.member?.name);
-    const customer = `${brojName} · ${last4(h.member?.phone)}`;
-    await broj.openCustomer(found, h.member?.phone);
-    const r = await broj.hold(h, { dryRun: DRY });
-    if (r.already) {
-      await mark("skipped", `홀딩 표에 같은 시작일 ${h.start} · ${h.days}일 줄이 이미 있음`, customer);
-      res.skipped += 1;
-      return;
-    }
-    const note = holdNote(h, r.items, r.mem);
-    if (DRY) { log(`[시험] 홀딩 ${who} 사유까지 맞음 — 저장은 안 함 · ${note}`); return; }
-    await mark("done", note, customer, { items: r.items });
-    res.holds.push(`${who} ${h.kind_label} ${h.days}일 ${h.start.slice(5).replace("-", "/")}~${h.end.slice(5).replace("-", "/")}`);
+    const r = await selfTest(broj, { log, shapes: readShapes(), setAllOptions, homeDir: cfg.homeDir });
+    const names = r.out.filter((x) => !x.ok).map((x) => x.name);
+    if (names.length) notifyLines.push(`브로제이 화면 점검에서 ${names.length}곳이 막혔어요(${names.slice(0, 3).join(" · ")}) — 클로드에게 「브로제이 로봇 점검 결과 봐 줘」라고 말해 주세요`);
+    return `자체 점검 ${r.out.length - r.bad}/${r.out.length} 통과${names.length ? `(막힘: ${names.join(" · ")})` : ""}`;
   } catch (e) {
-    const msg = String(e.message).slice(0, 160);
-    log(`홀딩 ${who} 막힘: ${msg}`);
-    await broj.shot("막힘-홀딩");
-    if (e.maybeDone) {
-      await mark("done", `확인 필요: ${msg} · ${h.kind_label} ${h.days}일 · 프로그램`);
-      res.holds.push(`${who} (확인 필요)`);
-    } else if (e.desk) {
-      await mark("desk", msg);
-      res.desk.push(`홀딩 ${who} ${msg}`);
-    } else {
-      await mark("failed", msg);
-      res.failed.push(`홀딩 ${who}`);
-    }
-  } finally {
-    // 남은 창을 다 닫고 고객 목록으로
-    await broj.page.goto(`${cfg.brojBase}/customer/customer`, { waitUntil: "domcontentloaded" }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 1500));
+    log("자체 점검 못 함:", e.message);
+    notifyLines.push(`브로제이 화면 점검을 못 했어요 — ${String(e.message).slice(0, 80)}`);
+    return `자체 점검 못 함: ${String(e.message).slice(0, 80)}`;
   }
 }
 
-/**
- * 양도 한 건(12/17) — 받는 분을 먼저 번호로 찾고(브로제이에 없거나 여러 명이면 데스크) → 양도하는 회원 고객 창 → 양도 창 4단계 → 기록.
- * 양도 비용은 0원(수수료는 데스크에서 따로 — 알림에 적는다).
- */
-async function transferOne(db, broj, t, res) {
-  const who = maskName(t.member?.name);
-  const mark = (status, note, customer = null, detail = null) =>
-    DRY ? Promise.resolve(log(`[시험] 기록 안 함: transfer ${status} ${note}`)) : db.transferMark(t.request_id, status, note, customer, detail);
-  log(`양도 ${who}(${last4(t.member?.phone)}) → ${maskName(t.to?.name)}(${last4(t.to?.phone)}) 시작`);
+/** 저장 없는 전체 점검(--selftest · selftest.mjs) */
+async function runSelfTest() {
+  const shapes = readShapes();
+  const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
   try {
-    const to = await broj.searchCustomer(t.to?.phone);
-    if (to.count === 0) { await mark("desk", "받는 분이 브로제이에 없음 — 고객 등록 뒤 데스크에서 양도"); res.desk.push(`양도 ${who} 받는 분 브로제이에 없음`); return; }
-    if (to.count !== 1) { await mark("desk", `받는 분 번호 고객이 ${to.count}명`); res.desk.push(`양도 ${who} 받는 분 같은 번호 ${to.count}명`); return; }
-    const toName = broj.brojNameFrom(to.rowText, t.to?.name);
-    const found = await broj.searchCustomer(t.member?.phone);
-    if (found.count === 0) { await mark("desk", "양도하는 회원이 브로제이에 없음"); res.desk.push(`양도 ${who} 브로제이에 고객 없음`); return; }
-    if (found.count !== 1) { await mark("desk", `같은 번호 고객이 ${found.count}명`); res.desk.push(`양도 ${who} 같은 번호 ${found.count}명`); return; }
-    const customer = `${broj.brojNameFrom(found.rowText, t.member?.name)} · ${last4(t.member?.phone)} → ${toName} · ${last4(t.to?.phone)}`;
-    await broj.openCustomer(found, t.member?.phone);
-    const r = await broj.transfer(t, { toName, dryRun: DRY });
-    if (r.already) {
-      await mark("skipped", `양도 표에 오늘 ${toName} 님 줄이 이미 있음`, customer);
-      res.skipped += 1;
-      return;
-    }
-    const note = transferNote(t, r.items, toName);
-    if (DRY) { log(`[시험] 양도 ${who} 사유까지 맞음 — 저장은 안 함 · ${note}`); return; }
-    await mark("done", note, customer, { items: r.items });
-    res.transfers.push(`${who} → ${maskName(toName)} ${r.items.map((i) => `${i.days}일`).join("+")}`);
-  } catch (e) {
-    const msg = String(e.message).slice(0, 160);
-    log(`양도 ${who} 막힘: ${msg}`);
-    await broj.shot("막힘-양도");
-    if (e.maybeDone) {
-      await mark("done", `확인 필요: ${msg} · 프로그램`);
-      res.transfers.push(`${who} (확인 필요)`);
-    } else if (e.desk) {
-      await mark("desk", msg);
-      res.desk.push(`양도 ${who} ${msg}`);
-    } else {
-      await mark("failed", msg);
-      res.failed.push(`양도 ${who}`);
-    }
+    if (!(await b.isLoggedIn())) { log("브로제이 로그인 풀림 — npm run login"); return 1; }
+    const r = await selfTest(b, { log, shapes, setAllOptions, only: STEPS, homeDir: cfg.homeDir });
+    return r.bad ? 1 : 0;
   } finally {
-    await broj.page.goto(`${cfg.brojBase}/customer/customer`, { waitUntil: "domcontentloaded" }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 1500));
+    await b.close();
   }
 }
 
@@ -349,144 +324,12 @@ async function probe(phone) {
     log("검색 수:", found.count);
     await b.shot("시험-고객목록");
     if (found.count !== 1) { log("시험은 고객이 딱 1명인 번호로 해 주세요"); return 1; }
-    log("줄 글(앞부분):", found.rowText.replace(/\s+/g, " ").slice(0, 160));
+    const c = found.cust;
+    log("고객 정보:", c ? { 데이터: "읽음", 누적결제: c.totalPaid != null, 이용권: c.tickets.map((t) => `${t.type} ${t.start}~${t.end} ${t.status}`).slice(0, 8) } : "데이터 없음(화면 글 방식)");
     await saleOne(null, b, job, newResult());
     return 0;
   } finally {
     await b.close();
-  }
-}
-
-async function deskWork(db, s, res, notifyLines) {
-  for (const c of s.cancels) {
-    const r = await db.entryMark(c.order_id, "cancel_noticed", `${maskName(c.customer)} · ${won(c.amount)}원 · ${c.paid_at}`);
-    if (r?.refund_mode === "confirm") notifyLines.push(`앱 결제 취소 — 마이복서153 「브로제이」 칸에서 「브로제이 환불 진행」을 눌러 주세요: ${won(c.amount)}원`);
-    else if (r?.refund_mode === "off") notifyLines.push(`앱 결제 취소 ${won(c.amount)}원 — 브로제이 환불은 데스크에서`);
-  }
-  for (const o of s.orderDesk) {
-    const why = o.desk.join(" · ");
-    await db.entryMark(o.order_id, "desk", why);
-    res.desk.push(`${maskName(o.member?.name)} ${why}`);
-  }
-  for (const r of s.naverDesk) {
-    const why = r.desk.join(" · ");
-    await db.naverMark(r.id, "desk", why);
-    res.desk.push(`네이버 ${maskName(r.member?.name)} ${why}`);
-  }
-  for (const h of s.holdDesk) {
-    const why = (h.desk ?? []).join(" · ");
-    await db.holdMark(h.request_id, "desk", why);
-    res.desk.push(`홀딩 ${maskName(h.member?.name)} ${why}`);
-  }
-  for (const t of s.transferDesk ?? []) {
-    const why = (t.desk ?? []).join(" · ");
-    await db.transferMark(t.request_id, "desk", why);
-    res.desk.push(`양도 ${maskName(t.member?.name)} ${why}`);
-  }
-  for (const r of s.kwsaDesk) {
-    await db.kwsaMark(r.phone, "desk", "성별 없음 — 명단에서 빼고 성별을 골라 다시 넣어 주세요");
-    res.desk.push(`진흥회 ${maskName(r.name)} 성별 없음`);
-  }
-}
-
-/** 판매 한 건(앱 결제 · 네이버 · 진흥회) — 지시문 5) · 5-2) · 5-4) */
-async function saleOne(db, broj, job, res) {
-  const who = `${maskName(job.member.name)}(${last4(job.member.phone)})`;
-  const tag = job.kind === "kwsa" ? "진흥회" : job.kind === "naver" ? "네이버" : "앱 결제";
-  const mark = (status, n, customer = null, detail = null) => (DRY ? Promise.resolve(log(`[시험] 기록 안 함: ${status} ${n}`)) : db.markJob(job, status, n, customer, detail));
-  let paid = false;
-  try {
-    log(`${tag} ${who} 시작 · ${job.lines.map((l) => l.product).join(" / ")} · ${won(job.total)}원`);
-    let found = await broj.searchCustomer(job.member.phone);
-    // 다시 시도면 매출내역에 같은 메모가 있는지 먼저 본다(두 번 넣지 않기).
-    // 12/15: 브로제이에 그 번호 고객이 아직 없으면(앞 회차가 고객 등록 전에 막힘) 판매도 있을 수 없어서 매출내역은 보지 않는다.
-    if (job.attempts >= 1 && found.count >= 1) {
-      if (await broj.salesHistoryHas(job.member.phone, job.dupMemo)) {
-        await mark("done", `매출내역에 이미 있음(${job.dupMemo}) · 프로그램`);
-        res.skipped += 1;
-        return;
-      }
-      found = await broj.searchCustomer(job.member.phone); // 매출내역 화면으로 옮겨 갔으니 고객 화면을 다시 연다
-    }
-    let isNew = false;
-    if (found.count >= 2) {
-      await mark("desk", `같은 번호 고객이 ${found.count}명`);
-      res.desk.push(`${who} 같은 번호 ${found.count}명`);
-      return;
-    }
-    if (found.count === 1) {
-      const cover = existingCoverage(found.rowText, job.lines);
-      if (cover === "all") {
-        await mark("skipped", `이미 있음: ${job.lines.map((l) => `${l.product} ${l.start ?? ""}~${l.end ?? ""}`).join(" / ")}`, broj.brojNameFrom(found.rowText, job.member.name));
-        res.skipped += 1;
-        return;
-      }
-      if (cover === "some") {
-        await mark("desk", "일부만 이미 있음");
-        res.desk.push(`${who} 일부만 이미 있음`);
-        return;
-      }
-    } else {
-      if (!job.member.gender) {
-        await mark("desk", "성별 없음");
-        res.desk.push(`${who} 성별 없음`);
-        return;
-      }
-      if (DRY) {
-        // 시험: 신규 등록 창을 다 채워 보고 저장하지 않고 닫는다(12/15 — 이 창은 실제 등록 전에 시험한 적이 없어 첫 등록이 막혔다)
-        await broj.registerCustomer(job.member, job.customerNote, { dryRun: true });
-        log(`[시험] 새 고객 — 등록 창까지 맞음(저장 안 함): ${who}`);
-        return;
-      }
-      found = await broj.registerCustomer(job.member, job.customerNote);
-      isNew = true;
-    }
-    const brojName = broj.brojNameFrom(found.rowText, job.member.name);
-    broj.lockerReleased = false;
-    await broj.openSale(found, job.member.phone, brojName);
-    for (const l of job.lines) await broj.addLine(l);
-    await setAllOptions(broj, job);
-    await broj.checkCart(job);
-    if (DRY) {
-      await broj.shot(`장바구니-${job.kind}`);
-      await broj.pay(job, { dryRun: true });
-      await broj.closeSale();
-      log(`[시험] ${tag} ${who} 장바구니까지 맞음 — 결제는 안 함`);
-      return;
-    }
-    await broj.pay(job);
-    paid = true;
-    // 확인: 누적 결제 금액은 화면에서 숫자로 읽기 어려우면 새 멤버십 줄만 본다
-    const after = await broj.searchCustomer(job.member.phone);
-    // 락커 · 예약권(PT)은 고객 목록 줄에 기간이 안 보여 확인에서 뺀다(12/20 — PT 만 있는 주문은 결제 창 금액 확인으로 끝)
-    const visible = job.lines.filter((l) => l.type !== "락커" && l.type !== "예약권");
-    const ok = !visible.length || existingCoverage(after.rowText, visible) === "all";
-    const n = doneNote(job, { isNew }) + (broj.lockerReleased ? " · 쓰던 락커 번호가 저절로 붙어 해제(번호는 데스크)" : "") +
-      (ok ? "" : " · 확인 필요: 고객 줄에 새 기간이 안 보임");
-    const customer = `${broj.brojNameFrom(after.rowText, job.member.name)} · ${last4(job.member.phone)}`;
-    await mark("done", n, customer, job.kind === "order" ? { sale_day: job.payDay ?? new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), total: job.total } : null);
-    const line = `${maskName(job.member.name)} ${job.lines.map((l) => l.product.replace(/^153복싱짐\s*/, "")).join("+")} ${won(job.total)}원`;
-    if (job.kind === "kwsa") res.kwsa.push(line);
-    else if (job.kind === "naver") res.naver.push(line);
-    else res.done.push(line);
-    if (job.lines.some((l) => l.type === "락커")) res.locker = true;
-    if (!ok) res.extra.push(`확인 필요: ${who}`);
-  } catch (e) {
-    const where = e instanceof BrojError ? e.message : `오류: ${e.message}`;
-    log(`${tag} ${who} 막힘:`, where);
-    await broj.shot(`막힘-${job.kind}`);
-    if (paid) {
-      await mark("done", `${doneNote(job)} · 확인 필요: ${where}`).catch(() => {});
-      res.extra.push(`결제는 됐는데 확인이 애매함: ${who}`);
-      return;
-    }
-    await broj.closeSale().catch(() => {});
-    const desk = Boolean(e?.desk) || /칸이 없음|성별 없음/.test(where);
-    await mark(desk ? "desk" : "failed", where.slice(0, 200)).catch(() => {});
-    (desk ? res.desk : res.failed).push(`${who} ${where.slice(0, 40)}`);
-  } finally {
-    // 건마다 깨끗한 화면에서(12/17: 막힌 결제의 판매 창이 남아 바로 다음 홀딩까지 막혔다)
-    await broj.resetPage().catch(() => {});
   }
 }
 
@@ -507,24 +350,13 @@ async function refundOne(db, broj, r, res) {
   }
 }
 
-/** 장바구니 줄마다 옵션 — 같은 상품이 앞에 몇 줄 있었는지(nth)를 같이 넘긴다(12/17: 장바구니에서 이름으로 줄을 찾음) */
-async function setAllOptions(broj, job) {
-  const seen = new Map();
-  for (let i = 0; i < job.lines.length; i += 1) {
-    const l = job.lines[i];
-    const nth = seen.get(l.product) ?? 0;
-    seen.set(l.product, nth + 1);
-    await broj.setOptions(i, l, nth);
-  }
-}
-
 /**
  * 실제 주문 모양 시험(--probe-all) — 그 번호의 기존 고객 판매 창에서 모양마다: 상품 담기 → 옵션(개월 수 · 이용일 · 할인) →
  * 장바구니 확인 → 결제 창(결제일 · 결제채널 · 카드사 · 승인번호 · 메모 · 총 결제금액)까지 채우고 닫는다.
  * 결제 · 고객 등록 · DB 기록 · 알림 없음. 모양마다 깨끗한 화면에서(resetPage).
  */
 async function probeAll(phone) {
-  const all = JSON.parse(readFileSync(new URL("../test/probe-shapes.json", import.meta.url), "utf8")).shapes;
+  const all = readShapes();
   const shapes = PROBE_SHAPES.length ? all.filter((x) => PROBE_SHAPES.includes(x.key)) : all;
   if (!shapes.length) { log("시험할 모양이 없음:", PROBE_SHAPES.join(",")); return 1; }
   const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
@@ -598,18 +430,42 @@ async function probePhoto(phone) {
   }
 }
 
+/** 락커 · 대여권 목록 읽기 시험(--probe-lists) — 줄 수 · 상태만 찍는다(이름 · 번호 없음 · 아무 데도 보내지 않음) */
+async function probeLists() {
+  const b = await Broj.open(cfg, log, { headless: SHOW ? false : cfg.headless });
+  try {
+    if (!(await b.isLoggedIn())) { log("브로제이 로그인 풀림 — npm run login"); return 1; }
+    const t0 = Date.now();
+    const lockers = await b.readList("/customer/locker", "lockers", "lockersCount");
+    const rentals = await b.readList("/customer/rental", "rentals", "rentalsCount");
+    const count = (list, k) => list.reduce((o, r) => ({ ...o, [r[k]]: (o[r[k]] ?? 0) + 1 }), {});
+    const rows = rentalRows(lockers, rentals);
+    log("목록 읽기 시험:", {
+      초: Math.round((Date.now() - t0) / 1000), 락커: lockers.length, 락커상태: count(lockers, "rental_status"), 대여권: rentals.length, 대여권상태: count(rentals, "ticket_status"),
+      번호: rows.length, 락커이용중: rows.filter((r) => r.locker_live).length, 락커번호: rows.filter((r) => r.locker_no).length, 운동복이용중: rows.filter((r) => r.wear_live).length,
+    });
+    return 0;
+  } finally {
+    await b.close();
+  }
+}
+
+/** 출입문 사진 올리기 · 지우기 요청 — 돌려줌: 못 올린 장 수(앱 실행 기록에 남긴다) */
 async function photoWork(db, broj, s, res, notifyLines) {
+  let bad = 0;
   mkdirSync(cfg.photoDir, { recursive: true });
   for (const p of s.photos) {
     const file = join(cfg.photoDir, `${last4(p.r_phone)}.jpg`);
     try {
       writeFileSync(file, Buffer.from(p.r_photo_b64, "base64"));
+      await broj.resetPage(); // 앞 회원의 옆 창이 남은 채로 올리지 않게(12/30)
       const found = await broj.searchCustomer(p.r_phone);
       if (found.count !== 1) { log("사진: 브로제이에 아직 고객이 없거나 여러 명 — 다음 회차", last4(p.r_phone)); continue; }
       await broj.uploadPhoto(found, p.r_phone, file);
       const ok = await db.photoUploaded(p.r_user_id);
       if (ok?.ok !== false) res.photos += 1;
     } catch (e) {
+      bad += 1;
       log("사진 막힘:", e.message);
     } finally {
       rmSync(file, { force: true });
@@ -617,6 +473,7 @@ async function photoWork(db, broj, s, res, notifyLines) {
   }
   for (const p of s.withdraws) {
     try {
+      await broj.resetPage();
       const found = await broj.searchCustomer(p.r_phone);
       if (found.count !== 1) continue;
       if (await broj.removePhoto(found, p.r_phone)) await db.photoWithdrawDone(p.r_user_id);
@@ -625,10 +482,11 @@ async function photoWork(db, broj, s, res, notifyLines) {
       log("사진 지우기 막힘:", e.message);
     }
   }
+  return bad;
 }
 
 main().then((code) => process.exit(code ?? 0)).catch((e) => {
   log("시작 실패:", e.message);
-  freeLock();
+  lock.free();
   process.exit(2);
 });

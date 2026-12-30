@@ -4,9 +4,10 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
-  addDays, amountAfter, amountBefore, holdAlreadyIn, isForbiddenButton, isThisMonthKst, keypadKeys, kstDay, last4, parseHoldProducts, periodFrom, phoneDashed,
-  phoneDigits11, searchCount, searchSettled, transferAlreadyIn, wonNumber,
+  addDays, amountAfter, amountBefore, holdAlreadyIn, isForbiddenButton, isThisMonthKst, keypadKeys, kstDay, last4, holdPreview, isMonthBefore, parseHoldProducts, periodFrom, phoneDashed,
+  phoneDigits11, phoneRegex, searchCount, searchSettled, transferAlreadyIn, wonNumber,
 } from "./plan.mjs";
+import { countOf, customerFrom, digits, holdConflict, holdingsFrom, ordersFrom, rowsOf, Tap } from "./tap.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -28,6 +29,13 @@ export class Broj {
     this.allowRefund = false;
     this.allowHold = false;
     this.allowTransfer = false;
+    this.dead = false;
+    this.tap = new Tap(page); // 화면이 받아 온 목록 데이터(12/30 · tap.mjs)
+  }
+
+  /** 고객 목록의 검색칸 */
+  searchBox() {
+    return this.page.getByPlaceholder("고객명, 연락처, 운톡 아이디 검색").first();
   }
 
   static async open(cfg, log, { headless = cfg.headless } = {}) {
@@ -49,8 +57,14 @@ export class Broj {
     const page = ctx.pages()[0] ?? (await ctx.newPage());
     page.setDefaultTimeout(cfg.stepTimeoutMs);
     const b = new Broj(ctx, page, cfg, log);
+    // 크롬이 닫히거나 화면이 죽으면 표시 — 남은 건을 하나씩 「실패」로 적지 않게(run.mjs)
+    page.on("crash", () => { b.dead = true; });
+    page.on("close", () => { b.dead = true; });
+    ctx.on("close", () => { b.dead = true; });
     // 브라우저 확인 창(alert · confirm)은 누르지 않는다 — 닫고(취소) 그 동작을 실패로 본다.
     page.on("dialog", async (d) => {
+      // 「이 페이지를 나가시겠습니까」(beforeunload)는 나간다 — 취소하면 화면을 새로 여는 것이 막혀 앞 건의 창이 그대로 남는다(12/30)
+      if (d.type() === "beforeunload") { await d.accept().catch(() => {}); return; }
       b.dialogSeen = d.message().slice(0, 80);
       log("확인 창이 떠서 취소로 닫음:", b.dialogSeen);
       await d.dismiss().catch(() => {});
@@ -59,7 +73,8 @@ export class Broj {
   }
 
   async close() {
-    await this.ctx.close().catch(() => {});
+    // 멈춘 크롬을 끝없이 기다리지 않는다(10초 · 프로그램이 끝나면 크롬도 닫힌다)
+    await Promise.race([this.ctx.close().catch(() => {}), sleep(10000)]);
   }
 
   async shot(name) {
@@ -90,35 +105,90 @@ export class Broj {
     return this.page.locator("body").innerText();
   }
 
-  /** 로그인 상태 — 로그인 화면이면 false (아이디 · 비밀번호는 넣지 않는다) */
+  /**
+   * 로그인 상태 — 로그인 화면이면 false (아이디 · 비밀번호는 넣지 않는다).
+   * 12/30: 2.5초만 보고 판단하면 느린 날 로그인 풀림을 못 알아보고 할 일마다 실패(3번)를 쌓는다 →
+   *   고객 목록 데이터가 오거나(로그인됨) 로그인 칸이 보일 때까지 기다린다. 25초 안에 둘 다 아니면 오류(할 일은 그대로 남는다).
+   */
   async isLoggedIn() {
+    const after = this.tap.mark();
     await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" });
-    await sleep(2500);
-    const url = this.page.url();
-    if (/login|signin|auth/i.test(url)) return false;
-    const pw = await this.page.locator("input[type=password]").count();
-    return pw === 0;
+    const pw = this.page.locator("input[type=password]:visible");
+    let boxAt = null;
+    let deniedAt = null;
+    for (const end = Date.now() + 25000; Date.now() < end; await sleep(150)) {
+      if (/login|signin|auth/i.test(this.page.url()) || (await pw.count().catch(() => 0)) > 0) return false;
+      if (this.tap.find("customers", { after, test: (x) => rowsOf(x) != null })) return true;
+      // 토큰이 막 끝났으면 401 다음에 새 토큰으로 다시 부른다 → 8초는 기다려 보고 풀렸다고 한다
+      if (this.tap.find("customers", { after, test: (x) => x.status === 401 || x.status === 403 })) {
+        deniedAt ??= Date.now();
+        if (Date.now() - deniedAt > 8000) return false;
+        continue;
+      }
+      // 데이터 주소가 바뀌었을 때를 위해: 검색칸이 6초 넘게 보이면 로그인된 것으로 본다(예전 방식)
+      if (await this.searchBox().isVisible().catch(() => false)) {
+        boxAt ??= Date.now();
+        if (Date.now() - boxAt > 6000) return true;
+      } else boxAt = null;
+    }
+    throw new BrojError("로그인 확인", "브로제이 화면이 25초 안에 안 열림");
   }
 
   // ── 고객 찾기 · 등록 ─────────────────────────────────────────────
 
+  /**
+   * 번호로 고객 찾기 → { count, cust, row, rowText }.
+   * 12/30: 화면 글(「검색 수」 · 줄 글)이 아니라 브로제이가 검색에 답한 데이터로 센다 — 번호 11자리가 똑같은 고객만.
+   *   cust = { key, name, phone, totalPaid(누적 결제), tickets(회원권 · 운동복 · 락커 · PT 기간) }. 데이터를 못 받으면 예전 화면 글 방식으로.
+   */
   async searchCustomer(phone) {
+    const want = digits(phone);
     // 12/15 15:26: 신규 등록 직후 브로제이가 새 고객 대시보드(data-customer-dashboard)를 띄워 두면, 그 안의 표 줄이 먼저 잡히고
     // 목록 줄을 누르면 가려졌다 → 대시보드가 보이면 고객 목록을 새로 연다.
     const dashOpen = await this.page.locator("[data-customer-dashboard]").first().isVisible().catch(() => false);
-    if (dashOpen || !this.page.url().includes("/customer/customer")) {
-      await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" });
-      await sleep(1500);
+    if (dashOpen || !this.page.url().includes("/customer/customer")) await this.resetPage();
+    const box = this.searchBox();
+    let rows = null;
+    for (let attempt = 1; attempt <= 2 && !rows; attempt += 1) {
+      const after = this.tap.mark();
+      await box.fill("");
+      await box.fill(want);
+      await box.press("Enter");
+      const hit = await this.tap.wait("customers", { after, test: (x) => digits(x.keyword) === want && Number(x.query.page_index ?? 0) === 0, timeout: 12000 });
+      rows = rowsOf(hit);
+      if (!rows) {
+        this.log(`고객 검색 답이 ${hit ? `이상함(${hit.status})` : "12초 안에 안 옴"}(${attempt}번째) — ${await this.gridDiag(phone)}`);
+        if (attempt === 1) await this.resetPage(); // 목록을 새로 열고 한 번 더
+      }
     }
-    const box = this.page.getByPlaceholder("고객명, 연락처, 운톡 아이디 검색");
-    const rows = this.page.locator("[role=row]:visible").filter({ hasText: last4(phone) });
+    if (!rows) return this.searchByScreen(phone);
+    const mine = rows.filter((r) => digits(r?.phone_number) === want);
+    if (rows.length && !mine.length) throw new BrojError("고객 찾기", `찾은 ${rows.length}명 가운데 같은 번호가 없음 — 다음 회차에 다시`);
+    // 화면도 새 목록으로 바뀐 뒤에 줄을 잡는다(옛 목록의 줄을 누르지 않게)
+    for (const end = Date.now() + 5000; Date.now() < end; await sleep(120)) {
+      if (searchCount(await this.bodyText()) === rows.length) break;
+    }
+    const row = this.page.locator("[role=row]:visible").filter({ hasText: phoneRegex(want) }).first();
+    let rowText = "";
+    if (mine.length === 1) {
+      await row.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+      rowText = await row.innerText({ timeout: 2000 }).catch(() => "");
+    }
+    return { count: mine.length, cust: mine.length === 1 ? customerFrom(mine[0]) : null, rowText, row };
+  }
+
+  /** 예전 방식 — 화면 글로 찾기(브로제이 데이터 주소가 바뀌어 못 읽을 때만) */
+  async searchByScreen(phone) {
+    this.log("고객 목록 데이터를 못 읽어 화면 글로 찾음");
+    const box = this.searchBox();
+    const rows = this.page.locator("[role=row]:visible").filter({ hasText: phoneRegex(phone) });
     // 12/28: 1.8초만 기다리고 읽어서, 목록이 늦게 뜨는 날은 검색 전 전체 인원을 「같은 번호 734명」으로 세고 데스크로 넘겼다
     // (12/21 · 22 · 24 · 28 네 건) → 그 번호로 바뀐 것이 확인될 때까지 기다린다. 검색이 안 먹었으면 한 번 더 넣고, 그래도면 failed(자동 재시도).
     let count = null;
     let settled = false;
     for (let attempt = 1; attempt <= 2 && !settled; attempt += 1) {
       await box.fill("");
-      await box.fill(String(phone));
+      await box.fill(digits(phone));
       await box.press("Enter");
       const begin = Date.now();
       let key = null;
@@ -148,7 +218,7 @@ export class Broj {
       const nm = await this.nameCell(rows.first()).then((c) => (c ? c.innerText() : "")).catch(() => "");
       if (nm.trim()) rowText = `${nm.trim()}\n${rowText}`;
     }
-    return { count, rowText, row: rows.first() };
+    return { count, cust: null, rowText, row: rows.first() };
   }
 
   /** 같은 줄(row-index)의 고객명 칸 — 없으면 null */
@@ -180,6 +250,7 @@ export class Broj {
       if (!(await shown(row))) throw new BrojError("고객 줄", `번호 줄이 안 보임 · 처음 ${before} · 다시 ${await this.gridDiag(phone)}`);
       found.row = row;
       if (again.rowText) found.rowText = again.rowText;
+      if (again.cust) found.cust = again.cust;
       this.log("다시 찾으니 고객 줄이 보임");
     }
     const cell = await this.nameCell(row);
@@ -204,6 +275,11 @@ export class Broj {
         return `주소 ${location.pathname} · 검색 수 ${cnt} · 줄 ${rows.length}(보임 ${rows.filter(vis).length}) · 번호 줄 ${mine.length}(보임 ${mine.filter(vis).length}) · 대시보드 ${dash} · 가로 ${vp ? Math.round(vp.scrollLeft) : "-"} · 머리글 ${head || "-"}`;
       }, last4(phone))
       .catch((e) => `진단 실패(${String(e.message).slice(0, 60)})`);
+  }
+
+  /** 브로제이에 적힌 이름 — 데이터에서 · 없으면 줄 글에서 */
+  nameOf(found, fallback) {
+    return found?.cust?.name || this.brojNameFrom(found?.rowText, fallback);
   }
 
   /** 줄 글 첫 칸에서 브로제이 이름 — 확인: 줄 글 모양 */
@@ -294,8 +370,13 @@ export class Broj {
     await form.waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
     if (await form.isVisible().catch(() => false)) this.log("「등록하기」 뒤에도 등록 창이 보임 — 검색 수로 저장 여부 확인");
     await sleep(1000);
-    await this.resetPage();
-    const again = await this.searchCustomer(m.phone);
+    let again = null;
+    for (let i = 0; i < 3; i += 1) {
+      if (i) await sleep(2000); // 방금 등록한 고객이 목록에 늦게 올라올 수 있다(12/30)
+      await this.resetPage();
+      again = await this.searchCustomer(m.phone);
+      if (again.count >= 1) break;
+    }
     if (again.count !== 1) throw new BrojError(where, `등록 뒤 검색 수 ${again.count}`);
     return again;
   }
@@ -312,13 +393,15 @@ export class Broj {
     }
     // 고객명 칸을 눌러 옆 창 → 「상품구매」 (name 은 기록용 · 누르는 곳은 고객명 칸)
     void name;
+    const after = this.tap.mark();
     await this.clickRow(f, phone);
-    await sleep(800);
+    await sleep(500);
     await this.press(this.button(this.page, "상품구매"), "상품구매", where);
-    await sleep(1500);
+    await this.page.getByPlaceholder("상품명 입력").first().waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
+    await sleep(500);
     await this.closeGuide();
+    await this.saleCustomerOk(f, phone, after, where);
     const text = await this.bodyText();
-    if (!text.includes(last4(phone))) throw new BrojError(where, "판매 창 고객 번호가 안 맞음");
     // 남은 장바구니가 있으면 비우고 시작(12/17: 막힌 건의 장바구니가 남으면 다음 시도의 금액 확인이 어긋난다)
     const left = /장바구니\s*(\d+)/.exec(text);
     if (left && Number(left[1]) > 0) {
@@ -327,6 +410,30 @@ export class Broj {
       const again = /장바구니\s*(\d+)/.exec(await this.bodyText());
       if (again && Number(again[1]) > 0) throw new BrojError(where, `장바구니가 안 비워짐(${again[1]}줄)`);
     }
+  }
+
+  /**
+   * 판매 창이 그 고객 것인가(12/30). 예전엔 화면 전체에서 뒤 4자리를 찾았는데, 뒤에 깔린 고객 목록에도 그 번호가 있어 늘 통과했다.
+   * ① 고객 칸을 누른 뒤 브로제이가 부른 고객 열쇠가 찾은 고객과 다르면 멈춘다
+   * ② 판매 창 머리의 「010-****-뒤4자리」(목록은 번호가 다 보여서 이 모양은 판매 창에만 있다)가 보이거나 ①이 같아야 통과.
+   */
+  async saleCustomerOk(found, phone, after, where) {
+    const key = found?.cust?.key ?? null;
+    const card = this.page.getByText(new RegExp(`01\\d-\\*{3,4}-${last4(phone)}(?!\\d)`)).filter({ visible: true }).first();
+    let asked = null;
+    for (const end = Date.now() + 6000; ; await sleep(150)) {
+      asked = this.tap.all("member", { after }).pop()?.key ?? null;
+      if (key && asked && asked !== key) throw new BrojError(where, "판매 창이 다른 고객 것으로 열림");
+      if (await card.isVisible().catch(() => false)) { this.saleHow = asked ? "번호 + 열쇠" : "번호"; return; }
+      if (Date.now() >= end) break;
+    }
+    if (key && asked === key) { this.saleHow = "열쇠"; return; }
+    throw new BrojError(where, "판매 창 고객 번호가 안 맞음");
+  }
+
+  /** 장바구니에 담긴 줄 수 — 못 읽으면 0 */
+  async cartCount() {
+    return Number((/장바구니\s*(\d+)/.exec(await this.bodyText()) ?? [])[1] ?? 0);
   }
 
   /** 브로제이 「현장판매 Guide Book」 안내 창 — 새 브라우저 프로필에서 판매 창을 처음 열면 상품 카드를 덮는다(12/15 시험). 있으면 「가이드 닫기」 */
@@ -346,21 +453,37 @@ export class Broj {
     const search = this.page.getByPlaceholder("상품명 입력").first();
     if (await search.isVisible().catch(() => false)) {
       await search.fill(line.product);
-      await sleep(800);
+      await sleep(500);
     }
+    const before = await this.cartCount();
     const hits = this.page.getByText(line.product, { exact: true });
-    const n = await hits.count();
-    if (!n) throw new BrojError("상품 담기", `상품 카드 없음: ${line.product}`);
+    // 12/30: 브로제이 이름에 빈칸이 두 개 든 상품(「153  복싱짐 프리미엄  1년 무제한 회원권」)은 이름 그대로 치면 검색에 안 걸린다
+    //   → 2.5초 안에 카드가 안 뜨면 가장 긴 낱말로 다시 좁힌다(누르는 카드는 이름이 똑같은 것만)
+    const word = String(line.product).split(/\s+/).sort((a, b) => b.length - a.length)[0];
+    const began = Date.now();
+    let wide = false;
+    let n = 0;
     let clicked = false;
-    for (let i = n - 1; i >= 0 && !clicked; i -= 1) {
-      const h = hits.nth(i);
-      if (!(await h.isVisible().catch(() => false))) continue;
-      const ok = await h.click({ trial: true, timeout: 1500 }).then(() => true, () => false);
-      if (ok) { await h.click(); clicked = true; }
+    // 12/30: 카드가 늦게 뜨는 날 「상품 카드 없음」으로 막히지 않게 8초까지 찾는다(뜨면 바로 누른다)
+    for (const end = Date.now() + 8000; !clicked && Date.now() < end; await sleep(200)) {
+      n = await hits.count();
+      for (let i = n - 1; i >= 0 && !clicked; i -= 1) {
+        const h = hits.nth(i);
+        if (!(await h.isVisible().catch(() => false))) continue;
+        const ok = await h.click({ trial: true, timeout: 1500 }).then(() => true, () => false);
+        if (ok) { await h.click(); clicked = true; }
+      }
+      if (!clicked && !wide && word && word !== line.product && Date.now() - began > 2500 && (await search.isVisible().catch(() => false))) {
+        wide = true;
+        this.log(`「${line.product}」 이름으로 안 보여 「${word}」로 넓혀 찾음`);
+        await search.fill(word);
+      }
     }
-    if (!clicked) throw new BrojError("상품 담기", `상품 카드를 누를 수 없음: ${line.product}`);
+    if (!clicked) throw new BrojError("상품 담기", `상품 카드${n ? "를 누를 수 없음" : " 없음"}: ${line.product}`);
+    // 장바구니 줄이 늘어난 것까지(최대 3초 — 안 늘면 checkCart 가 줄 수로 잡는다)
+    for (const end = Date.now() + 3000; Date.now() < end && (await this.cartCount()) <= before; await sleep(150));
     if (await search.isVisible().catch(() => false)) await search.fill("").catch(() => {});
-    await sleep(500);
+    await sleep(200);
   }
 
   /** 달력에서 날짜 고르기 — 칸에 바로 쓸 수 있으면 쓰고, 아니면 ‹ › 로 달을 옮겨 날을 누른다(확인: 달력 모양) */
@@ -549,7 +672,9 @@ export class Broj {
       const padBox = this.page.locator("div").filter({ hasText: "할인 적용" }).filter({ hasText: "최종 결제금액" }).filter({ hasText: "적용하기" }).last();
       const pad = (await padDlg.count()) ? padDlg : padBox;
       for (const k of keypadKeys(line.discount)) {
-        await pad.getByRole("button", { name: k, exact: true }).or(pad.getByText(k, { exact: true })).first().click();
+        // 12/30: 단추를 먼저 찾는다 — 글로 찾으면 방금 친 「2」가 보이는 표시 칸을 누를 수 있다(할인 22,000)
+        const key = pad.getByRole("button", { name: k, exact: true });
+        await ((await key.count()) ? key : pad.getByText(k, { exact: true })).last().click();
         await sleep(120);
       }
       const finalAmt = amountAfter(await pad.innerText(), "최종 결제금액");
@@ -628,8 +753,12 @@ export class Broj {
 
   /** 고객 목록을 새로 연다 — 건마다 깨끗한 화면에서 시작(12/17: 앞 건이 막힌 뒤 남은 판매 창이 다음 홀딩까지 막았다) */
   async resetPage() {
+    const after = this.tap.mark();
     await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" }).catch(() => {});
-    await sleep(1500);
+    // 첫 목록이 온 뒤에 검색해야 글이 지워지지 않는다(12/30 — 1.5초 고정 대기 대신 올 때까지 · 최대 8초)
+    await this.searchBox().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+    await this.tap.wait("customers", { after, timeout: 5000 });
+    await sleep(150);
   }
 
   /** 장바구니가 계획과 같은가 — 상품 이름 · 금액 · 결제하기 금액 */
@@ -645,9 +774,10 @@ export class Broj {
     }
     // 장바구니 줄 수 = 계획 줄 수(멤버십은 한 장바구니에 하나만 담긴다 — 두 번째를 담으면 앞의 것이 바뀐다 · 12/17 화면)
     const n = /장바구니\s*(\d+)/.exec(t);
-    if (n && Number(n[1]) !== job.lines.length) throw new BrojError(where, `장바구니 ${n[1]}줄 ≠ 계획 ${job.lines.length}줄`);
+    if (!n) throw new BrojError(where, "장바구니 줄 수를 못 읽음");
+    if (Number(n[1]) !== job.lines.length) throw new BrojError(where, `장바구니 ${n[1]}줄 ≠ 계획 ${job.lines.length}줄`);
     const pay = amountBefore(t, "결제하기");
-    if (pay != null && pay !== Number(job.total)) throw new BrojError(where, `결제하기 ${pay} ≠ ${job.total}`);
+    if (pay !== Number(job.total)) throw new BrojError(where, pay == null ? "결제하기 금액을 못 읽음" : `결제하기 ${pay} ≠ ${job.total}`);
     return t;
   }
 
@@ -677,8 +807,15 @@ export class Broj {
       .last();
   }
 
+  /** 열린 달력의 머리글 → [해, 달] · 못 읽으면 null */
+  async calendarMonth(cal) {
+    const m = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(await cal.innerText().catch(() => ""));
+    return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+
   /**
-   * 열린 달력에서 그날 누르기. 달은 넘기지 않는다 — 머리글이 다른 달이면 데스크로(err.desk).
+   * 열린 달력에서 그날 누르기. 바로 앞 달까지만 넘긴다(12/30: 말일 밤 결제를 1일에 넣을 때) — 그보다 멀면 데스크로(err.desk).
+   * 넘기는 단추는 글 없는 그림 단추: 「2026년 12월」 · 「오늘」 · ‹ · › 순서라 「오늘」 바로 다음이 ‹(12/30 화면).
    * 앞뒤 달 날짜도 같이 보여서(앞 달 29 · 30 / 다음 달 1 · 2) 14일까지는 첫째 칸, 15일부터는 마지막 칸이 이번 달이다.
    */
   async clickCalendarDay(ymd, where) {
@@ -689,9 +826,16 @@ export class Broj {
     } catch {
       throw new BrojError(where, "달력이 안 열림");
     }
-    const head = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(await cal.innerText());
-    if (!head || Number(head[1]) !== y || Number(head[2]) !== mo) {
-      throw Object.assign(new BrojError(where, `달력이 ${head ? `${head[1]}년 ${head[2]}월` : "?"}이라 ${ymd} 는 데스크에서`), { desk: true });
+    let head = await this.calendarMonth(cal);
+    if (head && (head[0] - y) * 12 + (head[1] - mo) === 1) {
+      await cal.getByRole("button", { name: "오늘", exact: true }).locator("xpath=following::button[1]").click();
+      for (const end = Date.now() + 3000; Date.now() < end; await sleep(150)) {
+        head = await this.calendarMonth(cal);
+        if (head && head[0] === y && head[1] === mo) break;
+      }
+    }
+    if (!head || head[0] !== y || head[1] !== mo) {
+      throw Object.assign(new BrojError(where, `달력이 ${head ? `${head[0]}년 ${head[1]}월` : "?"}이라 ${ymd} 는 데스크에서`), { desk: true });
     }
     const cells = cal.getByText(String(d), { exact: true });
     if (!(await cells.count())) throw new BrojError(where, `달력에 ${d}일이 없음`);
@@ -705,6 +849,7 @@ export class Broj {
    */
   async setPayDay(ymd, where) {
     const label = this.page.locator(':text-is("결제일"):visible').last();
+    await label.waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
     if (!(await label.count())) throw new BrojError(where, "결제창에 결제일 칸이 없음");
     await this.press(this.button(this.page, "변경"), "변경", where);
     await sleep(600);
@@ -723,12 +868,32 @@ export class Broj {
     if (!ok) throw new BrojError(where, `결제일이 ${ymd} 로 안 바뀜(${t.slice(0, 40)})`);
   }
 
-  /** 결제 창 — dryRun 이면 창만 열어 화면을 남기고 닫는다(결제하지 않음) */
-  async pay(job, { dryRun = false } = {}) {
+  /** 결제 창 「단말기 연동결제」 스위치가 켜져 있나 — true · false · null(못 읽음) */
+  async terminalOn() {
+    return this.page.evaluate(() => {
+      const tag = [...document.querySelectorAll("*")].filter((e) => e.children.length === 0 && /^단말기\s*연동\s*결제$/.test((e.textContent || "").trim()) && e.getBoundingClientRect().width > 0).pop();
+      for (let el = tag?.parentElement, i = 0; el && i < 4; el = el.parentElement, i += 1) {
+        const sw = el.querySelector('input[type="checkbox"], [role="switch"], [aria-checked], [data-state="checked"], [data-state="unchecked"]');
+        if (!sw) continue;
+        if (typeof sw.checked === "boolean") return sw.checked;
+        const v = sw.getAttribute("aria-checked") ?? sw.getAttribute("data-state");
+        return v === "true" || v === "checked" ? true : v === "false" || v === "unchecked" ? false : null;
+      }
+      return null;
+    }).catch(() => null);
+  }
+
+  /**
+   * 결제 창 — dryRun 이면 창만 열어 화면을 남기고 닫는다(결제하지 않음).
+   * onPress = 결제 단추를 누르기 바로 앞에 부르는 일(노트북 기록) — false 면 누르지 않는다.
+   * 12/30: 누른 다음에 막히면 오류에 pressed = true 를 단다 — 「안 됐다」가 아니라 「모른다」이므로 부르는 쪽이 매출을 확인한다(두 번 넣지 않게).
+   */
+  async pay(job, { dryRun = false, onPress = null } = {}) {
     const where = "결제";
     // 단추 글은 「₩162,000 결제하기」 — 금액이 앞에 붙는다(12/15 시험)
     await this.press(this.page.getByRole("button", { name: /결제하기$/ }).or(this.page.getByText(/결제하기$/)).last(), "결제하기", where);
-    await sleep(1000);
+    await this.page.getByText("총 결제금액", { exact: false }).filter({ visible: true }).first().waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
+    await sleep(400);
     const dlg = this.page.getByRole("dialog").last();
     const scope = (await dlg.count()) ? dlg : this.page;
     // 결제일: 오늘 결제는 「현재 시간」 그대로(payDay 없음) · 이번 달 지난 날만 달력에서 고른다(12/17 · plan.payDayFor)
@@ -754,6 +919,7 @@ export class Broj {
     await memo.fill(job.memo);
     if ((await memo.inputValue()) !== job.memo) throw new BrojError(where, "메모 칸이 안 채워짐");
     if (dryRun) {
+      this.log("단말기 연동결제:", { true: "켜짐", false: "꺼짐", null: "못 읽음" }[String(await this.terminalOn())]);
       const t = amountAfter(await (scope === this.page ? this.bodyText() : scope.innerText()), "총 결제금액");
       await this.shot(`결제창-${job.kind}`);
       if (t !== Number(job.total)) throw new BrojError(where, `총 결제금액 ${t} ≠ ${job.total}`);
@@ -762,9 +928,18 @@ export class Broj {
     }
     const total = amountAfter(await (scope === this.page ? this.bodyText() : scope.innerText()), "총 결제금액");
     if (total !== Number(job.total)) throw new BrojError(where, `총 결제금액 ${total} ≠ ${job.total}`);
-    await this.press(this.button(scope, "계약서 미작성"), "계약서 미작성", where);
-    await this.page.getByText("결제가 완료되었습니다", { exact: false }).waitFor({ timeout: 20000 });
-    await this.press(this.button(this.page, "확인"), "확인", where);
+    if ((await this.terminalOn()) === true) throw Object.assign(new BrojError(where, "「단말기 연동결제」가 켜져 있어 멈춤(실제 단말기로 결제됨)"), { desk: true });
+    const go = this.button(scope, "계약서 미작성");
+    await go.waitFor({ state: "visible" });
+    if (onPress && (await onPress()) === false) throw new BrojError(where, "결제 직전 기록을 노트북에 못 남겨 멈춤");
+    try {
+      await this.press(go, "계약서 미작성", where);
+      await this.page.getByText("결제가 완료되었습니다", { exact: false }).first().waitFor({ state: "visible", timeout: 30000 });
+    } catch (e) {
+      throw Object.assign(e, { pressed: true });
+    }
+    // 여기서부터는 결제가 끝난 것 — 「확인」을 못 눌러도 실패가 아니다(다음 화면은 새로 연다)
+    await this.press(this.button(this.page, "확인"), "확인", where).catch((e) => this.log("완료 창 「확인」을 못 누름(결제는 끝남):", String(e.message).slice(0, 80)));
     return { paid: true };
   }
 
@@ -773,21 +948,49 @@ export class Broj {
   /** 고객 줄에 마우스 → 「열기」 → 고객 창. 창 왼쪽에 번호 뒤 4자리가 보이는지 */
   async openCustomer(found, phone) {
     const where = "고객 창 열기";
-    await found.row.hover();
-    await sleep(400);
+    const after = this.tap.mark();
+    this.custAt = { mark: after, key: found?.cust?.key ?? null }; // 홀딩 내역은 고객 창이 열릴 때 이미 온다(12/30 실제 화면) — holdRows 가 여기부터 본다
     const open = this.page.getByText("열기", { exact: true }).first();
+    for (let i = 0; i < 3; i += 1) { // 마우스를 올려야 「열기」가 뜬다 — 줄이 다시 그려지면 한 번 더 올린다
+      await found.row.hover();
+      if (await open.waitFor({ state: "visible", timeout: 1500 }).then(() => true, () => false)) break;
+    }
     if (!(await open.isVisible().catch(() => false))) throw new BrojError(where, "줄의 「열기」가 안 보임");
     await open.click();
-    await sleep(1500);
+    await this.page.getByText(/^홀딩.연장.양도$/).first().waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
+    await sleep(500);
     if (!(await this.bodyText()).includes(last4(phone))) throw new BrojError(where, "고객 창 번호가 안 맞음");
+    // 12/30: 뒤에 깔린 목록에도 번호가 있어 위 확인만으로는 모자라다 → 브로제이가 부른 고객 열쇠도 같은지
+    const asked = this.tap.all("member", { after }).pop()?.key ?? null;
+    if (found.cust?.key && asked && asked !== found.cust.key) throw new BrojError(where, "다른 고객 창이 열림");
   }
 
-  /** 고객 창 「홀딩·연장·양도」 → 「홀딩」 표 줄들(머리줄 · 빈 표 글 빼고) */
+  /**
+   * 고객 창 「홀딩·연장·양도」 → 홀딩 내역. { list }(데이터 — tap.holdingsFrom) 또는 { texts }(데이터를 못 받으면 예전처럼 표 줄 글)
+   */
   async holdRows() {
+    const { mark: after = this.tap.mark(), key = null } = this.custAt ?? {};
     await this.page.getByText(/^홀딩.연장.양도$/).first().click();
+    const mine = (x) => !key || x.key === key;
+    await this.tap.wait("holdings", { after, test: mine, timeout: 5000 });
+    await sleep(300);
+    const rows = rowsOf(this.tap.all("holdings", { after, test: mine }).pop());
+    if (rows) return { list: holdingsFrom(rows) };
+    return { texts: await this.holdRowTexts() };
+  }
+
+  /** 홀딩 표 줄 글들(머리줄 · 빈 표 글 빼고) */
+  async holdRowTexts() {
     await sleep(1200);
     const rows = await this.page.locator("[role=row]").evaluateAll((els) => els.map((e) => e.innerText));
     return rows.filter((t) => !/홀딩 상품/.test(t) && /\d{4}-\d{2}-\d{2}/.test(t) && !/검색 결과가 없습니다/.test(t));
+  }
+
+  /** 저장한 홀딩이 내역에 보이나 — 저장하면 브로제이가 내역을 다시 부른다. 안 부르면 표 글로 본다 */
+  async holdSaved(h, after) {
+    const hit = (x) => holdConflict(holdingsFrom(rowsOf(x) ?? []), h) === "same";
+    if (await this.tap.wait("holdings", { after, test: hit, timeout: 8000 })) return true;
+    return holdAlreadyIn(await this.holdRowTexts(), h.start, h.days);
   }
 
   /**
@@ -795,11 +998,14 @@ export class Broj {
    * dryRun 이면 2단계 사유까지 채우고 마지막 「홀딩하기」만 누르지 않고 닫는다.
    * 돌려줌: { items, mem }  · 막히면 BrojError(desk 면 err.desk = true)
    */
-  async hold(h, { dryRun = false } = {}) {
+  async hold(h, { dryRun = false, passes = 0 } = {}) {
     const where = "홀딩";
     const desk = (msg) => Object.assign(new BrojError(where, msg), { desk: true });
     const before = await this.holdRows();
-    if (holdAlreadyIn(before, h.start, h.days)) return { already: true };
+    const same = before.list ? holdConflict(before.list, h) : (holdAlreadyIn(before.texts, h.start, h.days) ? "same" : null);
+    if (same === "same") return { already: true };
+    // 12/30: 데스크가 시작일을 하루 다르게 먼저 넣었으면 같은 줄로 안 보여 한 번 더 넣었다 → 날짜가 겹치면 넣지 않고 데스크로
+    if (same?.overlap) throw desk(`${same.overlap} 홀딩과 날짜가 겹침 — 이미 넣은 것인지 데스크에서 확인`);
     this.allowHold = true;
     try {
       await this.press(this.page.getByRole("button", { name: "홀딩하기", exact: true }).first(), "홀딩하기", where);
@@ -819,15 +1025,24 @@ export class Broj {
       // 홀딩 제한 무시 켜기
       const tog = endIn.locator("xpath=following::input[@type='checkbox'][1]");
       if (!(await tog.isChecked().catch(() => false))) await tog.check({ force: true });
-      await sleep(800);
       const modal = this.page.locator("div").filter({ hasText: "홀딩 기간 설정" }).filter({ hasText: "홀딩 상품 선택" }).filter({ has: this.page.getByRole("button", { name: "다음", exact: true }) }).last();
-      const t1 = await modal.innerText();
+      // 새 끝 날짜 미리보기가 다 뜰 때까지(최대 8초). 12/30: 0.8초만 보고 읽어, 늦은 날은 「새 끝 null」로 데스크에 넘겼다
+      let t1 = "";
+      let prods = [];
+      let see = { wait: true, why: null };
+      for (const end = Date.now() + 8000; see.wait && Date.now() < end;) {
+        await sleep(400);
+        t1 = await modal.innerText({ timeout: 3000 }).catch(() => "");
+        prods = parseHoldProducts(t1);
+        see = holdPreview(prods, h.days, passes);
+      }
+      await sleep(300); // 경고 글(「조정됩니다」)은 미리보기보다 조금 늦게 뜰 수 있다
+      t1 = await modal.innerText({ timeout: 3000 }).catch(() => t1);
       if (/홀딩 가능한 상품이 없|조정됩니다/.test(t1)) throw desk(t1.match(/[^\n]*(홀딩 가능한 상품이 없|조정됩니다)[^\n]*/)?.[0] ?? "홀딩 창 경고");
-      const prods = parseHoldProducts(t1);
-      const mem = prods.find((p) => p.kind === "membership");
-      if (!mem) throw desk("홀딩할 수강권이 없음");
-      if (!mem.newEnd || mem.newEnd !== addDays(mem.end, h.days)) throw desk(`수강권 새 끝 ${mem.newEnd} ≠ ${mem.end} + ${h.days}일`);
-      const items = [...new Set(prods.filter((p) => p.newEnd).map((p) => p.kind))];
+      if (!t1) throw new BrojError(where, "홀딩 창 글을 못 읽음");
+      if (see.wait && !see.why) throw new BrojError(where, "수강권 새 끝 날짜가 안 뜸");
+      if (see.wait || see.desk) throw desk(see.desk ?? see.why);
+      const { mem, items, ends } = see;
       await this.press(this.page.getByRole("button", { name: "다음", exact: true }).last(), "다음", where);
       await sleep(900);
       // 2단계 — 사유 · 담당자 그대로
@@ -836,13 +1051,16 @@ export class Broj {
       await reason.fill(String(h.memo ?? "").slice(0, 2000));
       if (dryRun) {
         await this.shot("홀딩-사유");
-        return { items, mem, dry: true };
+        return { items, mem, ends, prods, dry: true };
       }
-      await this.press(this.page.getByRole("button", { name: "홀딩하기", exact: true }).last(), "홀딩하기", where);
-      await sleep(1800);
-      const after = await this.holdRows();
-      if (!holdAlreadyIn(after, h.start, h.days)) throw Object.assign(new BrojError(where, "홀딩 표에 새 줄이 안 보임"), { maybeDone: true });
-      return { items, mem };
+      const mark = this.tap.mark();
+      try {
+        await this.press(this.page.getByRole("button", { name: "홀딩하기", exact: true }).last(), "홀딩하기", where);
+        if (!(await this.holdSaved(h, mark))) throw new BrojError(where, "홀딩 표에 새 줄이 안 보임");
+      } catch (e) {
+        throw Object.assign(e, { maybeDone: true, items, mem, ends }); // 누른 뒤 — 부르는 쪽이 수강권 끝 날짜로 확인한다
+      }
+      return { items, mem, ends };
     } finally {
       this.allowHold = false;
       // 창이 남아 있으면 닫기(저장 안 된 창)
@@ -1056,19 +1274,67 @@ export class Broj {
     return box;
   }
 
-  /** 매출내역에 같은 메모가 있나(다시 시도할 때 두 번 넣지 않게) */
-  async salesHistoryHas(phone, needle) {
+  /**
+   * 이번 달 매출내역에서 그 번호의 주문들 → [{ memo, paid, at, status }].
+   * 12/30: 화면에 글이 안 보이면 「없음」으로 보던 것을 — 브로제이가 그 번호로 답한 데이터를 받았을 때만 믿는다.
+   *   못 받으면 오류(「없음」으로 넘겨짚고 두 번 넣지 않게).
+   */
+  async ordersOf(phone, { back = 0, where = "매출내역 확인" } = {}) {
+    const want = digits(phone);
+    const opened = this.tap.mark();
     await this.page.goto(`${this.base}/sales/history`, { waitUntil: "domcontentloaded" });
-    await sleep(1500);
-    const box = await this.visibleSearch("매출내역 확인");
-    await box.fill(String(phone));
-    await box.press("Enter");
-    // 12/28: 늦게 뜨는 날 「없음」으로 잘못 보고 두 번 넣지 않게 8초까지 본다
-    for (const end = Date.now() + 8000; Date.now() < end;) {
-      await sleep(500);
-      if ((await this.bodyText()).includes(needle)) return true;
+    const box = await this.visibleSearch(where, 15000);
+    await this.tap.wait("orders", { after: opened, timeout: 8000 }); // 첫 목록이 온 뒤에 검색
+    /** act 뒤에 나간 요청 가운데 그 번호로 찾은 답의 주문들 — 못 받으면 null */
+    const ask = async (act) => {
+      const after = this.tap.mark();
+      await act();
+      const rows = rowsOf(await this.tap.wait("orders", { after, test: (x) => digits(x.keyword) === want, timeout: 12000 }));
+      return rows ? ordersFrom(rows).filter((o) => !o.phone || o.phone === want) : null;
+    };
+    let out = null;
+    for (let i = 0; i < 2 && !out; i += 1) out = await ask(async () => { await box.fill(""); await box.fill(want); await box.press("Enter"); });
+    if (!out) throw new BrojError(where, "매출내역이 안 열려 두 번 넣지 않게 멈춤");
+    // 이 화면은 이번 달만 보인다 → 필요하면 기간 칸 바로 옆 「‹」로 한 달씩 앞으로(12/30: 1월 1일이 되면 12월 31일에 넣은 것이 안 보여 또 넣을 수 있었다)
+    const range = this.page.locator('input[placeholder="YYYY-MM-DD"]:visible').first();
+    for (let m = 1; m <= back; m += 1) {
+      const was = await range.inputValue().catch(() => "");
+      const more = await ask(() => range.locator("xpath=following::button[1]").click());
+      const now = await range.inputValue().catch(() => "");
+      if (!more || !isMonthBefore(was, now)) throw new BrojError(where, `지난달 매출내역을 못 봐 두 번 넣지 않게 멈춤(${was.slice(0, 7) || "?"} → ${now.slice(0, 7) || "?"})`);
+      out.push(...more);
     }
-    return false;
+    return out;
+  }
+
+  // ── 락커 · 운동복 기간 읽기(12/30 · 보기만) ───────────────────────────
+  /**
+   * 목록 화면(락커 · 대여권)을 끝까지 읽는다. 화면이 100줄씩 받아 오므로 표를 아래로 내려 다음 쪽을 부르게 한다.
+   * 브로제이가 말한 전체 수(…/count)만큼 다 받아야 돌려준다 — 덜 받으면 오류(반만 읽고 날짜를 고치지 않게).
+   */
+  async readList(path, kind, countKind) {
+    const where = `목록 읽기(${path})`;
+    const after = this.tap.mark();
+    await this.page.goto(`${this.base}${path}`, { waitUntil: "domcontentloaded" });
+    const first = await this.tap.wait(kind, { after, timeout: 20000 });
+    if (!rowsOf(first)) throw new BrojError(where, first ? `답이 이상함(${first.status})` : "목록이 안 열림");
+    const total = countOf(await this.tap.wait(countKind, { after, test: (x) => countOf(x) != null, timeout: 10000 }));
+    if (total == null) throw new BrojError(where, "전체 수를 못 읽음");
+    const all = () => {
+      const m = new Map();
+      for (const x of this.tap.all(kind, { after })) for (const r of rowsOf(x) ?? []) m.set(String(r.locker_in_use_key ?? r.key), r);
+      return m;
+    };
+    let seen = all().size;
+    for (let still = 0; seen < total && still < 12;) {
+      await this.page.locator(".ag-body-viewport").first().evaluate((el) => { el.scrollTop = 0; el.scrollTop = el.scrollHeight; }).catch(() => {});
+      await sleep(500);
+      const now = all().size;
+      still = now > seen ? 0 : still + 1;
+      seen = now;
+    }
+    if (seen < total) throw new BrojError(where, `${seen}/${total}줄만 읽음`);
+    return [...all().values()];
   }
 
   // ── 환불 장부 기록(지시문 6) — 실제 카드 취소는 하지 않는다 ─────────────
@@ -1200,21 +1466,48 @@ export class Broj {
 
   // ── 출입문 사진 ────────────────────────────────────────────────────
   async openSidePanel(found, phone) {
+    const after = this.tap.mark();
     await this.clickRow(found);
-    await sleep(900);
+    await this.button(this.page, "상품구매").waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
+    await sleep(500);
     if (!(await this.bodyText()).includes(last4(phone))) throw new BrojError("옆 창", "번호 뒤 4자리가 안 보임");
+    // 12/30: 뒤 목록에도 번호가 있어 위 확인은 늘 참 → 브로제이가 부른 고객 열쇠가 찾은 고객과 같아야 한다(다른 회원 사진을 바꾸지 않게)
+    const key = found?.cust?.key ?? null;
+    const asked = (await this.tap.wait("member", { after, timeout: 4000 })) ? this.tap.all("member", { after }).pop().key : null;
+    if (key && asked !== key) throw new BrojError("옆 창", asked ? "다른 고객 창이 열림" : "고객 창을 확인 못 함");
   }
 
   async uploadPhoto(found, phone, file) {
     await this.openSidePanel(found, phone);
     const input = this.page.locator("input[type=file][accept*=image]").first();
     if (!(await input.count())) throw new BrojError("사진", "파일 칸을 못 찾음");
-    const before = await this.page.locator("img").evaluateAll((a) => a.map((i) => i.src).join("|"));
-    await input.setInputFiles(file);
-    await sleep(2500);
-    const after = await this.page.locator("img").evaluateAll((a) => a.map((i) => i.src).join("|"));
-    if (before === after) throw new BrojError("사진", "사진이 바뀐 것을 못 봄");
-    await this.page.keyboard.press("Escape").catch(() => {});
+    // 올리기 요청의 답도 듣는다 — 같은 주소에 덮어쓰면 아래의 사진 주소가 안 바뀔 수 있다(12/30)
+    let sent = null;
+    const hear = (res) => {
+      if (!/^(POST|PUT|PATCH)$/.test(res.request().method())) return;
+      const u = new URL(res.url());
+      if (/(^|\.)brojserver\.broj\.co\.kr$/i.test(u.hostname) && /image|photo|profile|file|upload|(customers|group-members)\/\d+/i.test(u.pathname)) sent = Math.max(sent ?? 0, res.status());
+    };
+    this.page.on("response", hear);
+    try {
+      await input.setInputFiles(file);
+      for (const end = Date.now() + 10000; sent == null && Date.now() < end; await sleep(200));
+      await sleep(800);
+    } finally {
+      this.page.off("response", hear);
+    }
+    if (sent >= 400) throw new BrojError("사진", `브로제이가 사진을 안 받음(${sent})`);
+    // 12/30: 화면 그림이 하나라도 바뀌면(늦게 뜬 다른 그림도) 올라간 것으로 보고 앱 원본을 지웠다 →
+    //   고객을 다시 찾아 브로제이에 적힌 사진 주소가 바뀌었을 때만 올라간 것으로 본다(최대 4번 · 올리기 답을 받았으면 2번)
+    const old = found?.cust?.photo ?? null;
+    for (let i = 0; i < (sent ? 2 : 4); i += 1) {
+      await sleep(2000);
+      await this.resetPage();
+      const now = await this.searchCustomer(phone);
+      if (now.cust?.photo && now.cust.photo !== old) return;
+      if (sent && now.cust?.photo) { this.log("사진 주소는 그대로인데 올리기 답은 받음:", sent); return; } // 같은 주소에 덮어씀
+    }
+    throw new BrojError("사진", "브로제이 고객 사진이 바뀐 것을 못 봄");
   }
 
   /** 사진 시험(--probe-photo) — 옆 창을 열어 사진 파일 칸 · 「프로필 사진 변경」 단추가 있는지만 본다(올리지 않음 · 12/17 화면) */

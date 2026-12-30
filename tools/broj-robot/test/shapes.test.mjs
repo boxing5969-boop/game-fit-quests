@@ -23,8 +23,8 @@ test("상대 날짜 · 지난달", () => {
   assert.throws(() => relDay("7", NOW));
 });
 
-test("모양 9가지 → 판매 일", () => {
-  assert.equal(SHAPES.length, 9);
+test("모양 12가지 → 판매 일", () => {
+  assert.equal(SHAPES.length, 12);
   const jobs = Object.fromEntries(SHAPES.map((s) => [s.key, shapeToJob(s, M, NOW)]));
   // 합계 = 줄 금액 합
   for (const j of Object.values(jobs)) assert.equal(j.total, j.lines.reduce((s, l) => s + l.amount, 0));
