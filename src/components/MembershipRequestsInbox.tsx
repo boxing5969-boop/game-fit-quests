@@ -4,7 +4,8 @@
 //   ⚠️ 앱 만료일은 회원 동기화(sync-members-to-app, 3시간마다)가 브로제이·CRM 값으로 다시 맞춘다.
 //      그래서 홀딩을 승인하면 브로제이에도 같은 일수로 홀딩을 등록해야 연장이 유지된다(승인 직후 안내).
 //      2026-12-15 선릉역점은 클로드 로봇이 넣는다(대표님 「내가 승인하면 브로제이에서도 니가 직접 홀딩 해줘 메모에 이유도 적어주고」 ·
-//      승인한 날부터 · 수강권 + 락커 · 운동복 · 회원 사유는 브로제이 홀딩 사유 칸 · 문서 82) — 다른 지점은 예전처럼 데스크가.
+//      수강권 + 락커 · 운동복 · 회원 사유는 브로제이 홀딩 사유 칸 · 문서 82) — 다른 지점은 예전처럼 데스크가.
+//   쉬는 기간은 회원이 고른다(2026-12-31 · lib/holdDates). 승인이 시작하는 날보다 늦으면 승인한 날부터 같은 일수 — 카드에 미리 알린다.
 // 양도·환불 승인은 기록만 처리되며 실제 정산/이전은 관장이 오프라인으로 진행.
 //   2026-12-17 선릉역점 양도: 관리자 「브로제이」 칸 「양도 승인 → 브로제이 양도」를 켜 두면 승인할 때 로봇이 브로제이 양도까지
 //   (대표님 「양도도 가능하게 해주고」 → 「만들기 · 수수료는 데스크」 · 받는 분은 번호로 · 수강권 남은 기간 전부 · 양도 비용 0원 · 문서 82).
@@ -25,6 +26,7 @@ import { isManagerRole } from "@/lib/rankLabels";
 import { supabase } from "@/integrations/supabase/client";
 import { holdDocSignedUrl, purgeHoldDoc, isPdfPath } from "@/lib/holdDocs";
 import { TRANSFER_FEE } from "@/data/gymPolicies";
+import { approvedHold, holdRangeText } from "@/lib/holdDates";
 import { BROJ_ENTRY_BRANCH, BROJ_RUN_TIMES } from "@/lib/brojEntry";
 import { toast } from "sonner";
 
@@ -34,6 +36,9 @@ interface PReq {
   branch_name: string | null;
   type: string;
   hold_days: number | null;
+  /** 회원이 고른 쉬는 기간 — 2026-12-31 전 신청은 없음(승인한 날부터) */
+  hold_start: string | null;
+  hold_end: string | null;
   hold_kind: string | null;
   doc_path: string | null;
   reason: string | null;
@@ -72,6 +77,11 @@ const isExam = (r: PReq) => r.type === "exam";
 const hasDocToPurge = (r: PReq) => isDocHold(r) || isExam(r);
 const DOC_KINDS = ["medical", "business_trip"];
 const todayKst = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+/** 지금 승인하면 들어갈 쉬는 기간 — 「1/2(토)~1/8(금)」 · late = 고른 시작일이 지나 오늘부터로 밀림 */
+const holdPeriod = (r: PReq): { range: string; late: boolean } => {
+  const h = approvedHold(r.hold_start ?? todayKst(), r.hold_days ?? 0, todayKst());
+  return { range: holdRangeText(h.start, h.end), late: h.late };
+};
 
 /** onDone — 승인 · 반려가 끝나면 부른다(관리자 「앱 현황」 칸이 목록을 새로 받는다 · 2026-12-16) */
 const MembershipRequestsInbox = ({ onDone }: { onDone?: () => void } = {}) => {
@@ -89,7 +99,7 @@ const MembershipRequestsInbox = ({ onDone }: { onDone?: () => void } = {}) => {
     const { data } = await (supabase as any)
       .from("membership_requests")
       .select(
-        "id, user_id, branch_name, type, hold_days, hold_kind, doc_path, reason, created_at, member_name, transferee_name, transferee_phone, est_refund",
+        "id, user_id, branch_name, type, hold_days, hold_start, hold_end, hold_kind, doc_path, reason, created_at, member_name, transferee_name, transferee_phone, est_refund",
       )
       .eq("status", "pending")
       .order("created_at", { ascending: true });
@@ -175,6 +185,7 @@ const MembershipRequestsInbox = ({ onDone }: { onDone?: () => void } = {}) => {
 
   const act = async (r: PReq, approve: boolean) => {
     setBusy(r.id);
+    const period = `${holdPeriod(r).range} · ${r.hold_days ?? 0}일`;
     try {
       const { error } = await (supabase as any).rpc("process_membership_request", {
         _request_id: r.id,
@@ -200,8 +211,8 @@ const MembershipRequestsInbox = ({ onDone }: { onDone?: () => void } = {}) => {
     if (approve && r.type === "hold") {
       toast.info(
         r.branch_name === BROJ_ENTRY_BRANCH
-          ? `브로제이 홀딩 ${r.hold_days ?? 0}일은 로봇이 넣어요(오늘부터 · 회원 사유 메모). 로봇 노트북이 켜져 있으면 몇 분 안에, 아니면 다음 회차(${BROJ_RUN_TIMES})에 들어가요.`
-          : `브로제이에도 홀딩 ${r.hold_days ?? 0}일을 등록해 주세요. 등록하지 않으면 다음 회원 동기화(최대 3시간) 때 만료일이 원래대로 돌아갑니다.`,
+          ? `브로제이 홀딩은 로봇이 넣어요. ${period}, 회원 사유도 함께 적어요. 로봇 노트북이 켜져 있으면 몇 분 안에, 아니면 다음 회차(${BROJ_RUN_TIMES})에 들어가요.`
+          : `브로제이에도 ${period} 홀딩을 등록해 주세요. 등록하지 않으면 다음 회원 동기화(최대 3시간) 때 만료일이 원래대로 돌아갑니다.`,
         { duration: 10000 },
       );
     }
@@ -295,6 +306,18 @@ const MembershipRequestsInbox = ({ onDone }: { onDone?: () => void } = {}) => {
                 </span>
               </button>
 
+              {/* 홀딩: 쉬는 기간 — 시작하는 날이 지났으면 승인한 날부터로 밀린다 */}
+              {r.type === "hold" && r.hold_start && r.hold_end && (
+                <p className="mt-1.5 text-xs font-semibold tabular-nums text-foreground">
+                  쉬는 기간 {holdRangeText(r.hold_start, r.hold_end)}
+                  {holdPeriod(r).late && (
+                    <span className="block font-bold text-status-pending">
+                      시작하는 날이 지나서 지금 승인하면 <span className="whitespace-nowrap">{holdPeriod(r).range}로</span> 들어가요
+                    </span>
+                  )}
+                </p>
+              )}
+
               {/* 홀딩: 만료일·지난 홀딩 사용량 (계약서 표: 3~4개월 1회 15일 · 5~11개월 2회 30일 · 12개월+ 3회 60일) */}
               {c && (
                 <p className="mt-1 text-[11px] text-muted-foreground">
@@ -377,7 +400,7 @@ const MembershipRequestsInbox = ({ onDone }: { onDone?: () => void } = {}) => {
         })}
       </div>
       <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-        홀딩을 승인하면 앱 만료일이 바로 늘어나고, <b className="text-foreground">브로제이에도 같은 일수로 홀딩을 등록</b>해야 연장이 유지됩니다(등록하지 않으면 다음 회원 동기화 때 원래 날짜로 돌아갑니다). 선릉역점은 승인하면 로봇이 브로제이에 넣어요(승인한 날부터 · 수강권 + 락커 · 운동복 · 회원 사유는 홀딩 사유 칸에 · 결과는 관리자 「브로제이」 칸). 부상·질병 · 출장 홀딩은 일반 홀딩 횟수와 별도(횟수 제한 없음 · 한 번에 7~30일)이며, 승인·반려하면 첨부 서류는 바로 삭제됩니다. 선릉역점 양도는 관리자 「브로제이」 칸의 「양도 승인 → 브로제이 양도」를 켜 두면 승인할 때 로봇이 브로제이에도 양도해요(받는 분을 전화번호로 찾고 · 수강권 남은 기간 전부 · 수수료 {won(TRANSFER_FEE)}은 데스크에서 받아 주세요). 환불 승인은 신청 기록만 처리되며, 실제 정산은 별도로 진행하세요. 수험표는 올리자마자 할인 결제가 열려요. 수험표가 아니면 반려하고(이미 결제했으면 회원님께 연락), 처음 오는 날 원본을 보고 글러브 · 붕대를 드리세요.
+        홀딩을 승인하면 앱 만료일이 바로 늘어나고, <b className="text-foreground">브로제이에도 같은 기간으로 홀딩을 등록</b>해야 연장이 유지됩니다(등록하지 않으면 다음 회원 동기화 때 원래 날짜로 돌아갑니다). 쉬는 기간은 회원이 고른 날이고, 승인이 늦어 시작하는 날이 지났으면 승인한 날부터 같은 일수로 들어갑니다. 선릉역점은 승인하면 로봇이 브로제이에 넣어요(수강권 + 락커 · 운동복 · 회원 사유는 홀딩 사유 칸에 · 결과는 관리자 「브로제이」 칸). 부상·질병 · 출장 홀딩은 일반 홀딩 횟수와 별도(횟수 제한 없음 · 한 번에 7~30일)이며, 승인·반려하면 첨부 서류는 바로 삭제됩니다. 선릉역점 양도는 관리자 「브로제이」 칸의 「양도 승인 → 브로제이 양도」를 켜 두면 승인할 때 로봇이 브로제이에도 양도해요(받는 분을 전화번호로 찾고 · 수강권 남은 기간 전부 · 수수료 {won(TRANSFER_FEE)}은 데스크에서 받아 주세요). 환불 승인은 신청 기록만 처리되며, 실제 정산은 별도로 진행하세요. 수험표는 올리자마자 할인 결제가 열려요. 수험표가 아니면 반려하고(이미 결제했으면 회원님께 연락), 처음 오는 날 원본을 보고 글러브 · 붕대를 드리세요.
       </p>
 
       {/* 병원 서류 보기 */}

@@ -6,7 +6,7 @@
  *   · 브로제이 입력은 클로드 예약 작업(대표님 PC 크롬)이 매일 07:12 · 23:12 두 번 깨어나 broj_run_begin 으로 묻고 밀린 것을 모두 넣는다.
  *     주기(15/30/60분) · 「지금 올리기」는 화면에서 뺐다(DB 칸 interval_min · run_requested_at · broj_run_request 는 남아 있지만 안 씀).
  *   · 2026-12-15 홀딩(대표님 「내가 승인하면 브로제이에서도 니가 직접 홀딩 해줘 메모에 이유도 적어주고」): 앱 홀딩 승인 → 로봇이 브로제이
- *     「홀딩하기」(승인한 날부터 · 신청 일수 · 수강권 + 락커 · 운동복 · 사유 칸) · DB broj_hold_entries · broj_hold_set · broj_hold_action.
+ *     「홀딩하기」(회원이 고른 기간 · 승인이 늦으면 승인한 날부터 · 수강권 + 락커 · 운동복 · 사유 칸) · DB broj_hold_entries · broj_hold_set · broj_hold_action.
  *   · 2026-12-17 양도(대표님 「양도도 가능하게 해주고」 → 「만들기 · 수수료는 데스크」): 앱 양도 승인 → 로봇이 브로제이 「양도하기」
  *     (받는 분은 전화번호로 · 수강권 남은 일수 전부 · 양도 비용 0원 · 수수료는 데스크) · DB broj_transfer_entries · broj_transfer_set · broj_transfer_action.
  */
@@ -108,7 +108,7 @@ export interface BrojHold {
   type: string;
   kind: string | null;
   days: number | null;
-  /** 브로제이 홀딩 시작일 = 승인한 날(YYYY-MM-DD) */
+  /** 브로제이 홀딩 시작일(YYYY-MM-DD) — 회원이 고른 날 · 기간 없는 옛 신청은 승인한 날 */
   start: string | null;
   name: string;
   tail: string;

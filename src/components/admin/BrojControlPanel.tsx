@@ -151,7 +151,7 @@ const BrojControlPanel = () => {
           <>
             <div className="border-t border-border" />
             <Toggle on={s.hold_enabled} disabled={!admin || busy === "hold"} label="홀딩 승인 → 브로제이 홀딩"
-              desc="승인한 날부터 신청 일수만큼 · 수강권 + 락커 · 운동복 · 회원 사유는 브로제이 홀딩 사유 칸에"
+              desc="회원이 고른 기간(승인이 늦으면 승인한 날부터) · 수강권 + 락커 · 운동복 · 회원 사유는 브로제이 홀딩 사유 칸에"
               onChange={(v) => void call("hold", "broj_hold_set", { p_on: v }, v ? "홀딩 자동 입력을 켰어요" : "홀딩 자동 입력을 껐어요")} />
           </>
         )}

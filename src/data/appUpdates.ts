@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261231-hold-dates",
+    date: "2026-12-31",
+    title: "홀딩할 날짜를 직접 골라요",
+    lines: [
+      "수강권 탭 「홀딩」에서 시작하는 날과 끝나는 날을 정해요",
+      "오늘부터 고를 수 있고 지나간 날짜는 신청이 안 돼요",
+      "승인되면 만료일이 며칠로 늘어나는지 미리 보여요",
+    ],
+    link: { to: "/membership", label: "수강권 보기" },
+  },
+  {
     id: "20261231-pay-screens",
     date: "2026-12-31",
     title: "앱에서 결제하기가 더 편해졌어요",

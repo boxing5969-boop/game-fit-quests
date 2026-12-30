@@ -35,13 +35,15 @@ export interface PassRequest {
   type: string;
   status: string;
   hold_days: number | null;
+  /** 홀딩 시작하는 날 — 기간 없는 옛 신청(2026-12-31 전)은 없음 → 승인한 날부터 쉰 것으로 */
+  hold_start?: string | null;
   created_at: string;
   processed_at: string | null;
 }
 
 export interface PassRefundLine extends RefundBreakdown {
   name: string;
-  /** 시작일 — 시작 전에 승인된 홀딩이 있으면 그만큼 밀린 날 */
+  /** 시작일 — 시작 전에 쉬기 시작했으면 그만큼 밀린 날 */
   start: string;
   /** 결제한 기간(일) */
   days: number;
@@ -72,8 +74,11 @@ export function passRefund(p: {
 
   const approved = p.requests
     .filter((r) => r.status === "approved")
-    .map((r) => ({ type: r.type, days: Math.max(0, r.hold_days ?? 0), at: Date.parse(r.processed_at ?? r.created_at) }))
-    .sort((a, b) => a.at - b.at);
+    .map((r) => {
+      const at = Date.parse(r.processed_at ?? r.created_at);
+      return { type: r.type, days: Math.max(0, r.hold_days ?? 0), at, on: r.hold_start ?? kstDay(at) };
+    })
+    .sort((a, b) => a.on.localeCompare(b.on));
   // 환불 · 양도가 승인됐으면 그 전에 결제한 수강권은 이미 정리된 것
   const settledAt = Math.max(0, ...approved.filter((r) => r.type === "refund" || r.type === "transfer").map((r) => r.at));
   const holds = approved.filter((r) => (r.type === "hold" || r.type === "postpone") && r.days > 0);
@@ -86,12 +91,11 @@ export function passRefund(p: {
     let last = pass.end;
     let held = 0;
     for (const h of holds) {
-      const on = kstDay(h.at);
-      if (h.at < paidAt || on > last) continue; // 앞 수강권의 홀딩 · 이 수강권이 끝난 뒤의 홀딩
+      if (h.at < paidAt || h.on > last) continue; // 앞 수강권의 홀딩 · 이 수강권이 끝난 뒤의 홀딩
       last = addDays(last, h.days);
-      if (on < start) start = addDays(start, h.days);
-      // 앱은 홀딩 날짜를 따로 모르므로 승인일부터 쉰 것으로 보고, 이미 지나간 날만 뺀다
-      else held += Math.min(h.days, Math.max(0, daysBetween(on, p.today)));
+      if (h.on < start) start = addDays(start, h.days);
+      // 이미 지나간 쉰 날만 뺀다 — 앞으로 쉴 날은 아직 안 쓴 날에 들어 있다
+      else held += Math.min(h.days, Math.max(0, daysBetween(h.on, p.today)));
     }
     if (last < p.today) continue;
     const days = daysBetween(pass.start, pass.end) + 1;

@@ -104,6 +104,13 @@ describe("환불 예상액 — 홀딩", () => {
     expect(run({ requests: [hold], memEnd: "2027-05-08" })?.lines[0].held).toBe(2);
   });
 
+  it("회원이 기간을 고른 홀딩은 승인한 날이 아니라 시작하는 날부터 센다", () => {
+    const hold = (hold_start: string) => req({ hold_days: 15, hold_start, processed_at: "2026-12-20T03:00:00Z" });
+    expect(run({ requests: [hold("2026-12-28")], memEnd: "2027-05-16" })?.lines[0]).toMatchObject({ elapsedDays: 26, held: 3 });
+    // 아직 시작하지 않은 홀딩 — 뺄 날이 없다
+    expect(run({ requests: [hold("2027-01-10")], memEnd: "2027-05-16" })?.lines[0]).toMatchObject({ elapsedDays: 29, held: 0 });
+  });
+
   it("앞 수강권 때 한 홀딩 · 반려된 홀딩은 이번 수강권에서 빼지 않는다", () => {
     const before = req({ hold_days: 15, processed_at: "2026-11-05T03:00:00Z" });
     const rejected = req({ hold_days: 15, processed_at: "2026-12-05T03:00:00Z", status: "rejected" });
@@ -137,6 +144,25 @@ describe("환불 예상액 — 이어서 결제한 수강권", () => {
       ["2026-12-03", 28],
       ["2027-01-13", 0],
     ]);
+  });
+
+  it("다음 수강권을 쓰는 동안 쉰 날은 다음 수강권에서만 뺀다 — 승인은 지금 수강권 때 했어도", () => {
+    const hold = req({ hold_days: 10, hold_start: "2027-01-05", processed_at: "2026-12-31T03:00:00Z" });
+    const r = run({ passes: [now, next], requests: [hold], memEnd: "2027-06-12", today: "2027-01-02" });
+    expect(r?.lines.map((l) => [l.start, l.elapsedDays, l.held])).toEqual([
+      ["2026-12-03", 30, 0],
+      ["2027-01-03", 0, 0],
+    ]);
+    const later = run({ passes: [now, next], requests: [hold], memEnd: "2027-06-12", today: "2027-01-20" });
+    expect(later?.lines.map((l) => [l.start, l.elapsedDays, l.held])).toEqual([["2027-01-03", 7, 10]]);
+  });
+
+  it("홀딩이 둘이면 쉬는 날짜 순서로 본다 — 먼저 승인한 것이 더 뒤의 홀딩일 수 있다", () => {
+    const jan = req({ hold_days: 5, hold_start: "2027-01-20", processed_at: "2026-12-30T04:00:00Z" });
+    const now5 = req({ hold_days: 7, hold_start: "2026-12-31", processed_at: "2026-12-31T03:00:00Z" });
+    const at = (requests: PassRequest[]) => run({ passes: [now, next], requests, memEnd: "2027-06-14", today: "2027-01-22" })?.lines.map((l) => [l.start, l.elapsedDays, l.held]);
+    expect(at([jan, now5])).toEqual([["2027-01-10", 10, 2]]);
+    expect(at([now5, jan])).toEqual(at([jan, now5]));
   });
 
   it("지금 쓰는 것은 데스크 결제 · 다음 것만 앱 결제면 「들어 있지 않은 기간이 있다」고 알린다", () => {

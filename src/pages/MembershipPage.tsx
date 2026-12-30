@@ -8,7 +8,8 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MILEAGE_KEY } from "@/hooks/useMileage";
-import { dayText } from "@/lib/cartPricing";
+import { addDays, dayText, validYmd } from "@/lib/cartPricing";
+import { holdDaysOf, holdEndOf, holdRangeError, holdRangeText, holdServerMessage } from "@/lib/holdDates";
 import { passRefund } from "@/lib/passRefund";
 import { COOLING_OFF_TEXT } from "@/lib/refundPolicy";
 import { fetchPaidPasses } from "@/services/passRefundService";
@@ -38,6 +39,9 @@ interface MReq {
   type: string;
   status: string;
   hold_days: number | null;
+  /** 쉬는 기간 — 회원이 고른 날(승인이 늦으면 승인한 날부터로 밀린다). 2026-12-31 전 신청은 없음 */
+  hold_start: string | null;
+  hold_end: string | null;
   hold_kind: string | null; // regular | medical(부상·질병, 서류 첨부) | business_trip(회사 출장, 서류 첨부)
   reason: string | null;
   created_at: string;
@@ -59,6 +63,8 @@ const PAID_TOAST = "paid-return";
 
 type HoldKind = "regular" | "medical" | "business_trip";
 const isDocKind = (k: string | null | undefined) => k === "medical" || k === "business_trip";
+const HOLD_DATE_CLS =
+  "h-full min-w-0 flex-1 bg-transparent text-body font-bold tabular-nums text-foreground focus:outline-none disabled:opacity-40 [&::-webkit-date-and-time-value]:text-left";
 
 const fmt = (d: string) => new Date(d).toLocaleDateString("ko-KR");
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -111,8 +117,9 @@ const MembershipPage = () => {
   const [modal, setModal] = useState<null | "hold" | "transfer" | "refund">(null);
   // 환불 창 1장째 = 「환불 전에 확인해 주세요」(손해액 + 홀딩 · 양도 대안, 한 번만) → 2장째 = 신청서 (2026-11-30)
   const [refundStep, setRefundStep] = useState<"check" | "form">("check");
-  // 일수 입력은 문자열로 받는다 — 칸을 비우는 순간 1로 바뀌어 "30"을 치면 "130"이 되던 문제 방지
-  const [holdDaysStr, setHoldDaysStr] = useState("7");
+  // 쉬는 기간 = 시작하는 날 + 일수. 시작하는 날을 바꾸면 끝나는 날이 같은 일수로 따라온다(일수 null = 끝나는 날을 안 고름)
+  const [holdStart, setHoldStart] = useState("");
+  const [holdLen, setHoldLen] = useState<number | null>(null);
   const [holdKind, setHoldKind] = useState<HoldKind>("regular");
   const [docFile, setDocFile] = useState<File | null>(null);
   const [medConsent, setMedConsent] = useState(false);
@@ -127,7 +134,7 @@ const MembershipPage = () => {
     if (!user) return;
     const { data } = await (supabase as any)
       .from("membership_requests")
-      .select("id, type, status, hold_days, hold_kind, reason, created_at, processed_at, transferee_name, est_refund")
+      .select("id, type, status, hold_days, hold_start, hold_end, hold_kind, reason, created_at, processed_at, transferee_name, est_refund")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false });
     setRequests((data as MReq[]) || []);
@@ -196,7 +203,8 @@ const MembershipPage = () => {
   const contractDays = totalDays != null ? Math.max(0, totalDays - allHoldDays) : null;
   // 만료된 이용권은 일반 홀딩 불가(부상·질병은 서류 기간이 이용 중이었다면 관장 판단으로 가능)
   const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
-  const expired = !!memEnd && memEnd.slice(0, 10) < todayKst;
+  const memEndDay = validYmd(memEnd);
+  const expired = !!memEndDay && memEndDay < todayKst;
   const contractMonths = contractDays ? contractDays / 30 : null;
 
   // 일시정지(홀딩) 자격 — 회원 이용계약서 제3조: 1~2개월 불가 · 3~4개월 1회 15일 · 5~11개월 2회 합계 30일 · 12개월 이상 3회 합계 60일
@@ -213,14 +221,14 @@ const MembershipPage = () => {
   const perRequestMax = holdTier ? Math.min(remainDays, holdTier.perHold) : 0;
   const pendingHold = requests.some((r) => r.type === "hold" && r.status === "pending");
   const regularEligible = (isManager || !expired) && !!holdTier && holdTier.maxCount > 0 && remainCount > 0 && perRequestMax > 0;
-  // 이번 신청 일수(문자열 입력 → 범위 안 숫자)
   // 서류 홀딩(부상·질병 · 출장)은 한 번에 7~30일(DB membership_requests_hold_days_chk 와 같음) · 일반은 1일 ~ 이번 최대
   const docHold = isDocKind(holdKind);
   const holdMin = docHold ? DOC_HOLD_MIN_DAYS : 1;
   const holdMax = docHold ? DOC_HOLD_MAX_DAYS : perRequestMax;
-  const holdDaysNum = /^\d+$/.test(holdDaysStr) ? parseInt(holdDaysStr, 10) : 0;
-  const holdDaysValid = holdDaysNum >= holdMin && holdDaysNum <= holdMax;
-  const holdDays = Math.max(holdMin, Math.min(Math.max(holdMin, holdMax), holdDaysNum || holdMin));
+  const holdStartOk = !!validYmd(holdStart);
+  const holdEnd = holdStartOk && holdLen != null ? holdEndOf(holdStart, holdLen) : "";
+  // 지나간 날짜 · 수강권이 끝난 뒤 시작 · 일수 한도 — 까닭을 보여 주고 신청 단추를 끈다(서버도 같은 규칙)
+  const holdError = holdRangeError(holdStart, holdEnd, { today: todayKst, memEnd, minDays: holdMin, maxDays: holdMax });
   // 서류 홀딩(부상·질병 · 출장)은 이용권만 있으면 언제든 서류를 첨부해 신청(관장 승인). 대기 중 신청이 있으면 하나씩.
   const holdEligible = !pendingHold;
 
@@ -242,13 +250,12 @@ const MembershipPage = () => {
   );
   const pendingRefund = requests.some((r) => r.type === "refund" && r.status === "pending");
 
-  const holdPresets = [7, 15, 30].filter((d) => d <= perRequestMax);
-  const docPresets = [7, 14, 21, 30].filter((d) => d >= DOC_HOLD_MIN_DAYS && d <= DOC_HOLD_MAX_DAYS);
+  const holdPresets = (docHold ? [7, 14, 21, 30] : [7, 15, 30]).filter((d) => d >= holdMin && d <= holdMax);
 
   const pickHoldKind = (k: HoldKind) => {
     setHoldKind(k);
     setDocFile(null);
-    setHoldDaysStr(String(k === "medical" ? 14 : k === "business_trip" ? DOC_HOLD_MIN_DAYS : Math.min(7, perRequestMax || 7)));
+    setHoldLen(k === "medical" ? 14 : k === "business_trip" ? DOC_HOLD_MIN_DAYS : Math.min(7, perRequestMax || 7));
   };
 
   // 환불 대신 고를 수 있는 길 — 홀딩(대기 중 신청이 없을 때 · 일반이 안 되면 부상·질병) · 양도(1회)
@@ -260,7 +267,10 @@ const MembershipPage = () => {
     setTPhone("");
     setDocFile(null);
     setMedConsent(false);
-    if (t === "hold") pickHoldKind(regularEligible ? "regular" : "medical");
+    if (t === "hold") {
+      setHoldStart(todayKst);
+      pickHoldKind(regularEligible ? "regular" : "medical");
+    }
     // 대안이 하나도 없으면 확인 장을 건너뛰고 바로 신청서 (신청서에도 예상 환불액 · 손해액이 그대로 있다)
     if (t === "refund") setRefundStep(refundHasAlt ? "check" : "form");
     setModal(t);
@@ -286,8 +296,8 @@ const MembershipPage = () => {
       toast.error("건강정보 수집·이용에 동의해야 부상·질병 홀딩을 신청할 수 있어요");
       return;
     }
-    if (modal === "hold" && !holdDaysValid) {
-      toast.error(`홀딩 일수는 ${holdMin}~${holdMax}일 사이로 입력해 주세요`);
+    if (modal === "hold" && holdError) {
+      toast.error(holdError);
       return;
     }
     setSubmitting(true);
@@ -301,15 +311,15 @@ const MembershipPage = () => {
         member_name: profile?.nickname || profile?.name || null,
       };
       if (modal === "hold") {
+        payload.hold_start = holdStart;
+        payload.hold_end = holdEnd;
+        payload.hold_days = holdLen;
         if (withDoc && docFile) {
           uploadedPath = await uploadHoldDoc(user.id, docFile);
           payload.hold_kind = holdKind;
           payload.doc_path = uploadedPath;
           // 건강정보 별도 동의 시각 — 부상·질병만(서버가 필수로 확인). 출장 서류는 건강정보가 아니다
           if (medical) payload.med_consent_at = new Date().toISOString();
-          payload.hold_days = Math.max(DOC_HOLD_MIN_DAYS, Math.min(holdDays, DOC_HOLD_MAX_DAYS));
-        } else {
-          payload.hold_days = Math.max(1, Math.min(holdDays, perRequestMax));
         }
       }
       if (modal === "transfer") {
@@ -329,7 +339,6 @@ const MembershipPage = () => {
       );
       setModal(null);
       setReason("");
-      setHoldDaysStr("7");
       setTName("");
       setTPhone("");
       setDocFile(null);
@@ -340,7 +349,9 @@ const MembershipPage = () => {
       if (uploadedPath) void removeHoldDoc(uploadedPath);
       const err = e as { code?: string; message?: string };
       toast.error(
-        err?.code === "23505" ? "이미 처리를 기다리는 홀딩 신청이 있어요" : "신청 실패: " + (err?.message || ""),
+        err?.code === "23505"
+          ? "이미 처리를 기다리는 홀딩 신청이 있어요"
+          : (holdServerMessage(err?.message) ?? "신청 실패: " + (err?.message || "")),
       );
     } finally {
       setSubmitting(false);
@@ -477,6 +488,9 @@ const MembershipPage = () => {
                               {r.type === "transfer" && r.transferee_name ? ` → ${r.transferee_name}` : ""}
                               {r.type === "refund" && r.est_refund != null ? ` (예상 ${won(r.est_refund)})` : ""}
                             </p>
+                            {r.hold_start && r.hold_end && (
+                              <p className="mt-0.5 text-label tabular-nums text-foreground">{holdRangeText(r.hold_start, r.hold_end)}</p>
+                            )}
                             {r.reason && <p className="mt-0.5 truncate text-label text-muted-foreground">{r.reason}</p>}
                             <p className="mt-0.5 text-label text-muted-foreground">{fmt(r.created_at)} 신청</p>
                           </div>
@@ -531,7 +545,7 @@ const MembershipPage = () => {
               </button>
             </div>
 
-            {/* 홀딩 — 종류(일반 / 부상·질병 / 출장) + 일수 · 서류 홀딩 둘은 횟수 제한 없이 7~30일 (2026-11-30) */}
+            {/* 홀딩 — 종류(일반 / 부상·질병 / 출장) + 쉬는 기간 · 서류 홀딩 둘은 횟수 제한 없이 7~30일 (2026-11-30) */}
             {modal === "hold" && (
               <div className="mb-4">
                 <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
@@ -565,70 +579,87 @@ const MembershipPage = () => {
                   </button>
                 </div>
 
-                {holdKind === "regular" ? (
-                  <>
-                    <label className="mb-1.5 block text-label font-medium text-muted-foreground">
-                      홀딩 일수 (남은 {remainCount}회 · 이번에 최대 {perRequestMax}일)
-                    </label>
-                    {holdPresets.length > 0 && (
-                      <div className="mb-2 flex gap-2">
-                        {holdPresets.map((d) => (
-                          <button
-                            key={d}
-                            type="button"
-                            onClick={() => setHoldDaysStr(String(d))}
-                            className={`flex-1 rounded-xl py-2 text-body font-bold transition-all active:scale-95 ${
-                              holdDaysStr === String(d) ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                            }`}
-                          >
-                            {d}일
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={holdDaysStr}
-                      onChange={(e) => setHoldDaysStr(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                      onBlur={() => setHoldDaysStr(String(holdDays))}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-body text-foreground"
-                      placeholder="직접 입력 (일)"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <p className="mb-2 rounded-xl bg-primary/10 px-3 py-2 text-label leading-relaxed text-foreground">
-                      {holdKind === "medical" ? "진단서" : "출장 서류"}를 첨부하면 <b>횟수 제한 없이</b> 한 번에 {DOC_HOLD_MIN_DAYS}~
-                      {DOC_HOLD_MAX_DAYS}일 쉴 수 있어요. 관장님이 서류를 확인한 뒤 승인해요.
-                    </p>
-                    <label className="mb-1.5 block text-label font-medium text-muted-foreground">
-                      홀딩 일수 ({holdKind === "medical" ? "서류의 치료·안정 기간" : "출장 기간"} 안에서 · {DOC_HOLD_MIN_DAYS}~{DOC_HOLD_MAX_DAYS}일)
-                    </label>
-                    <div className="mb-2 flex gap-2">
-                      {docPresets.map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          onClick={() => setHoldDaysStr(String(d))}
-                          className={`flex-1 rounded-xl py-2 text-body font-bold transition-all active:scale-95 ${
-                            holdDaysStr === String(d) ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-                          }`}
-                        >
-                          {d}일
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={holdDaysStr}
-                      onChange={(e) => setHoldDaysStr(e.target.value.replace(/\D/g, "").slice(0, 3))}
-                      onBlur={() => setHoldDaysStr(String(holdDays))}
-                      className="w-full rounded-xl border border-border bg-background px-3 py-2 text-body text-foreground"
-                      placeholder="직접 입력 (일)"
-                    />
+                {docHold && (
+                  <p className="mb-2 rounded-xl bg-primary/10 px-3 py-2 text-label leading-relaxed text-foreground">
+                    {holdKind === "medical" ? "진단서" : "출장 서류"}를 첨부하면 <b>횟수 제한 없이</b> 한 번에 {DOC_HOLD_MIN_DAYS}~
+                    {DOC_HOLD_MAX_DAYS}일 쉴 수 있어요. 관장님이 서류를 확인한 뒤 승인해요.
+                  </p>
+                )}
 
+                {/* 며칠부터 며칠까지 (2026-12-16 대표님) — 휴대폰 달력이 지난 날을 막지 않는 기기도 있어 고른 뒤에도 까닭을 보인다 */}
+                <p className="mb-1.5 text-label font-medium text-muted-foreground">
+                  쉬는 기간 (
+                  {docHold
+                    ? `${holdKind === "medical" ? "서류의 치료·안정 기간" : "출장 기간"} 안에서 · ${holdMin}~${holdMax}일`
+                    : `남은 ${remainCount}회 · 이번에 최대 ${perRequestMax}일`}
+                  )
+                </p>
+                <div className="divide-y divide-border rounded-xl border border-border bg-background">
+                  <label className="flex h-12 items-center gap-3 px-3">
+                    <span className="w-[5.5em] shrink-0 text-label font-bold text-muted-foreground">시작하는 날</span>
+                    <input
+                      type="date"
+                      value={holdStart}
+                      min={todayKst}
+                      max={memEndDay && !expired ? memEndDay : undefined}
+                      onChange={(e) => setHoldStart(e.target.value)}
+                      className={HOLD_DATE_CLS}
+                    />
+                  </label>
+                  <label className="flex h-12 items-center gap-3 px-3">
+                    <span className="w-[5.5em] shrink-0 text-label font-bold text-muted-foreground">끝나는 날</span>
+                    <input
+                      type="date"
+                      value={holdEnd}
+                      disabled={!holdStartOk}
+                      min={holdStartOk ? holdEndOf(holdStart, holdMin) : undefined}
+                      max={holdStartOk ? holdEndOf(holdStart, Math.max(holdMin, holdMax)) : undefined}
+                      onChange={(e) => setHoldLen(validYmd(e.target.value) ? holdDaysOf(holdStart, e.target.value) : null)}
+                      className={HOLD_DATE_CLS}
+                    />
+                  </label>
+                </div>
+                {holdPresets.length > 0 && (
+                  <div className="mt-2 flex gap-2">
+                    {holdPresets.map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => setHoldLen(d)}
+                        aria-pressed={holdLen === d}
+                        className={`flex-1 rounded-xl py-2 text-body font-bold transition-all active:scale-95 ${
+                          holdLen === d ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {d}일
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-2 text-label leading-relaxed" aria-live="polite">
+                  {holdError || holdLen == null ? (
+                    <p className="font-bold text-destructive">{holdError}</p>
+                  ) : (
+                    <p className="text-foreground">
+                      {/* 글씨 크게에서도 날짜 하나는 한 줄에 */}
+                      <b className="tabular-nums">
+                        <span className="whitespace-nowrap">{dayText(holdStart, todayKst)}</span> ~{" "}
+                        <span className="whitespace-nowrap">{dayText(holdEnd, todayKst)}</span> <span className="whitespace-nowrap">· {holdLen}일</span>
+                      </b>
+                      {memEndDay && (
+                        <span className="block">
+                          승인되면 만료일이 <span className="whitespace-nowrap">{dayText(addDays(memEndDay, holdLen), todayKst)}로</span> 늘어나요
+                        </span>
+                      )}
+                    </p>
+                  )}
+                </div>
+                <p className="mt-1 text-micro leading-relaxed text-muted-foreground">
+                  지나간 날짜는 신청할 수 없어요. 승인이 시작하는 날보다 늦으면 승인한 날부터 같은 일수로 쉬어요.
+                </p>
+
+                {docHold && (
+                  <>
                     <p className="mb-1.5 mt-3 text-label font-medium text-muted-foreground">
                       {holdKind === "medical"
                         ? "진단서 (소견서 · 입퇴원 확인서 등 병원 서류)"
@@ -861,7 +892,7 @@ const MembershipPage = () => {
                     ? holdKind === "medical"
                       ? "예: 다쳐서 4주 동안 운동이 어렵습니다 (진단명은 서류로 확인하니 적지 않아도 돼요)"
                       : holdKind === "business_trip"
-                      ? "예: 12월 2일부터 2주 동안 해외 출장입니다"
+                      ? "예: 2주 동안 해외 출장입니다"
                       : "예: 개인 일정으로 2주간 이용이 어렵습니다"
                     : modal === "transfer"
                     ? "예: 지인에게 남은 기간을 양도합니다"
@@ -878,18 +909,14 @@ const MembershipPage = () => {
                 (modal === "hold" && holdKind === "regular" && !regularEligible) ||
                 (modal === "hold" && holdKind === "medical" && (!docFile || !medConsent)) ||
                 (modal === "hold" && holdKind === "business_trip" && !docFile) ||
-                (modal === "hold" && !holdDaysValid)
+                (modal === "hold" && !!holdError)
               }
               className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {submitting
                 ? "신청 중..."
                 : modal === "hold"
-                ? holdKind === "medical"
-                  ? `부상·질병 ${holdDays}일 홀딩 신청`
-                  : holdKind === "business_trip"
-                  ? `출장 ${holdDays}일 홀딩 신청`
-                  : `${holdDays}일 홀딩 신청`
+                ? `${holdKind === "medical" ? "부상·질병 " : holdKind === "business_trip" ? "출장 " : ""}${holdError ? "" : `${holdLen}일 `}홀딩 신청`
                 : modal === "transfer"
                 ? "양도 신청"
                 : "환불 신청"}
