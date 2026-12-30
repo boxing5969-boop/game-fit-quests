@@ -41,6 +41,7 @@ export function loadConfig(env = process.env) {
   cfg.shotDir = cfg.shotDir || join(HOME_DIR, "shots");
   cfg.lockFile = join(HOME_DIR, "robot.lock"); // PC 문지기와 같은 이름 — 두 로봇이 겹치지 않게
   cfg.journalFile = join(HOME_DIR, "journal.json"); // 결제 단추 기록(12/30 · journal.mjs)
+  cfg.toldFile = join(HOME_DIR, "told.json"); // 하루 한 번만 하는 부탁(사진 지우기 · 환불 기록) — 회차마다 같은 알림이 가지 않게
   return cfg;
 }
 

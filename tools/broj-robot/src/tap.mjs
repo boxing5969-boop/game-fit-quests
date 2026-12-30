@@ -249,6 +249,11 @@ export function rentalRows(lockers, rentals, today = kstDate(Date.now())) {
     if (!by.has(phone)) by.set(phone, { phone, locker_live: null, locker_past: null, locker_no: null, wear_live: null, wear_past: null, locker_void: false, wear_void: false });
     return by.get(phone);
   };
+  const who = new Map(); // 번호 → 그 번호를 쓰는 브로제이 고객 열쇠들
+  const seen = (phone, x) => {
+    const key = x?.group_member_key ?? x?.member_key ?? null;
+    if (key != null) who.set(phone, (who.get(phone) ?? new Set()).add(String(key)));
+  };
   const later = (a, b) => (a && a >= b ? a : b);
   const put = (row, kind, end, status) => {
     const [live, past] = [`${kind}_live`, `${kind}_past`];
@@ -263,6 +268,7 @@ export function rentalRows(lockers, rentals, today = kstDate(Date.now())) {
     const end = kstDate(l?.end_at);
     if (!/^01\d{8,9}$/.test(phone) || !end) continue;
     const row = at(phone);
+    seen(phone, l);
     if (put(row, "locker", end, l?.rental_status)) {
       const start = kstDate(l?.start_at);
       const rank = `${l?.rental_status === "SOON_ACTIVE" || (start && start > today) ? 0 : 1}${end}`;
@@ -281,7 +287,10 @@ export function rentalRows(lockers, rentals, today = kstDate(Date.now())) {
     const phone = digits(r?.phone_number);
     const end = kstDate(r?.end_at);
     if (!/^01\d{8,9}$/.test(phone) || !end) continue;
+    seen(phone, r);
     put(at(phone), "wear", end, r?.ticket_status);
   }
+  // 브로제이에 같은 번호 고객이 둘(부모 · 자녀 등)이면 누구 락카 · 운동복인지 모른다 → dup 만 달아 보내고 DB 는 고치지 않는다(12/30)
+  for (const [phone, keys] of who) if (keys.size > 1) by.get(phone).dup = true;
   return [...by.values()];
 }

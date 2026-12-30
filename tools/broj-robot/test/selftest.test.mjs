@@ -55,7 +55,8 @@ const fakeScreen = () => {
     resetPage: async () => {}, closeSale: async () => {}, shot: async () => {},
     searchCustomer: async (p) => (p === "01000000006" ? { count: 1, cust: c, rowText: "x" } : { count: 0, cust: null }),
     ordersOf: async () => [{ at: "2026-12-30", memo: "", paid: 1, status: "COMPLETE" }], openSale: async () => {}, saleCustomerOk: async () => { throw new Error("다름"); },
-    addLine: async () => {}, setOptions: async () => {}, checkCart: async () => {}, openCustomer: async () => {}, holdRows: async () => ({ list: [] }), photoProbe: async () => "칸 1",
+    addLine: async () => {}, setOptions: async () => {}, checkCart: async () => {}, openCustomer: async () => {}, holdRows: async () => [], photoProbe: async () => "칸 1",
+    async registerCustomer(m, note, { dryRun } = {}) { if (!dryRun) this.saved += 1; return null; },
     async pay(job, { dryRun } = {}) { if (!dryRun) this.saved += 1; },
     async hold(h, { dryRun } = {}) { if (!dryRun) this.saved += 1; return { items: ["membership"], ends: {}, mem: { end: "2027-02-28", newEnd: "2027-03-15" }, prods: [] }; },
   };

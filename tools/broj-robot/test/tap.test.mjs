@@ -140,6 +140,16 @@ test("옆에서 듣기 — 검색한 뒤에 나간 요청의 답만 믿는다(�
   assert.equal(tap.mark(), n);
 });
 
+test("브로제이에 같은 번호 고객이 둘(부모 · 자녀) — 누구 것인지 몰라 표시한다 · 한 사람 것이 여러 줄인 것은 표시하지 않는다", () => {
+  const L = (who, phone, index) => ({ group_member_key: who, phone_number: phone, end_at: utc0("2027-05-31"), start_at: utc0("2026-12-01"), rental_status: "ACTIVE", index, locker_room_name: "개인락카" });
+  const R = (who, phone) => ({ group_member_key: who, phone_number: phone, end_at: day9("2027-01-15"), ticket_status: "ACTIVE", name: "운동복 1개월" });
+  const [A, B, C] = ["01011110001", "01011110002", "01011110003"];
+  const by = Object.fromEntries(rentalRows([L(1, A, 3), L(3, B, 4), L(4, C, 5), L(5, C, 6)], [R(2, A), R(3, B)], TODAY).map((r) => [r.phone, r]));
+  assert.equal(by[A].dup, true); // 락커는 자녀 · 운동복은 부모
+  assert.equal(by[C].dup, true); // 락커 두 칸이 서로 다른 사람
+  assert.equal("dup" in by[B], false); // 한 사람의 락커 + 운동복
+});
+
 test("락커 번호 — 예정만 있으면 그 번호 · 두 칸을 쓰면 늦게 끝나는 칸", () => {
   const L = (end, status, index, start = "2026-10-01") => ({ phone_number: "01011110009", end_at: utc0(end), start_at: utc0(start), rental_status: status, index, locker_room_name: "개인락카" });
   assert.equal(rentalRows([L("2027-03-31", "SOON_ACTIVE", 9, "2027-01-01")], [], TODAY)[0].locker_no, "개인락카 / 10");

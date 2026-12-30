@@ -4,7 +4,7 @@ import {
   amountAfter, amountBefore, BROJ_CARD_LIST, cardName, datesIn, doneNote, existingCoverage, finishCounts, isForbiddenButton, isIdle,
   isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, payDayFor, phoneDashed, phoneDigits11, phoneTail8, periodFrom, searchCount, searchSettled, splitPending,
   summaryText, toSaleJob, wonNumber, daysBetween, findOrder, phoneRegex,
-  addMonths, cartProblem, followOn, monthsBetween, nextTry, packNotices, passOverlap, scrub, summaryParts,
+  addMonths, cartProblem, errText, followOn, monthsBetween, nextTry, packNotices, passOverlap, scrub, summaryParts,
 } from "../src/plan.mjs";
 
 const NOW = new Date("2026-12-12T11:00:00Z"); // 한국 12/12 20:00
@@ -303,6 +303,11 @@ test("알림 — 300자에서 잘리지 않게 나누고 · 번호는 뒤 4자�
   assert.equal(packNotices(["나".repeat(500)])[0].length, 290);
   assert.deepEqual(packNotices([]), []);
   assert.equal(scrub("고객 01012345678 · 010-1234-5678 · 승인번호 87654321 · 100,000원"), "고객 …5678 · …5678 · 승인번호 87654321 · 100,000원");
+  // 화면 찾기 오류 — 번호가 정규식 모양으로 실리고, 뒤에 화면 조각이 길게 붙는다
+  const err = new Error(`locator.click: Timeout 15000ms exceeded. getByText(${phoneRegex("01012345678")})\nCall log:\n  - waiting for 홍길동 010-1234-5678`);
+  assert.doesNotMatch(errText(err), /1234|홍길동|Call log/);
+  assert.match(errText(err), /Timeout 15000ms exceeded/);
+  assert.equal(errText(null), "");
   assert.equal(nextTry(new Date("2026-12-30T14:20:00Z")), "아침 7시쯤 다시 해요"); // 23:20
   assert.equal(nextTry(new Date("2026-12-30T05:00:00Z")), "20분쯤 뒤 다시 해요"); // 14:00
   const r = { ...newResult(), failed: ["홍○○ 결제"] };

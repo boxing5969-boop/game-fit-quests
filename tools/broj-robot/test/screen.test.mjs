@@ -1,0 +1,194 @@
+// 화면 조작(broj.mjs)을 가짜 화면으로 — 12/30 두 번째 검수에서 찾은 길들이 다시 열리지 않게
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { clock, make, makeFlows, memJournal, plan, virtual } from "../testkit/fake-screen.mjs";
+
+virtual();
+const PHONE = "01012345678";
+const NOW = new Date("2026-12-30T09:00:00Z");
+const at = (d) => Date.parse(`${d}T00:00:00+09:00`);
+
+// ── 홀딩 ────────────────────────────────────────────────────────
+const H = (s, e, days) => ({ ticket_type: "MEMBER_TICKET", start_at: at(s), end_at: at(e), days, is_deleted: false });
+const hold = { request_id: "h1", kind_label: "일반 홀딩", days: 15, start: "2026-12-30", end: "2027-01-13", member: { name: "홍길동", phone: PHONE }, memo: "m", attempts: 0 };
+const pass = { name: "3개월", start_at: at("2026-12-01"), end_at: at("2027-02-28") + 86399999, ticket_status: "ACTIVE" };
+const DESK = H("2026-12-29", "2027-01-12", 15); // 데스크가 시작일을 하루 다르게 먼저 넣은 홀딩
+
+async function holding(prep) {
+  clock.t = 0;
+  const { w, b, said } = make({ people: [{ key: 507, name: "홍길동", phone_number: PHONE, total_payment_amount: 1, memberships: [pass] }] });
+  w.extra.op = (d, m, a, ww) => {
+    if (!(d.includes("role=button[홀딩하기]") && d.includes("last") && m === "click")) return undefined;
+    ww.saved += 1; // 마지막 「홀딩하기」 = 저장 → 브로제이가 내역을 다시 부른다
+    setImmediate(() => ww.net("GET", `/customers/${ww.key}/holding-histories?size=20`, null, [H(hold.start, hold.end, hold.days)]));
+    return null;
+  };
+  prep(w);
+  const marks = [];
+  const res = plan.newResult();
+  await makeFlows({ log: (...x) => said.push(x.join(" ")), journal: memJournal(), sleep: async () => {} })
+    .holdOne({ holdMark: async (id, s, n) => { marks.push(`${s}: ${n}`); return { ok: true }; } }, b, hold, res);
+  return { w, marks, res };
+}
+
+test("홀딩 — 내역이 비어 있으면 한 번 저장 · 똑같은 것이 있으면 안 함(명부는 맞춤)", async () => {
+  const a = await holding((w) => { w.holdings = [H("2026-05-01", "2026-05-07", 7)]; });
+  assert.equal(a.w.saved, 1, a.marks.join(" / "));
+  assert.match(a.marks[0], /^done/);
+  const b = await holding((w) => { w.holdings = [H(hold.start, hold.end, 15)]; });
+  assert.equal(b.w.saved, 0);
+  assert.match(b.marks[0], /^skipped/);
+  assert.equal(b.res.osSync, true);
+});
+
+test("홀딩 — 내역 데이터를 못 받으면 저장하지 않는다(예전엔 화면 글로 넘어가 겹침을 못 보고 저장했다)", async () => {
+  const r = await holding((w) => { w.holdings = null; w.rowTexts = ["1\t3개월\t멤버십\t2026-12-29\t2027-01-12\t15\t1"]; });
+  assert.equal(r.w.saved, 0);
+  assert.match(r.marks[0], /^failed: .*홀딩 내역을 못 받아/);
+});
+
+test("홀딩 — 마지막에 온 답이 401 이거나 답이 두 쪽이어도 겹치는 홀딩을 알아본다", async () => {
+  const late401 = await holding((w) => {
+    w.holdings = [DESK];
+    w.extra.onTab = (ww) => ww.net("GET", `/customers/${ww.key}/holding-histories?size=20`, null, null, { status: 401 });
+  });
+  assert.equal(late401.w.saved, 0);
+  assert.match(late401.marks[0], /^desk: .*날짜가 겹침/);
+  const pages = await holding((w) => {
+    w.holdings = [DESK, ...Array.from({ length: 19 }, () => H("2026-01-01", "2026-01-05", 5))];
+    w.extra.onTab = (ww) => ww.net("GET", `/customers/${ww.key}/holding-histories?size=20&page_index=1`, null, [H("2025-05-01", "2025-05-07", 7)]);
+  });
+  assert.equal(pages.w.saved, 0);
+  assert.match(pages.marks[0], /^desk: .*날짜가 겹침/);
+});
+
+// ── 결제 ────────────────────────────────────────────────────────
+const line = { product: "복싱 12온스 글러브", type: "일반상품", start: null, end: null, price: 30000, discount: 0, amount: 30000 };
+const row = (more = {}) => ({ order_id: "a1b2c3d4-0000-4000-8000-000000000001", id: "n1", attempts: 0, paid_day: "2026-12-30", memo: "마이복서153 앱 결제 12/30 17:48 · 승인번호 87654321",
+  member: { name: "홍길동", phone: PHONE, gender: "남성" }, pay: { total: 30000, card: "HANA", appr_num: "87654321" }, lines: [line], ...more });
+const ready = async (w, b) => { w.catalog = [line]; await b.resetPage(); const f = await b.searchCustomer(PHONE); await b.openSale(f, PHONE, ""); await b.addLine(line); };
+const job = (more) => plan.toSaleJob("order", row(more), NOW);
+
+async function sale(prep, more = {}, now = NOW) {
+  clock.t = 0;
+  const { w, b, said } = make();
+  w.catalog = [line];
+  prep(w, b);
+  const marks = [];
+  const res = plan.newResult();
+  const journal = memJournal();
+  const at0 = w.log.length;
+  await makeFlows({ log: (...x) => said.push(x.join(" ")), journal, now: () => now })
+    .saleOne({ markJob: async (j, s, n) => { marks.push(`${s}: ${n}`); return { ok: true }; } }, b, plan.toSaleJob("order", row(more), now), res);
+  return { w, marks, res, said, journal, opened: w.log.slice(at0).filter((x) => x.startsWith("goto")) };
+}
+
+test("결제 — 보통 날은 한 번 결제하고 매출을 확인해 적는다", async () => {
+  const r = await sale(() => {});
+  assert.equal(r.w.saved, 1, r.marks.join(" / "));
+  assert.match(r.marks[0], /^done: .*매출 확인됨/);
+  assert.deepEqual(r.journal.puts, ["pressed", "paid"]);
+  // 매출내역 → 고객 목록(찾기) → 결제 뒤 고객 목록(확인). 다 끝난 뒤 한 번 더 열지 않는다
+  assert.deepEqual(r.opened, ["goto /sales/history", "goto /customer/customer", "goto /customer/customer"]);
+});
+
+test("결제가 막히면 끝에 화면을 새로 연다 — 남은 판매 창이 다음 홀딩을 막지 않게", async () => {
+  const r = await sale((w) => { w.goButton = false; });
+  assert.equal(r.w.saved, 0);
+  assert.equal(r.opened.at(-1), "goto /customer/customer");
+  assert.equal(r.w.sale, false);
+});
+
+test("바꿀 것이 없는 상품(글러브)은 옵션 창을 열지 않는다 · 할인이 있으면 연다", async () => {
+  const { w, b } = make();
+  await ready(w, b);
+  await b.setOptions(0, line);
+  assert.equal(w.clicks.some((d) => d.includes("옵션 변경")), false);
+  await b.setOptions(0, { ...line, discount: 5000, amount: 25000 });
+  assert.equal(w.clicks.some((d) => d.includes("옵션 변경")), true);
+  assert.equal(w.cart[0].amount, 25000);
+});
+
+test("결제 단추가 없거나 꺼져 있거나 단말기가 켜져 있으면 점검(dryRun)도 통과하지 않는다", async () => {
+  for (const [why, prep] of [["없음", (w) => { w.goButton = false; }], ["꺼짐", (w) => { w.goEnabled = false; }], ["가려짐", (w) => { w.goCovered = true; }], ["단말기 켜짐", (w) => { w.terminal = true; }], ["단말기 못 읽음", (w) => { w.terminal = null; }]]) {
+    const { w, b } = make();
+    await ready(w, b);
+    prep(w);
+    await assert.rejects(b.pay(job(), { dryRun: true }), undefined, why);
+    assert.equal(w.saved, 0);
+  }
+  const { w, b } = make();
+  await ready(w, b);
+  assert.deepEqual(await b.pay(job(), { dryRun: true }), { dry: true });
+  assert.equal(w.saved, 0);
+});
+
+test("단추가 가려져 못 누른 것은 「눌렀다」가 아니다 — 같은 회차에 한 번 더 하고, 그래도 안 되면 실패로 남아 다시 한다", async () => {
+  const always = await sale((w) => { w.goCovered = true; });
+  assert.equal(always.w.saved, 0);
+  assert.match(always.marks.at(-1), /^failed: /);
+  assert.doesNotMatch(always.marks.join(" "), /들어갔는지 확인 못 함/);
+  assert.deepEqual(always.journal.puts, []); // 「눌렀다」고 적지 않는다
+  let n = 0;
+  const once = await sale((w) => {
+    w.extra.op = (d, m) => { if (d.includes("계약서 미작성") && m === "hover") { n += 1; if (n === 1) return new Error("locator.hover: Timeout 15000ms exceeded."); } return undefined; };
+  });
+  assert.equal(once.w.saved, 1, once.marks.join(" / "));
+  assert.match(once.marks[0], /^done/);
+});
+
+test("단말기 스위치를 못 읽으면 결제하지 않는다", async () => {
+  const r = await sale((w) => { w.terminal = null; });
+  assert.equal(r.w.saved, 0);
+  assert.match(r.marks.at(-1), /못 읽어 멈춤/);
+});
+
+test("결제일을 고른 뒤 채널을 바꾸다 「현재 시간」으로 돌아가면 누르지 않는다", async () => {
+  for (const back of [true, false]) {
+    const { w, b } = make();
+    await ready(w, b);
+    b.setPayDay = async (d) => { w.pay.day = d; };
+    b.payDayShown = async (d) => ({ ok: w.pay.day === d, text: w.pay.day ?? "현재 시간" });
+    const pick = b.pickFromList.bind(b);
+    b.pickFromList = async (s, l, v, wh) => { await pick(s, l, v, wh); if (back && l === "카드사") w.pay.day = null; };
+    const r = b.pay(job({ paid_day: "2026-12-27" }), { onPress: () => true });
+    if (back) { await assert.rejects(r, /결제일 2026-12-27 이 그대로가 아님/); assert.equal(w.saved, 0); } else { assert.deepEqual(await r, { paid: true }); assert.equal(w.saved, 1); }
+  }
+});
+
+test("1월 초 — 「‹」 뒤에 이번 달을 다시 물은 답이 먼저 와도 지난달 매출을 보고 두 번 넣지 않는다", async () => {
+  const jan = new Date("2027-01-02T00:00:00Z");
+  const memo = "마이복서153 앱 결제 12/31 17:48 · 승인번호 87654321";
+  const r = await sale((w, b) => {
+    const go = w.goto.bind(w);
+    w.goto = (u) => { go(u); w.range = "2027-01-01 ~ 2027-01-31"; };
+    w.orders = [{ phone_number: PHONE, order_memo: plan.toSaleJob("order", row({ paid_day: "2026-12-31", memo }), jan).memo, total_payment_price: 30000, ordered_at: at("2026-12-31"), day: "2026-12-31" }];
+    w.extra.back = (ww) => {
+      const dec = ww.range;
+      ww.range = "2027-01-01 ~ 2027-01-31"; ww.askOrders(); // 이번 달을 한 번 더 물은 답이 먼저
+      ww.range = dec;
+      const send = ww.askOrders({ delay: -1 }); // 지난달 답은 늦게(그사이 화면 코드는 몇 번 더 살핀다)
+      const later = (n) => setImmediate(() => (n ? later(n - 1) : send()));
+      later(20);
+    };
+    b.setPayDay = async () => {};
+    b.payDayShown = async () => ({ ok: true, text: "" });
+  }, { paid_day: "2026-12-31", memo }, jan);
+  assert.equal(r.w.saved, 0, r.marks.join(" / "));
+  assert.match(r.marks[0], /^done: 매출내역에 이미 있음/);
+});
+
+test("누르기 — 이름표는 괜찮아도 화면에 보이는 글이 금지 단추면 누르지 않는다", async () => {
+  const { w, b } = make();
+  let clicked = 0;
+  const btn = (text) => ({ innerText: async () => text, click: async () => { clicked += 1; } });
+  await assert.rejects(b.press(btn("홀딩 취소"), "확인", "시험"), /누르지 않는 단추: 홀딩 취소/);
+  await assert.rejects(b.press(btn("회원 삭제"), "확인", "시험"), /누르지 않는 단추/);
+  assert.equal(clicked, 0);
+  await b.press(btn("확인"), "확인", "시험");
+  await b.press(btn("₩162,000 결제하기"), "결제하기", "시험");
+  b.allowHold = true;
+  await b.press(btn("홀딩하기"), "홀딩하기", "시험");
+  assert.equal(clicked, 3);
+  assert.equal(w.saved, 0);
+});

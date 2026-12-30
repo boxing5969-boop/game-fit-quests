@@ -13,7 +13,7 @@
 //   node src/run.mjs --probe-lists   락커 · 대여권 목록 읽기 시험(줄 수만 찍음 · 보내지 않음 · 12/30)
 //   node src/run.mjs --selftest [--steps=결제 창 exam,홀딩]   저장 없는 전체 점검(시험할 회원도 로봇이 고름 · 고친 뒤마다 · 12/30)
 //   node src/run.mjs --rental-sync   락커 · 운동복 날짜 맞추기를 지금 한 번(12/30 — 평소엔 밤 23:12 회차가 하루 한 번)
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig, loadExportKey } from "./config.mjs";
 import { Db } from "./db.mjs";
@@ -69,6 +69,14 @@ const log = makeLogger(cfg.logDir);
 
 const lock = new Lock(cfg.lockFile); // PC 문지기 · 클로드 크롬 로봇과 같은 robot.lock (lock.mjs)
 const journal = new Journal(cfg.journalFile); // 결제 단추 기록(journal.mjs)
+const told = new Journal(cfg.toldFile);
+/** 같은 부탁은 하루 한 번만 — 앱에 완료 표시가 없는 일은 회차마다 같은 알림이 끝없이 갔다(12/30) */
+const onceADay = (key) => {
+  const today = kstDay();
+  if (told.get(key)?.s === today) return false;
+  if (!DRY) told.put(key, today, 0); // 시험은 적지 않는다 — 적으면 그날 진짜 부탁이 안 간다
+  return true;
+};
 const { holdOne, transferOne, deskWork, setAllOptions, saleOne, rentalStep } = makeFlows({ log, journal, dry: DRY });
 
 async function main() {
@@ -148,7 +156,7 @@ async function main() {
     if (!DRY) await deskWork(db, s, res, notifyLines);
 
     if (!rentalDue && !checkupDue && (!needsBrowser(s, cfg) || !(want("orders") || want("naver") || want("kwsa") || want("holds") || want("transfers") || want("refunds") || want("photos")))) {
-      if (s.refunds.length && cfg.refundMode !== "auto") notifyLines.push(`브로제이 환불 기록 ${s.refunds.length}건 대기(프로그램 시험 전이라 데스크 · 클로드 로봇 몫)`);
+      askRefunds(s, notifyLines);
       return 0;
     }
 
@@ -193,21 +201,25 @@ async function main() {
       if (cfg.refundMode === "auto" && !DRY) {
         for (const r of s.refunds) await refundOne(db, broj, r, res);
       } else {
-        notifyLines.push(`브로제이 환불 기록 ${s.refunds.length}건 대기(프로그램은 아직 환불을 넣지 않아요 — 데스크에서)`);
+        askRefunds(s, notifyLines);
       }
     }
 
     // 7) 출입문 사진
     if (want("photos") && !DRY) {
       const bad = await photoWork(db, broj, s, res, notifyLines);
-      if (bad) note = [note, `출입문 사진 ${bad}장을 못 올림(다음 회차에 다시)`].filter(Boolean).join(" · ");
+      if (bad) {
+        note = [note, `출입문 사진 ${bad}장을 못 올림(다음 회차에 다시)`].filter(Boolean).join(" · ");
+        if (onceADay("photo-fail")) notifyLines.push(`출입문 사진 ${bad}장을 브로제이에 못 올렸어요 — 다음 회차에 다시 해요. 내일도 이 알림이 오면 데스크에서 올려 주세요`);
+      }
     }
 
     // 8) 락커 · 운동복 날짜 맞추기(12/30) — 결제 · 홀딩을 다 넣은 뒤에 읽어야 방금 넣은 것까지 맞다
     if (rentalDue) note = [note, await rentalStep(db, broj, rental, notifyLines)].filter(Boolean).join(" · ") || null;
 
     // 9) 자체 점검(저장 없음) — 고친 뒤 원격으로(DB selftest_at) · 일요일 밤마다. 브로제이 화면이 바뀐 것을 결제가 오기 전에 안다
-    if (checkupDue) note = [note, await checkup(db, broj, notifyLines)].filter(Boolean).join(" · ");
+    //   had = 이 회차가 처음에 받은 할 일 — 그 뒤에 온 결제가 있으면 점검을 바로 비켜 준다(12/30: 점검 시작 때 다시 읽어, 그사이 온 결제가 섞여 5~10분 기다렸다)
+    if (checkupDue) note = [note, await checkup(db, broj, notifyLines, new Set(workIds(q)))].filter(Boolean).join(" · ");
     return 0;
   } catch (e) {
     note = `멈춤: ${String(e.message).slice(0, 200)}`;
@@ -231,19 +243,41 @@ async function main() {
     }
     if (broj) await broj.close().catch((e) => log("크롬 닫기 실패:", e.message));
     try { rmSync(cfg.photoDir, { recursive: true, force: true }); } catch (e) { log("사진 폴더 못 지움:", e.message); }
+    prune();
     lock.free();
     log("끝 · 로그:", log.file);
+  }
+}
+
+/** 할 일 목록의 결제 · 홀딩 번호들 */
+const workIds = (q) => [...(q?.orders ?? []).map((o) => o.order_id), ...(q?.holds ?? []).map((h) => h.request_id)];
+
+/** 환불 기록은 로봇이 넣지 않는다 — 데스크에 하루 한 번만 부탁한다 */
+function askRefunds(s, notifyLines) {
+  if (!s.refunds.length || cfg.refundMode === "auto" || !onceADay(`refund:${s.refunds.map((r) => r.order_id).sort().join(",")}`)) return;
+  notifyLines.push(`브로제이 환불 기록 ${s.refunds.length}건 — 로봇은 환불을 넣지 않아요. 데스크에서 환불하고 「브로제이」 칸에서 「데스크가 환불했어요」를 눌러 주세요`);
+}
+
+/** 오래된 화면 사진 · 로그 지우기 — 화면 사진에는 회원 이름 · 번호가 보인다(12/30: 지우는 곳이 없어 계속 쌓였다) */
+function prune() {
+  for (const [dir, days, name] of [[cfg.shotDir, 14, /\.png$/], [cfg.logDir, 60, /^run-\d{8}-\d{4}\.log$/]]) {
+    let n = 0;
+    try {
+      for (const f of readdirSync(dir)) {
+        const at = join(dir, f);
+        if (name.test(f) && Date.now() - statSync(at).mtimeMs > days * 86400e3) { rmSync(at, { force: true }); n += 1; }
+      }
+    } catch { /* 폴더가 아직 없음 */ }
+    if (n) log(`오래된 파일 지움: ${n}개(${days}일 지난 것)`);
   }
 }
 
 const readShapes = () => JSON.parse(readFileSync(new URL("../test/probe-shapes.json", import.meta.url), "utf8")).shapes;
 
 /** 회차 끝의 자체 점검 → 실행 기록에 남길 한 줄. 막힌 곳이 있으면 휴대폰으로 알린다 */
-async function checkup(db, broj, notifyLines) {
+async function checkup(db, broj, notifyLines, had) {
   // 점검하는 사이 새 결제 · 홀딩이 오면 멈추고 끝낸다 → 1분 안에 문지기가 새 회차를 부른다
-  const ids = async () => { const q = await db.entryPending().catch(() => null); return [...(q?.orders ?? []).map((o) => o.order_id), ...(q?.holds ?? []).map((h) => h.request_id)]; };
-  const had = new Set(await ids());
-  const stop = async () => (await ids()).some((x) => !had.has(x));
+  const stop = async () => workIds(await db.entryPending().catch(() => null)).some((x) => !had.has(x));
   try {
     const r = await selfTest(broj, { log, shapes: readShapes(), setAllOptions, homeDir: cfg.homeDir, stop });
     const names = r.out.filter((x) => !x.ok).map((x) => x.name);
@@ -481,7 +515,7 @@ async function photoWork(db, broj, s, res, notifyLines) {
       const found = await broj.searchCustomer(p.r_phone);
       if (found.count !== 1) continue;
       if (await broj.removePhoto(found, p.r_phone)) await db.photoWithdrawDone(p.r_user_id);
-      else notifyLines.push(`출입문 사진 지우기 요청 ${maskName(p.r_name)} — 브로제이에서 손으로 지워 주세요`);
+      else if (onceADay(`photo-withdraw:${p.r_user_id}`)) notifyLines.push(`출입문 사진 지우기 요청 ${maskName(p.r_name)} — 브로제이에서 손으로 지워 주세요`);
     } catch (e) {
       log("사진 지우기 막힘:", e.message);
     }

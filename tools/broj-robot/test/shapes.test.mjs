@@ -49,7 +49,7 @@ test("모양 12가지 → 판매 일", () => {
   assert.equal(jobs.kwsa.method, "계좌이체");
   assert.equal(jobs.kwsa.payDay, null);
   assert.equal(jobs["naver-1m"].method, "네이버페이");
-  assert.equal(jobs["naver-1m"].payDay, null); // 오늘 결제 — 「현재 시간」 그대로(payDayFor)
+  assert.equal(jobs["naver-1m"].payDay, "2026-12-16"); // 어제 결제 — 결제일을 고른 뒤 채널(네이버페이)을 바꾸는 순서까지 시험(12/30)
   // PT 20회(12/20) — 예약권 · 정가를 앱 가격으로(set_price) · 오늘부터 4개월
   const pt = jobs["pt-20"].lines[0];
   assert.equal(pt.type, "예약권");

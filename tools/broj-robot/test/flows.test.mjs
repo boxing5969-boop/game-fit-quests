@@ -678,3 +678,75 @@ test("락커만 안 보임(번호를 안 정한 락커는 목록에 안 나온�
   await x.flows.saleOne(x.db, x.broj, order(), x.res);
   assert.match(x.db.last.note, /일부만 이미 있음/);
 });
+
+// ── 12/30 두 번째 검수 ──────────────────────────────────────────────
+
+/** 관리자 「다시 시도」와 같은 글(DB broj_entry_action) — 상태 failed · 시도 수 0 · 앞 글 뒤에 붙임 */
+const pressed = (db) => ({ attempts: 0, last_note: `${db.last.note} · 다시 시도(관리자)` });
+const PASS1 = { product: "153복싱짐 1개월 주3회 기간권", type: "멤버십", start: "2026-12-30", end: "2027-01-29", amount: 160000 };
+const one = (more = {}) => order({ lines: [PASS1], pay: { total: 160000, card: "HANA", appr_num: "87654321" }, ...more });
+
+test("같은 상품을 정말 두 번 산 것 — 확인하고 「다시 시도」를 누르면 「이미 있음」으로 끝내지 않고 한 번 넣는다", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE, { totalPaid: 160000, tickets: [{ type: "멤버십", name: PASS1.product, start: PASS1.start, end: PASS1.end, status: "ACTIVE" }] });
+  broj.orders.push({ phone: PHONE, memo: "마이복서153 앱 결제 12/30 10:01 · 승인번호 11112222 · 입력번호 ffffffff", paid: 160000, at: "2026-12-30" });
+  await flows.saleOne(db, broj, one(), res);
+  assert.equal(db.last.status, "desk");
+  assert.match(db.last.note, /다른 앱 결제로 이미 들어 있음/);
+  await flows.saleOne(db, broj, one(pressed(db)), res);
+  assert.equal(broj.pays, 1);
+  assert.equal(db.last.status, "done");
+});
+
+test("확인이 둘 필요한 결제 — 「다시 시도」 두 번이면 끝난다(두 까닭 사이를 끝없이 오가지 않는다)", async () => {
+  const { broj, db, res, flows } = setup();
+  // 데스크가 하루 다르게 · 같은 금액으로 먼저 넣어 둔 것과 별개로 산 결제
+  broj.add(PHONE, { totalPaid: 160000, tickets: [{ type: "멤버십", name: PASS1.product, start: "2026-12-29", end: "2027-01-28", status: "ACTIVE" }] });
+  broj.orders.push({ phone: PHONE, memo: "", paid: 160000, at: "2026-12-29" });
+  await flows.saleOne(db, broj, one(), res);
+  assert.match(db.last.note, /같은 금액 매출이 이미 있음/);
+  await flows.saleOne(db, broj, one(pressed(db)), res);
+  assert.equal(db.last.status, "desk");
+  assert.match(db.last.note, /비슷한 이용권이 이미 있음.*확인됨: 같은 금액 매출이 이미 있음/);
+  await flows.saleOne(db, broj, one(pressed(db)), res);
+  assert.equal(db.last.status, "done");
+  assert.equal(broj.pays, 1);
+});
+
+test("취소하고 다시 산 결제 — DB 가 물은 「취소분」 확인도 다음 까닭에 이어 적는다", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE, { totalPaid: 160000, tickets: [{ type: "멤버십", name: PASS1.product, start: PASS1.start, end: PASS1.end, status: "ACTIVE" }] });
+  broj.orders.push({ phone: PHONE, memo: "마이복서153 앱 결제 12/30 10:01 · 승인번호 11112222 · 입력번호 ffffffff", paid: 160000, at: "2026-12-30" });
+  // broj_entry_pending 이 적는 글 그대로
+  const why = "앞 결제(12/30 160,000원) 취소분이 브로제이에 남아 있을 수 있음 — 환불 기록부터 하고 「다시 시도」를 눌러 주세요";
+  await flows.saleOne(db, broj, one({ attempts: 0, last_note: `${why} · 다시 시도(관리자)` }), res);
+  assert.equal(db.last.status, "desk");
+  assert.match(db.last.note, /다른 앱 결제로 이미 들어 있음.*확인됨: .*취소분이 브로제이에 남아 있을 수 있음/);
+  await flows.saleOne(db, broj, one(pressed(db)), res);
+  assert.equal(broj.pays, 1);
+  assert.equal(db.last.status, "done");
+});
+
+test("결제 직후 꺼진 건을 다음 회차가 매출에서 찾음 → 사람이 할 일과 락커 번호도 같이 알린다", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  broj.orders.push({ phone: PHONE, memo: "마이복서153 앱 결제 12/30 17:48 · 승인번호 87654321 · 입력번호 a1b2c3d4", paid: 100000, at: "2026-12-30" });
+  await flows.saleOne(db, broj, order({ checks: ["PT 이용횟수 11회로 고쳐 주세요"] }), res);
+  assert.equal(broj.pays, 0);
+  assert.equal(db.last.status, "done");
+  assert.equal(res.locker, true);
+  assert.match(res.extra.join(" "), /해 주실 것\(홍○○\): PT 이용횟수 11회/);
+});
+
+test("한 번 막혔다가 같은 회차에 다시 할 때 — 결제 창이 덧붙인 확인할 일이 두 번 적히지 않는다", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  const real = broj.pay.bind(broj);
+  let n = 0;
+  broj.pay = async (job, opt) => { job.checks.push("할부 6개월은 브로제이에 없어 일시불로 넣음"); n += 1; if (n === 1) throw new Error("locator.click: Timeout 15000ms exceeded."); return real(job, opt); };
+  const job = order();
+  await flows.saleOne(db, broj, job, res);
+  assert.equal(broj.pays, 1);
+  assert.equal(db.last.note.match(/할부 6개월/g).length, 1);
+  assert.equal(job.checks.filter((c) => /할부/.test(c)).length, 0); // 받은 일은 그대로
+});

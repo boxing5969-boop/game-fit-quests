@@ -124,8 +124,14 @@ export function maskName(name) {
 
 /** 알림 · 기록 글에서 전화번호를 뒤 4자리만 — 오류 글에 번호가 통째로 실려 휴대폰 알림에 뜨던 것(12/30) */
 export function scrub(text) {
-  return String(text ?? "").replace(/(?<!\d)01\d[-\s]?\d{3,4}[-\s]?(\d{4})(?!\d)/g, "…$1");
+  return String(text ?? "")
+    .replace(/(?<!\d)01\d[-\s]?\d{3,4}[-\s]?(\d{4})(?!\d)/g, "…$1")
+    // 화면 찾기 오류 글에는 번호가 정규식 모양(010[-\s]?1234[-\s]?5678)으로 실린다
+    .replace(/(?<!\d)01\d\[[^\]]{1,12}\][?*]?\d{3,4}\[[^\]]{1,12}\][?*]?(\d{4})(?!\d)/g, "…$1");
 }
+
+/** 오류 글 — 첫 줄만(Playwright 는 뒤에 화면 조각 · 찾던 글을 길게 붙인다) · 번호는 가림 */
+export const errText = (e) => scrub(String(e?.message ?? e ?? "").split("\n")[0]);
 
 export function last4(phone) {
   return String(phone ?? "").replace(/\D/g, "").slice(-4);
@@ -241,6 +247,7 @@ export const ASK = {
   part: "금액이 달라 일부만 들어간 것일 수 있음",
   unknown: "들어갔는지 확인 못 함",
   follow: "어디에 이어 넣을지 정해야 함",
+  cancel: "취소분이 브로제이에 남아 있을 수 있음", // DB broj_entry_pending 이 적는 글 — 확인한 것을 다음 기록에도 이어 적으려고(12/30)
 };
 const RETRIED = /다시 시도\(/;
 const askedIn = (row) => { const n = String(row?.last_note ?? ""); return RETRIED.test(n) ? Object.keys(ASK).filter((k) => n.includes(ASK[k])) : []; };

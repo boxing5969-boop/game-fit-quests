@@ -1,5 +1,5 @@
 // 저장 없는 자체 점검(2026-12-30) — node src/run.mjs --selftest (windows\selftest.cmd)
-// 로봇이 쓰는 화면을 처음부터 끝까지 따라가 보고 닫는다: 고객 찾기 → 매출내역 → 판매 창 → 상품 · 옵션 · 장바구니 → 결제 창 → 홀딩 창 사유까지 → 사진 칸 → 락커 · 대여권 목록.
+// 로봇이 쓰는 화면을 처음부터 끝까지 따라가 보고 닫는다: 고객 찾기 → 매출내역 → 판매 창 → 새 고객 등록 창 → 상품 · 옵션 · 장바구니 → 결제 창 → 홀딩 창 사유까지 → 사진 칸 → 락커 · 대여권 목록.
 // 결제 · 고객 등록 · 홀딩 · 사진 올리기 · DB 기록 · 알림은 하지 않는다.
 // 시험할 회원은 브로제이 고객 목록에서 로봇이 스스로 고른다 — 번호를 사람이 적지 않고, 이름 · 번호를 로그에 찍지 않는다.
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -124,6 +124,14 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
     return { 열쇠: asked.length ? "같음" : "안 부름(번호로 확인)", 방법: b.saleHow ?? "?", 다른고객: wrong };
   });
 
+  // 새 고객 등록 창 — 칸을 다 채워 보고 「등록하기」 대신 닫는다(12/15 이 창을 시험한 적이 없어 첫 등록이 막혔다)
+  await step("새 고객 등록 창", async () => {
+    await b.registerCustomer({ name: "로봇시험", gender: "여성", phone: "01000000000", birth: "1990-01-01" }, "로봇 시험(저장 안 함)", { dryRun: true });
+    const f = await b.searchCustomer("01000000000");
+    if (f.count !== 0) throw new Error("시험인데 고객이 생김 — 브로제이에서 010-0000-0000 을 확인해 주세요");
+    return "다 채우고 닫음 · 저장 안 됨";
+  });
+
   // 2) 실제 주문 모양마다 결제 창까지
   for (const shape of shapes) {
     await step(`결제 창 ${shape.key}`, async () => {
@@ -141,20 +149,28 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
   }
 
   // 3) 홀딩 창 — 사유 칸까지
-  const holdOf = (days = 15) => ({
-    kind_label: "일반 홀딩", days, start: today, end: addDays(today, days - 1), memo: "화면 시험 · 저장하지 않음",
+  const holdOf = (days = 15, start = today) => ({
+    kind_label: "일반 홀딩", days, start, end: addDays(start, days - 1), memo: "화면 시험 · 저장하지 않음",
   });
   await step("고객 창 · 홀딩 내역", async () => {
     const f = await b.searchCustomer(A);
     await b.openCustomer(f, A);
     const r = await b.holdRows();
-    return r.list ? { 홀딩줄: r.list.length, 방식: "데이터" } : { 홀딩줄: r.texts.length, 방식: "화면 글" };
+    return { 홀딩줄: r.length };
   });
   await step("홀딩 창", async () => {
     const f = await b.searchCustomer(A);
     await b.openCustomer(f, A);
     const r = await b.hold(holdOf(), { dryRun: true, passes: 1 });
     return r.already ? "같은 홀딩이 이미 있음" : { 상품: r.items, 끝: r.ends, 수강권: `${r.mem.end}→${r.mem.newEnd}` };
+  });
+  // 밤에 승인한 홀딩은 다음 날 아침에 「어제 시작」으로 넣는다 — 시작일을 달력에서 고르는 길(12/30)
+  await step("홀딩 창 · 어제 시작", async () => {
+    const f = await b.searchCustomer(A);
+    await b.openCustomer(f, A);
+    // 고른 회원의 앞 홀딩이 어제 끝났으면 겹친다고 막는 것이 맞다 — 점검 실패가 아니다
+    const r = await b.hold(holdOf(7, addDays(today, -1)), { dryRun: true, passes: 1 }).catch((e) => { if (e.desk && /겹침/.test(e.message)) return { already: true }; throw e; });
+    return r.already ? "앞 홀딩과 겹쳐 막음" : `${r.mem.end}→${r.mem.newEnd}`;
   });
   if (who.two) {
     // 이용 중 + 예정 수강권 — 브로제이가 뒤 수강권도 같이 미는지
@@ -173,12 +189,11 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
       const f = await b.searchCustomer(who.held.phone);
       await b.openCustomer(f, who.held.phone);
       const r = await b.holdRows();
-      if (!r.list) throw new Error("홀딩 내역을 데이터로 못 읽음");
-      const now1 = r.list.filter((x) => !x.deleted && x.type === "MEMBER_TICKET" && x.start <= today && x.end >= today);
-      if (!now1.length) throw new Error(`홀딩 중인데 오늘을 덮는 줄이 없음(줄 ${r.list.length}개)`);
+      const now1 = r.filter((x) => !x.deleted && x.type === "MEMBER_TICKET" && x.start <= today && x.end >= today);
+      if (!now1.length) throw new Error(`홀딩 중인데 오늘을 덮는 줄이 없음(줄 ${r.length}개)`);
       const stop = await b.hold(holdOf(), { dryRun: true, passes: 1 }).then((x) => (x.already ? "이미 있음" : "안 막음"), (e) => (e.desk && /겹침/.test(e.message) ? "겹침으로 막음" : e.message));
       if (stop === "안 막음") throw new Error("겹치는 홀딩인데 안 막음");
-      return { 내역줄: r.list.length, 오늘홀딩: now1.map((x) => `${x.start}~${x.end}(${x.days}일)`), 겹치는홀딩: stop };
+      return { 내역줄: r.length, 오늘홀딩: now1.map((x) => `${x.start}~${x.end}(${x.days}일)`), 겹치는홀딩: stop };
     });
   }
 

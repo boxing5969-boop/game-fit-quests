@@ -5,7 +5,7 @@
 import { BrojError } from "./broj.mjs";
 import { coverage, liveMemberships, rentalRows } from "./tap.mjs";
 import {
-  ASK, carryAsk, deskTwin, doneNote, existingCoverage, findOrder, followOn, holdNote, kstDay, kwsaAgain, last4, maskName, mmdd, monthsBack, nearPass,
+  ASK, carryAsk, deskTwin, doneNote, errText, existingCoverage, findOrder, followOn, holdNote, kstDay, kwsaAgain, last4, maskName, mmdd, monthsBack, nearPass,
   otherPayment, passOverlap, scrub, transferNote, won,
 } from "./plan.mjs";
 
@@ -60,6 +60,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       if (r.already) {
         await mark("skipped", `홀딩 표에 같은 시작일 ${h.start} · ${h.days}일 줄이 이미 있음`, customer);
         res.skipped += 1;
+        res.osSync = true; // 데스크가 먼저 넣었거나, 넣고 나서 기록만 끊긴 것 — 앱 수강권 끝이 밤까지 옛 날짜로 남지 않게 명부를 맞춘다(12/30)
         return;
       }
       const note = holdNote(h, r.items, r.mem);
@@ -73,7 +74,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       if (saved?.ok === false) res.extra.push(`확인 필요: 홀딩 ${who} 두 번 들어갔을 수 있어요`);
       res.holds.push(`${who} ${h.kind_label} ${h.days}일 ${h.start.slice(5).replace("-", "/")}~${h.end.slice(5).replace("-", "/")}`);
     } catch (e) {
-      const msg = scrub(e.message).slice(0, 160);
+      const msg = errText(e).slice(0, 160);
       log(`홀딩 ${who} 막힘: ${msg}`);
       await broj.shot("막힘-홀딩");
       if (e.maybeDone) {
@@ -150,7 +151,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       await mark("done", note, customer, { items: r.items });
       res.transfers.push(`${who} → ${maskName(toName)} ${r.items.map((i) => `${i.days}일`).join("+")}`);
     } catch (e) {
-      const msg = scrub(e.message).slice(0, 160);
+      const msg = errText(e).slice(0, 160);
       log(`양도 ${who} 막힘: ${msg}`);
       await broj.shot("막힘-양도");
       if (e.maybeDone) {
@@ -248,7 +249,8 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
 
   /** 판매 한 건(앱 결제 · 네이버 · 진흥회) — 지시문 5) · 5-2) · 5-4) */
   async function saleOne(db, broj, job, res, again = false) {
-    const first = job; // 한 번 더 할 때는 처음 받은 그대로(이어 넣기로 바뀐 날짜가 아니라)
+    job = { ...job, checks: [...(job.checks ?? [])] }; // 결제 창이 확인할 일을 덧붙인다 — 다시 할 때 두 번 적히지 않게 따로 쓴다(12/30)
+    const first = { ...job, checks: [...job.checks] }; // 한 번 더 할 때는 처음 받은 그대로(이어 넣기로 바뀐 날짜가 아니라)
     const phone = job.member.phone;
     const who = `${maskName(job.member.name)}(${last4(phone)})`;
     const tag = job.kind === "kwsa" ? "진흥회" : job.kind === "naver" ? "네이버" : "앱 결제";
@@ -262,16 +264,24 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
     let before = null; // 결제 전 누적 결제 금액
     let isNew = false;
     let paid = false;
+    let dirty = false; // 판매 창 · 등록 창을 연 채인가 — 깨끗하면 끝에 화면을 또 열지 않는다(12/30 · 한 건에 3초쯤)
     /** 끝난 건 기록 — DB 에 적은 다음에야 노트북 기록을 지운다 */
     const close = async (status, n, customer = null, detail = null) => { const r = await mark(status, n, customer, detail); if (!DRY) journal.done(jkey); return r; };
     // keep: 들어갔는지 모르는 건은 노트북 기록을 지우지 않는다 — 나중에 「다시 시도」를 눌러도 매출부터 확인하게(12/30)
     const toDesk = async (n, short, { keep: hold = false } = {}) => {
-      await (hold ? mark : close)("desk", n, found?.count === 1 ? broj.nameOf(found, job.member.name) : null);
+      // 앞에서 확인한 까닭도 이어 적는다 — 안 그러면 확인이 둘 필요한 결제는 「다시 시도」를 눌러도 두 까닭 사이를 끝없이 오간다(12/30)
+      await (hold ? mark : close)("desk", `${n}${carryAsk(job)}`, found?.count === 1 ? broj.nameOf(found, job.member.name) : null);
       res.desk.push(`${who} ${short ?? n}`);
     };
     // 앱 결제는 관리자 「브로제이」 칸에 단추가 있다 · 진흥회 · 네이버는 없다(데스크가 넣고 그 창에서 표시)
     const app = job.kind === "order";
     const PRESS = app ? "데스크가 먼저 넣은 것이면 「건너뛰기」, 따로 넣어야 하면 「다시 시도」를 눌러 주세요" : "데스크에서 확인해 주세요";
+    /** 사람이 할 일(이용횟수 · 증정 · 락카 번호) — 넣은 회차에 말하지 못했으면 나중에 찾은 회차가 말한다 */
+    const tellTodo = () => {
+      const todo = todoChecks(job.checks);
+      if (todo.length) res.extra.push(`해 주실 것(${maskName(job.member.name)}): ${todo.join(" / ")}`);
+      if (job.lines.some((l) => l.type === "락커")) res.locker = true;
+    };
     const record = async (proof) => {
       const n = doneNote(job, { isNew }) + (broj.lockerReleased ? " · 쓰던 락커 번호가 저절로 붙어 해제(번호는 데스크)" : "") +
         (proof.ok ? ` · 매출 확인됨(${proof.how})` : " · 확인 필요: 결제 완료는 봤는데 매출을 다시 확인하지 못함");
@@ -279,11 +289,9 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       const saved = await close("done", n, customer, job.kind === "order" ? { sale_day: job.payDay ?? kstDay(now()), total: job.total } : null);
       // 결제하는 사이 데스크 · 클로드가 먼저 「넣음」으로 적었다 = 같은 결제가 두 번 들어간 신호(12/30 — 예전엔 버리고 「넣음 1건」으로 알렸다)
       if (saved?.ok === false) res.extra.push(`확인 필요: ${who} ${won(job.total)}원이 두 번 들어갔을 수 있어요 — 브로제이 매출을 봐 주세요`);
-      const todo = todoChecks(job.checks);
-      if (todo.length) res.extra.push(`해 주실 것(${maskName(job.member.name)}): ${todo.join(" / ")}`);
+      tellTodo();
       const line = `${maskName(job.member.name)} ${job.lines.map((l) => l.product.replace(/^153복싱짐\s*/, "")).join("+")} ${won(job.total)}원`;
       (job.kind === "kwsa" ? res.kwsa : job.kind === "naver" ? res.naver : res.done).push(line);
-      if (job.lines.some((l) => l.type === "락커")) res.locker = true;
       if (hasMembership(job)) res.osSync = true;
       if (!proof.ok) res.extra.push(`확인 필요: ${who}`);
     };
@@ -310,6 +318,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         if (had) {
           await close("done", `매출내역에 이미 있음(${won(had.paid)}원 · ${had.at ?? "?"}) · 프로그램`, `${broj.nameOf(found, job.member.name)} · ${last4(phone)}`);
           res.skipped += 1;
+          tellTodo(); // 결제 직후 꺼져 기록 · 알림이 안 나간 건 — 할 일까지 같이 묻히지 않게(12/30)
           if (hasMembership(job)) res.osSync = true;
           if (had.paid !== Number(job.total)) res.extra.push(`확인 필요: ${who} 브로제이 금액 ${won(had.paid)}원 · 앱 ${won(job.total)}원`);
           return;
@@ -326,7 +335,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         const cover = found.cust ? coverage(job.lines, found.cust.tickets) : existingCoverage(found.rowText, job.lines);
         const again = kwsaAgain(orders, job);
         if (again) { await toDesk(`진흥회 3개월이 이미 들어가 있음(${mmdd(again.at) || "?"}) — 명단에서 빼고 다시 넣은 것이면 데스크에서 날짜만 고쳐 주세요`, "진흥회가 이미 들어가 있음"); return; }
-        if (cover === "all") {
+        if (cover === "all" && !okd("twice")) { // 「두 번 산 것이 맞다」고 확인한 건은 이미 있어도 넣는다(12/30 — 확인하고 눌러도 「이미 있음」으로 끝나 빠졌다)
           // 같은 상품을 같은 날 또 샀거나 취소하고 다시 산 것 — 보이는 이용권은 앞 결제 것이라 「이미 있음」으로 넘기면 이번 결제가 빠진다(12/30)
           //   매출내역을 못 본 날은 누가 넣은 것인지 알 수 없다 → 넘기지 않고 다음에 다시 본다
           if (!orders) throw new BrojError("매출내역 확인", "같은 이용권이 있는데 누가 넣은 것인지 못 봄 — 다시 볼게요");
@@ -371,6 +380,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
           log(`[시험] 새 고객 — 등록 창까지 맞음(저장 안 함): ${who}`);
           return;
         }
+        dirty = true;
         found = await broj.registerCustomer(job.member, job.customerNote);
         // 「0명」이라 등록했는데 예전 이용권 · 결제가 있는 고객이 나왔다 = 원래 있던 고객 → 확인 없이 넣지 않고 처음부터 다시 본다(12/30)
         if (found.cust && (found.cust.tickets.length > 0 || (found.cust.totalPaid ?? 0) > 0)) throw Object.assign(new BrojError("고객 찾기", "없는 번호라 등록했는데 예전 기록이 있는 고객이 나옴 — 처음부터 다시 봐요"), { later: true });
@@ -384,6 +394,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       const overlap = passOverlap(job.lines, found.cust?.tickets);
       if (overlap.length) job = { ...job, checks: [...job.checks, ...overlap] };
       broj.lockerReleased = false;
+      dirty = true;
       await broj.openSale(found, phone, broj.nameOf(found, job.member.name));
       for (const l of job.lines) await broj.addLine(l);
       await setAllOptions(broj, job);
@@ -399,9 +410,10 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       paid = true;
       journal.put(jkey, "paid", job.total);
       await broj.resetPage();
+      dirty = false; // 이 뒤로는 목록 화면만 본다
       await record(await saleProof(broj, job, before, { back }));
     } catch (e) {
-      const where = scrub(e instanceof BrojError ? e.message : `오류: ${e.message}`);
+      const where = e instanceof BrojError ? errText(e) : `오류: ${errText(e)}`;
       log(`${tag} ${who} 막힘:`, where);
       await broj.shot(`막힘-${job.kind}`);
       if (!paid && e?.pressed) {
@@ -435,7 +447,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       const n = where.slice(0, 200);
       // 12/30: 글에 「칸이 없음」이 들면 바로 데스크로 넘기던 것을 뺐다 — 화면이 늦게 뜬 날도 그렇게 보인다. 세 번째도 막히면 데스크로
       if (e?.desk) {
-        await mark("desk", n).catch(() => {});
+        await mark("desk", `${n}${carryAsk(job)}`).catch(() => {});
         res.desk.push(`${who} ${where.slice(0, 40)}`);
       } else {
         await mark("failed", `${n}${carryAsk(job)}`).catch(() => {});
@@ -447,7 +459,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       }
     } finally {
       // 건마다 깨끗한 화면에서(12/17: 막힌 결제의 판매 창이 남아 바로 다음 홀딩까지 막혔다)
-      await broj.resetPage().catch(() => {});
+      if (dirty) await broj.resetPage().catch(() => {});
     }
   }
 
