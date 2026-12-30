@@ -8,11 +8,12 @@
 import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Coins, ExternalLink, Loader2, Receipt } from "lucide-react";
+import { toast } from "sonner";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { useAuth } from "@/contexts/AuthContext";
 import { useMyMileage, useMyMileageSavings } from "@/hooks/useMileage";
 import MileageSavedBanner from "@/components/membership/MileageSavedBanner";
-import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
+import { openPayPage } from "@/lib/payPage";
 import {
   MILEAGE_PAGE,
   PAY_STATUS_TEXT,
@@ -39,15 +40,6 @@ const md = (iso: string) => {
   return `${d.getUTCMonth() + 1}.${d.getUTCDate()}`;
 };
 
-/** 결제 대기 링크 열기 — 아이폰 앱은 앱 안 사파리 창(카드사 앱 이동이 된다), 나머지는 이 창에서 (결제 확인 창과 같은 길) */
-const openPay = async (url: string) => {
-  if (isIosApp()) {
-    await (await loadIosAppNative()).openInAppBrowser(url, () => window.location.reload());
-  } else {
-    window.location.href = url;
-  }
-};
-
 const STATUS_STYLE: Record<PayOrder["status"], string> = {
   paid: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
   canceled: "bg-muted text-muted-foreground",
@@ -56,6 +48,15 @@ const STATUS_STYLE: Record<PayOrder["status"], string> = {
 
 const OrderCard = ({ o }: { o: PayOrder }) => {
   const canceled = o.status === "canceled";
+  const [opening, setOpening] = useState(false);
+  // 결제 대기 링크 열기 — 결제 확인 창과 같은 길(lib/payPage)
+  const openPay = (url: string) => {
+    setOpening(true);
+    openPayPage(url, () => setOpening(false)).catch(() => {
+      setOpening(false);
+      toast.error("결제창을 열지 못했어요. 잠시 뒤 다시 해 주세요.");
+    });
+  };
   return (
     <li className="rounded-2xl border border-border bg-card p-3.5">
       <div className="flex items-center gap-2">
@@ -113,10 +114,11 @@ const OrderCard = ({ o }: { o: PayOrder }) => {
       {o.status === "sent" && o.shortUrl && (
         <button
           type="button"
-          onClick={() => void openPay(o.shortUrl!)}
+          onClick={() => openPay(o.shortUrl!)}
+          disabled={opening}
           className="mt-2.5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-foreground text-label font-bold text-background active:scale-[0.98]"
         >
-          이어서 결제하기 <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+          {opening ? "결제창 여는 중…" : "이어서 결제하기"} <ExternalLink className="h-3.5 w-3.5" aria-hidden />
         </button>
       )}
     </li>

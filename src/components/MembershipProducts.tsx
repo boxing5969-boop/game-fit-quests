@@ -19,9 +19,11 @@
 // 2026-12-17 서비스 줄 (대표님: "5개월 등록한 사람들은 운동복결재 하려고하면 5개월 등록혜택서비스로 결제하지않으셔도 이용가능하다고 안내드리자"
 //   → 「안내 + 결제 막기」) — 수강권에 딸린 운동복 서비스(DB rental_gift_info · 지금 주5회 기간권 5개월 → 운동복 5개월)는
 //   결제 창 · 렌탈 탭에서 담지 않고 「N개월 등록 혜택」 안내만. 합계 · 서버로 보내는 개월도 lib/rentalGift 로 0.
+// 2026-12-31 검수 — 결제를 누르면 확인 창을 닫지 않고 「결제창 여는 중」으로 둔다. 예전엔 창이 바로 닫히고 단추도 돌아와서 결제 페이지가
+//   열리는 몇 초 동안 아무 일도 안 일어난 것처럼 보였고, 오류가 나면 고른 것(시작일 · 마일리지 · 동의)을 다시 해야 했다.
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { CreditCard, Plus, Pencil, Trash2, X, Settings, ChevronDown } from "lucide-react";
+import { CreditCard, Loader2, Plus, Pencil, Trash2, X, Settings, ChevronDown } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { isManagerRole } from "@/lib/rankLabels";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,7 +34,7 @@ import { calcRefund, normalDailyRate, SIM_MONTHS } from "@/lib/refundPolicy";
 import { useMyMileage } from "@/hooks/useMileage";
 import { useRentalGift } from "@/hooks/useRentalGift";
 import { EMPTY_GIFT_INFO, activeGift, giftActiveText, giftAddonText, giftsForProduct, rentalsWithoutGift } from "@/lib/rentalGift";
-import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
+import { PAY_BILL_TIMEOUT_MS, openPayPage, releasePayPage, warmPayPage } from "@/lib/payPage";
 import { isOfflinePayBranch } from "@/lib/branchPayment";
 import OfflinePayCard from "@/components/membership/OfflinePayCard";
 import MileagePayBox from "@/components/membership/MileagePayBox";
@@ -61,6 +63,8 @@ import {
 } from "@/lib/cartPricing";
 import { kstToday } from "@/lib/levelPractice";
 import { payBillError } from "@/lib/payBillError";
+import { toastPayError } from "@/lib/payErrorToast";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 
 interface Product {
   id: string;
@@ -138,14 +142,19 @@ const CATS = [
 ] as const;
 const CAT_LABEL: Record<string, string> = { membership: "수강권", pt: "PT", goods: "용품", rental: "렌탈", daypass: "1일권" };
 
-const MembershipProducts = () => {
+/** 앱을 연 동안 마지막으로 읽은 상품 — 다시 들어오면 바로 보이고, 뒤에서 새로 읽어 바꾼다 (2026-12-31) */
+let lastProducts: { key: string; list: Product[] } | null = null;
+
+/** @param passOnly 수강권 · 1일권만 — 승인 대기 화면(1만 원 용품만 사고 승인되지 않게) */
+const MembershipProducts = ({ passOnly = false }: { passOnly?: boolean }) => {
   const { profile, role, refreshProfile, user } = useAuth();
   const isStaff = isManagerRole(role);
   const isAdmin = role === "admin" || role === "super_admin";
   const branch = profile?.branch_name ?? null;
   const memberPhone = ((profile as { phone_number?: string } | null)?.phone_number || "").replace(/\D/g, "");
 
-  const [products, setProducts] = useState<Product[]>([]);
+  const productsKey = `${branch ?? ""}:${isStaff}`;
+  const [products, setProducts] = useState<Product[]>(() => (lastProducts?.key === productsKey ? lastProducts.list : []));
   const [paying, setPaying] = useState<string | null>(null);
   const [activeCatKey, setActiveCatKey] = useState<string>("m5");
   const [editing, setEditing] = useState<Product | "new" | null>(null);
@@ -182,17 +191,20 @@ const MembershipProducts = () => {
   const [mileagePts, setMileagePts] = useState(0);
   // 번호 입력 창을 거쳐도 고른 것(장바구니 · 점수)이 남게
   const pendingPay = useRef<{ checkout: Checkout; mileage: number } | null>(null);
+  const sending = useRef(false); // 결제 링크를 만드는 중 — 같은 순간에 두 번 눌려도 링크는 하나
   const mileage = useMyMileage();
   const mileageBalance = mileage.data?.balance ?? 0;
   const today = kstToday();
   // 수강권에 딸린 서비스(운동복 5개월 등) — 결제할 개월에서 뺀다 (2026-12-17)
-  const giftInfo = useRentalGift().data ?? EMPTY_GIFT_INFO;
+  const gift = useRentalGift();
+  const giftInfo = gift.data ?? EMPTY_GIFT_INFO;
   const rentalEnds = profile as { locker_end?: string | null; sportswear_end?: string | null } | null;
   const membershipEnd = (profile as { membership_end?: string | null } | null)?.membership_end ?? null;
   // 수강권 시작일로 고를 수 있는 날 (기본 = 이어서, 30일 안) — 서버도 같은 식으로 다시 검사한다
   const memBounds = startBounds(membershipEnd, today);
 
   const [loadFailed, setLoadFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false); // 상품을 한 번이라도 읽었나 — 그 전엔 빈 화면 대신 자리 표시
   const load = useCallback(async () => {
     const read = () =>
       (supabase as any)
@@ -207,11 +219,13 @@ const MembershipProducts = () => {
     }
     // 못 읽었는데 빈 화면이면 결제 칸이 말없이 사라진다 — 다시 부르기를 보인다 (2026-12-28 검수)
     setLoadFailed(!!error);
+    setLoaded(true);
     if (error) return;
     let list = ((data as Product[]) || []).filter((p) => p.branch_name === null || p.branch_name === branch);
     if (!isStaff) list = list.filter((p) => p.is_active);
+    lastProducts = { key: productsKey, list };
     setProducts(list);
-  }, [branch, isStaff]);
+  }, [branch, isStaff, productsKey]);
 
   useEffect(() => {
     load();
@@ -275,6 +289,7 @@ const MembershipProducts = () => {
   const askConfirm = (p: Product | null, rentals?: Record<RentalKind, number>) => {
     // 결제 링크를 만드는 동안에는 다시 열지 않는다 — 연타로 결제 링크가 두 개 생기던 것 (2026-12-03 검수)
     if (paying) return;
+    warmPayPage();
     setConfirmAgree(false);
     // 선릉역점 수강권 결제는 쓸 수 있는 마일리지 '최대'를 미리 넣어 둔다 — 회원은 「안 쓰기」로 뺄 수 있다
     //   (2026-12-15 대표님 「적용」 · 문서 91 · 금액 검사 · 차감은 그대로 서버 mileage_max_use · 결제 끝 트리거)
@@ -292,6 +307,17 @@ const MembershipProducts = () => {
     setCheckout({ product: p, rentals: r, start: null });
   };
 
+  // 휴대폰 뒤로가기는 창만 닫는다(예전엔 화면을 나갔다) · 결제 링크를 만드는 동안엔 그대로 둔다 (2026-12-31)
+  const closeCheckout = () => {
+    if (paying && !releasePayPage()) return;
+    setCheckout(null);
+  };
+  const closePhone = () => {
+    if (!savingPhone) setPhoneModal(null);
+  };
+  useModalDismiss(!!checkout, closeCheckout, { back: true });
+  useModalDismiss(!!phoneModal, closePhone, { back: true });
+
   // 결제창에서 '뒤로'로 돌아오면 브라우저가 떠나기 전 화면을 그대로 되살린다 — '이동 중...'으로 멈춘 버튼을 푼다 (2026-10-27)
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
@@ -306,12 +332,31 @@ const MembershipProducts = () => {
   const runBill = async () => {
     const pend = pendingPay.current;
     pendingPay.current = null;
-    if (!pend) return;
+    if (!pend || sending.current) return;
+    sending.current = true;
+    const release = () => {
+      sending.current = false;
+      setPaying(null);
+    };
     const c = pend.checkout;
     setPaying(c.product?.id ?? "rental-cart");
+    let leaving = false; // 결제 페이지로 떠나는 중 — 「여는 중」을 그대로 둔다(lib/payPage 가 푼다)
     try {
       const use_mileage = pend.mileage;
       const isMem = c.product?.category === "membership";
+      // 서비스 정보를 못 읽은 채 운동복 · 락카를 담았으면 먼저 다시 읽는다 — 5개월권에 딸린 무료 운동복을 또 결제하지 않게 (2026-12-31)
+      if (!gift.data && (c.rentals.sportswear > 0 || c.rentals.locker > 0)) {
+        const info = (await gift.refetch()).data;
+        const due = info && rentalsWithoutGift(c.rentals, info, { membershipProductId: isMem ? c.product!.id : null, today });
+        if (!due) {
+          toast.error("운동복 · 락카 서비스를 확인하지 못했어요. 잠시 뒤 다시 해 주세요.");
+          return;
+        }
+        if (due.sportswear !== c.rentals.sportswear || due.locker !== c.rentals.locker) {
+          toast("등록 혜택으로 무료인 것이 있어서 금액이 바뀌었어요. 확인하고 다시 눌러 주세요.");
+          return;
+        }
+      }
       // 고른 시작일 — 기본 시작일이면 보내지 않는다(결제가 끝날 때 서버가 이어서 센다)
       const start_date = isMem ? requestedStart(c.start, memBounds) : null;
       const sendRentals = rentalsFor(c);
@@ -326,12 +371,12 @@ const MembershipProducts = () => {
             use_mileage,
           }
         : { product_id: c.product!.id, use_mileage };
-      const { data, error } = await supabase.functions.invoke("payssam-create-bill", { body });
+      const { data, error } = await supabase.functions.invoke("payssam-create-bill", { body, timeout: PAY_BILL_TIMEOUT_MS });
       if (error) {
         // 서버가 말해 준 까닭을 그대로 (예전엔 늘 영어 'non-2xx'가 보였다) · 시작일이 어긋났으면 남은 기간을 다시 읽는다
         const why = await payBillError(error);
         if (why.code === "START_DATE") void refreshProfile?.();
-        toast.error(why.message);
+        await toastPayError(user?.id, why, c.product?.id);
         return;
       }
       if (data?.error) {
@@ -344,19 +389,16 @@ const MembershipProducts = () => {
         return;
       }
       if (data?.shortUrl) {
-        if (isIosApp()) {
-          // 아이폰 앱: 앱 안 사파리 창으로 결제 (카드사 앱 이동이 그대로 된다). 창을 닫으면 결제 결과를 다시 읽는다 (2026-10-19)
-          await (await loadIosAppNative()).openInAppBrowser(data.shortUrl as string, () => window.location.reload());
-        } else {
-          window.location.href = data.shortUrl as string;
-        }
+        leaving = true;
+        await openPayPage(data.shortUrl as string, release);
       } else {
         toast.error("결제 URL을 받지 못했습니다.");
       }
     } catch (e) {
+      leaving = false;
       toast.error("결제 요청 실패: " + ((e as Error)?.message || ""));
     } finally {
-      setPaying(null);
+      if (!leaving) release();
     }
   };
 
@@ -374,7 +416,7 @@ const MembershipProducts = () => {
         .update({
           phone_number: digits,
           branch_name: branch || "153복싱짐 선릉역점",
-          gym_reg_date: new Date().toISOString().slice(0, 10),
+          gym_reg_date: kstToday(),
         } as never)
         .eq("user_id", user?.id ?? "");
       if (error) {
@@ -453,11 +495,11 @@ const MembershipProducts = () => {
 
   // 결제 전 전화번호 모달 JSX (회원 공용, 인라인 — 중첩 컴포넌트로 만들면 입력 포커스 튐)
   const phoneModalJsx = phoneModal ? (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4" onClick={() => setPhoneModal(null)}>
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 px-4" onClick={closePhone}>
       <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-5 shadow-elev-3" onClick={(e) => e.stopPropagation()}>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-body font-bold text-foreground">전화번호 확인</h2>
-          <button onClick={() => setPhoneModal(null)} className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted active:scale-95">
+          <button onClick={closePhone} aria-label="닫기" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted active:scale-95">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -488,7 +530,7 @@ const MembershipProducts = () => {
   //    보는 것과 동일하도록 활성 상품만(비활성 제외) 기준으로 렌더한다.
   const memberAll = isStaff ? products.filter((p) => p.is_active) : products;
   // 행사 상품(수험생 할인)은 일반 탭에서 빼고 수강권 탭 위 행사 칸에서만 (2026-11-30)
-  const memberBase = memberAll.filter((p) => !isPromoProduct(p));
+  const memberBase = memberAll.filter((p) => !isPromoProduct(p) && (!passOnly || p.category === "membership" || p.category === "daypass"));
   const examAutoOpen = new URLSearchParams(location.search).get("exam") === "1";
   // 데스크 결제 지점(칠금점) — 결제선생 결제를 열지 않는다
   const offlinePay = isOfflinePayBranch(branch);
@@ -503,7 +545,16 @@ const MembershipProducts = () => {
           </button>
         </div>
       );
-    if (memberBase.length === 0) return null;
+    if (memberBase.length === 0)
+      return loaded ? null : (
+        <div ref={rootRef} className="scroll-mt-4 rounded-2xl border border-border bg-card p-4" aria-label="수강권을 불러오는 중">
+          <div className="mb-3 h-6 w-28 animate-pulse rounded-lg bg-muted" />
+          <div className="mb-3 h-10 animate-pulse rounded-full bg-muted/70" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="mb-2.5 h-[132px] animate-pulse rounded-2xl bg-muted/50" />
+          ))}
+        </div>
+      );
     const activeCats = CATS.filter((c) => memberBase.some((p) => c.match(p)));
     const cat = activeCats.find((c) => c.key === activeCatKey) ?? activeCats[0];
     const isMembership = cat?.key === "m5" || cat?.key === "m3";
@@ -673,7 +724,8 @@ const MembershipProducts = () => {
         {checkout && (() => {
           const c = checkout;
           const p = c.product;
-          const close = () => setCheckout(null);
+          const opening = !!paying; // 결제 링크를 만들고 결제 페이지로 떠나는 중
+          const close = closeCheckout;
           // 수강권만 환불 규정 확인 — PT·용품·렌탈·1일권은 금액 · 마일리지만 보고 결제 (2026-10-21)
           const isMem = p?.category === "membership";
           // 장바구니(수강권 + 운동복 · 락카, 또는 운동복 · 락카만) — 담은 줄 · 합계 · 끝나는 날 (2026-10-27)
@@ -857,16 +909,15 @@ const MembershipProducts = () => {
                 )}
 
                 <button
-                  onClick={() => {
-                    close();
-                    pay(c, clampMileageUse(mileagePts, maxMileageUse(mileageBalance, checkoutMileageBase(c))));
-                  }}
-                  disabled={(isMem && !confirmAgree) || total <= 0}
-                  className="mt-3 w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-40"
+                  onClick={() => pay(c, clampMileageUse(mileagePts, maxMileageUse(mileageBalance, checkoutMileageBase(c))))}
+                  disabled={opening || (isMem && !confirmAgree) || total <= 0}
+                  aria-busy={opening}
+                  className={`mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] ${opening ? "" : "disabled:opacity-40"}`}
                 >
-                  {isMem ? `동의하고 ${payWon} 결제` : `${payWon} 결제하기`}
+                  {opening && <Loader2 className="h-5 w-5 animate-spin" aria-hidden />}
+                  {opening ? "결제창 여는 중…" : isMem ? `동의하고 ${payWon} 결제` : `${payWon} 결제하기`}
                 </button>
-                <button onClick={close} className="mt-2 w-full rounded-xl bg-muted py-2.5 text-body font-bold text-muted-foreground active:scale-95">다시 볼게요</button>
+                <button onClick={close} disabled={opening} className="mt-2 w-full rounded-xl bg-muted py-2.5 text-body font-bold text-muted-foreground active:scale-95 disabled:opacity-40">다시 볼게요</button>
               </div>
             </div>
           );

@@ -20,6 +20,14 @@ describe("로그인 뒤 원래 가려던 곳", () => {
     }
   });
 
+  it("수강권 화면 — TV 의 「다음 수강권 보기」 QR · 결제하고 돌아온 창 (2026-12-31)", () => {
+    for (const p of ["/membership", "/membership?paid=1", "/membership?buy=1", "/membership?cat=rental"]) {
+      sessionStorage.clear();
+      rememberPostLoginPath(p);
+      expect(peekPostLoginPath()).toBe(p);
+    }
+  });
+
   it("허용 밖 주소는 적지 않는다", () => {
     for (const p of [
       "/survey",
@@ -28,6 +36,9 @@ describe("로그인 뒤 원래 가려던 곳", () => {
       "/survey?tab=workout&inbox=1",
       "//evil.example/survey?inbox=1",
       "/home",
+      "/membership?next=//evil.example",
+      "/membership?paid=1&x=1",
+      "/membership/x",
     ]) {
       sessionStorage.clear();
       rememberPostLoginPath(p);

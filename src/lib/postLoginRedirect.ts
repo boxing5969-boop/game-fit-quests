@@ -18,6 +18,8 @@ const ALLOWED = [
   /^\/guardian\/join\?t=[a-f0-9]{32}$/,
   /^\/guardian\/join\?self=1$/,
   /^\/survey\?inbox=1(&tab=(workout|voice))?$/,
+  // 수강권 화면(2026-12-31) — 체육관 TV 「다음 수강권 보기」 QR · 문자 링크 · 결제하고 돌아온 창에 로그인이 없을 때. MembershipPage 가 지운다
+  /^\/membership(\?(buy|paid|exam|gift|kwsa|photo|naver)=1|\?cat=(rental|pt|goods))?$/,
 ];
 
 const allowed = (path: string) => ALLOWED.some((re) => re.test(path));

@@ -16,7 +16,7 @@ const db = supabase as any;
 
 const digits = (s: string) => s.replace(/[^0-9]/g, "");
 
-/** 내 네이버 결제 확인 줄 — 없으면 null (함수가 아직 없어도 null) */
+/** 내 네이버 결제 확인 줄 — 없으면 null (함수가 아직 없어도 null) · 못 읽었으면 data 가 undefined */
 export function useMyNaverClaim(enabled = true) {
   const { user } = useAuth();
   return useQuery({
@@ -28,7 +28,8 @@ export function useMyNaverClaim(enabled = true) {
     refetchInterval: (q) => ((q.state.data as NaverClaim | null | undefined)?.status === "waiting" ? 20_000 : false),
     queryFn: async (): Promise<NaverClaim | null> => {
       const { data, error } = await db.rpc("my_naver_claim");
-      if (error) return null;
+      if (error?.code === "PGRST202") return null;
+      if (error) throw new Error(error.message); // 「없음」으로 알면 승인 대기 화면이 이미 네이버로 낸 분에게 결제를 권한다 (2026-12-31)
       return (data as NaverClaim | null) ?? null;
     },
   });

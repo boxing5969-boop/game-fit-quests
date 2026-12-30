@@ -17,7 +17,7 @@ import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { isOfflinePayBranch } from "@/lib/branchPayment";
 import { dayText, itemPeriod, membershipMonths } from "@/lib/cartPricing";
 import { EXAM_GIFT_TEXT, examOptions, isPromoProduct, manwon, plusLabel, type PromoProductLike } from "@/lib/examPromo";
-import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
+import { PAY_BILL_TIMEOUT_MS, openPayPage, releasePayPage } from "@/lib/payPage";
 import { kstToday } from "@/lib/levelPractice";
 import { payBillError } from "@/lib/payBillError";
 import { GUARDIAN_KEY, fetchKidPayInfo } from "@/services/guardianService";
@@ -40,7 +40,8 @@ const GuardianPaySheet = ({ kid, onClose }: Props) => {
   const [picked, setPicked] = useState<Product | null>(null);
   const [agree, setAgree] = useState(false);
   const [paying, setPaying] = useState(false);
-  useModalDismiss(true, () => (picked && !paying ? setPicked(null) : onClose()), { back: true });
+  // 결제 링크를 만드는 동안엔 그대로 · 결제 페이지로 떠나는 중이면 풀고 닫는다 (lib/payPage)
+  useModalDismiss(true, () => (paying && !releasePayPage() ? undefined : picked ? setPicked(null) : onClose()), { back: true });
 
   const info = useQuery({
     queryKey: [...GUARDIAN_KEY, "kidpay", kid.memberId],
@@ -53,13 +54,14 @@ const GuardianPaySheet = ({ kid, onClose }: Props) => {
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<Product[]> => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data } = await (supabase as any)
+      const { data, error } = await (supabase as any)
         .from("membership_products")
         .select("*")
         .eq("is_active", true)
         .eq("category", "membership")
         .order("sort_order", { ascending: true })
         .order("price", { ascending: true });
+      if (error) throw error; // 못 읽은 것을 「상품 없음」으로 5분 기억하지 않게 (2026-12-31 검수)
       return (data as Product[]) || [];
     },
   });
@@ -81,9 +83,11 @@ const GuardianPaySheet = ({ kid, onClose }: Props) => {
   const pay = async () => {
     if (!picked || paying) return;
     setPaying(true);
+    let leaving = false; // 결제 페이지로 떠나는 중에는 「여는 중」을 그대로 둔다(lib/payPage 가 푼다)
     try {
       const { data, error } = await supabase.functions.invoke("payssam-create-bill", {
         body: { cart: { membership_product_id: picked.id, sportswear_months: 0, locker_months: 0 }, for_member: kid.memberId },
+        timeout: PAY_BILL_TIMEOUT_MS,
       });
       if (error) {
         toast.error((await payBillError(error)).message);
@@ -102,15 +106,13 @@ const GuardianPaySheet = ({ kid, onClose }: Props) => {
         toast.error("결제 주소를 받지 못했어요");
         return;
       }
-      if (isIosApp()) {
-        await (await loadIosAppNative()).openInAppBrowser(data.shortUrl as string, () => window.location.reload());
-      } else {
-        window.location.href = data.shortUrl as string;
-      }
+      leaving = true;
+      await openPayPage(data.shortUrl as string, () => setPaying(false));
     } catch (e) {
+      leaving = false;
       toast.error("결제 요청 실패: " + ((e as Error)?.message || ""));
     } finally {
-      setPaying(false);
+      if (!leaving) setPaying(false);
     }
   };
 
@@ -149,7 +151,7 @@ const GuardianPaySheet = ({ kid, onClose }: Props) => {
       >
         <div className="mb-1 flex items-center justify-between">
           <h3 className="text-body font-black text-foreground">{kid.name} 수강권 결제</h3>
-          <button type="button" onClick={onClose} aria-label="닫기" className="rounded-lg p-1 text-muted-foreground active:scale-95">
+          <button type="button" onClick={onClose} disabled={paying} aria-label="닫기" className="rounded-lg p-1 text-muted-foreground active:scale-95 disabled:opacity-40">
             <X className="h-5 w-5" />
           </button>
         </div>
@@ -162,6 +164,11 @@ const GuardianPaySheet = ({ kid, onClose }: Props) => {
           <p className="py-8 text-center text-body text-muted-foreground">불러오는 중...</p>
         ) : info.error ? (
           <p className="mt-4 rounded-xl bg-muted px-3 py-3 text-body text-foreground">{(info.error as Error).message}</p>
+        ) : productsQ.error && !productsQ.data ? (
+          <div className="py-6 text-center">
+            <p className="text-body text-muted-foreground">수강권을 불러오지 못했어요.</p>
+            <button type="button" onClick={() => void productsQ.refetch()} className="mt-3 h-11 rounded-xl bg-primary px-5 text-body font-bold text-primary-foreground active:scale-95">다시 불러오기</button>
+          </div>
         ) : offline ? (
           <p className="mt-4 rounded-xl bg-muted px-3 py-3 text-body text-foreground">이 지점은 데스크(계좌이체 · 현장 결제)에서 결제해 주세요.</p>
         ) : !picked ? (

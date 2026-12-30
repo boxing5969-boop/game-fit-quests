@@ -283,6 +283,8 @@ const LoginPage = () => {
       }
       setIsLoading(true);
       try {
+        // 원래 가려던 곳은 로그인 전에 잡아 둔다 — 로그인되는 순간 그 화면이 먼저 떠서 적어 둔 주소를 지우고, 여기서 홈으로 보내 버렸다 (2026-12-31)
+        const next = peekPostLoginPath() ?? "/home";
         const { error } = await signIn(toFakeEmail(username), password, await captcha.take());
         if (error) {
           // 사람 확인이 안 끝났다 — 비밀번호 틀림으로 세지 않고 창도 띄우지 않는다
@@ -314,7 +316,7 @@ const LoginPage = () => {
           return;
         }
         clearLoginFails(username);
-        navigate(peekPostLoginPath() ?? "/home");
+        navigate(next);
       } finally { setIsLoading(false); }
       return;
     }
@@ -734,10 +736,11 @@ const LoginPage = () => {
                 disabled={passkeyBusy || isLoading}
                 onClick={async () => {
                   setPasskeyBusy(true);
+                  const next = peekPostLoginPath() ?? "/home";
                   const err = await signInWithPasskey();
                   setPasskeyBusy(false);
                   if (err) { setError(err); return; }
-                  navigate(peekPostLoginPath() ?? "/home");
+                  navigate(next);
                 }}
                 className="mb-3 flex w-full items-center justify-center gap-2 rounded-xl border border-primary/40 bg-primary/10 py-3 text-body font-bold text-foreground transition-all hover:bg-primary/15 active:scale-[0.98] disabled:opacity-50"
               >
@@ -795,8 +798,9 @@ const LoginPage = () => {
                   onClick={async () => {
                     setIsLoading(true);
                     try {
+                      const next = peekPostLoginPath() ?? "/home";
                       const r = await (await loadIosAppNative()).signInWithAppleInApp();
-                      if (r === true) navigate(peekPostLoginPath() ?? "/home");
+                      if (r === true) navigate(next);
                       else if (r) setError("Apple 로그인에 실패했습니다. " + r);
                     } catch (e) {
                       setError("Apple 로그인에 실패했습니다.");

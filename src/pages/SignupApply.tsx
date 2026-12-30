@@ -47,6 +47,8 @@ import { KWSA_BRANCH, KWSA_NOT_FOUND_TEXT, KWSA_START_TEXT, KWSA_TITLE, isKwsaPa
 import { NAVER_BRANCH, emptyNaverForm, isNaverPay, validateNaverForm, type NaverForm } from "@/lib/naverPay";
 import { NaverPayFields, useNaverProducts } from "@/components/membership/NaverPayClaimCard";
 import { submitNaverClaim } from "@/services/naverPayService";
+import { payBillError } from "@/lib/payBillError";
+import { PAY_BILL_TIMEOUT_MS, billBody, openPayPage } from "@/lib/payPage";
 import { useCaptcha } from "@/hooks/useCaptcha";
 import { CAPTCHA_FAIL_TEXT } from "@/lib/errorMessages";
 
@@ -73,6 +75,8 @@ interface Product {
   /** 할인 행사 상품(수험생 할인) — 일반 목록에서 빠진다 */
   promo?: string | null;
   gift_value?: number | null;
+  /** 상품 묶음(membership · pt …) — 결제 요청 모양이 달라진다(lib/payPage billBody) */
+  category?: string | null;
 }
 
 /** claim-member-account 응답 — 회원 정보는 담겨 오지 않는다(판정 결과만). */
@@ -170,20 +174,26 @@ const SignupApply = () => {
   const [naverForm, setNaverForm] = useState<NaverForm>(() => emptyNaverForm("", "", kstToday()));
   const naverProductList = useNaverProducts(partnerNaver);
 
-  useEffect(() => {
-    (async () => {
-      // * — 행사 칸(promo · gift_value)이 아직 없는 DB 에서도 목록이 비지 않게 칸 이름을 적지 않는다
-      const { data, error } = await (supabase as any)
+  const [productsFailed, setProductsFailed] = useState(false);
+  const loadProducts = async () => {
+    // * — 행사 칸(promo · gift_value)이 아직 없는 DB 에서도 목록이 비지 않게 칸 이름을 적지 않는다
+    const read = () =>
+      (supabase as any)
         .from("membership_products")
         .select("*")
         .eq("is_active", true)
         .gt("duration_days", 0)
         .order("sort_order", { ascending: true });
-      // 조회가 막히면(RLS 등) 조용히 빈 목록이 되어 "수강권이 없습니다" 로만 보인다.
-      // 원인을 남겨야 다음에 같은 일로 헤매지 않는다.
-      if (error) console.error("[SignupApply] 수강권 목록 조회 실패:", error);
-      setProducts((data as Product[]) || []);
-    })();
+    let { data, error } = await read();
+    if (error) ({ data, error } = await read());
+    // 조회가 막히면(RLS 등) 조용히 빈 목록이 되어 "수강권이 없습니다" 로만 보인다.
+    // 원인을 남겨야 다음에 같은 일로 헤매지 않는다. 화면에는 「다시 불러오기」 (2026-12-31)
+    if (error) console.error("[SignupApply] 수강권 목록 조회 실패:", error);
+    setProductsFailed(!!error);
+    if (!error) setProducts((data as Product[]) || []);
+  };
+  useEffect(() => {
+    void loadProducts();
     void fetchPromoCampaigns().then(setCampaigns);
   }, []);
 
@@ -304,6 +314,7 @@ const SignupApply = () => {
     if (!partnerNaver && !offline && pickedExam && !examFile) return setErr("수험생 할인은 수험표 사진이 있어야 해요. 사진을 올려 주세요");
     setErr("");
     setSubmitting(true);
+    let leaving = false; // 결제 페이지로 떠나는 중 — 「처리 중」을 그대로 둔다(lib/payPage 가 푼다)
     try {
       const phoneDigits = rawDigits(phone);
       // 전화번호 중복 확인 — 반드시 서버 함수로 물어본다.
@@ -373,7 +384,7 @@ const SignupApply = () => {
             health_notes: health.trim() || null,
             signup_agreements: { ...agree, version: AGREEMENT_VERSION },
             signup_agreed_at: new Date().toISOString(),
-            gym_reg_date: new Date().toISOString().slice(0, 10),
+            gym_reg_date: kstToday(), // 새벽 0~9시 가입이 전날로 적히지 않게 (2026-12-31 검수)
           } as never)
           .eq("user_id", uid);
         if (pErr) {
@@ -430,23 +441,23 @@ const SignupApply = () => {
           return;
         }
       }
-      const { data, error } = await supabase.functions.invoke("payssam-create-bill", { body: { product_id: productId } });
-      if (error || (data && (data as { error?: string }).error)) {
-        toast.error((data as { error?: string })?.error || "결제 요청에 실패했습니다. 로그인 후 수강권 탭에서 결제할 수 있습니다.");
-        navigate("/membership", { replace: true });
+      // 수강권은 수강권 화면과 같은 길(cart)로 — 끝나는 날 식 · 5개월 등록 운동복 서비스 · 「아까 링크 다시 쓰기」가 두 화면에서 같아진다 (2026-12-31)
+      const { data, error } = await supabase.functions.invoke("payssam-create-bill", { body: billBody(selectedProduct?.category, productId), timeout: PAY_BILL_TIMEOUT_MS });
+      const shortUrl = (data as { shortUrl?: string } | null)?.shortUrl;
+      if (error || !shortUrl) {
+        // 계정은 이미 생겼다 — 승인 전이면 대기 화면에서, 승인된 회원은 수강권 화면에서 이어서 결제한다 (2026-12-31)
+        const why = error ? (await payBillError(error)).message : (data as { error?: string } | null)?.error;
+        toast.error(`가입은 됐어요. 결제만 다시 해 주세요${why ? ` (${why})` : ""}`);
+        navigate(profile?.is_approved ? "/membership" : "/waiting-approval", { replace: true, state: { payProductId: productId } });
         return;
       }
-      const shortUrl = (data as { shortUrl?: string })?.shortUrl;
-      if (shortUrl) {
-        window.location.replace(shortUrl); // 결제창으로 이동(뒤로가기로 가입폼에 안 돌아오게)
-      } else {
-        toast.success("가입 신청이 완료되었습니다. 수강권 탭에서 결제를 진행해주세요.");
-        navigate("/membership", { replace: true });
-      }
+      leaving = true;
+      await openPayPage(shortUrl, () => setSubmitting(false), { replace: true }); // 뒤로가기로 가입폼에 안 돌아오게
     } catch (e) {
+      leaving = false;
       setErr("처리 중 오류가 발생했습니다: " + ((e as Error)?.message || ""));
     } finally {
-      setSubmitting(false);
+      if (!leaving) setSubmitting(false);
     }
   };
 
@@ -605,7 +616,7 @@ const SignupApply = () => {
   const existing = memberMode === "existing";
 
   return (
-    <div className="mx-auto min-h-screen max-w-lg px-4 pb-28 pt-4">
+    <div className={`mx-auto min-h-screen max-w-lg px-4 pt-4 ${err ? "pb-44" : "pb-28"}`}>
       {/* 헤더 */}
       <div className="mb-4 flex items-center gap-3">
         <button onClick={back} className="rounded-full bg-secondary p-2 active:scale-95">
@@ -841,7 +852,15 @@ const SignupApply = () => {
               <span className="text-body font-black text-primary">{won(p.price)}</span>
             </button>
           ))}
-          {regularProducts.length === 0 && <p className="py-6 text-center text-body text-muted-foreground">등록 가능한 수강권이 없습니다. 관장님께 문의해주세요.</p>}
+          {regularProducts.length === 0 &&
+            (productsFailed ? (
+              <div className="py-6 text-center">
+                <p className="text-body text-muted-foreground">수강권을 불러오지 못했어요.</p>
+                <button onClick={() => void loadProducts()} className="mt-3 h-11 rounded-xl bg-primary px-5 text-body font-bold text-primary-foreground active:scale-95">다시 불러오기</button>
+              </div>
+            ) : (
+              <p className="py-6 text-center text-body text-muted-foreground">등록 가능한 수강권이 없습니다. 관장님께 문의해주세요.</p>
+            ))}
           <p className="px-1 pt-1 text-label leading-relaxed text-muted-foreground">이미 체육관에 등록된 회원인데 이 화면이 보이면 등록된 전화번호가 다를 수 있어요. 결제하지 말고 지점 데스크에 문의해 주세요.</p>
         </div>
       )}
@@ -850,7 +869,6 @@ const SignupApply = () => {
       {captcha.on && step === lastStep && (
         <div ref={captcha.ref} className={captcha.needsTap ? "mt-3 flex justify-center" : "flex justify-center"} />
       )}
-      {err && <p className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-label font-medium text-destructive">{err}</p>}
       {registeredPhone && !loggedIn && (
         <button onClick={() => navigate("/", { replace: true })} className="mt-2 w-full rounded-xl border border-border bg-card py-2.5 text-body font-bold text-foreground transition-all active:scale-[0.98]">
           로그인 화면으로 가기 (아이디·비밀번호 찾기)
@@ -859,6 +877,8 @@ const SignupApply = () => {
 
       {/* 하단 버튼 */}
       <div className="fixed inset-x-0 bottom-0 z-40 mx-auto max-w-lg border-t border-border bg-card p-4 safe-area-bottom">
+        {/* 오류는 단추 바로 위에 — 예전엔 긴 목록 맨 아래에 떠서 눌러도 아무 일이 없는 것처럼 보였다 (2026-12-31) */}
+        {err && <p role="alert" className="mb-2.5 rounded-lg bg-destructive/10 px-3 py-2 text-label font-medium text-destructive">{err}</p>}
         {step < lastStep ? (
           <button onClick={next} disabled={checking} className="w-full rounded-xl bg-primary py-3 text-body font-bold text-primary-foreground transition-all active:scale-[0.98] disabled:opacity-50">
             {checking ? "회원 정보 확인 중..." : "다음"}

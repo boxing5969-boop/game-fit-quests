@@ -106,12 +106,15 @@ export function shapeOrders(rows: readonly RawOrder[], items: readonly RawItem[]
     byOrder.set(it.order_id, list);
   }
   const order = { membership: 0, sportswear: 1, locker: 2 } as Record<string, number>;
+  // 결제를 마친 뒤 남은 옛 링크는 보이지 않는다 — 마일리지 · 시작일을 바꿔 다시 결제하면 앞 링크가 「이어서 결제하기」로 남아 두 번 낼 수 있었다 (2026-12-31)
+  const lastPaid = Math.max(0, ...rows.map((r) => (r.status === "paid" && r.paid_at ? Date.parse(r.paid_at) : 0)));
   return rows
     .filter((r) => {
       if (r.bill_id && r.bill_id.startsWith("TEST-")) return false;
       if (num(r.amount) <= 0 && num(r.list_price) <= 0) return false;
       if (r.status === "paid" || r.status === "canceled") return true;
-      return r.status === "sent" && !!r.short_url && now - Date.parse(r.created_at) < PENDING_SHOW_MS;
+      const made = Date.parse(r.created_at);
+      return r.status === "sent" && !!r.short_url && now - made < PENDING_SHOW_MS && made > lastPaid;
     })
     .map((r) => ({
       id: r.id,
@@ -152,6 +155,39 @@ export async function fetchMyPayOrders(userId: string): Promise<PayOrder[]> {
     items = (r.data ?? []) as RawItem[];
   }
   return shapeOrders(rows, items);
+}
+
+/** 같은 행사(수험생 할인 · 진흥회 용품)로 하루 안에 만든 결제 링크 — 서버가 PROMO_OPEN 으로 막을 때 그 링크만 연다 (2026-12-31) */
+export async function fetchMyPromoLink(userId: string, productId: string, now = Date.now()): Promise<{ url: string; name: string; amount: number } | null> {
+  const { data: p } = await sb.from("membership_products").select("promo").eq("id", productId).maybeSingle();
+  const promo = (p as { promo?: string | null } | null)?.promo;
+  if (!promo) return null;
+  const { data: same } = await sb.from("membership_products").select("id").eq("promo", promo);
+  const { data: o } = await sb
+    .from("payment_orders")
+    .select("short_url, product_name, amount")
+    .eq("user_id", userId)
+    .eq("status", "sent")
+    .in("product_id", ((same ?? []) as { id: string }[]).map((x) => x.id))
+    .gte("created_at", new Date(now - 24 * 3600_000).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const r = o as { short_url: string | null; product_name: string | null; amount: number | null } | null;
+  return r?.short_url ? { url: r.short_url, name: r.product_name ?? "결제", amount: num(r.amount) } : null;
+}
+
+/** 방금(30분 안) 끝난 결제가 있나 — 결제 페이지에서 돌아온 화면이 결제 완료 통보가 왔는지 볼 때 (2026-12-31) */
+export async function hasRecentPayment(userId: string, now = Date.now()): Promise<boolean> {
+  const { data, error } = await sb
+    .from("payment_orders")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("status", "paid")
+    .gte("paid_at", new Date(now - 30 * 60_000).toISOString())
+    .limit(1);
+  if (error) throw new Error(translateError(error));
+  return (data ?? []).length > 0;
 }
 
 export const MILEAGE_PAGE = 50;

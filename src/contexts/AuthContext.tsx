@@ -5,6 +5,7 @@ import type { User, Session } from "@supabase/supabase-js";
 import type { Tables, Enums } from "@/integrations/supabase/types";
 import { translateAuthError } from "@/lib/errorMessages";
 import { isIosApp } from "@/lib/iosApp";
+import { isAppPayBranch } from "@/lib/branchPayment";
 import { canViewAsMember as canViewAsMemberFor, effectiveRole, readViewAsMember, writeViewAsMember } from "@/lib/viewAsMember";
 import { clearAuthSnapshot, readAuthSnapshot, saveAuthSnapshot } from "@/lib/authSnapshot";
 import { dropStoredSession, hasStoredSession } from "@/lib/firstLoad";
@@ -267,7 +268,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // 승인 여부와 함께 한 번에 묻는다 — 차례로 기다리지 않게 (2026-12-22 · 문서 96)
       const [{ data: pendingReq }, { data: profileData }] = await Promise.all([
         supabase.from("coach_requests").select("status").eq("user_id", data.user.id).eq("status", "pending").maybeSingle(),
-        supabase.from("profiles").select("is_approved").eq("user_id", data.user.id).single(),
+        supabase.from("profiles").select("is_approved, branch_name").eq("user_id", data.user.id).single(),
       ]);
       if (pendingReq) {
         await supabase.auth.signOut();
@@ -275,7 +276,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
 
       // Check if member is approved by branch manager
-      if (profileData && !profileData.is_approved) {
+      // 앱 결제 지점(선릉역점)은 승인 대기 화면까지 들여보낸다 — 거기서 이어서 결제하면 바로 승인된다. 소셜 로그인은 원래 그랬다 (2026-12-31)
+      if (profileData && !profileData.is_approved && !isAppPayBranch(profileData.branch_name)) {
         await supabase.auth.signOut();
         return { error: new Error("가입 승인 대기 중입니다. 관장님이 승인하면 로그인할 수 있습니다.") };
       }

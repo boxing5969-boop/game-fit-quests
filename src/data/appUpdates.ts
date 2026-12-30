@@ -34,6 +34,18 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261231-pay-screens",
+    date: "2026-12-31",
+    title: "앱에서 결제하기가 더 편해졌어요",
+    lines: [
+      "결제를 누르면 결제창이 열릴 때까지 「여는 중」이 보여요",
+      "가입하다 결제창을 닫아도 그 자리에서 이어서 결제해요",
+      "결제하고 돌아오면 새 만료일로 바로 바뀌어요",
+    ],
+    link: { to: "/membership", label: "수강권 보기" },
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261231-many-people",
     date: "2026-12-31",
     title: "많은 분이 한꺼번에 들어와도 빨리 열려요",

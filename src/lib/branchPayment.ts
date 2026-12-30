@@ -18,6 +18,9 @@ export const OFFLINE_PAY_BRANCHES: readonly string[] = ["153복싱짐 칠금점"
 export const isOfflinePayBranch = (branch: string | null | undefined): boolean =>
   !!branch && OFFLINE_PAY_BRANCHES.includes(branch);
 
+/** 승인 전에도 앱에서 결제하고 바로 들어올 수 있는 지점인가 — 결제선생 매장이 있는 선릉역점만 (2026-12-31 승인 대기 화면 · 로그인) */
+export const isAppPayBranch = (branch: string | null | undefined): boolean => branch === "153복싱짐 선릉역점";
+
 /** 앱 '가입 신청'에서 고를 수 있는 지점 — 앱에서 바로 결제하는 곳 + 데스크 결제 지점 */
 export const SIGNUP_BRANCHES: readonly { name: string; label: string }[] = [
   { name: "153복싱짐 선릉역점", label: "선릉역점" },

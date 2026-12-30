@@ -24,4 +24,12 @@ describe("결제 링크 오류 → 화면 말 (2026-11-20)", () => {
   it("함수까지 못 감 — 인터넷 연결", async () => {
     expect((await payBillError(new FunctionsFetchError({}))).message).toBe("인터넷 연결을 확인하고 다시 시도해 주세요.");
   });
+  it("너무 오래 걸려 끊음 — 인터넷 탓으로 돌리지 않는다 (2026-12-31)", async () => {
+    expect((await payBillError(new FunctionsFetchError(new DOMException("aborted", "AbortError")))).message).toBe("결제창을 여는 데 오래 걸려요. 다시 한번 눌러 주세요.");
+  });
+  it("결제선생이 거절한 원문은 회원에게 보이지 않는다 (2026-12-31)", async () => {
+    const r = await payBillError(http(502, { error: "결제 요청 실패: 포인트가 부족합니다" }));
+    expect(r.message).toContain("데스크");
+    expect(r.message).not.toContain("포인트");
+  });
 });

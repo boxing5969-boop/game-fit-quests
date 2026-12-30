@@ -4,7 +4,7 @@
 // 홀딩 표는 회원 이용계약서 제3조와 같은 data/gymPolicies.holdPolicy (153OS 셀프 홀딩 app_hold_policy 와도 동일).
 // 서류 홀딩(부상·질병 = 진단서 등 병원 서류 · 회사 출장 = 출장 서류, lib/holdDocs → 비공개 버킷): 일반 홀딩 횟수·일수와 별도 ·
 //   횟수 제한 없음 · 한 번에 7~30일 · 관장 확인 후 승인 (2026-11-30 대표님 — 옛 부상·질병은 1~90일).
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { MILEAGE_KEY } from "@/hooks/useMileage";
@@ -26,6 +26,8 @@ import FaceEnrollCard from "@/components/face/FaceEnrollCard";
 import NaverPayClaimCard from "@/components/membership/NaverPayClaimCard";
 import WinbackGiftCard from "@/components/membership/WinbackGiftCard";
 import { useMyNaverClaim } from "@/services/naverPayService";
+import { hasRecentPayment } from "@/services/myPayHistoryService";
+import { clearPostLoginPath } from "@/lib/postLoginRedirect";
 import KwsaAddOnCard from "@/components/membership/KwsaAddOnCard";
 
 interface MReq {
@@ -48,6 +50,10 @@ const DAY = 86400000;
 const REFUND_REASONS = ["운동할 시간이 없어요", "다쳤어요", "이사 · 이직", "비용이 부담돼요", "운동이 맞지 않아요"] as const;
 
 // 홀딩 종류 — 일반(이용권 표대로) · 부상·질병(진단서) · 회사 출장(출장 서류). 뒤의 둘이 「서류 홀딩」(2026-11-30)
+/** 결제가 끝나면 다시 읽을 것 — 마일리지 · 운동복 서비스 · 이어질 수강권 · 행사 칸 · 결제 내역 */
+const PAID_KEYS = [MILEAGE_KEY, ["rental-gift"], ["membership", "upcoming-start"], ["153kwsa"], ["153promo:status"], ["myPayHistory"]] as const;
+const PAID_TOAST = "paid-return";
+
 type HoldKind = "regular" | "medical" | "business_trip";
 const isDocKind = (k: string | null | undefined) => k === "medical" || k === "business_trip";
 
@@ -89,7 +95,8 @@ const MembershipPage = () => {
   const hasMembership = isStaff || !!memEnd || !!ptTicketView(profile) || rentalUseRows(profile).length > 0;
 
   const [requests, setRequests] = useState<MReq[]>([]);
-  const [paidReturn, setPaidReturn] = useState(false);
+  // 결제 페이지에서 돌아옴(?paid=1) — 얼굴 출석 카드를 「결제 완료! 얼굴 출석도 등록할까요?」로 · 아래에서 반영될 때까지 다시 읽는다
+  const [paidReturn] = useState(() => searchParams.get("paid") === "1");
   // 생활건강체육진흥회 전용 링크로 가입하고 막 들어옴(?kwsa=1) — 얼굴 출석 · MOU 용품 칸을 강조 (2026-12-07)
   const [kwsaReturn] = useState(() => searchParams.get("kwsa") === "1");
   // 「사진 부탁」 알림을 누르고 들어옴(?photo=1) — 얼굴 출석 카드로 내려 주고 코치 확인 사진 줄을 강조 (2026-12-10 진흥회 명단)
@@ -128,21 +135,48 @@ const MembershipPage = () => {
     load();
   }, [load]);
 
-  // 결제선생 결제창에서 복귀(?paid=1) → 결제 확인 안내 + 프로필 갱신
+  useEffect(() => clearPostLoginPath(), []); // 로그인하고 이 화면으로 돌아왔으면 적어 둔 주소를 지운다
   useEffect(() => {
-    if (searchParams.get("paid") === "1") {
-      toast.success("결제 확인 중입니다. 잠시 후 수강권에 반영됩니다.");
-      setPaidReturn(true); // 얼굴 출석 카드를 「결제 완료! 얼굴 출석도 등록할까요?」로
-      refreshProfile?.();
-      setSearchParams({}, { replace: true });
-      const t = setTimeout(() => {
-        refreshProfile?.();
-        // 결제에 쓴 마일리지가 수강권 탭 노란 줄 · 결제 창에 바로 맞게 (2026-12-16 검수)
-        void qc.invalidateQueries({ queryKey: MILEAGE_KEY });
-      }, 3000);
-      return () => clearTimeout(t);
-    }
-  }, [searchParams, setSearchParams, refreshProfile, qc]);
+    if (searchParams.get("paid") === "1") setSearchParams({}, { replace: true }); // 새로고침 때 또 뜨지 않게
+  }, [searchParams, setSearchParams]);
+
+  // 결제 페이지에서 돌아옴 → 반영될 때까지 다시 읽는다. 결제선생 통보는 결제하고 1~4초 뒤에 온다(실측 32건).
+  //   예전엔 「3초 뒤 다시 읽기」가 주소에서 paid=1 을 지우는 순간 스스로 취소돼 한 번도 돌지 않았다 — 통보가 화면보다 늦으면
+  //   결제했는데 옛 만료일과 「연장하기」가 그대로 보였다 (2026-12-31 검수).
+  const refreshRef = useRef(refreshProfile);
+  refreshRef.current = refreshProfile;
+  const uid = user?.id;
+  useEffect(() => {
+    if (!paidReturn || !uid) return;
+    let left = 12; // 2.5초마다 30초까지
+    let more = 2; // 통보를 본 뒤 두 번 더 — 기간 · 마일리지가 다 반영될 때까지
+    let said = false;
+    let off = false;
+    let t = 0;
+    const again = async () => {
+      const paid = await hasRecentPayment(uid).catch(() => false);
+      if (off) return;
+      void refreshRef.current?.();
+      for (const queryKey of PAID_KEYS) void qc.invalidateQueries({ queryKey });
+      if (paid && !said) {
+        said = true;
+        toast.success("결제가 확인됐어요. 수강권에 바로 반영돼요.", { id: PAID_TOAST });
+      }
+      if (paid ? more-- > 0 : --left > 0) t = window.setTimeout(() => void again(), 2500);
+      else if (!paid)
+        toast("결제가 아직 확인되지 않았어요. 결제를 마치셨다면 다시 결제하지 말고 잠시만 기다려 주세요.", { id: PAID_TOAST, duration: 10_000 });
+    };
+    // 알림 틀이 화면에 붙은 다음에 — 바로 부르면 글이 사라진다
+    t = window.setTimeout(() => {
+      toast.loading("결제를 확인하고 있어요", { id: PAID_TOAST, duration: 35_000 });
+      void again();
+    }, 0);
+    return () => {
+      off = true;
+      window.clearTimeout(t);
+      toast.dismiss(PAID_TOAST);
+    };
+  }, [paidReturn, uid, qc]);
 
   // ── 약관 기반 계산 ──────────────────────────────
   // 승인된 홀딩은 만료일을 그만큼 늘렸으므로, 계약 개월·이용일수 계산에서 빼야 홀딩해도 구간·환불액이 바뀌지 않는다.

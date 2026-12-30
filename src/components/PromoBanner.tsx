@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { X, Copy, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 
 interface Promo {
   id: string;
@@ -24,6 +25,7 @@ const PromoBanner = () => {
   const [promos, setPromos] = useState<Promo[]>([]);
   const [idx, setIdx] = useState(0);
   const [open, setOpen] = useState<Promo | null>(null);
+  useModalDismiss(!!open, () => setOpen(null), { back: true });
 
   useEffect(() => {
     (async () => {
@@ -81,7 +83,7 @@ const PromoBanner = () => {
       {open && (
         <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50" onClick={() => setOpen(null)}>
           <div
-            className="w-full max-w-lg rounded-t-3xl border-t border-border bg-card p-5 pb-8 safe-area-bottom animate-slide-up"
+            className="max-h-[88dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl border-t border-border bg-card p-5 pb-8 animate-slide-up"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-start justify-between gap-3">
@@ -91,6 +93,7 @@ const PromoBanner = () => {
               </div>
               <button
                 onClick={() => setOpen(null)}
+                aria-label="닫기"
                 className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted active:scale-95"
               >
                 <X className="h-4 w-4" />

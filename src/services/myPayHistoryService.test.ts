@@ -30,11 +30,21 @@ const order = (o: Partial<Record<string, unknown>> & { id: string; status: strin
 });
 
 describe("내 결제 내역 — 보여 줄 것만", () => {
+  it("결제를 마친 뒤 남은 옛 링크는 「이어서 결제하기」로 보이지 않는다 — 두 번 결제 막기 (2026-12-31)", () => {
+    const rows = [
+      order({ id: "old", status: "sent", paid_at: null, created_at: "2026-10-26T22:00:00Z", short_url: "https://old" }),
+      order({ id: "paid", status: "paid", created_at: "2026-10-26T22:20:41Z", paid_at: "2026-10-26T22:21:06Z" }),
+      order({ id: "new", status: "sent", paid_at: null, created_at: "2026-10-26T23:00:00Z", short_url: "https://new" }),
+    ];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect(shapeOrders(rows as any, [], NOW).map((o) => o.id)).toEqual(["new", "paid"]);
+  });
+
   it("결제 완료 · 취소는 보이고, 24시간 지난 결제 대기 · 모의 시험(TEST-) · 0원은 뺀다", () => {
     const rows = [
       order({ id: "a", status: "paid" }),
       order({ id: "b", status: "canceled", canceled_at: "2026-10-26T22:34:00Z" }),
-      order({ id: "c", status: "sent", paid_at: null, created_at: "2026-10-26T21:00:00Z", short_url: "https://x" }),
+      order({ id: "c", status: "sent", paid_at: null, created_at: "2026-10-26T23:00:00Z", short_url: "https://x" }),
       order({ id: "d", status: "sent", paid_at: null, created_at: "2026-10-25T21:00:00Z", short_url: "https://y" }),
       order({ id: "e", status: "paid", bill_id: "TEST-SYNC-001", amount: 0, list_price: 0 }),
       order({ id: "f", status: "failed" }),
