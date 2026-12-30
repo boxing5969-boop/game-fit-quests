@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Broj } from "../src/broj.mjs";
 import { pickPeople, selfTest } from "../src/selftest.mjs";
 import { customerFrom } from "../src/tap.mjs";
 
@@ -74,6 +75,60 @@ test("자체 점검 — 모든 단계가 저장 없이 돌고 · 막힌 단계�
   assert.ok(r2.bad >= 1);
   assert.equal(r2.out.length, r.out.length);
   assert.equal(broken.saved, 0);
+});
+
+test("자체 점검 — 한 번 막힌 단계는 한 번 더 해 본다 · 두 번째에 되면 막힌 것이 아니다", async () => {
+  const b = fakeScreen();
+  let n = 0;
+  b.ordersOf = async () => { n += 1; if (n === 1) throw new Error("화면이 안 열림"); return []; };
+  let resets = 0;
+  b.resetPage = async () => { resets += 1; };
+  const r = await run(b, { only: ["매출내역"] });
+  assert.equal(r.bad, 0);
+  assert.deepEqual(r.again, ["매출내역"]);
+  assert.equal(r.out.length, 2); // 매출내역 · 매출내역 지난달
+  assert.equal(n, 3);
+  assert.equal(resets, 1 + 3); // 회원 고르기 뒤 한 번 + 해 볼 때마다 깨끗한 화면에서
+  // 두 번 다 막히면 막힌 것 — 두 번 넘게는 하지 않는다
+  const c = fakeScreen();
+  let m = 0;
+  c.photoProbe = async () => { m += 1; throw new Error("사진 칸 없음"); };
+  const r2 = await run(c, { only: ["사진"] });
+  assert.equal(r2.bad, 1);
+  assert.deepEqual(r2.again, []);
+  assert.equal(m, 2);
+});
+
+test("자체 점검 중 크롬이 닫히면 남은 단계마다 「막힘」을 쌓지 않고 그만둔다", async () => {
+  const b = fakeScreen();
+  b.photoProbe = async () => { b.dead = true; throw new Error("Target closed"); };
+  await assert.rejects(run(b, { only: ["사진", "이미 있음"] }), /크롬이 닫혔어요/);
+});
+
+test("화면 열기 — 안 열리면 한 번 더 · 두 번 다 안 되면 오류 · 크롬이 닫혔으면 더 안 한다", async () => {
+  const make = (fails) => {
+    const calls = [];
+    const page = { on() {}, goto: async (url, o) => { calls.push([url, o.timeout]); if (calls.length <= fails) throw new Error("page.goto: Timeout 30000ms exceeded.\nCall log: 자세한 글"); } };
+    const said = [];
+    const b = new Broj({}, page, { brojBase: "https://b.example" }, (...x) => said.push(x.join(" ")));
+    let marks = 0;
+    b.tap.mark = () => { marks += 1; return marks; };
+    return { b, calls, said };
+  };
+  const ok = make(0);
+  assert.equal(await ok.b.openPage("/sales/history", "매출내역 확인"), 1);
+  assert.deepEqual(ok.calls, [["https://b.example/sales/history", 30000]]);
+  const slow = make(1);
+  assert.equal(await slow.b.openPage("/sales/history", "매출내역 확인"), 2); // 두 번째에 연 때의 표시
+  assert.equal(slow.calls.length, 2);
+  assert.match(slow.said[0], /매출내역 확인: 화면이 안 열려 한 번 더/);
+  const stuck = make(9);
+  await assert.rejects(stuck.b.openPage("/sales/history", "매출내역 확인"), (e) => /매출내역 확인/.test(e.message) && /화면이 안 열림/.test(e.message) && !/자세한 글/.test(e.message) && !e.desk && !e.pressed);
+  assert.equal(stuck.calls.length, 2);
+  const dead = make(9);
+  dead.b.dead = true;
+  await assert.rejects(dead.b.openPage("/customer/customer", "고객 목록"));
+  assert.equal(dead.calls.length, 1);
 });
 
 test("자체 점검 중 새 결제가 오면 바로 멈추고 비켜 준다", async () => {

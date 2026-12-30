@@ -49,20 +49,25 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
       log("새 할 일이 와서 점검을 여기서 멈춤");
       return null;
     }
-    const t0 = Date.now();
+    // 진짜 결제 · 홀딩도 막히면 같은 회차에 한 번 더 한다(flows.once) → 점검도 똑같이. 두 번 다 막힌 것만 「막힘」
+    //   (12/30 21:24 노트북이 바빠 화면이 한 번 늦게 열린 것으로 대표님 휴대폰에 「막혔어요」가 갔다)
     let r = null;
-    try {
-      const note = await fn();
-      r = { name, ok: true, note: typeof note === "string" ? note : note == null ? "" : JSON.stringify(note) };
-    } catch (e) {
-      await b.shot(`점검-${name.replace(/[^\p{L}\p{N}]+/gu, "_")}`).catch(() => {});
-      r = { name, ok: false, note: String(e.message).split("\n")[0].slice(0, 200) };
+    for (let i = 0; i < 2 && !r?.ok; i += 1) {
+      if (b.dead) throw new BrojError("자체 점검", "로봇 크롬이 닫혔어요");
+      const t0 = Date.now();
+      try {
+        const note = await fn();
+        r = { name, ok: true, again: i > 0, note: typeof note === "string" ? note : note == null ? "" : JSON.stringify(note) };
+      } catch (e) {
+        await b.shot(`점검-${name.replace(/[^\p{L}\p{N}]+/gu, "_")}`).catch(() => {});
+        r = { name, ok: false, again: i > 0, note: String(e.message).split("\n")[0].slice(0, 200) };
+      }
+      r.sec = Math.round((Date.now() - t0) / 100) / 10;
+      log(`${r.ok ? "✓" : i ? "✗" : "…"} ${r.name} (${r.sec}초)${r.again ? " · 두 번째" : ""}${r.note ? ` — ${r.note}` : ""}${r.ok || i ? "" : " → 한 번 더"}`);
+      await b.closeSale().catch(() => {});
+      await b.resetPage().catch(() => {});
     }
-    r.sec = Math.round((Date.now() - t0) / 100) / 10;
     out.push(r);
-    log(`${r.ok ? "✓" : "✗"} ${r.name} (${r.sec}초)${r.note ? ` — ${r.note}` : ""}`);
-    await b.closeSale().catch(() => {});
-    await b.resetPage().catch(() => {});
     return r.ok;
   };
 
@@ -194,6 +199,7 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
   });
 
   const bad = out.filter((r) => !r.ok);
-  log(`자체 점검 끝: ${out.length - bad.length}/${out.length} 통과 · 저장한 것 없음${bad.length ? ` · 막힌 것: ${bad.map((r) => r.name).join(" · ")}` : ""}${stopped ? " · 도중에 비켜 줌" : ""}`);
-  return { out, bad: bad.length, stopped };
+  const again = out.filter((r) => r.ok && r.again).map((r) => r.name);
+  log(`자체 점검 끝: ${out.length - bad.length}/${out.length} 통과 · 저장한 것 없음${bad.length ? ` · 막힌 것: ${bad.map((r) => r.name).join(" · ")}` : ""}${again.length ? ` · 두 번째에 된 것: ${again.join(" · ")}` : ""}${stopped ? " · 도중에 비켜 줌" : ""}`);
+  return { out, bad: bad.length, again, stopped };
 }

@@ -44,6 +44,25 @@ export class Broj {
     this.tap = new Tap(page); // 화면이 받아 온 목록 데이터(12/30 · tap.mjs)
   }
 
+  /**
+   * 화면 열기 → 그때의 표시(tap.mark). 노트북이 바쁘면 15초로 모자란 날이 있다(12/30 21:24 매출내역이 한 번 안 열림) →
+   * 30초까지 기다리고, 그래도 안 열리면 한 번 더 연다. 보기만 하는 요청이라 다시 열어도 저장되는 것은 없다.
+   * 두 번째에 열렸으면 표시도 두 번째 것 — 첫 번째에 받다 만 목록을 새 목록으로 보지 않게.
+   */
+  async openPage(path, where) {
+    for (let i = 0; ; i += 1) {
+      const after = this.tap.mark();
+      try {
+        await this.page.goto(`${this.base}${path}`, { waitUntil: "domcontentloaded", timeout: 30000 });
+        return after;
+      } catch (e) {
+        const why = String(e.message).split("\n")[0].slice(0, 100);
+        if (i >= 1 || this.dead) throw new BrojError(where, `화면이 안 열림(${why})`);
+        this.log(`${where}: 화면이 안 열려 한 번 더 열어 봄 — ${why}`);
+      }
+    }
+  }
+
   /** 고객 목록의 검색칸 */
   searchBox() {
     return this.page.getByPlaceholder("고객명, 연락처, 운톡 아이디 검색").first();
@@ -122,8 +141,7 @@ export class Broj {
    *   고객 목록 데이터가 오거나(로그인됨) 로그인 칸이 보일 때까지 기다린다. 40초 안에 둘 다 아니면 오류(할 일은 그대로 남는다).
    */
   async isLoggedIn() {
-    const after = this.tap.mark();
-    await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" });
+    const after = await this.openPage("/customer/customer", "로그인 확인");
     const pw = this.page.locator("input[type=password]:visible");
     let boxAt = null;
     let deniedAt = null;
@@ -767,8 +785,7 @@ export class Broj {
 
   /** 고객 목록을 새로 연다 — 건마다 깨끗한 화면에서 시작(12/17: 앞 건이 막힌 뒤 남은 판매 창이 다음 홀딩까지 막았다) */
   async resetPage() {
-    const after = this.tap.mark();
-    await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" }).catch(() => {});
+    const after = await this.openPage("/customer/customer", "고객 목록").catch(() => this.tap.mark());
     // 첫 목록이 온 뒤에 검색해야 글이 지워지지 않는다(12/30 — 1.5초 고정 대기 대신 올 때까지 · 최대 8초)
     await this.searchBox().waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
     await this.tap.wait("customers", { after, timeout: 5000 });
@@ -1122,7 +1139,7 @@ export class Broj {
     for (let i = 0; i < 3; i += 1) {
       if (!(await this.transferModal().isVisible().catch(() => false))) return;
       if (i < 2) await this.page.keyboard.press("Escape").catch(() => {});
-      else await this.page.goto(`${this.base}/customer/customer`, { waitUntil: "domcontentloaded" }).catch(() => {});
+      else await this.openPage("/customer/customer", "양도 창 닫기").catch(() => {});
       await sleep(700);
     }
   }
@@ -1291,8 +1308,7 @@ export class Broj {
    */
   async ordersOf(phone, { back = 0, where = "매출내역 확인" } = {}) {
     const want = digits(phone);
-    const opened = this.tap.mark();
-    await this.page.goto(`${this.base}/sales/history`, { waitUntil: "domcontentloaded" });
+    const opened = await this.openPage("/sales/history", where);
     const box = await this.visibleSearch(where, 15000);
     await this.tap.wait("orders", { after: opened, timeout: 8000 }); // 첫 목록이 온 뒤에 검색
     /** act 뒤에 나간 요청 가운데 그 번호로 찾은 답의 주문들 — 못 받으면 null */
@@ -1324,8 +1340,7 @@ export class Broj {
    */
   async readList(path, kind, countKind) {
     const where = `목록 읽기(${path})`;
-    const after = this.tap.mark();
-    await this.page.goto(`${this.base}${path}`, { waitUntil: "domcontentloaded" });
+    const after = await this.openPage(path, where);
     const first = await this.tap.wait(kind, { after, timeout: 20000 });
     if (!rowsOf(first)) throw new BrojError(where, first ? `답이 이상함(${first.status})` : "목록이 안 열림");
     const total = countOf(await this.tap.wait(countKind, { after, test: (x) => countOf(x) != null, timeout: 10000 }));
@@ -1356,7 +1371,7 @@ export class Broj {
    * 돌려줌: { win, grid } 또는 { desk }
    */
   async openOrderWindow(phone, needle, where) {
-    await this.page.goto(`${this.base}/sales/history`, { waitUntil: "domcontentloaded" });
+    await this.openPage("/sales/history", where);
     await sleep(1500);
     await this.page.getByText("주문내역", { exact: true }).first().click();
     await sleep(800);
@@ -1546,7 +1561,8 @@ export class Broj {
   async os153Sync() {
     const p = await this.ctx.newPage();
     try {
-      await p.goto(this.cfg.os153Url, { waitUntil: "domcontentloaded" });
+      const go = () => p.goto(this.cfg.os153Url, { waitUntil: "domcontentloaded" });
+      await go().catch(go); // 느린 날 한 번 더(12/30)
       await sleep(3000);
       if ((await p.locator("input[type=password]").count()) > 0) return "LOGIN";
       const run = () => p.evaluate(async ({ url, branch }) => {

@@ -248,7 +248,7 @@ async function checkup(db, broj, notifyLines) {
     const r = await selfTest(broj, { log, shapes: readShapes(), setAllOptions, homeDir: cfg.homeDir, stop });
     const names = r.out.filter((x) => !x.ok).map((x) => x.name);
     if (names.length) notifyLines.push(`브로제이 화면 점검에서 ${names.length}곳이 막혔어요(${names.slice(0, 3).join(" · ")}) — 클로드에게 「브로제이 로봇 점검 결과 봐 줘」라고 말해 주세요`);
-    return `자체 점검 ${r.out.length - r.bad}/${r.out.length} 통과${names.length ? `(막힘: ${names.join(" · ")})` : ""}${r.stopped ? " · 새 할 일이 와서 도중에 멈춤" : ""}`;
+    return `자체 점검 ${r.out.length - r.bad}/${r.out.length} 통과${names.length ? `(막힘: ${names.join(" · ")})` : ""}${r.again.length ? ` · 두 번째에 된 것: ${r.again.join(" · ")}` : ""}${r.stopped ? " · 새 할 일이 와서 도중에 멈춤" : ""}`;
   } catch (e) {
     log("자체 점검 못 함:", e.message);
     notifyLines.push(`브로제이 화면 점검을 못 했어요 — ${String(e.message).slice(0, 80)}`);
