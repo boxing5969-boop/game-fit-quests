@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { HOLD_MS, START_ACTIVE, activeLimitFor, createQueuedFetch } from '@/lib/restQueue';
+import { watchServer } from '@/lib/serverPause';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -19,9 +20,10 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     ...({ experimental: { passkey: true } } as object),
   },
   // 한 기기가 DB 연결을 다 차지하지 않게 요청을 6개씩(쉬다가 시작할 땐 3개부터 · TV 는 2개) 줄 세운다 (2026-12-22 · 12-29 · src/lib/restQueue.ts · 문서 96).
+  // 서버가 멈추면 「업데이트 중」 화면 — watchServer (2026-12-30 · src/lib/serverPause.ts · 문서 108).
   // ⚠️ 이 파일이 자동 생성으로 덮이면 이 줄도 다시 넣을 것.
   global: { fetch: createQueuedFetch(
-      (input, init) => fetch(input, init),
+      watchServer((input, init) => fetch(input, init)),
       activeLimitFor(typeof window === 'undefined' ? '' : window.location.pathname),
       HOLD_MS,
       START_ACTIVE,

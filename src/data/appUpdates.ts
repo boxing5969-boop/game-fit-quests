@@ -57,6 +57,15 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     audience: "staff",
   },
   {
+    id: "20261230-update-screen",
+    date: "2026-12-30",
+    title: "업데이트하는 동안 안내 화면이 보여요",
+    lines: [
+      "앱을 업데이트하는 동안에는 「업데이트 중이에요」 화면이 떠요",
+      "끝나면 저절로 다시 열려요. 앱을 껐다 켜지 않아도 돼요",
+    ],
+  },
+  {
     id: "20261230-speed",
     date: "2026-12-30",
     title: "로고에서 기다리는 시간이 짧아졌어요",

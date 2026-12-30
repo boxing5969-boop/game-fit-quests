@@ -38,6 +38,7 @@ import PushBridge from "@/components/notifications/PushBridge";
 import { ViewAsMemberBar } from "@/components/admin/ViewAsMember";
 import { initBackExit } from "@/lib/androidBackExit";
 import { rememberDocCache } from "@/lib/docCache";
+import { onServerBack } from "@/lib/serverPause";
 import { useKidsMode } from "@/hooks/useKidsMode";
 
 // Route-level code splitting — every page below is fetched on demand.
@@ -179,6 +180,9 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// 서버가 멈췄다 돌아오면(「업데이트 중」 화면) 보고 있던 화면의 자료를 새로 받는다 (lib/serverPause · 문서 108)
+onServerBack(() => void queryClient.invalidateQueries());
 
 // 로그인해 둔 회원은 지난번 홈 내용을 먼저 채운다 — TV · 카카오에서 돌아오는 주소 · 다른 계정이면 채우지 않는다 (문서 96)
 const lastUid = readAuthSnapshot()?.uid;
