@@ -20,6 +20,7 @@ import {
   type PromiseDraft,
   type PromiseState,
 } from "@/lib/promise153";
+import { WORLD_TODAY_OFF, normalizeWorldToday, type WorldToday } from "@/lib/worldGym";
 
 export const PROMISE_KEY = ["153promise"] as const;
 
@@ -109,6 +110,23 @@ export function useMeetToday(branch: string | null | undefined, enabled = true) 
       const { data, error } = await rpc("ops_meet_today", { p_branch: branch ?? null });
       if (error) return MEET_OFF;
       return normalizeMeet(data);
+    },
+  });
+}
+
+/** 웰니스 월드 → 지도진: 오늘 온다고 한 회원 · 7일 넘게 쉰 회원 (서버 ops_world_today — 그 지점 지도진 · 대표님만, 문서 107) */
+export function useWorldToday(branch: string | null | undefined, enabled = true) {
+  const { user } = useAuth();
+  return useQuery<WorldToday>({
+    queryKey: [...PROMISE_KEY, "world", branch ?? "mine", user?.id ?? "anon"],
+    enabled: enabled && !!user?.id,
+    staleTime: 60_000,
+    refetchInterval: 180_000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await rpc("ops_world_today", { p_branch: branch ?? null });
+      if (error) return WORLD_TODAY_OFF;
+      return normalizeWorldToday(data);
     },
   });
 }

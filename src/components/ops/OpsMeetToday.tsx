@@ -7,16 +7,20 @@
  *   (2-3 · 2026-11-13 대표님 「다음」 — 운동 달력 2-3단계) '오늘 1주년' · '출석 100번째' 칩 · 줄마다 「한마디」 → 그 회원 운동 달력
  *   오늘 칸에 코치 한마디 도장 + 알림 한 번(OpsDayNoteSheet — 의무 아님) · 남긴 한마디는 줄 아래 · 맨 아래 '오늘 온 다른 회원'(접힘)도
  *   한마디를 남길 수 있다(코치 한마디를 받은 회원 4주 30명 → 60명 — 보고서 '숫자로 보는 목표').
+ *   (웰니스 월드 · 2026-12-30) 맨 위 '오늘 온다고 했어요' = 월드에서 「몇 시에 갈게요」를 누른 회원 · 맨 아래 '7일 넘게 쉰 회원'(접힘) =
+ *   수강권이 남은 회원만, 안부 글을 복사해 보낸다. 서버 ops_world_today · 글은 src/lib/worldGym.ts · 문서 107.
  */
 import { useState } from "react";
-import { ChevronDown, ChevronRight, MessageCircle } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, MessageCircle } from "lucide-react";
+import { toast } from "sonner";
 
 import OpsDayNoteSheet, { type OpsDayNoteTarget } from "@/components/ops/OpsDayNoteSheet";
 import { openMemberCard } from "@/lib/appEvents";
 import { noteWho } from "@/lib/calendarMarks";
 import { kstHm, meetReasons, meetSummary, sortMeetRows, type MeetKey, type MeetNote, type MeetOther, type MeetRow } from "@/lib/promise153";
 import { cn } from "@/lib/utils";
-import { useMeetToday } from "@/services/promiseService";
+import { careMessage, type WorldComing, type WorldResting } from "@/lib/worldGym";
+import { useMeetToday, useWorldToday } from "@/services/promiseService";
 
 const SHOW = 6;
 
@@ -61,21 +65,105 @@ const NoteButton = ({ name, notes, onClick }: { name: string; notes: readonly Me
   );
 };
 
+/** 웰니스 월드에서 「몇 시에 갈게요」를 누른 회원 — 시각 순서, 온 회원은 흐리게 */
+const ComingRow = ({ coming }: { coming: readonly WorldComing[] }) =>
+  coming.length === 0 ? null : (
+    <div className="mt-3 rounded-xl bg-primary/5 px-3 py-2.5">
+      <p className="text-label font-bold text-primary">오늘 온다고 했어요</p>
+      <ul className="mt-1.5 flex flex-wrap gap-1.5" aria-label="오늘 온다고 한 회원">
+        {coming.map((c) => (
+          <li key={c.userId}>
+            <button
+              type="button"
+              onClick={() => openMemberCard(c.userId)}
+              className={cn("inline-flex h-9 items-center gap-1.5 rounded-full bg-card px-3 text-label font-bold active:scale-95", c.came ? "text-muted-foreground" : "text-foreground")}
+            >
+              <span className="tabular-nums text-primary">{c.hour}시</span>
+              {c.name}
+              {c.came && <Check className="h-4 w-4 text-primary" aria-label="왔어요" />}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+
+/** 7일 넘게 쉰 회원(접힘) — 이름을 누르면 회원 카드, 「안부」를 누르면 보낼 글이 복사된다 */
+const RestingRow = ({ resting, branch, first }: { resting: readonly WorldResting[]; branch: string | null; first: boolean }) => {
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState<readonly string[]>([]);
+  if (resting.length === 0) return null;
+  const copy = async (r: WorldResting) => {
+    try {
+      await navigator.clipboard.writeText(careMessage(r.realName, branch));
+      setSent((v) => [...v, r.userId]);
+      toast.success("안부 글을 복사했어요. 문자나 카톡에 붙여 넣어 주세요.");
+    } catch {
+      toast.error("복사하지 못했어요. 다시 눌러 주세요.");
+    }
+  };
+  return (
+    <div className={cn(first ? "mt-2" : "mt-1 border-t border-border pt-1")}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex h-11 w-full items-center justify-between gap-2 rounded-xl text-label font-bold text-foreground active:bg-secondary/60"
+      >
+        <span className="min-w-0 truncate">7일 넘게 쉰 회원 {resting.length}명 · 안부 보내기</span>
+        <ChevronDown className={cn("h-4 w-4 shrink-0 transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && (
+        <ul className="divide-y divide-border" aria-label="7일 넘게 쉰 회원">
+          {resting.map((r) => {
+            const done = sent.includes(r.userId);
+            return (
+              <li key={r.userId} className="flex items-center gap-2 py-2.5">
+                <button type="button" onClick={() => openMemberCard(r.userId)} className="flex min-w-0 flex-1 items-baseline justify-between gap-2 text-left active:opacity-70">
+                  <span className="truncate text-body font-bold text-foreground">{r.name}</span>
+                  <span className="shrink-0 text-label tabular-nums text-muted-foreground">
+                    {r.days}일 쉼{r.left <= 14 ? ` · 수강권 ${r.left}일` : ""}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copy(r)}
+                  aria-label={`${r.name}님에게 보낼 안부 글 복사`}
+                  className={cn("inline-flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-label font-bold active:scale-95", done ? "bg-primary/10 text-primary" : "bg-secondary text-foreground")}
+                >
+                  {done ? <Check className="h-4 w-4" aria-hidden /> : <Copy className="h-4 w-4" aria-hidden />}
+                  {done ? "복사함" : "안부"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+};
+
 /** 그리기만 — 화면 확인 · 시험용 (데이터는 아래 OpsMeetToday) */
 export const OpsMeetTodayView = ({
   rows,
   others = [],
   canNote = false,
+  coming = [],
+  resting = [],
+  branch = null,
 }: {
   rows: readonly MeetRow[];
   others?: readonly MeetOther[];
   canNote?: boolean;
+  coming?: readonly WorldComing[];
+  resting?: readonly WorldResting[];
+  branch?: string | null;
 }) => {
   const [all, setAll] = useState(false);
   const [showOthers, setShowOthers] = useState(false);
   const [noteFor, setNoteFor] = useState<OpsDayNoteTarget | null>(null);
   const [noteOpen, setNoteOpen] = useState(false);
-  if (rows.length === 0 && others.length === 0) return null;
+  if (rows.length === 0 && others.length === 0 && coming.length === 0 && resting.length === 0) return null;
   const sorted = sortMeetRows(rows);
   const shown = all ? sorted : sorted.slice(0, SHOW);
   const summary = meetSummary(rows);
@@ -91,6 +179,7 @@ export const OpsMeetTodayView = ({
         {rows.length > 0 && <span className="text-label text-muted-foreground">{rows.length}명</span>}
       </div>
       {summary && <p className="mt-0.5 text-label text-muted-foreground">{summary}</p>}
+      <ComingRow coming={coming} />
       {shown.length > 0 && (
         <ul className="mt-3 divide-y divide-border">
           {shown.map((r) => {
@@ -170,6 +259,7 @@ export const OpsMeetTodayView = ({
           )}
         </div>
       )}
+      <RestingRow resting={resting} branch={branch} first={rows.length === 0 && others.length === 0} />
       {canNote && <OpsDayNoteSheet open={noteOpen} onOpenChange={setNoteOpen} target={noteFor} />}
     </section>
   );
@@ -177,8 +267,21 @@ export const OpsMeetTodayView = ({
 
 const OpsMeetToday = ({ branch }: { branch: string | null }) => {
   const q = useMeetToday(branch);
-  if (!q.data?.on || (q.data.rows.length === 0 && q.data.others.length === 0)) return null;
-  return <OpsMeetTodayView rows={q.data.rows} others={q.data.others} canNote={q.data.canNote} />;
+  const w = useWorldToday(branch);
+  const on = q.data?.on === true;
+  const coming = w.data?.coming ?? [];
+  const resting = w.data?.resting ?? [];
+  if (!on && coming.length === 0) return null;
+  return (
+    <OpsMeetTodayView
+      rows={on ? q.data.rows : []}
+      others={on ? q.data.others : []}
+      canNote={on && q.data.canNote}
+      coming={coming}
+      resting={on ? resting : []}
+      branch={branch}
+    />
+  );
 };
 
 export default OpsMeetToday;

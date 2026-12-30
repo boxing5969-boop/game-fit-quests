@@ -34,6 +34,19 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261230-resting-care",
+    date: "2026-12-30",
+    title: "쉬고 있는 회원에게 안부 보내기",
+    lines: [
+      "일정 탭 「오늘 만날 회원」 맨 아래에 7일 넘게 쉰 회원이 모여 있어요",
+      "「안부」를 누르면 인사 글이 복사돼요 · 문자나 카톡에 붙여 넣어요",
+      "수강권이 남은 회원만 나와요 · 저절로 보내는 글은 없어요",
+    ],
+    link: PLAN,
+    audience: "staff",
+    branches: SEOLLEUNG,
+  },
+  {
     id: "20261230-kim-series",
     date: "2026-12-30",
     title: "세계챔피언 스파링 시리즈 3편이 올라왔어요",
