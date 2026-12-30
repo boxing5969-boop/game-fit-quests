@@ -6,9 +6,11 @@
 //   횟수 제한 없음 · 한 번에 7~30일 · 관장 확인 후 승인 (2026-11-30 대표님 — 옛 부상·질병은 1~90일).
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MILEAGE_KEY } from "@/hooks/useMileage";
-import { calcRefund, NORMAL_MONTHLY_DEFAULT } from "@/lib/refundPolicy";
+import { dayText } from "@/lib/cartPricing";
+import { passRefund } from "@/lib/passRefund";
+import { fetchPaidPasses } from "@/services/passRefundService";
 import { holdPolicy, type HoldTier, DOC_HOLD_MIN_DAYS, DOC_HOLD_MAX_DAYS, TRANSFER_FEE } from "@/data/gymPolicies";
 import { uploadHoldDoc, removeHoldDoc, HOLD_DOC_ACCEPT } from "@/lib/holdDocs";
 import { ArrowLeft, Pause, ArrowLeftRight, X, Clock, CheckCircle2, XCircle, Stethoscope, Paperclip, ChevronRight, Briefcase } from "lucide-react";
@@ -50,8 +52,8 @@ const DAY = 86400000;
 const REFUND_REASONS = ["운동할 시간이 없어요", "다쳤어요", "이사 · 이직", "비용이 부담돼요", "운동이 맞지 않아요"] as const;
 
 // 홀딩 종류 — 일반(이용권 표대로) · 부상·질병(진단서) · 회사 출장(출장 서류). 뒤의 둘이 「서류 홀딩」(2026-11-30)
-/** 결제가 끝나면 다시 읽을 것 — 마일리지 · 운동복 서비스 · 이어질 수강권 · 행사 칸 · 결제 내역 */
-const PAID_KEYS = [MILEAGE_KEY, ["rental-gift"], ["membership", "upcoming-start"], ["153kwsa"], ["153promo:status"], ["myPayHistory"]] as const;
+/** 결제가 끝나면 다시 읽을 것 — 마일리지 · 운동복 서비스 · 이어질 수강권 · 환불 예상액 · 행사 칸 · 결제 내역 */
+const PAID_KEYS = [MILEAGE_KEY, ["rental-gift"], ["membership", "upcoming-start"], ["membership", "paid-passes"], ["153kwsa"], ["153promo:status"], ["myPayHistory"]] as const;
 const PAID_TOAST = "paid-return";
 
 type HoldKind = "regular" | "medical" | "business_trip";
@@ -86,7 +88,6 @@ const MembershipPage = () => {
   const qc = useQueryClient();
   const memEnd = (profile as { membership_end?: string } | null)?.membership_end ?? null;
   const regDate = (profile as { gym_reg_date?: string } | null)?.gym_reg_date ?? null;
-  const payment = (profile as { payment_total?: number } | null)?.payment_total ?? null;
   // 지도진(profiles.is_staff)은 역할이 member 여도 무제한 이용권 (2026-09-23).
   // 홀딩·양도·환불 "본사 테스트 모드" 는 관리 역할(관장·본사)에게만 — 코치님 화면엔 안 보인다.
   const isManager = isManagerRole(role);
@@ -179,7 +180,7 @@ const MembershipPage = () => {
   }, [paidReturn, uid, qc]);
 
   // ── 약관 기반 계산 ──────────────────────────────
-  // 승인된 홀딩은 만료일을 그만큼 늘렸으므로, 계약 개월·이용일수 계산에서 빼야 홀딩해도 구간·환불액이 바뀌지 않는다.
+  // 승인된 홀딩은 만료일을 그만큼 늘렸으므로, 계약 개월 계산에서 빼야 홀딩해도 구간이 바뀌지 않는다 (환불 이용일수는 lib/passRefund).
   // 부상·질병 홀딩도 만료일을 늘리므로 날짜 계산에서는 빼고(allHoldDays), 일반 홀딩 횟수·일수 한도에서는 제외한다.
   const approvedHolds = requests.filter((r) => r.type === "hold" && r.status === "approved");
   const allHoldDays = approvedHolds.reduce((s, r) => s + (r.hold_days || 0), 0);
@@ -191,19 +192,7 @@ const MembershipPage = () => {
     () => (regDate && memEnd ? Math.round((new Date(memEnd).getTime() - new Date(regDate).getTime()) / DAY) : null),
     [regDate, memEnd],
   );
-  const elapsedDays = useMemo(
-    () => (regDate ? Math.max(0, Math.floor((Date.now() - new Date(regDate).getTime()) / DAY)) : null),
-    [regDate],
-  );
   const contractDays = totalDays != null ? Math.max(0, totalDays - allHoldDays) : null;
-  // 이용일수에서는 '이미 지나간' 홀딩 날만 뺀다 — 앱은 홀딩 날짜를 따로 모르므로 승인일부터 쉰 것으로 본다
-  // (방금 승인된 90일 홀딩을 통째로 빼면 예상 환불액이 부풀려진다).
-  const heldSoFar = approvedHolds.reduce((s, r) => {
-    const from = new Date(r.processed_at ?? r.created_at).getTime();
-    const passed = Math.max(0, Math.floor((Date.now() - from) / DAY));
-    return s + Math.min(r.hold_days || 0, passed);
-  }, 0);
-  const usedDaysExHold = elapsedDays != null ? Math.max(0, elapsedDays - heldSoFar) : null;
   // 만료된 이용권은 일반 홀딩 불가(부상·질병은 서류 기간이 이용 중이었다면 관장 판단으로 가능)
   const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   const expired = !!memEnd && memEnd.slice(0, 10) < todayKst;
@@ -237,13 +226,19 @@ const MembershipPage = () => {
   // 제15조 양도 — 1회만
   const transferUsed = requests.some((r) => r.type === "transfer" && (r.status === "approved" || r.status === "pending"));
 
-  // 환불 예상액 — 정상가 재산정(할인 회수): 결제액 − (정상 일요금 × 이용일수) − 위약금10%.
-  // 정상 일요금은 1개월 정상가 22만원 ÷ 30. 이용일수는 승인된 홀딩 일수를 뺀 날(홀딩해도 금액 불변). 최종은 관장이 153경영앱에서 확정.
-  const estBreak = useMemo(() => {
-    if (payment == null) return null;
-    return calcRefund({ paid: payment, normalDaily: NORMAL_MONTHLY_DEFAULT / 30, elapsedDays: usedDaysExHold ?? 0 });
-  }, [payment, usedDaysExHold]);
-  const estRefund = estBreak ? estBreak.refund : null;
+  // 환불 예상액 — 이번 수강권(앱 결제)의 결제 금액 − 1개월 정상가 22만원 ÷ 30 × 이용일수 − 위약금 10% (lib/passRefund · 2026-12-31).
+  // 최종은 관장이 153경영앱에서 확정. 환불 창을 열 때만 읽고, 못 읽어도 신청은 막지 않는다.
+  const paidPassesQ = useQuery({
+    queryKey: ["membership", "paid-passes", uid],
+    enabled: modal === "refund" && !!uid,
+    staleTime: 60_000,
+    retry: 1,
+    queryFn: () => fetchPaidPasses(uid as string),
+  });
+  const est = useMemo(
+    () => (paidPassesQ.data ? passRefund({ passes: paidPassesQ.data, requests, memEnd, today: todayKst }) : null),
+    [paidPassesQ.data, requests, memEnd, todayKst],
+  );
   const pendingRefund = requests.some((r) => r.type === "refund" && r.status === "pending");
 
   const holdPresets = [7, 15, 30].filter((d) => d <= perRequestMax);
@@ -321,8 +316,8 @@ const MembershipPage = () => {
         payload.transferee_phone = tPhone.trim();
       }
       if (modal === "refund") {
-        payload.payment_total = payment;
-        payload.est_refund = estRefund;
+        payload.payment_total = est?.paid ?? null;
+        payload.est_refund = est?.refund ?? null;
       }
       const { error } = await (supabase as any).from("membership_requests").insert(payload);
       if (error) throw error;
@@ -698,16 +693,21 @@ const MembershipPage = () => {
                 같은 법 ①3 잘못된 계층구조) */}
             {modal === "refund" && refundStep === "check" && (
               <div className="space-y-2.5">
-                {estBreak && estBreak.loss > 0 ? (
+                {est && est.loss > 0 ? (
                   <div className="rounded-xl bg-destructive/10 px-3 py-3 text-center">
-                    <p className="text-body font-black text-destructive">지금 환불하면 약 {won(estBreak.loss)} 손해예요</p>
+                    <p className="text-body font-black text-destructive">지금 환불하면 약 {won(est.loss)} 손해예요</p>
                     <p className="mt-0.5 text-micro text-muted-foreground">
-                      예상 환불액 {won(estBreak.refund)} · 최종 금액은 관장님이 확정해요
+                      {est.lines.map((l) => l.name).join(" + ")} · 결제 {won(est.paid)}
+                    </p>
+                    <p className="mt-0.5 text-micro text-muted-foreground">
+                      예상 환불액 {won(est.refund)} · 최종 금액은 관장님이 확정해요
                     </p>
                   </div>
                 ) : (
                   <p className="rounded-xl bg-muted/40 px-3 py-2.5 text-label leading-relaxed text-muted-foreground">
-                    환불은 이용하신 기간과 위약금(결제금액의 10%)을 빼고 돌려드려요. 최종 금액은 관장님이 확정해요.
+                    {paidPassesQ.isPending
+                      ? "예상 환불액을 계산하고 있어요"
+                      : "환불은 이용하신 기간과 위약금(결제금액의 10%)을 빼고 돌려드려요. 최종 금액은 관장님이 확정해요."}
                   </p>
                 )}
                 <p className="pt-1 text-label font-bold text-foreground">이런 방법도 있어요</p>
@@ -762,43 +762,60 @@ const MembershipPage = () => {
             {/* 환불 2장째 — 예상액 */}
             {modal === "refund" && refundStep === "form" && (
               <div className="mb-4 rounded-xl border border-border bg-muted/30 p-3 text-label leading-relaxed">
-                {payment != null ? (
+                {est ? (
                   <>
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground">결제 금액</span>
-                      <span className="font-semibold text-foreground">{won(payment)}</span>
-                    </div>
-                    {contractDays != null && contractDays > 0 && usedDaysExHold != null && (
-                      <div className="mt-1 flex items-center justify-between">
-                        <span className="text-muted-foreground">이용 경과{heldSoFar > 0 ? ` (홀딩 ${heldSoFar}일 제외)` : ""}</span>
-                        <span className="text-foreground">{Math.min(usedDaysExHold, contractDays)} / {contractDays}일</span>
-                      </div>
-                    )}
-                    {estBreak && (
-                      <>
+                    {est.lines.map((l, i) => (
+                      <div key={`${l.start}-${i}`} className={i > 0 ? "mt-2 border-t border-border pt-2" : ""}>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="min-w-0 font-bold text-foreground">{l.name}</span>
+                          <span className="shrink-0 text-muted-foreground">{dayText(l.start, todayKst)} 시작</span>
+                        </div>
+                        <div className="mt-1 flex items-center justify-between">
+                          <span className="text-muted-foreground">결제 금액</span>
+                          <span className="font-semibold text-foreground">{won(l.paid)}</span>
+                        </div>
+                        <div className="mt-1 flex items-center justify-between">
+                          <span className="text-muted-foreground">이용 경과{l.held > 0 ? ` (홀딩 ${l.held}일 제외)` : ""}</span>
+                          <span className="text-foreground">{l.start > todayKst ? "시작 전" : `${l.elapsedDays} / ${l.days}일`}</span>
+                        </div>
                         <div className="mt-1 flex items-center justify-between">
                           <span className="text-muted-foreground">이용분 차감 (정상가 재산정)</span>
-                          <span className="font-semibold text-destructive">-{won(estBreak.usedNormal)}</span>
+                          <span className="font-semibold text-destructive">{l.usedNormal > 0 ? "-" : ""}{won(l.usedNormal)}</span>
                         </div>
                         <div className="mt-1 flex items-center justify-between">
                           <span className="text-muted-foreground">위약금 (10%)</span>
-                          <span className="font-semibold text-destructive">-{won(estBreak.penalty)}</span>
+                          <span className="font-semibold text-destructive">-{won(l.penalty)}</span>
                         </div>
-                      </>
-                    )}
+                        {est.lines.length > 1 && (
+                          <div className="mt-1 flex items-center justify-between">
+                            <span className="text-muted-foreground">돌려받을 금액</span>
+                            <span className="font-semibold text-foreground">{won(l.refund)}</span>
+                          </div>
+                        )}
+                      </div>
+                    ))}
                     <div className="mt-2 flex items-center justify-between border-t border-border pt-2">
                       <span className="font-bold text-foreground">예상 환불액</span>
-                      <span className="text-body font-black text-primary">{won(estRefund ?? 0)}</span>
+                      <span className="text-body font-black text-primary">{won(est.refund)}</span>
                     </div>
-                    {estBreak && estBreak.loss > 0 && (
+                    {est.loss > 0 && (
                       <div className="mt-2 rounded-lg bg-destructive/10 px-2.5 py-2 text-center">
-                        <span className="text-micro font-bold text-destructive">지금 환불하면 약 {won(estBreak.loss)} 손해예요</span>
+                        <span className="text-micro font-bold text-destructive">지금 환불하면 약 {won(est.loss)} 손해예요</span>
                       </div>
                     )}
-                    <p className="mt-1.5 text-micro text-muted-foreground">할인 상품은 중도 해지 시 이용기간이 정상가로 재산정됩니다. 예상액은 1개월 정상가 22만원 ÷ 30일 기준이며, 주3회권은 확정할 때 18만원 기준으로 다시 계산합니다. 홀딩 기간은 빼고 계산하며, 지급 장비·부대서비스는 별도이고 최종 금액은 관장님이 확정합니다.</p>
+                    {est.partial && (
+                      <p className="mt-1.5 text-micro text-foreground">앱에서 결제하지 않은 기간은 이 금액에 들어 있지 않아요. 관장님이 함께 계산해 드려요.</p>
+                    )}
+                    <p className="mt-1.5 text-micro text-muted-foreground">할인 상품은 중도 해지 시 이용기간이 정상가로 재산정됩니다. 예상액은 1개월 정상가 22만원 ÷ 30일 기준이며, 주3회권은 확정할 때 18만원 기준으로 다시 계산합니다. 앱에서 승인된 홀딩 기간은 빼고 계산하며, 지급 장비·부대서비스는 별도이고 최종 금액은 관장님이 확정합니다.</p>
                   </>
                 ) : (
-                  <p className="text-muted-foreground">결제 금액 정보가 없어 예상액을 계산할 수 없습니다. 신청 후 관장님이 금액을 확정합니다.</p>
+                  <p className="text-muted-foreground">
+                    {paidPassesQ.isPending
+                      ? "예상 환불액을 계산하고 있어요"
+                      : paidPassesQ.isError
+                      ? "결제 기록을 불러오지 못했어요. 그대로 신청하셔도 돼요. 관장님이 계산해서 알려 드려요."
+                      : "앱 결제 기록만으로는 예상액을 계산할 수 없어요. 신청하시면 관장님이 계산해서 알려 드려요."}
+                  </p>
                 )}
               </div>
             )}

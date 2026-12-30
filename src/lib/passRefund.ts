@@ -1,0 +1,119 @@
+/**
+ * 환불 예상액에 넣을 「이번 수강권」 고르기 (2026-12-31 결제 검수 · 대표님 「추천대로」 · 문서 21)
+ *
+ *   계산식은 그대로다 — 결제 금액 − 1개월 정상가 22만원 ÷ 30 × 이용일수 − 위약금 10% (lib/refundPolicy).
+ *   바꾼 것은 넣는 값: 예전엔 누적 결제액(지난 수강권 · PT · 용품까지 더한 값)에서 첫 등록일부터 지난 날을 모두 뺐다.
+ *   오래 다닌 회원이 어제 결제한 수강권도 「예상 환불액 0원」으로 보였고, 용품만 산 회원은 용품 값으로 셈했다.
+ *   이제 앱에서 결제한 수강권 가운데 아직 끝나지 않은 것만, 그 결제 금액과 시작일로 센다. 앱 결제 기록이 없으면 숫자를 보이지 않는다.
+ */
+import { addDays, validYmd } from "@/lib/cartPricing";
+import { calcRefund, NORMAL_MONTHLY_DEFAULT, type RefundBreakdown } from "@/lib/refundPolicy";
+
+const DAY = 86_400_000;
+const daysBetween = (a: string, b: string): number => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+const kstDay = (ms: number): string => new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10);
+
+/** 만료일이 앱 결제 기록보다 이만큼 넘게 이르면 데스크에서 정리한 수강권 — 하루 이틀은 셈 차이 */
+const END_SLACK_DAYS = 3;
+/** 만료일이 앱 결제 기간보다 이만큼 넘게 길면 데스크에서 이어 등록한 기간이 있다 — 그보다 짧으면 서비스 · 홀딩 */
+const OTHER_PASS_DAYS = 28;
+
+/** 앱에서 결제한 수강권 하나 */
+export interface PaidPass {
+  name: string;
+  /** 이 수강권에 낸 돈 (마일리지를 뺀 실제 결제 금액) */
+  amount: number;
+  start: string;
+  end: string;
+  /** 결제할 때 남아 있던 앞 수강권이 끝나는 날 */
+  prevEnd: string | null;
+  paidAt: string;
+}
+
+export interface PassRequest {
+  type: string;
+  status: string;
+  hold_days: number | null;
+  created_at: string;
+  processed_at: string | null;
+}
+
+export interface PassRefundLine extends RefundBreakdown {
+  name: string;
+  /** 시작일 — 시작 전에 승인된 홀딩이 있으면 그만큼 밀린 날 */
+  start: string;
+  /** 결제한 기간(일) */
+  days: number;
+  /** 이용일수에서 뺀 홀딩 날 */
+  held: number;
+}
+
+export interface PassRefund {
+  lines: PassRefundLine[];
+  paid: number;
+  refund: number;
+  loss: number;
+  /** 앱에서 결제하지 않은 기간도 함께 있다 — 이 금액에는 들어 있지 않다 */
+  partial: boolean;
+}
+
+/** 이번 수강권의 환불 예상액 · 앱 결제 기록으로 셈할 수 없으면 null */
+export function passRefund(p: {
+  passes: readonly PaidPass[];
+  requests: readonly PassRequest[];
+  memEnd: string | null | undefined;
+  today: string;
+}): PassRefund | null {
+  const memEnd = validYmd(p.memEnd);
+  if (!memEnd || memEnd < p.today) return null;
+
+  const approved = p.requests
+    .filter((r) => r.status === "approved")
+    .map((r) => ({ type: r.type, days: Math.max(0, r.hold_days ?? 0), at: Date.parse(r.processed_at ?? r.created_at) }))
+    .sort((a, b) => a.at - b.at);
+  // 환불 · 양도가 승인됐으면 그 전에 결제한 수강권은 이미 정리된 것
+  const settledAt = Math.max(0, ...approved.filter((r) => r.type === "refund" || r.type === "transfer").map((r) => r.at));
+  const holds = approved.filter((r) => (r.type === "hold" || r.type === "postpone") && r.days > 0);
+
+  const live: Array<{ line: PassRefundLine; pass: PaidPass; last: string }> = [];
+  for (const pass of p.passes) {
+    const paidAt = Date.parse(pass.paidAt);
+    if (paidAt <= settledAt) continue;
+    let start = pass.start;
+    let last = pass.end;
+    let held = 0;
+    for (const h of holds) {
+      const on = kstDay(h.at);
+      if (h.at < paidAt || on > last) continue; // 앞 수강권의 홀딩 · 이 수강권이 끝난 뒤의 홀딩
+      last = addDays(last, h.days);
+      if (on < start) start = addDays(start, h.days);
+      // 앱은 홀딩 날짜를 따로 모르므로 승인일부터 쉰 것으로 보고, 이미 지나간 날만 뺀다
+      else held += Math.min(h.days, Math.max(0, daysBetween(on, p.today)));
+    }
+    if (last < p.today) continue;
+    const days = daysBetween(pass.start, pass.end) + 1;
+    const used = Math.min(days, Math.max(0, daysBetween(start, p.today) - held));
+    live.push({
+      pass,
+      last,
+      line: { ...calcRefund({ paid: pass.amount, normalDaily: NORMAL_MONTHLY_DEFAULT / 30, elapsedDays: used }), name: pass.name, start, days, held },
+    });
+  }
+  if (!live.length) return null;
+  live.sort((a, b) => (a.line.start < b.line.start ? -1 : 1));
+  const first = live[0];
+  const end = live[live.length - 1];
+  if (addDays(memEnd, END_SLACK_DAYS) < end.pass.end) return null;
+
+  const lines = live.map((x) => x.line);
+  const sum = (f: (l: PassRefundLine) => number) => lines.reduce((s, l) => s + f(l), 0);
+  return {
+    lines,
+    paid: sum((l) => l.paid),
+    refund: sum((l) => l.refund),
+    loss: sum((l) => l.loss),
+    partial:
+      (first.line.start > p.today && !!first.pass.prevEnd && first.pass.prevEnd >= p.today) ||
+      daysBetween(end.last, memEnd) >= OTHER_PASS_DAYS,
+  };
+}
