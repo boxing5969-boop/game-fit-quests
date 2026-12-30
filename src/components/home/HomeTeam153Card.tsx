@@ -3,6 +3,7 @@
  *   대표선수(입금 확인) = 민트 · 금빛 띠 「✦ 153 대표선수」 + D-day + 다음 할 일 + 준비물 n/4
  *   신청(입금 전) = 입금 확인을 기다려요 · 코치진 = 신청 · 입금 · 앱 연결 숫자 → 운영 탭
  *   그 밖 회원 = 입금 확인된 대표선수가 한 명이라도 있을 때만 「153 대표선수 n명이 링에 올라요」.
+ *   모임 공지(2026-12-30) = 신청 회원에게 아직 답하지 않은 모임 · 오늘/내일 가기로 한 모임 한 줄 → 누르면 그 공지로.
  *   누르면 /team. 꺼져 있거나(app_settings team153) 보여 줄 게 없으면 아무것도 그리지 않는다.
  *   서버 team153_me 하나(메뉴 칸과 같은 캐시). 예시: ?demo=team153 · team153-applied · team153-staff · team153-fan
  */
@@ -11,7 +12,9 @@ import { ChevronRight, Medal } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { REP_BAND, REP_INK, ddayLabel } from "@/lib/team153Band";
 import { entryLine, gearProgress, nextTask, shortDate, team153Stage, type Team153DemoKind } from "@/lib/team153";
+import { homeMeet } from "@/lib/team153Meet";
 import { hasNewTeamTitle, useTeam153Me } from "@/services/team153Service";
+import { useTeam153Meets } from "@/services/team153MeetService";
 
 const DEMO: Record<string, Team153DemoKind> = {
   team153: "rep",
@@ -26,6 +29,8 @@ const HomeTeam153Card = () => {
   const [params] = useSearchParams();
   const demo = DEMO[params.get("demo") ?? ""] ?? null;
   const { data: me } = useTeam153Me(!!user?.id, demo);
+  // 모임 공지는 대회를 신청한 회원만 — 다른 회원의 홈에서는 부르지 않는다
+  const { data: meets } = useTeam153Meets(!!me?.on && !!me.entry, me?.entry ? demo : null);
   if (!me?.on) return null;
 
   const stage = team153Stage(me);
@@ -33,6 +38,7 @@ const HomeTeam153Card = () => {
   const date = me.event?.date ?? null;
   const dday = ddayLabel(date);
   const go = (q = "") => navigate(`/team${q}${demo ? `${q ? "&" : "?"}demo=${demo === "rep" ? "1" : demo}` : ""}`);
+  const meet = me.entry ? homeMeet(meets) : null;
 
   if (stage === "rep" && me.entry) {
     const task = nextTask(me);
@@ -41,7 +47,7 @@ const HomeTeam153Card = () => {
     return (
       <button
         type="button"
-        onClick={() => go()}
+        onClick={() => go(meet ? `?meet=${meet.id}` : "")}
         aria-label="153 대표선수단"
         className="block w-full overflow-hidden rounded-card border border-amber-200 bg-card text-left shadow-elev-1 transition-transform active:scale-[0.99]"
       >
@@ -60,10 +66,13 @@ const HomeTeam153Card = () => {
             <span className="block truncate text-label font-black text-foreground">
               {fresh ? "153 대표선수가 됐어요 · 칭호를 달아 보세요" : entryLine(me.entry)}
             </span>
-            {task && (
-              <span className="mt-0.5 block truncate text-micro text-muted-foreground">
-                다음 할 일 · {task.title}
+            {meet ? (
+              <span className={`mt-1.5 block rounded-xl px-2.5 py-1.5 ${meet.waits ? "bg-primary/15" : "bg-muted/60"}`}>
+                <span className="block truncate text-label font-black text-foreground">{meet.title}</span>
+                <span className="block truncate text-micro text-muted-foreground">{meet.sub}</span>
               </span>
+            ) : (
+              task && <span className="mt-0.5 block truncate text-micro text-muted-foreground">다음 할 일 · {task.title}</span>
             )}
             <span className="mt-2 flex items-center gap-2">
               <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
@@ -85,7 +94,9 @@ const HomeTeam153Card = () => {
 
   const line =
     stage === "applied"
-      ? { top: "대회 신청이 들어갔어요", sub: "입금 확인되면 대표선수가 돼요" }
+      ? meet
+        ? { top: meet.title, sub: meet.sub }
+        : { top: "대회 신청이 들어갔어요", sub: "입금 확인되면 대표선수가 돼요" }
       : stage === "staff"
         ? {
             top: `대표선수단 입금 ${me.team.paid} · 신청 ${me.team.applied + me.team.paid}`,
@@ -99,7 +110,7 @@ const HomeTeam153Card = () => {
   return (
     <button
       type="button"
-      onClick={() => go(stage === "staff" ? "?tab=staff" : "")}
+      onClick={() => go(stage === "staff" ? "?tab=staff" : meet ? `?meet=${meet.id}` : "")}
       aria-label="153 대표선수단"
       className="flex w-full items-center gap-3 rounded-card border border-border bg-card px-3.5 py-3 text-left shadow-elev-1 transition-transform active:scale-[0.99]"
     >
