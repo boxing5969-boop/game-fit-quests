@@ -1,7 +1,7 @@
 /**
  * 🥊 153 대표선수단 — 전체 메뉴 「대표선수단」 칸 · 홈 카드 · 알림 '/team' (2026-12-10 대표님 「1단계 진행하자」 · 문서 86)
- *   탭: 우리 팀(내 자리 · 성장 여정 · 준비물 체크 · 대표선수 명단 · 숨기기) · 기술(2차 1단계) · 일정 · 필승 가이드(아래에 대회 안내) · 운영(코치진만)
- *   ?tab=skills|schedule|guide|info|staff 로 바로 열린다(info = 필승 가이드 아래 대회 안내로). 예시: ?demo=1(대표선수) · ?demo=applied · ?demo=staff · ?demo=fan — 서버를 부르지 않는다.
+ *   탭: 우리 팀(모임 공지 · 내 자리 · 성장 여정 · 준비물 체크 · 대표선수 명단 · 숨기기) · 기술(2차 1단계) · 일정 · 필승 가이드(아래에 대회 안내) · 운영(코치진만)
+ *   ?tab=skills|schedule|guide|info|staff 로 바로 열린다(info = 필승 가이드 아래 대회 안내로). ?meet=<id> = 그 모임 공지로(알림 링크). 예시: ?demo=1(대표선수) · ?demo=applied · ?demo=staff · ?demo=fan — 서버를 부르지 않는다.
  */
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -13,6 +13,7 @@ import Team153Gear from "@/components/team153/Team153Gear";
 import Team153Roster from "@/components/team153/Team153Roster";
 import Team153Staff from "@/components/team153/Team153Staff";
 import Team153Journey from "@/components/team153/Team153Journey";
+import Team153Meets from "@/components/team153/Team153Meets";
 import Team153Skills from "@/components/team153/Team153Skills";
 import { Team153Guide, Team153Info, Team153Schedule } from "@/components/team153/Team153InfoTabs";
 import { ddayLabel, shortDate, type NextTask, type Team153DemoKind, type Team153Tab } from "@/lib/team153";
@@ -24,6 +25,7 @@ import {
   useTeam153RefreshStale,
   useTeam153Roster,
 } from "@/services/team153Service";
+import { useTeam153Meets } from "@/services/team153MeetService";
 
 const DEMO_KINDS: Record<string, Team153DemoKind> = { "1": "rep", rep: "rep", applied: "applied", staff: "staff", fan: "fan" };
 const TABS: readonly Team153Tab[] = ["team", "skills", "schedule", "guide", "info", "staff"];
@@ -60,6 +62,7 @@ const Team153Page = () => {
         const n = new URLSearchParams(p);
         if (v === "team") n.delete("tab");
         else n.set("tab", v);
+        n.delete("meet");
         return n;
       },
       { replace: true },
@@ -69,8 +72,21 @@ const Team153Page = () => {
     if (!demo) refreshStale();
   };
 
+  /** 일정 탭에서 고른 모임 — 우리 팀 탭의 그 공지로 */
+  const openMeet = (id: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        n.delete("tab");
+        n.set("meet", id);
+        return n;
+      },
+      { replace: true },
+    );
+
   const date = me?.event?.date ?? null;
   const dday = ddayLabel(date);
+  const meets = useTeam153Meets(!!me?.on && tab === "schedule", demo, true);
 
   const segments: { value: Team153Tab; label: string }[] = [
     { value: "team", label: "우리 팀" },
@@ -119,6 +135,7 @@ const Team153Page = () => {
 
           {tab === "team" && (
             <>
+              <Team153Meets demo={demo} focusId={params.get("meet")} eventDate={date} expect={!!me.entry || staff} />
               <Team153StatusCard
                 me={me}
                 newTitle={newTitle && me.entry?.status === "paid"}
@@ -144,7 +161,7 @@ const Team153Page = () => {
             </>
           )}
           {tab === "skills" && <Team153Skills demo={demo} />}
-          {tab === "schedule" && <Team153Schedule />}
+          {tab === "schedule" && <Team153Schedule meets={meets.data?.meets ?? []} onMeet={openMeet} />}
           {tab === "guide" && (
             <>
               <Team153Guide onTab={setTab} />

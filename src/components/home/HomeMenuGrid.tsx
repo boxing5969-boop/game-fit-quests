@@ -28,6 +28,7 @@ import { useCrmOn } from "@/services/crmOn";
 import { useBizOn } from "@/services/bizOn";
 import { useRingCamOn, useRingRecOn } from "@/services/ringcamOn";
 import { useTeam153On } from "@/services/team153Service";
+import { useTeam153MeetDot } from "@/services/team153MeetService";
 import { useWorldOn } from "@/services/worldService";
 import { isManagerRole } from "@/lib/rankLabels";
 import {
@@ -104,7 +105,7 @@ const Badge = ({ n }: { n: number }) =>
     </span>
   ) : null;
 
-/** 숫자 없이 빨간 점 — 공지사항: 아직 안 본 앱 업데이트(2026-11-15 · 휴대폰 알림은 안 보냄) */
+/** 숫자 없이 빨간 점 — 공지사항: 아직 안 본 앱 업데이트(2026-11-15 · 휴대폰 알림은 안 보냄) · 대표선수단: 답을 기다리는 모임 공지(2026-12-30) */
 const Dot = ({ label }: { label: string }) => (
   <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full bg-destructive ring-2 ring-card" aria-label={label} />
 );
@@ -200,6 +201,8 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
   const ringrec = useRingRecOn(true);
   // 대표선수단 칸 — 153 팀이 대회에 나가는 기간에만 (서버 team153_me.on · 2026-12-10 · 홈 카드와 같은 캐시)
   const team153 = useTeam153On();
+  // 대회 신청 회원에게 아직 답하지 않은 모임 공지가 있으면 빨간 점 — 휴대폰 알림을 안 켠 분도 첫 화면에서 알게 (2026-12-30 · 문서 86)
+  const meetWaits = useTeam153MeetDot();
   // 웰니스 월드 칸 — 문이 나에게 열려 있을 때만 (서버 world_me · 처음엔 대표님 · 2026-12-29)
   const world = useWorldOn();
 
@@ -329,7 +332,9 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
         : path === "/office?tab=strategy"
           ? strategyBadge
           : 0;
-  const dotOf = (path: string) => path === "/notices" && updatesNew;
+  /** 빨간 점이 있으면 그 까닭(읽어 주는 말) */
+  const dotOf = (path: string): string | null =>
+    path === "/notices" && updatesNew ? "새 앱 업데이트" : path === "/team" && meetWaits ? "답을 기다리는 모임 공지" : null;
 
   const remove = (id: string) => {
     const prev = entries;
@@ -395,7 +400,7 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
     const inside = isFolder && e.items.some((m) => isActive(m.path));
     const isOpen = isFolder && open === e.id;
     const badge = isFolder ? e.items.reduce((n, m) => n + badgeOf(m.path), 0) : badgeOf(e.path);
-    const dot = badge === 0 && (isFolder ? e.items.some((m) => dotOf(m.path)) : dotOf(e.path));
+    const dot = badge > 0 ? null : isFolder ? (e.items.map((m) => dotOf(m.path)).find(Boolean) ?? null) : dotOf(e.path);
     const strong = active || inside || isOpen;
     return (
       <motion.div
@@ -445,7 +450,7 @@ const HomeMenuGrid = ({ variant = "card", onNavigate }: Props) => {
               )}
             </span>
             <Badge n={badge} />
-            {dot && <Dot label="새 앱 업데이트" />}
+            {dot && <Dot label={dot} />}
           </span>
           <span
             className={cn(

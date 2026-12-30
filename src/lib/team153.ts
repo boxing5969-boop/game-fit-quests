@@ -328,7 +328,10 @@ export const gearName = (id: GearItemId): string => TEAM153_GEAR.find((g) => g.i
 
 export type ScheduleState = "past" | "next" | "later";
 
-export function scheduleView(items: readonly ScheduleItem[] = TEAM153_SCHEDULE, now: Date = new Date()) {
+export function scheduleView<T extends ScheduleItem = ScheduleItem>(
+  items: readonly T[] = TEAM153_SCHEDULE as readonly T[],
+  now: Date = new Date(),
+): (T & { left: number; state: ScheduleState })[] {
   const today = kstToday(now);
   let nextSeen = false;
   return items.map((it) => {

@@ -1,6 +1,6 @@
 /**
  * 🥊 대표선수단 「일정」 · 「필승 가이드」 · 「대회 안내」 탭 (2026-12-10 · 문서 86)
- *   일정 = 공문 날짜 + 153 팀 신청 마감 · 다음 칸 강조 · 토요일 특별 훈련 · 달력에 넣기(아이폰 .ics · 구글 캘린더)
+ *   일정 = 공문 날짜 + 153 팀 신청 마감 + 모임 공지(신청 회원 · 코치진 · 누르면 그 공지로) · 다음 칸 강조 · 토요일 특별 훈련 · 달력에 넣기(아이폰 .ics · 구글 캘린더)
  *   필승 가이드 = 복덩이네 여행 가이드처럼 번호 순서 한 장씩(data/team153Guide) · 대회 안내 = 공문 요점 + 신청 페이지
  */
 import { CalendarPlus, Check } from "lucide-react";
@@ -8,18 +8,19 @@ import { cn } from "@/lib/utils";
 import { md, scheduleView, type Team153Tab } from "@/lib/team153";
 import { TEAM153_LINKS, TEAM153_SATURDAY, TEAM153_SCHEDULE } from "@/data/team153Content";
 import { TEAM153_GUIDE, TEAM153_INFO } from "@/data/team153Guide";
+import { withMeets, type TeamMeet } from "@/lib/team153Meet";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const dow = (ymd: string) => DOW[new Date(`${ymd}T00:00:00Z`).getUTCDay()];
 
-export const Team153Schedule = () => {
-  const items = scheduleView(TEAM153_SCHEDULE);
+export const Team153Schedule = ({ meets, onMeet }: { meets: readonly TeamMeet[]; onMeet: (id: string) => void }) => {
+  const items = scheduleView(withMeets(TEAM153_SCHEDULE, meets));
   return (
     <div className="space-y-3">
       <section aria-label="대회 일정" className="rounded-card border border-border bg-card p-3.5 shadow-elev-1">
         <ol className="relative space-y-0">
           {items.map((it, i) => (
-            <li key={it.date + it.title} className="relative flex gap-3 pb-4 last:pb-0">
+            <li key={it.key} className="relative flex gap-3 pb-4 last:pb-0">
               {i < items.length - 1 && <span className="absolute left-[23px] top-12 h-[calc(100%-40px)] w-px bg-border" aria-hidden />}
               <span
                 className={cn(
@@ -45,6 +46,11 @@ export const Team153Schedule = () => {
                   {it.state === "past" && <Check className="h-3.5 w-3.5 text-muted-foreground" aria-label="지남" />}
                 </span>
                 <span className="block text-micro text-muted-foreground">{it.note}</span>
+                {it.meetId && it.state !== "past" && (
+                  <button type="button" onClick={() => onMeet(it.meetId!)} className="mt-0.5 text-micro font-black text-primary underline-offset-2 hover:underline">
+                    모임 공지 보기 →
+                  </button>
+                )}
               </span>
             </li>
           ))}
