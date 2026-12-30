@@ -4,7 +4,7 @@
 //   1) 부른 사람 토큰으로 앱 ops_sales_scope() — 돈을 보는 분(대표님 · 회계매니저, _ops_can_see_pay)이 볼 수 있는 지점만.
 //   2) 153OS(서버 키 OS_SERVICE_KEY)에서 그 지점 매출: 브로제이 sales_entries + 들어온 시각(broj_sync_runs) ·
 //      다짐은 153OS 함수 ops_sales_dagym(표를 서버 키로도 직접 못 읽게 막아 둠) — 함수가 없으면 다짐 지점만 DAGYM_NOT_READY.
-//      앱 DB 에서 앱 결제(payment_orders · payment_order_items, paid) — 브로제이에 이미 적힌 것은 뺀다(dedupeApp).
+//      앱 DB 에서 앱 결제(payment_orders · payment_order_items, paid) — 브로제이에 이미 적힌 것은 뺀다(broj_entries 기록 · dedupeApp).
 //   3) 나누기 · 합치기는 logic.ts — 일반 수강권 · PT · 일일권 · 락카/운동복 · 용품 · 기타. 고른 달 합계 · 줄, 지난 n달 흐름.
 //   body { branch, month: 'YYYY-MM', months?: 1~13 (흐름, 기본 6 · 화면은 13 = 1년 1개월 · 2026-12-22) }
 //   점검(probe): x-auto-key(internal_sync_config.auto_sync_key)면 사람 확인 없이 합계 · 흐름만(이름 · 줄 없음) — 서버에서 시험할 때.
@@ -13,6 +13,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
   addDays,
+  saleInBroj,
   saleOwnedByCrm,
   dedupeApp,
   fromApp,
@@ -25,6 +26,7 @@ import {
   type AppOrder,
   type SalesRow,
 } from "./logic.ts";
+import { LATE_DAYS } from "../_shared/saleMatch.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -93,9 +95,9 @@ Deno.serve(async (req) => {
   }
 
   const { from, to, months } = monthRange(month, n);
-  // 앱 결제 중복 맞추기는 앞뒤 며칠 더 본다(달 경계)
+  // 앱 결제 중복 맞추기는 앞뒤 며칠 더 본다(달 경계 · 체육관이 늦게 적은 줄)
   const crmFrom = addDays(from, -1);
-  const crmTo = addDays(to, 3);
+  const crmTo = addDays(to, LATE_DAYS);
   const os = createClient(OS_URL, OS_KEY, { auth: { persistSession: false } });
 
   try {
@@ -134,7 +136,7 @@ Deno.serve(async (req) => {
       readAll<any>((a, b) =>
         app
           .from("payment_orders")
-          .select("id, user_id, product_name, amount, paid_at, os_sale:raw->>_os_sale, payment_order_items(kind, product_name, amount)")
+          .select("id, user_id, product_name, amount, paid_at, os_sale:raw->>_os_sale, payment_order_items(kind, product_name, amount), broj_entries(status, entered_at)")
           .eq("branch_name", branch)
           .eq("status", "paid")
           .gte("paid_at", `${from}T00:00:00+09:00`)
@@ -162,9 +164,14 @@ Deno.serve(async (req) => {
       if (profErr) throw new Error(profErr.message); // 이름을 못 읽으면 중복을 못 맞춘다 — 부풀린 숫자 대신 다시 시도
       for (const p of (profs ?? []) as any[]) if (p?.name) names.set(p.user_id, String(p.name));
     }
-    // 153OS 매출이 이미 맡은 앱 결제(앱 줄이 있거나 · 넣었거나 · 브로제이 줄이 대신함)는 이름과 상관없이 뺀다 (2026-12-28 검수)
+    // 153OS 매출이 이미 맡은 앱 결제(앱 줄이 있거나 · 넣었거나 · 브로제이 줄이 대신함)와 브로제이에 넣었다고 적어 둔 앱 결제는
+    // 이름과 상관없이 뺀다 (2026-12-28 · 12-31 검수). 짝짓기에는 함께 넣어 제 브로제이 줄을 먼저 가져가게 한다.
     const inCrm = new Set(broj.filter((r: any) => r.source === "app" && r.ext_order).map((r: any) => String(r.ext_order)));
-    const appOrders: AppOrder[] = orders.filter((o: any) => !saleOwnedByCrm(o.id, o.os_sale, inCrm)).map((o: any) => ({
+    const brojAt: string | null = (brojRun as any)?.data?.[0]?.started_at ?? null;
+    const owned = new Set(
+      orders.filter((o: any) => saleOwnedByCrm(o.id, o.os_sale, inCrm) || saleInBroj([o.broj_entries].flat()[0], brojAt)).map((o: any) => `a:${o.id}`),
+    );
+    const appOrders: AppOrder[] = orders.map((o: any) => ({
       id: o.id,
       user_id: o.user_id,
       product_name: o.product_name,
@@ -174,12 +181,12 @@ Deno.serve(async (req) => {
     }));
 
     const crm: SalesRow[] = [...fromBroj(broj), ...fromDagym(dagym)];
-    const appRows = dedupeApp(fromApp(appOrders, names), crm);
+    const appRows = dedupeApp(fromApp(appOrders, names), crm).filter((r) => !owned.has(r.id.slice(0, r.id.lastIndexOf(":"))));
     const all = [...crm, ...appRows].filter((r) => r.day >= from && r.day <= to);
     const monthRows = all.filter((r) => r.day.startsWith(month));
 
     const src = dagym.length > 0 || dagymSynced ? "dagym" : isBroj ? "broj" : "none";
-    const syncedAt = src === "dagym" ? dagymSynced : src === "broj" ? ((brojRun as any)?.data?.[0]?.started_at ?? null) : null;
+    const syncedAt = src === "dagym" ? dagymSynced : src === "broj" ? brojAt : null;
     const sorted = sortRows(monthRows);
 
     console.log("ops-sales ok", branch, month, probe ? "probe" : "user", monthRows.length);

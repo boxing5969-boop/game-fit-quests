@@ -8,6 +8,7 @@ import {
   isPtName,
   kstDay,
   monthRange,
+  saleInBroj,
   saleOwnedByCrm,
   summarize,
   trendOf,
@@ -111,8 +112,29 @@ describe("원본 → 매출 줄", () => {
       row({ id: "a:5", src: "app", day: "2026-10-09" }), // 브로제이 날짜가 사흘보다 뒤 → 남김
     ];
     expect(dedupeApp(app, crm).map((r) => r.id).sort()).toEqual(["a:2", "a:3", "a:4", "a:5"]);
+    // 이름이 다르면 같은 금액이어도 남긴다
+    expect(dedupeApp([app[0]], [row({ id: "b:3", member: "박회원" })])).toHaveLength(1);
     // 환불 줄과는 짝짓지 않는다
     expect(dedupeApp([app[0]], [row({ id: "b:2", day: "2026-10-14", amount: 480000, refund: true })]).map((r) => r.id)).toEqual(["a:1"]);
+  });
+
+  it("앱 결제 중복 빼기 — 세트를 나눠 적었거나 · 할인 전 값이거나 · 며칠 늦게 적었어도 한 번 (2026-12-31)", () => {
+    const row = (id: string, day: string, product: string, amount: number): SalesRow => ({
+      id, day, at: null, member: "김회원", product, amount, method: "카드", src: id.startsWith("a") ? "app" : "broj", group: "membership", refund: false,
+    });
+    const crm = [
+      row("b:1", "2026-10-05", "개인락커 3개월", 30000),
+      row("b:2", "2026-10-05", "운동복 3개월", 30000),
+      row("b:3", "2026-10-05", "복싱 붕대", 10000),
+      row("b:4", "2026-10-05", "복싱 12온스 글러브", 30000),
+      row("b:5", "2026-10-06", "퍼스널 트레이닝 20회권", 1000000),
+      row("b:6", "2026-10-19", "153복싱짐 1개월 주3회 기간권", 180000),
+    ];
+    const set = row("a:1", "2026-10-05", "MOU 풀세트 (글러브·붕대·운동복·락카)", 100000);
+    const pt = row("a:2", "2026-10-06", "개인 PT 20회", 950000);
+    const late = row("a:3", "2026-10-12", "주3회 기간권 1개월", 180000);
+    const only = row("a:4", "2026-10-20", "락카 3개월", 30000);
+    expect(dedupeApp([set, pt, late, only], crm)).toEqual([only]);
   });
 });
 
@@ -192,6 +214,17 @@ describe("앱 결제를 153OS 매출이 이미 맡았으면 한 번만 (2026-12-
     expect(saleOwnedByCrm("o1", null, inCrm)).toBe(true);
     for (const m of ["ok", "already", "skipped:broj_has_it"]) expect(saleOwnedByCrm("o2", m, inCrm)).toBe(true);
     for (const m of [null, undefined, "err:timeout", "no_key"]) expect(saleOwnedByCrm("o2", m, inCrm)).toBe(false);
+  });
+  it("브로제이에 넣음 · 이미 있음으로 적힌 결제는 뒷날 매출을 받아 왔을 때만 맡은 것 (2026-12-31)", () => {
+    const at = "2026-12-08T05:00:00Z";
+    for (const status of ["done", "skipped"]) {
+      expect(saleInBroj({ status, entered_at: at }, "2026-12-08T15:05:00Z")).toBe(true);
+      expect(saleInBroj({ status, entered_at: at }, "2026-12-07T15:05:00Z")).toBe(false);
+      expect(saleInBroj({ status, entered_at: at }, "2026-12-08T09:00:00Z")).toBe(false); // 넣은 날 낮에 받아 온 것은 전날까지
+      expect(saleInBroj({ status, entered_at: at }, null)).toBe(false);
+      expect(saleInBroj({ status, entered_at: null }, "2026-12-08T15:05:00Z")).toBe(false);
+    }
+    for (const e of [null, undefined, { status: "desk", entered_at: at }, { status: "failed", entered_at: at }]) expect(saleInBroj(e, "2026-12-31T00:00:00Z")).toBe(false);
   });
   it("앱 용품은 수강권이 아니라 용품 · 증정 글러브가 적힌 수강권은 수강권", () => {
     expect(groupOf("app", "", "MOU 글러브·붕대 세트")).toBe("goods");

@@ -3,9 +3,11 @@
 //   원본: 브로제이 지점 = 153OS sales_entries(category 수강권 · 물품 · 기타, 금액이 음수면 환불)
 //         칠금점(다짐) = 153OS dagym_sales(general · daily · etc · rentalLocker · rentalSportsWear · transferMembership,
 //                       한 판매를 여러 결제수단으로 나눈 줄은 sale_id 로 한 건, 환불 줄은 따로 — registration_report 와 같은 규칙)
-//         앱 결제 = 앱 DB payment_orders(+ payment_order_items) — 브로제이에 같은 사람 · 같은 금액이 며칠 안에 있으면 빼고(중복),
+//         앱 결제 = 앱 DB payment_orders(+ payment_order_items) — 브로제이에 같은 결제가 적혀 있으면 빼고(중복 · dedupeApp),
 //                   없을 때만 '앱 결제'로 더한다(직원이 브로제이에 다시 적기도 하고 안 적기도 한다).
 //   나누기: 일반 수강권(membership) · PT(pt — 이름에 PT · 퍼스널 · 피티) · 일일권 · 락카/운동복 · 용품 · 기타. 0원 줄과 양도는 뺀다.
+
+import { matchSales } from "../_shared/saleMatch.ts";
 
 export type SalesGroup = "membership" | "pt" | "daily" | "rental" | "goods" | "etc";
 export type SalesSrc = "broj" | "dagym" | "app";
@@ -230,6 +232,13 @@ export interface AppOrder {
 export const saleOwnedByCrm = (orderId: string, mark: string | null | undefined, inCrm: ReadonlySet<string>): boolean =>
   inCrm.has(String(orderId)) || mark === "ok" || mark === "already" || (mark ?? "").startsWith("skipped:");
 
+/**
+ * 브로제이에 넣었다고 적어 둔 앱 결제인가 — broj_entries(문서 82) done = 넣음 · skipped = 이미 있음.
+ * 브로제이 매출은 밤마다 전날까지 받아 온다 → 넣은 날보다 뒷날에 받아 왔을 때만 참(아직이면 앱 줄로 센다).
+ */
+export const saleInBroj = (e: { status?: string | null; entered_at?: string | null } | null | undefined, syncedAt: string | null | undefined): boolean =>
+  (e?.status === "done" || e?.status === "skipped") && !!e.entered_at && kstDay(e.entered_at) < kstDay(syncedAt);
+
 /** 앱 결제(결제선생) — 항목이 있으면 항목마다, 없으면 주문 하나 */
 export function fromApp(orders: AppOrder[], names: Map<string, string>): SalesRow[] {
   const out: SalesRow[] = [];
@@ -260,28 +269,25 @@ export function fromApp(orders: AppOrder[], names: Map<string, string>): SalesRo
 }
 
 /**
- * 앱 결제 중 CRM(브로제이)에도 적힌 것은 뺀다 — 같은 사람(이름) · 같은 금액 · CRM 날짜가 앱 결제 하루 전 ~ 사흘 뒤.
- * CRM 한 줄은 앱 결제 하나에만 짝지운다. 이름을 모르는 앱 결제는 그대로 둔다(맞출 수 없다).
+ * 앱 결제 중 CRM(브로제이)에도 적힌 것은 뺀다 — 같은 사람(이름)의 줄끼리 짝짓는다(_shared/saleMatch.ts · 결제 확인서와 같은 규칙).
+ * 같은 금액 · 세트 상품의 합 · 조금 다르게 적은 금액 · 늦게 적은 줄까지 같은 결제로 보고, 금액과 날짜는 CRM 에 적힌 대로 센다.
+ * CRM 날짜는 앱 결제 하루 전부터 본다. 이름을 모르는 앱 결제는 그대로 둔다(맞출 수 없다).
  */
 export function dedupeApp(app: SalesRow[], crm: SalesRow[]): SalesRow[] {
-  const used = new Set<string>();
-  const keep: SalesRow[] = [];
-  const sorted = [...app].sort((a, b) => a.day.localeCompare(b.day));
-  for (const a of sorted) {
-    const name = normName(a.member);
-    if (!name) {
-      keep.push(a);
-      continue;
+  const byName = (rows: SalesRow[]) => {
+    const m = new Map<string, SalesRow[]>();
+    for (const r of rows) {
+      const name = normName(r.member);
+      if (name) m.set(name, [...(m.get(name) ?? []), r]);
     }
-    const lo = addDays(a.day, -1);
-    const hi = addDays(a.day, 3);
-    const hit = crm
-      .filter((c) => !used.has(c.id) && !c.refund && c.amount === a.amount && normName(c.member) === name && c.day >= lo && c.day <= hi)
-      .sort((x, y) => Math.abs(Date.parse(x.day) - Date.parse(a.day)) - Math.abs(Date.parse(y.day) - Date.parse(a.day)))[0];
-    if (hit) used.add(hit.id);
-    else keep.push(a);
+    return m;
+  };
+  const desk = byName(crm.filter((c) => !c.refund));
+  const dup = new Set<SalesRow>();
+  for (const [name, rows] of byName(app)) {
+    for (const a of matchSales(rows, desk.get(name) ?? [], 1).keys()) dup.add(a);
   }
-  return keep;
+  return app.filter((a) => !dup.has(a));
 }
 
 // ───────────────────────── 합치기 ─────────────────────────

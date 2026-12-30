@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRows, productKey } from "../../supabase/functions/member-pay-cert/logic.ts";
+import { buildRows } from "../../supabase/functions/member-pay-cert/logic.ts";
 
 // 시험용 날짜 · 금액은 모두 지어낸 것
 const line = (day: string, product: string, amount: number) => ({ day, product, amount, method: "카드" });
@@ -59,22 +59,5 @@ describe("결제 확인서 — 같은 결제는 한 번만", () => {
     const r = run([line("2026-12-10", "락카 5개월", 50000)], [line("2026-12-10", "개인락커 5개월", 50000), line("2026-12-20", "개인락커 5개월", -37000)]);
     expect(r.total).toBe(13000);
     expect(run([line("2026-11-30", "락카 1개월", 10000)], [line("2027-01-01", "개인락커 1개월", 10000)]).rows).toEqual([]);
-  });
-});
-
-describe("상품 이름 짝짓기", () => {
-  it("앱 · 브로제이 이름이 달라도 같은 상품", () => {
-    const same = [
-      ["주5회 기간권 5개월", "153복싱짐 프리미엄 무제한 5개월 수강권+운동복5개월 서비스", "m5:5"],
-      ["주3회 기간권 1개월", "153복싱짐 1개월 주3회 기간권", "m3:1"],
-      ["153 복싱짐 프리미엄 1년 무제한 회원권", "153복싱짐 프리미엄 무제한 12개월 수강권", "m5:12"],
-      ["개인 PT 20회", "퍼스널 트레이닝 20회권", "pt:20"],
-      ["락카 3개월", "개인락커 3개월", "locker:3"],
-      ["운동복 (1개월)", "운동복 1개월", "wear:1"],
-    ];
-    for (const [app, desk, key] of same) expect([productKey(app), productKey(desk)]).toEqual([key, key]);
-  });
-  it("세트 · 모르는 이름은 짝짓지 않는다", () => {
-    for (const n of ["MOU 풀세트 (글러브·붕대·운동복·락카)", "복싱 붕대", "복싱 12온스 글러브", "수강권", "개인 PT"]) expect(productKey(n)).toBeNull();
   });
 });
