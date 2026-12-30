@@ -344,7 +344,15 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
           if (sameAmount === false) res.extra.push(`확인 필요: ${who} 데스크가 먼저 넣은 금액이 앱(${won(job.total)}원)과 달라요`);
           return;
         }
-        if (cover === "some") { await toDesk(`일부만 이미 있음 — 빠진 상품만 데스크에서 넣어 주세요${app ? "(넣은 뒤 「건너뛰기」)" : ""}`, "일부만 이미 있음"); return; }
+        if (cover === "some") {
+          // 번호를 안 정한 「미배정 락커」는 고객 목록 · 락커 목록 어디에도 안 나온다(12/30 화면 — 고객 창 상품내역에만) → 「락커가 없다」고 말하지 않는다
+          const rest = job.lines.filter((l) => l.type !== "락커");
+          const lockerOnly = found.cust && rest.length < job.lines.length && coverage(rest, found.cust.tickets) === "all";
+          await toDesk(lockerOnly
+            ? `락커 말고는 이미 있음 — 고객 창 「상품내역」에 「미배정 락커」가 있으면 ${app ? "「건너뛰기」를 누르고" : "그대로 두고"}, 없으면 락커만 넣어 주세요`
+            : `일부만 이미 있음 — 빠진 상품만 데스크에서 넣어 주세요${app ? "(넣은 뒤 「건너뛰기」)" : ""}`, lockerOnly ? "락커 말고는 이미 있음" : "일부만 이미 있음");
+          return;
+        }
         const twin = deskTwin(orders, job);
         if (twin && !okd(twin.why)) {
           await toDesk(`${ASK[twin.why]}(${won(twin.order.paid)}원 · ${mmdd(twin.order.at) || "?"}) — ${PRESS}`, `${won(job.total)}원 — ${ASK[twin.why]}`);

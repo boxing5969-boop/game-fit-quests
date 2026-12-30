@@ -665,3 +665,16 @@ test("시험(dry)은 막힌 것을 숨기지 않게 한 번만", async () => {
   await flows.saleOne(null, broj, order(), newResult());
   assert.equal(broj.tries, 1);
 });
+
+test("락커만 안 보임(번호를 안 정한 락커는 목록에 안 나온다) → 「일부만」이 아니라 상품내역을 보라고 데스크로", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE, { tickets: [{ type: "대여권", name: "운동복 3개월", start: "2026-12-30", end: "2027-03-29", status: "ACTIVE" }] });
+  await flows.saleOne(db, broj, order(), res);
+  assert.equal(broj.pays, 0);
+  assert.equal(db.last.status, "desk");
+  assert.match(db.last.note, /락커 말고는 이미 있음.*미배정 락커/);
+  const x = setup();
+  x.broj.add(PHONE, { tickets: [{ type: "락커", name: "", start: "2026-12-30", end: "2027-03-29", status: "ACTIVE" }] }); // 운동복이 빠짐
+  await x.flows.saleOne(x.db, x.broj, order(), x.res);
+  assert.match(x.db.last.note, /일부만 이미 있음/);
+});

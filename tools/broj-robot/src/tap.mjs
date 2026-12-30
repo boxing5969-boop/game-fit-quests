@@ -10,6 +10,8 @@
 //   매출내역    GET  …/sales/history/orders?keyword=&start_date=&end_date= → order_memo · total_payment_price · ordered_at · phone_number
 //   락커 목록   GET  …/lockers?page_index=&size=100      → phone_number · index(번호) · locker_room_name · start_at · end_at · rental_status
 //   대여권 목록 GET  …/rental-tickets?page_index=&size=100 → phone_number · name · start_at · end_at · ticket_status
+// 번호를 아직 안 정한 락커(「미배정 락커」)는 고객 목록 · 락커 목록 어느 데이터에도 없다 — 고객 창 「상품내역」에만 보인다(12/30 화면).
+//   그래서 락커가 안 보인다고 「안 샀다 · 끝났다」고 보지 않는다(앱에서 산 분은 DB broj_rental_sync 가 unassigned 로 가른다).
 // 날짜는 ms 숫자: 이용권 · 대여권은 한국 0시 ~ 23:59:59.999, 락커 · 홀딩은 자정(UTC 0시 또는 한국 0시) → 한국 날짜로 바꾸면 모두 화면과 같다.
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
