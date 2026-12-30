@@ -1,223 +1,417 @@
 /**
- * 앱 첫 화면 요청 묶기 (2026-12-11 DB 5단계 ③ · 문서 85 · 서버 rpc_batch)
+ * 📦 요청 한 번에 받기 (2026-12-30 대표님 「미리 1000명이여도 1초안에 빠르게 움직일수있게 만들자. 최적화하자」 · 문서 85 · 서버 app_batch)
  *
- * 회원이 앱을 열면 요청 32개(최대 66개)가 같은 1초에 나가 앱 서버 연결 묶음(10개)이 차고 줄을 섰다.
- * 홈 함수들은 데운 연결에선 0.4~8ms 로 가볍지만 새로 열린 연결에선 함수마다 15~110ms 가 더 든다.
- * 그래서 20ms 안에 함께 나간 '회원 본인 읽기' RPC 를 5개씩 서버 함수 rpc_batch 하나로 보낸다.
+ * 회원이 앱을 한 번 열면 서버에 37번 물었다. 브라우저의 미리 묻기(OPTIONS)까지 치면 오가는 것은 두 배였다.
+ * 같은 때 나가는 「회원 본인 읽기」를 요청 하나에 담아 보내고, 돌아온 답을 원래 요청마다 나눠 준다.
  *
- * - 화면 코드는 그대로다: Supabase 클라이언트의 fetch 자리에서 원래 요청을 가로채, 묶음 결과로
- *   PostgREST 와 같은 모양의 응답(성공 200 + 본문 · 오류 상태 + {code, message, details, hint})을 만든다.
- * - 묶는 것: 아래 허용 목록의 POST /rest/v1/rpc/<함수> · 로그인한 회원 · Prefer 머리 없음 · 보통 JSON 응답.
- *   나머지(표 읽기 · 글쓰기 · .single() · count · 비로그인 TV)는 그대로 지나간다.
- * - 서버 스위치(app_settings.rpc_batch.mode)가 꺼져 있거나 대상이 아니면(PT503) · 함수가 없으면(404) ·
- *   로그인 문제(401/403)면 이 기기에서 6시간 묶기를 끄고(localStorage rpcBatchOffUntil), 그때 줄에 있던
- *   요청은 원래대로 하나씩 보낸다 — 대표님 계정만 켠 동안 회원은 6시간에 한 번만 묻는다.
- *   네트워크 오류 · 5xx 도 하나씩 다시 보낸다(끄지는 않는다).
- * - 묶음 안 한 함수가 '모르는 함수 · 모르는 인자 · 형 변환' 오류(42883 · 22023 · 22P02 · 42804)면
- *   그 요청만 원래대로 다시 보낸다 — 서버 허용 목록과 앱이 어긋나도 화면은 예전처럼.
+ * - 화면 코드는 그대로다: Supabase 클라이언트의 fetch 자리에서 가로채 PostgREST 와 같은 모양의 응답을 만들어 준다.
+ * - 담는 것: 로그인한 회원의 ① CALLS 의 서버 함수(앱이 넘기는 값 이름이 정확히 같을 때만) ② TABLES 의 표 읽기(주소가 정확히 그 모양일 때만).
+ *   글쓰기 · 목록에 없는 것 · 모양이 조금이라도 다른 것 · 비로그인 TV 는 그대로 지나간다 — 어긋나도 예전처럼 하나씩 갈 뿐이다.
+ * - 모으는 법: GATHER_MS 동안 새 요청이 없으면 보낸다(길어도 GATHER_MAX_MS). 이미 MAX_FLYING 개가 가 있으면 돌아올 때까지 모은다 —
+ *   서버가 바쁠수록 저절로 더 크게 묶인다.
+ * - 묶음이 통째로 실패하면(서버 바쁨 · 끊김) 그 실패를 요청마다 그대로 돌려준다 — 하나씩 다시 보내 바쁜 서버를 더 밀지 않는다.
+ *   화면이 스스로 한 번 더 물을 때는 SMALL(3)개씩 묶고, 그 작은 묶음도 실패하면 하나씩 — 묶음 안 하나가 문제여도 나머지는 받는다.
+ * - 서버가 바쁘면 — 번호표: 급한 것(오늘 운동 시작/끝 · 방금 누른 화면 · 처음 켠 휴대폰의 내 정보)이 아닌 칸은 서버가 하지 않고
+ *   「몇 ms 뒤에 다시」를 준다. 그때까지 이 기기의 급하지 않은 칸은 모두 기다렸다가 함께 간다(두 번까지, 그다음은 그냥 한다).
+ *   홈에는 지난번 내용이 떠 있으므로(lib/homeCache) 회원은 기다리는 줄 모르고, 급한 것과 누른 것은 줄 없이 나간다.
+ * - 끄기: 서버 app_settings.app_batch.mode = off → {"off":true} → 이 기기는 한 시간 동안 하나씩.
  *
- * 허용 목록을 바꾸면 supabase/migrations/20261211003638_rpc_batch.sql 의 v_allow 도 같이(시험이 맞춰 본다).
+ * (12/11 의 첫 판은 11시간 만에 껐다: 메모리 0.5GB 서버에서 새 연결의 첫 호출이 느려 5개 묶음이 0.8~3.1초.
+ *  지금은 서버가 1GB 이고, 함수를 글로 만들지 않고 바로 불러 하나에 0.19 → 0.02ms 다.)
+ *
+ * 목록을 바꾸면 supabase/migrations/20261230204546_app_batch.sql 도 같이(시험이 맞춰 본다).
  */
+import { readAuthSnapshot } from "@/lib/authSnapshot";
+import { laneOf } from "@/lib/restQueue";
 
-export const BATCHABLE_RPCS: readonly string[] = [
-  "affirm_state", "dm_summary", "get_attendance_history", "get_community_home_strip",
-  "get_division_ranking", "get_hall_of_fame", "get_level_cycle_progress", "get_levelup_rules",
-  "get_member_license", "get_member_medals", "get_my_attendance_stats", "get_my_avatar_reward",
-  "get_my_body_info", "get_my_card_deco", "get_my_cornerman_status", "get_my_fitness_extra",
-  "get_my_growth", "get_my_handwrap_practice", "get_my_push_reward", "get_my_review_missions",
-  "get_my_survey_rewards", "get_my_workout_fix", "get_my_workout_today", "get_today_birthdays",
-  "goods_campaign_info", "goods_my_page", "member_guide_status", "my_guardian_state",
-  "season_pass_state", "sparvid_rec_on",
-];
-
-/** 함께 나간 요청을 모으는 시간 */
-export const BATCH_WINDOW_MS = 20;
-/** 묶음 하나에 넣는 수 — 새 연결에선 묶음 안 함수가 차례로 돌므로 크게 묶지 않고 나란히 보낸다 */
-export const BATCH_SIZE = 5;
-
-/** 서버가 '이 계정은 묶기 꺼짐'(PT503 · 404 · 401/403)이라고 하면 이 기기에서 6시간은 묶지 않는다 */
-export const OFF_STORAGE_KEY = "rpcBatchOffUntil";
-export const OFF_FOR_MS = 6 * 60 * 60_000;
-
-const RETRY_ALONE_CODES = new Set(["42883", "22023", "22P02", "42804"]);
-const BATCHABLE = new Set(BATCHABLE_RPCS);
-
-type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-
-type BatchResult = {
-  ok: boolean;
-  data?: unknown;
-  code?: string;
-  message?: string;
-  details?: string | null;
-  hint?: string | null;
+/** 함수 → 앱이 넘기는 값 이름. 이름이 정확히 이것일 때만 담는다(없던 값이 생기면 원래대로 하나씩) */
+export const CALLS: Record<string, readonly string[]> = {
+  affirm_state: [], dm_summary: [], get_attendance_history: ["p_user_id"], get_community_home_strip: ["p_since"],
+  get_division_ranking: ["_branch_name", "_limit"], get_hall_of_fame: ["_limit"], get_level_cycle_progress: [], get_levelup_rules: [],
+  get_member_license: ["p_user"], get_member_medals: [], get_my_attendance_stats: [], get_my_avatar_reward: [], get_my_body_info: [],
+  get_my_card_deco: [], get_my_cornerman_status: [], get_my_fitness_extra: [], get_my_growth: ["p_from", "p_to"], get_my_handwrap_practice: [],
+  get_my_marketing_consent: [], get_my_menu_layout: [], get_my_motivation: [], get_my_push_reward: [], get_my_review_missions: [],
+  get_my_survey_rewards: [], get_my_workout_fix: [], get_my_workout_today: [], get_today_birthdays: [], goods_campaign_info: ["p_slug"],
+  market_on: [], member_guide_status: ["p_guide"], my_guardian_state: [], season_pass_state: [], sparvid_rec_on: [], sparvid_ring_ready: [],
+  team153_me: ["p_event"],
+  get_153_records: [], get_boss_conquerors: ["_branch_name", "_limit"], get_lesson_today: [], get_monthly_risers_v2: ["_branch_name", "_limit"], get_my_ranking_positions: [],
+  get_my_received_153: ["p_days"], get_partner_calls_v2: [], get_streak_ranking: ["_branch_name", "_limit"], get_title_match_state: [],
+  get_weekly_activity_ranking: ["_branch_name", "_limit"], get_working_out_now: ["p_branch"], my_classes: [], sparvid_my_videos_v2: ["_limit"],
+  sparvid_self_status: [], sparvid_shared_videos_v2: ["_limit"], team153_journey_me: ["p_event"], team153_meet_list: ["p_event"],
+  team153_roster: ["p_event"], training_card_popular: [], training_shelf_layout: [],
 };
 
-type Entry = {
-  fn: string;
-  args: Record<string, unknown>;
+type Kind = "rows" | "one" | "count";
+/** 표 읽기 — q 는 주소의 물음표 뒤(차례까지 같아야 한다). $uid = 로그인한 나, $그밖 = 서버로 넘기는 값 */
+export const TABLES: ReadonlyArray<{ fn: string; table: string; kind: Kind; q: ReadonlyArray<readonly [string, string]> }> = [
+  { fn: "@profile", table: "profiles", kind: "one", q: [["select", "*"], ["user_id", "eq.$uid"]] },
+  { fn: "@role", table: "user_roles", kind: "one", q: [["select", "role"], ["user_id", "eq.$uid"]] },
+  { fn: "@progress", table: "member_progress", kind: "one", q: [["select", "*"], ["user_id", "eq.$uid"]] },
+  { fn: "@unread", table: "notifications", kind: "count", q: [["select", "id"], ["user_id", "eq.$uid"], ["read_at", "is.null"]] },
+  {
+    fn: "@active_session", table: "activity_sessions", kind: "rows",
+    q: [["select", "*"], ["user_id", "eq.$uid"], ["branch_name", "eq.$branch"], ["status", "eq.active"], ["ended_at", "is.null"], ["order", "started_at.desc"], ["limit", "1"]],
+  },
+  { fn: "@level_status", table: "level_status", kind: "rows", q: [["select", "status"], ["user_id", "eq.$uid"], ["rank_name", "eq.$rank"], ["level_number", "eq.$level"]] },
+  { fn: "@card_mode", table: "member_card_display", kind: "rows", q: [["select", "mode"], ["user_id", "eq.$uid"]] },
+  { fn: "@character", table: "member_character_assignments", kind: "rows", q: [["select", "*,character_presets(*)"], ["user_id", "eq.$uid"], ["is_active", "eq.true"]] },
+  {
+    fn: "@level_videos", table: "missions", kind: "rows",
+    q: [
+      ["select", "id,title,description,key_point_1,key_point_2,key_point_3,sort_order,mission_videos(video_url,poster_url,label,sort_order,created_at),levels!inner(rank_name,level_number)"],
+      ["is_active", "eq.true"], ["category", "neq.warmup"], ["levels.rank_name", "eq.$rank"], ["levels.level_number", "eq.$level"], ["order", "sort_order.asc"],
+    ],
+  },
+  { fn: "@levels", table: "levels", kind: "rows", q: [["select", "*"], ["order", "display_order.asc"]] },
+  { fn: "@branches", table: "branches", kind: "rows", q: [["select", "*"], ["order", "name.asc"]] },
+  { fn: "@survey_links", table: "branch_survey_links", kind: "rows", q: [["select", "branch_name,feedback_slug,survey_slug"], ["branch_name", "eq.$branch"]] },
+  { fn: "@mileage_rules", table: "app_settings", kind: "rows", q: [["select", "value"], ["key", "eq.mileage_rules"]] },
+  { fn: "@world_why", table: "world_me", kind: "rows", q: [["select", "why"]] },
+];
+
+/** 서버가 바빠도 늘 바로 — 오늘 운동 시작/끝 */
+const NOW = new Set(["@active_session", "get_my_workout_today"]);
+/** 처음 켠 휴대폰이면 이것도 바로 — 없으면 첫 화면을 못 그린다. 다시 켠 휴대폰은 남겨 둔 것으로 이미 그렸다(lib/authSnapshot) */
+const NOW_FIRST_TIME = new Set(["@profile", "@role", "@progress", "get_my_marketing_consent"]);
+/** 기다리게 하는 것은 두 번까지 */
+export const MAX_WAITS = 2;
+
+/** 새 요청이 이만큼 없으면 보낸다 */
+export const GATHER_MS = 8;
+/** 계속 들어와도 이만큼이면 보낸다 */
+export const GATHER_MAX_MS = 30;
+/** 묶음 하나에 담는 수 — 서버는 32개까지 받는다 */
+export const BATCH_SIZE = 24;
+/** 묶음이 실패한 뒤에 담는 수 */
+export const SMALL = 3;
+/** 한 기기가 함께 보내 두는 묶음 수 */
+export const MAX_FLYING = 2;
+/** 이만큼 답이 없으면 그 자리는 비워 준다 */
+export const FLYING_HOLD_MS = 10_000;
+
+export const OFF_STORAGE_KEY = "mb153:batch-off-until";
+export const OFF_FOR_MS = 60 * 60_000;
+
+/** 모르는 함수 · 값 모양 — 서버 목록과 앱이 어긋난 것이니 그 요청만 원래대로 */
+const RETRY_ALONE_CODES = new Set(["42883", "22023", "22P02", "42804", "22007", "22008"]);
+
+type FetchFn = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+type Fail = { code?: string | null; message?: string | null; details?: string | null; hint?: string | null };
+type Call = { fn: string; args: Record<string, unknown>; kind: Kind | "call" };
+type Entry = Call & {
   input: RequestInfo | URL;
-  init: RequestInit;
+  init: RequestInit | undefined;
   headers: Headers;
-  resolve: (r: Response) => void;
-  reject: (e: unknown) => void;
-  settled: boolean;
+  rank: number;
+  /** 서버가 바쁘면 조금 뒤에 와도 되는가 */
+  mayWait: boolean;
+  /** 번호표를 받은 횟수 · 그 시각 */
+  waits: number;
+  after: number;
+  settle: (r: Response) => void;
+  fail: (e: unknown) => void;
+  done: boolean;
 };
 
 /** PostgREST 가 SQLSTATE 를 HTTP 상태로 바꾸는 규칙 중 앱이 만나는 것 */
-export function statusForSqlState(code: string | undefined): number {
+export function statusForSqlState(code: string | null | undefined): number {
   if (!code) return 400;
   if (/^PT\d{3}$/.test(code)) return Number(code.slice(2));
   if (code === "42501") return 403;
   if (code === "42883" || code === "42P01") return 404;
   if (code === "23505" || code === "23503") return 409;
-  if (code === "57014" || code.startsWith("53") || code.startsWith("XX")) return 500;
+  if (code === "57014" || code.startsWith("XX")) return 500;
+  if (code.startsWith("53")) return 503;
   return 400;
 }
 
-/** 묶음 결과 한 칸 → PostgREST 와 같은 모양의 응답 */
-export function responseFromResult(r: BatchResult): Response {
-  const headers = { "Content-Type": "application/json; charset=utf-8" };
-  if (r.ok) return new Response(JSON.stringify(r.data ?? null), { status: 200, headers });
-  return new Response(
-    JSON.stringify({ code: r.code ?? null, message: r.message ?? "", details: r.details ?? null, hint: r.hint ?? null }),
-    { status: statusForSqlState(r.code), headers },
-  );
+const JSON_TYPE = { "Content-Type": "application/json; charset=utf-8" };
+
+/** 묶음 한 칸 → PostgREST 와 같은 모양의 응답. null = 이 모양으로는 못 만드니 원래대로 하나씩 */
+export function responseOf(kind: Call["kind"], data: unknown, err?: Fail): Response | null {
+  if (err) {
+    const body = { code: err.code ?? null, message: err.message ?? "", details: err.details ?? null, hint: err.hint ?? null };
+    return new Response(JSON.stringify(body), { status: statusForSqlState(err.code), headers: JSON_TYPE });
+  }
+  if (kind === "count") {
+    if (typeof data !== "number") return null;
+    return new Response(null, { status: 200, headers: { "Content-Range": data > 0 ? `0-${data - 1}/${data}` : "*/0" } });
+  }
+  // 한 줄이어야 하는데 없으면 오류 모양이 따로 있다(406 PGRST116) → 원래대로 물어 그 오류를 받는다
+  if (kind === "one" && (data === null || typeof data !== "object")) return null;
+  if (kind === "rows" && !Array.isArray(data)) return null;
+  return new Response(JSON.stringify(data ?? null), { status: 200, headers: JSON_TYPE });
 }
 
-/** Authorization 의 JWT 가 로그인한 사용자(role authenticated)인지 — 비로그인 TV · 공개 키는 묶지 않는다 */
-export function isUserJwt(authorization: string | null): boolean {
-  if (!authorization?.startsWith("Bearer ")) return false;
+/** 로그인한 회원의 JWT 면 그 사람 id — 비로그인 TV · 공개 키는 null */
+export function userOfJwt(authorization: string | null): string | null {
+  if (!authorization?.startsWith("Bearer ")) return null;
   const parts = authorization.slice(7).split(".");
-  if (parts.length !== 3) return false;
+  if (parts.length !== 3) return null;
   try {
     const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
     const json = JSON.parse(atob(b64 + "===".slice((b64.length + 3) % 4))) as { role?: string; sub?: string };
-    return json.role === "authenticated" && typeof json.sub === "string";
+    return json.role === "authenticated" && typeof json.sub === "string" ? json.sub : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
-function abortError(): DOMException {
-  return new DOMException("The operation was aborted.", "AbortError");
+const plainAccept = (h: Headers) => {
+  const a = (h.get("Accept") ?? "*/*").toLowerCase();
+  return a === "*/*" || a === "application/json";
+};
+
+/** 표 읽기 주소가 목록의 모양과 똑같으면 그 이름과 값 */
+export function matchTable(path: string, query: string, method: string, headers: Headers, uid: string): Call | null {
+  const kind: Kind | null =
+    method === "HEAD"
+      ? headers.get("Prefer") === "count=exact" ? "count" : null
+      : method !== "GET" || headers.has("Prefer") || headers.has("Range")
+        ? null
+        : plainAccept(headers) ? "rows" : headers.get("Accept") === "application/vnd.pgrst.object+json" ? "one" : null;
+  if (!kind || !TABLES.some((t) => t.table === path)) return null;
+  const got = [...new URLSearchParams(query)];
+  next: for (const t of TABLES) {
+    if (t.table !== path || t.kind !== kind || t.q.length !== got.length) continue;
+    const args: Record<string, unknown> = {};
+    for (let i = 0; i < got.length; i++) {
+      const [k, want] = t.q[i];
+      if (got[i][0] !== k) continue next;
+      const at = want.indexOf("$");
+      if (at < 0) {
+        if (got[i][1] !== want) continue next;
+        continue;
+      }
+      if (!got[i][1].startsWith(want.slice(0, at))) continue next;
+      const value = got[i][1].slice(at);
+      const name = want.slice(at + 1);
+      if (name !== "uid") args[name] = value;
+      else if (value !== uid) continue next;
+    }
+    return { fn: t.fn, args, kind };
+  }
+  return null;
 }
 
-/**
- * Supabase 클라이언트 global.fetch 로 넣는 묶는 fetch.
- * @param supabaseUrl 예: https://xxxx.supabase.co
- */
+/** 서버 함수 요청 — 목록에 있고 넘기는 값 이름이 정확히 같을 때만 */
+export function matchCall(fn: string, method: string, headers: Headers, body: unknown): Call | null {
+  if (method !== "POST" || !Object.prototype.hasOwnProperty.call(CALLS, fn) || headers.has("Prefer") || !plainAccept(headers)) return null;
+  try {
+    const args: unknown = typeof body === "string" ? JSON.parse(body) : body == null ? {} : null;
+    if (!args || typeof args !== "object" || Array.isArray(args)) return null;
+    const names = Object.keys(args);
+    const want = CALLS[fn];
+    return names.length === want.length && names.every((n) => want.includes(n)) ? { fn, args: args as Record<string, unknown>, kind: "call" } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 방금(약 5초 안) 화면을 눌렀나 — 누른 사람은 기다리게 하지 않는다 */
+const justTapped = () => typeof navigator !== "undefined" && !!(navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation?.isActive;
+
+/** 한 번에 받는 목록에 있는 읽기인가 — 맞으면 무엇인지와 누구 것인지. @param rest …/rest/v1/ */
+function matchRead(rest: string, url: string, init?: RequestInit): { call: Call; uid: string; auth: string; headers: Headers; method: string } | null {
+  if (!url.startsWith(rest) || init?.keepalive) return null;
+  const method = (init?.method ?? "GET").toUpperCase();
+  const [path, query = ""] = url.slice(rest.length).split("?");
+  const isCall = path.startsWith("rpc/");
+  // 목록에 없는 것은 머리(JWT)도 풀어 보지 않는다
+  if (isCall ? method !== "POST" || query || !(path.slice(4) in CALLS) : method !== "GET" && method !== "HEAD") return null;
+  const headers = new Headers(init?.headers);
+  const auth = headers.get("Authorization");
+  const uid = userOfJwt(auth);
+  if (!auth || !uid) return null;
+  const call = isCall ? matchCall(path.slice(4), method, headers, init?.body) : matchTable(path, query, method, headers, uid);
+  return call && { call, uid, auth, headers, method };
+}
+
+const RANK = { first: 0, normal: 1, later: 2, heavy: 3 } as const;
+const aborted = (s: AbortSignal | null | undefined) => s?.reason ?? new DOMException("The operation was aborted.", "AbortError");
+
+/** Supabase 클라이언트 global.fetch 로 넣는 fetch. @param supabaseUrl 예: https://xxxx.supabase.co */
 export function createBatchingFetch(
   supabaseUrl: string,
-  baseFetch: FetchFn = (...a) => fetch(...a),
+  base: FetchFn,
   storage: Pick<Storage, "getItem" | "setItem"> | null = typeof localStorage !== "undefined" ? localStorage : null,
-): FetchFn & { isDisabled: () => boolean } {
-  const rpcPrefix = `${supabaseUrl.replace(/\/+$/, "")}/rest/v1/rpc/`;
-  const batchUrl = `${rpcPrefix}rpc_batch`;
-  let disabled = false;
+): FetchFn {
+  const rest = `${(supabaseUrl ?? "").replace(/\/+$/, "")}/rest/v1/`;
+  let offUntil = 0;
   try {
-    if (Number(storage?.getItem(OFF_STORAGE_KEY) ?? 0) > Date.now()) disabled = true;
-  } catch { /* 저장소를 못 쓰는 기기 — 매번 서버가 정한다 */ }
+    offUntil = Number(storage?.getItem(OFF_STORAGE_KEY) ?? 0) || 0;
+  } catch {
+    /* 저장이 막힌 창 — 이 창에서만 기억한다 */
+  }
   const turnOff = () => {
-    disabled = true;
-    try { storage?.setItem(OFF_STORAGE_KEY, String(Date.now() + OFF_FOR_MS)); } catch { /* 이 세션만 끈다 */ }
-  };
-  const queues = new Map<string, Entry[]>();
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
-
-  const sendAlone = (e: Entry) => {
-    if (e.settled) return;
-    baseFetch(e.input, e.init).then(
-      (r) => { if (!e.settled) { e.settled = true; e.resolve(r); } },
-      (err) => { if (!e.settled) { e.settled = true; e.reject(err); } },
-    );
-  };
-
-  const sendBatch = async (group: Entry[]) => {
-    const live = group.filter((e) => !e.settled);
-    if (live.length === 0) return;
-    if (live.length === 1 || disabled) { live.forEach(sendAlone); return; }
-    const headers = new Headers(live[0].headers);
-    headers.set("Content-Type", "application/json");
-    let res: Response;
+    offUntil = Date.now() + OFF_FOR_MS;
     try {
-      res = await baseFetch(batchUrl, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ p_calls: live.map((e) => ({ fn: e.fn, args: e.args })) }),
-      });
+      storage?.setItem(OFF_STORAGE_KEY, String(offUntil));
     } catch {
-      live.forEach(sendAlone);
+      /* 이 창만 */
+    }
+  };
+
+  /** 로그인한 사람마다 따로 모은다 — 계정을 바꾸는 순간에도 섞이지 않게. hold = 번호표를 받아 급하지 않은 칸이 기다리는 때 */
+  type Box = { list: Entry[]; flying: number; timer: ReturnType<typeof setTimeout> | null; since: number; hold: number };
+  const boxes = new Map<string, Box>();
+  const boxOf = (auth: string): Box => {
+    let box = boxes.get(auth);
+    if (!box) boxes.set(auth, (box = { list: [], flying: 0, timer: null, since: 0, hold: 0 }));
+    return box;
+  };
+  let size = BATCH_SIZE;
+  /** 이 기기에 내 정보가 남아 있어 첫 화면이 이미 떴나 — 처음 물을 때 한 번만 본다 */
+  const shown = new Map<string, boolean>();
+  const isShown = (uid: string) => {
+    if (!shown.has(uid)) shown.set(uid, readAuthSnapshot()?.uid === uid);
+    return shown.get(uid)!;
+  };
+  const canWait = (e: Entry) => e.mayWait && e.waits < MAX_WAITS;
+
+  const alone = (e: Entry) => {
+    if (e.done) return;
+    base(e.input, e.init).then(e.settle, e.fail);
+  };
+
+  const send = async (auth: string, group: Entry[]) => {
+    // 같은 것을 두 칸이 물으면 한 번만 부른다
+    const keys = new Map<string, number>();
+    const calls: Array<{ fn: string; args: Record<string, unknown>; w?: 1 }> = [];
+    const at = group.map((e) => {
+      const key = `${e.fn} ${JSON.stringify(e.args)}`;
+      const wait = canWait(e);
+      let i = keys.get(key);
+      if (i === undefined) {
+        i = calls.push({ fn: e.fn, args: e.args, ...(wait ? { w: 1 as const } : {}) }) - 1;
+        keys.set(key, i);
+      } else if (!wait) delete calls[i].w;
+      return i;
+    });
+    const headers = new Headers({ "Content-Type": "application/json", "Content-Profile": "public", Authorization: auth });
+    for (const name of ["apikey", "X-Client-Info"]) {
+      const v = group[0].headers.get(name);
+      if (v) headers.set(name, v);
+    }
+    let res: Response;
+    let text: string;
+    try {
+      res = await base(`${rest}rpc/app_batch`, { method: "POST", headers, body: JSON.stringify({ p_calls: calls }) });
+      text = await res.text();
+    } catch (err) {
+      size = SMALL;
+      group.forEach((e) => e.fail(err));
       return;
     }
     if (!res.ok) {
-      let code: string | undefined;
-      try { code = ((await res.json()) as { code?: string })?.code; } catch { /* 본문 없음 */ }
-      // PT503 = 서버 스위치가 꺼졌거나 이 계정은 아직 대상이 아님(HTTP 503) · 404 = 함수 없음 · 401/403 = 로그인 문제
-      if (res.status === 404 || res.status === 401 || res.status === 403 || res.status === 503 || code === "PT503") turnOff();
-      live.forEach(sendAlone);
+      const busy = res.status >= 500 || res.status === 429 || res.status === 408;
+      if (busy) size = SMALL;
+      if (res.status === 401 || (busy && group.length > SMALL)) {
+        const type = res.headers.get("Content-Type") ?? "application/json";
+        group.forEach((e) => e.settle(new Response(e.kind === "count" ? null : text, { status: res.status, headers: { "Content-Type": type } })));
+        return;
+      }
+      if (!busy) turnOff(); // 서버에 이 함수가 없거나(미리보기 옛 DB) 약속이 어긋났다
+      group.forEach(alone);
       return;
     }
-    let results: BatchResult[] | null = null;
-    try { results = (await res.json()) as BatchResult[]; } catch { results = null; }
-    if (!Array.isArray(results) || results.length !== live.length) {
-      live.forEach(sendAlone);
-      return;
-    }
-    live.forEach((e, i) => {
-      const r = results![i];
-      if (!r || (!r.ok && r.code && RETRY_ALONE_CODES.has(r.code))) { sendAlone(e); return; }
-      if (e.settled) return;
-      e.settled = true;
-      e.resolve(responseFromResult(r));
-    });
-  };
-
-  const flush = (key: string) => {
-    timers.delete(key);
-    const q = queues.get(key) ?? [];
-    queues.delete(key);
-    for (let i = 0; i < q.length; i += BATCH_SIZE) void sendBatch(q.slice(i, i + BATCH_SIZE));
-  };
-
-  const batchingFetch = ((input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-    if (disabled || !init || (init.method ?? "GET").toUpperCase() !== "POST") return baseFetch(input, init);
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (!url.startsWith(rpcPrefix)) return baseFetch(input, init);
-    const fn = url.slice(rpcPrefix.length);
-    if (!BATCHABLE.has(fn)) return baseFetch(input, init); // 물음표(쿼리) · 다른 함수 · rpc_batch 자신
-    const headers = new Headers(init.headers);
-    const accept = (headers.get("Accept") ?? "application/json").toLowerCase();
-    if (headers.has("Prefer") || (accept !== "application/json" && accept !== "*/*")) return baseFetch(input, init);
-    const authorization = headers.get("Authorization");
-    if (!isUserJwt(authorization)) return baseFetch(input, init);
-    let args: Record<string, unknown>;
+    let out: { r?: unknown[]; e?: Record<string, Fail>; off?: boolean; skip?: number[]; later?: number } | null = null;
     try {
-      const parsed = typeof init.body === "string" ? JSON.parse(init.body) : init.body == null ? {} : null;
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return baseFetch(input, init);
-      args = parsed as Record<string, unknown>;
+      out = JSON.parse(text);
     } catch {
-      return baseFetch(input, init);
+      /* 아래에서 하나씩 */
     }
-    const signal = init.signal;
-    if (signal?.aborted) return Promise.reject(abortError());
+    if (!out || !Array.isArray(out.r) || out.r.length !== calls.length) {
+      if (out?.off) turnOff();
+      group.forEach(alone);
+      return;
+    }
+    size = Math.min(BATCH_SIZE, size * 2);
+    const { r, e: errs, skip = [], later = 0 } = out;
+    const back: Entry[] = [];
+    group.forEach((e, i) => {
+      if (skip.includes(at[i])) {
+        e.waits++;
+        e.after = Date.now() + later;
+        back.push(e);
+        return;
+      }
+      const err = errs?.[at[i]];
+      const made = err?.code && RETRY_ALONE_CODES.has(err.code) ? null : responseOf(e.kind, r[at[i]], err);
+      if (made) e.settle(made);
+      else alone(e);
+    });
+    if (back.length) {
+      const box = boxOf(auth);
+      box.list.push(...back);
+      box.hold = Math.max(box.hold, back[0].after);
+      setTimeout(() => flush(auth), box.hold - Date.now() + 5); // 시계가 조금 일러도 문이 열린 뒤에
+    }
+  };
+
+  const put = (auth: string, entry: Entry) => {
+    const box = boxOf(auth);
+    if (!box.timer) box.since = Date.now();
+    else clearTimeout(box.timer);
+    box.list.push(entry);
+    box.timer = setTimeout(() => flush(auth), Math.max(0, Math.min(GATHER_MS, box.since + GATHER_MAX_MS - Date.now())));
+  };
+
+  const flush = (auth: string) => {
+    const box = boxes.get(auth);
+    if (!box) return;
+    if (box.timer) clearTimeout(box.timer);
+    box.timer = null;
+    box.list = box.list.filter((e) => !e.done);
+    while (box.flying < MAX_FLYING) {
+      const now = Date.now();
+      const ready = box.list.filter((e) => now >= e.after && (now >= box.hold || !canWait(e)));
+      if (!ready.length) break;
+      // 급한 것 · 먼저 보여야 하는 것부터(같으면 온 차례대로)
+      ready.sort((a, b) => Number(canWait(a)) - Number(canWait(b)) || a.rank - b.rank);
+      const group = ready.slice(0, size);
+      box.list = box.list.filter((e) => !group.includes(e));
+      if (Date.now() < offUntil) {
+        group.forEach(alone);
+        continue;
+      }
+      box.flying++;
+      let held = true;
+      const release = () => {
+        if (!held) return;
+        held = false;
+        clearTimeout(hold);
+        box.flying--;
+        if (box.list.length) flush(auth);
+        else if (!box.flying && !box.timer) boxes.delete(auth);
+      };
+      const hold = setTimeout(release, FLYING_HOLD_MS);
+      void send(auth, group).finally(release);
+    }
+  };
+
+  return (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : "";
+    const hit = Date.now() < offUntil ? null : matchRead(rest, url, init);
+    if (!hit) return base(input, init);
+    const { call, uid, auth, headers, method } = hit;
+    const signal = init?.signal;
+    if (signal?.aborted) return Promise.reject(aborted(signal));
 
     return new Promise<Response>((resolve, reject) => {
-      const entry: Entry = { fn, args, input, init, headers, resolve, reject, settled: false };
-      if (signal) {
-        signal.addEventListener("abort", () => {
-          if (entry.settled) return;
-          entry.settled = true;
-          reject(abortError());
-        }, { once: true });
-      }
-      const key = authorization as string;
-      const q = queues.get(key) ?? [];
-      q.push(entry);
-      queues.set(key, q);
-      if (!timers.has(key)) timers.set(key, setTimeout(() => flush(key), BATCH_WINDOW_MS));
+      const onAbort = () => entry.fail(aborted(signal));
+      const end = () => {
+        entry.done = true;
+        signal?.removeEventListener("abort", onAbort);
+      };
+      const entry: Entry = {
+        ...call, input, init, headers, rank: RANK[laneOf(url, method)], waits: 0, after: 0,
+        mayWait: !NOW.has(call.fn) && !(NOW_FIRST_TIME.has(call.fn) && !isShown(uid)) && !justTapped(), done: false,
+        settle: (r) => { if (!entry.done) { end(); resolve(r); } },
+        fail: (e) => { if (!entry.done) { end(); reject(e); } },
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      put(auth, entry);
     });
-  }) as FetchFn & { isDisabled: () => boolean };
-  batchingFetch.isDisabled = () => disabled;
-  return batchingFetch;
+  };
 }

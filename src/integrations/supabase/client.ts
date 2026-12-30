@@ -2,6 +2,8 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { HOLD_MS, START_ACTIVE, activeLimitFor, createQueuedFetch } from '@/lib/restQueue';
+import { createBatchingFetch } from '@/lib/rpcBatch';
+import { keepLogin } from '@/lib/keepLogin';
 import { watchServer } from '@/lib/serverPause';
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -21,14 +23,17 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
   },
   // 한 기기가 DB 연결을 다 차지하지 않게 요청을 6개씩(쉬다가 시작할 땐 3개부터 · TV 는 2개) 줄 세운다 (2026-12-22 · 12-29 · src/lib/restQueue.ts · 문서 96).
   // 서버가 멈추면 「업데이트 중」 화면 — watchServer (2026-12-30 · src/lib/serverPause.ts · 문서 108).
+  // 같은 때 나가는 「회원 본인 읽기」는 요청 하나로 받는다 — createBatchingFetch (2026-12-30 · src/lib/rpcBatch.ts · 서버 app_batch · 문서 85).
+  // 같은 와이파이에서 여럿이 한꺼번에 켜도 로그아웃되지 않게 — keepLogin (2026-12-30 · src/lib/keepLogin.ts · 문서 85).
   // ⚠️ 이 파일이 자동 생성으로 덮이면 이 줄도 다시 넣을 것.
-  global: { fetch: createQueuedFetch(
-      watchServer((input, init) => fetch(input, init)),
-      activeLimitFor(typeof window === 'undefined' ? '' : window.location.pathname),
-      HOLD_MS,
-      START_ACTIVE,
-    ),
+  global: { fetch: keepLogin(createBatchingFetch(
+      SUPABASE_URL,
+      createQueuedFetch(
+        watchServer((input, init) => fetch(input, init)),
+        activeLimitFor(typeof window === 'undefined' ? '' : window.location.pathname),
+        HOLD_MS,
+        START_ACTIVE,
+      ),
+    )),
   },
-  // 앱 첫 화면 요청 묶기(src/lib/rpcBatch.ts · 서버 rpc_batch)는 2026-12-11 11:03 껐다 — 10~11시 묶음이 0.8~3.1초로
-  // 오히려 느렸다(묶음 안 함수가 차례로 돈다). 다시 켜려면 문서 85 를 보고 global.fetch 에 createBatchingFetch 를 다시 넣는다.
 });
