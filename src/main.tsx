@@ -3,7 +3,9 @@ import "./index.css";
 import { stripEmoji } from "@/lib/emoji3d/core";
 import { captureInviteCodeFromUrl } from "@/lib/appInvite";
 import { isIosApp, loadIosAppNative } from "@/lib/iosApp";
+import { readAuthSnapshot } from "@/lib/authSnapshot";
 import { hasStoredSession, startsAtHome } from "@/lib/firstLoad";
+import { firstPageOf } from "@/lib/firstPage";
 import { applyTextScale, readTextScale } from "@/lib/textScale";
 import { mountTvShell, shouldUseTvShell } from "@/lib/tvShell";
 import { applyTvLite, captureLiteFromUrl } from "@/lib/tvLite";
@@ -66,9 +68,13 @@ if (shouldUseTvShell()) {
     applyTvLite();
   }
   const loadApp = () => import("./App.tsx");
-  // 로그인해 둔 회원은 홈 파일도 앱 파일과 함께 받는다 — 회원 정보를 기다린 뒤에 받기 시작하지 않게 (2026-12-22 · 문서 96)
-  if (startsAtHome(window.location.pathname) && hasStoredSession()) {
-    void import("./pages/HomePage.tsx").catch(() => undefined);
+  // 로그인해 둔 회원은 첫 화면 파일도 앱 파일과 함께 받는다 — 회원 정보를 기다린 뒤에 받기 시작하지 않게 (2026-12-22 · 문서 96)
+  //   그리고 그것까지 받은 다음 한 번에 그린다 — 앱이 로고를 한 번 더 그렸다가 바꾸지 않게 (2026-12-30). 3초 넘게 안 오면 앱부터
+  const path = window.location.pathname;
+  const signedIn = hasStoredSession();
+  const firstPage = signedIn ? firstPageOf(path, readAuthSnapshot()?.role) : null;
+  const firstReady = firstPage && Promise.race([firstPage.preload(), new Promise<void>((done) => window.setTimeout(done, 3000))]);
+  if (signedIn && startsAtHome(path)) {
     // 속도 기록은 이렇게 켠 날만 — 다른 화면에서 켜고 홈으로 온 날은 뺀다(lib/speedLog · 문서 96)
     try {
       performance.mark("mb153:start-home");
@@ -77,6 +83,10 @@ if (shouldUseTvShell()) {
     }
   }
   loadApp()
+    .then(async (m) => {
+      await firstReady;
+      return m;
+    })
     .then(({ default: App }) => {
       (window as unknown as { __mb153Booted?: boolean }).__mb153Booted = true;
       try {

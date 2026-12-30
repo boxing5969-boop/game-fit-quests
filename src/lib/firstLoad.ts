@@ -42,3 +42,6 @@ export function whenIdle(run: () => void, afterMs: number): () => void {
     if (idle) w.cancelIdleCallback?.(idle);
   };
 }
+
+/** 손이 쉬는 틈까지 기다린다 — 여러 가지를 차례로 미리 준비할 때 사이마다 */
+export const nextIdle = (): Promise<void> => new Promise((done) => void whenIdle(done, 50));

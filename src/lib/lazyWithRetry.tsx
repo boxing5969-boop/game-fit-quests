@@ -29,16 +29,30 @@ export const isChunkLoadError = (e: unknown): boolean => {
   );
 };
 
+export type ReadyLazy<T extends ComponentType<never>> = LazyExoticComponent<T> & {
+  /** 미리 받아 둔다 — 못 받아도 조용히 넘어간다(열 때 다시 받는다) */
+  preload: () => Promise<void>;
+};
+
+/**
+ * 미리 받아 둔 화면은 로고를 거치지 않고 바로 그린다 (2026-12-30 대표님 「기다림도 없어야되」 · 문서 96 6단계).
+ *   React.lazy 는 파일을 이미 받았어도 처음에는 꼭 한 번 「기다리는 화면」(로고)을 그렸다가 바꾼다. 그 화면 안에 또 나중에 받는 칸이
+ *   있으면 React 가 깜빡임을 막으려고 0.5초를 채워 기다린다 → 홈 · 아래 메뉴가 그만큼 늦게 떴다.
+ *   받아 둔 것이 있으면 그 자리에서 답하는 약속({ then })을 줘서 기다리는 화면 없이 그리게 한다.
+ */
 export function lazyWithRetry<T extends ComponentType<never>>(
   factory: () => Promise<{ default: T }>,
-): LazyExoticComponent<T> {
-  return lazy(async () => {
+): ReadyLazy<T> {
+  let ready: { default: T } | null = null;
+
+  const load = async (): Promise<{ default: T }> => {
     const delays = [400, 1200];
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       try {
         const mod = await factory();
+        ready = mod;
         // 한 번이라도 성공하면 새로고침 기록을 지운다 —
         // 다음에 또 문제가 생겼을 때 다시 새로고침할 수 있어야 하니까.
         try { sessionStorage.removeItem(RELOAD_FLAG); } catch { /* 시크릿모드 등 */ }
@@ -69,7 +83,18 @@ export function lazyWithRetry<T extends ComponentType<never>>(
     }
 
     throw lastError;
-  });
+  };
+
+  const now = (mod: { default: T }) =>
+    ({ then: (ok: (m: { default: T }) => void) => ok(mod) }) as unknown as Promise<{ default: T }>;
+  const preload = () =>
+    factory().then(
+      (mod) => {
+        ready = mod;
+      },
+      () => undefined,
+    );
+  return Object.assign(lazy(() => (ready ? now(ready) : load())), { preload });
 }
 
 export default lazyWithRetry;

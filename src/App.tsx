@@ -1,7 +1,9 @@
 import { readAuthSnapshot } from "@/lib/authSnapshot";
-import { restoreHomeCache, startHomeCache } from "@/lib/homeCache";
+import { TABS, restoreHomeCache, startHomeCache } from "@/lib/homeCache";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
+// 켜자마자 여는 화면 — main.tsx 가 그리기 전에 받아 둔다 (문서 96 6단계)
+import { BranchManagerHome, HallOfFamePage, HomePage, MembershipPage, MissionsPage, MyPage, NotificationsPage, TAB_PAGES } from "@/lib/firstPage";
 import { peekPostLoginPath, rememberPostLoginPath } from "@/lib/postLoginRedirect";
 import { ThemeProvider } from "next-themes";
 import ThemeColorSync from "@/components/theme/ThemeColorSync";
@@ -29,7 +31,7 @@ import GlobalMemberCard from "@/components/license/GlobalMemberCard";
 import RouteLoader from "@/components/splash/RouteLoader";
 import { useOverlaysReady } from "@/hooks/useOverlaysReady";
 import { useMyConsent } from "@/services/marketingConsentService";
-import { canPrefetch, startsAtHome, whenIdle } from "@/lib/firstLoad";
+import { canPrefetch, nextIdle, startsAtHome, whenIdle } from "@/lib/firstLoad";
 import { isStaffProfile } from "@/lib/staffDisplay";
 import ExitConfirm from "@/components/ExitConfirm";
 import PushBridge from "@/components/notifications/PushBridge";
@@ -54,11 +56,9 @@ const MemberOverlays = lazy(() => import("@/components/MemberOverlays").catch(()
 const OfficePresenceBridge = lazy(() =>
   import("@/components/office/OfficePresenceBridge").catch(() => ({ default: () => null })),
 );
-const HomePage = lazyWithRetry(() => import("@/pages/HomePage"));
 
 // QR 수동 출석 — 라이브보드 QR 을 앱에서 찍어 출석 행을 바로 만든다 (2026-09-22, 브로제이 지연 보조).
 const QrCheckinPage = lazyWithRetry(() => import("@/pages/QrCheckinPage"));
-const MissionsPage = lazyWithRetry(() => import("@/pages/MissionsPage"));
 // LevelMapPage — /rank-up 에 탭으로 통합, /levelmap 경로는 리다이렉트만 유지.
 const RewardsPage = lazyWithRetry(() => import("@/pages/RewardsPage"));
 const FeedbackPage = lazyWithRetry(() => import("@/pages/FeedbackPage"));
@@ -69,15 +69,11 @@ const InquiriesPage = lazyWithRetry(() => import("@/pages/InquiriesPage"));
 // 153 마켓 — 복싱 용품 주문 · 데스크 결제 · 체육관 수령 (2026-11-17 · 우리 지점 마켓이 켜져 있을 때만 메뉴에 보인다)
 const MarketPage = lazyWithRetry(() => import("@/pages/MarketPage"));
 const SurveyPage = lazyWithRetry(() => import("@/pages/SurveyPage"));
-const HallOfFamePage = lazyWithRetry(() => import("@/pages/HallOfFamePage"));
-const MyPage = lazyWithRetry(() => import("@/pages/MyPage"));
-const MembershipPage = lazyWithRetry(() => import("@/pages/MembershipPage"));
 const SignupApply = lazyWithRetry(() => import("@/pages/SignupApply"));
 const MembershipSelectPage = lazyWithRetry(() => import("@/pages/MembershipSelectPage"));
 const CoachDashboard = lazyWithRetry(() => import("@/pages/CoachDashboard"));
 const SettingsPage = lazyWithRetry(() => import("@/pages/SettingsPage"));
 const CertBenefitsPage = lazyWithRetry(() => import("@/pages/CertBenefitsPage"));
-const BranchManagerHome = lazyWithRetry(() => import("@/pages/BranchManagerHome"));
 const MemberDetailPage = lazyWithRetry(() => import("@/pages/MemberDetailPage"));
 const MemberPreviewPage = lazyWithRetry(() => import("@/pages/MemberPreviewPage"));
 const OnboardingPage = lazyWithRetry(() => import("@/pages/OnboardingPage"));
@@ -154,8 +150,6 @@ const BoxingLibraryPage = lazyWithRetry(() => import("@/pages/BoxingLibraryPage"
 const SearchPage = lazyWithRetry(() => import("@/pages/SearchPage"));
 // 타이틀매치 — 레벨 10·20·30·40 심사 동작 영상 모음 (2026-10-01 대표님)
 const TitleMatchPage = lazyWithRetry(() => import("@/pages/TitleMatchPage"));
-// 알림함 — 공지·출석·수업 소식 (2026-10-01 대표님)
-const NotificationsPage = lazyWithRetry(() => import("@/pages/NotificationsPage"));
 // 붕대 감기 — 영상·집 연습 미션 (2026-10-13 대표님, 2026-10-17 그림 단계는 지움 — 대표님이 직접 찍은 영상으로)
 const HandWrapGuidePage = lazyWithRetry(() => import("@/pages/HandWrapGuidePage"));
 // 지점 회의실 — 지도진 가상 사무실 · 회의 채팅 (2026-10-27, 서버가 지점 지도진 + 대표님만 들인다)
@@ -188,7 +182,19 @@ const queryClient = new QueryClient({
 
 // 로그인해 둔 회원은 지난번 홈 내용을 먼저 채운다 — TV · 카카오에서 돌아오는 주소 · 다른 계정이면 채우지 않는다 (문서 96)
 const lastUid = readAuthSnapshot()?.uid;
-if (lastUid) restoreHomeCache(queryClient, lastUid);
+if (lastUid) {
+  restoreHomeCache(queryClient, lastUid);
+  // 아래 메뉴 화면(훈련 · 랭킹 · 내정보) 내용 — 홈으로 켰으면 홈이 뜬 뒤 한가할 때(그 전에 화면을 만지면 그때), 그 화면으로 바로 켰으면 지금 (2026-12-30)
+  let filled = false;
+  const fillTabs = () => {
+    if (!filled) restoreHomeCache(queryClient, lastUid, Date.now(), TABS);
+    filled = true;
+  };
+  if (startsAtHome(window.location.pathname)) {
+    whenIdle(fillTabs, 1500);
+    window.addEventListener("pointerdown", fillTabs, { once: true, capture: true });
+  } else fillTabs();
+}
 startHomeCache(queryClient);
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -359,7 +365,7 @@ const AppRoutes = () => {
   useEffect(() => {
     if (!atLogin || !canPrefetch()) return;
     return whenIdle(() => {
-      void import("@/pages/SignupApply").then(() => import("@/pages/HomePage")).catch(() => undefined);
+      void SignupApply.preload().then(() => HomePage.preload());
     }, 1200);
   }, [atLogin]);
 
@@ -369,13 +375,8 @@ const AppRoutes = () => {
   useEffect(() => {
     if (!warmTabs || !canPrefetch()) return;
     return whenIdle(() => {
-      void [
-        () => import("@/pages/MissionsPage"),
-        () => import("@/pages/HallOfFamePage"),
-        () => import("@/pages/MyPage"),
-        () => import("@/pages/MembershipPage"),
-        () => import("@/pages/NotificationsPage"),
-      ].reduce((p, load) => p.then(() => load()).catch(() => undefined), Promise.resolve() as Promise<unknown>);
+      // 하나 받을 때마다 손이 쉬는 틈을 기다린다 — 몰아서 준비하다 화면이 버벅이지 않게 (2026-12-30)
+      void TAB_PAGES.reduce((p, page) => p.then(nextIdle).then(() => page.preload()), Promise.resolve());
     }, 2500);
   }, [warmTabs]);
 

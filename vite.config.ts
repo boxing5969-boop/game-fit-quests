@@ -4,6 +4,7 @@ import path from "path";
 import fs from "fs";
 import { spaRules } from "./scripts/spa-rules";
 import { realTechFeed } from "./scripts/real-tech-feed";
+import { findCycle, planChunks, type GraphApi } from "./scripts/chunk-groups";
 import { componentTagger } from "lovable-tagger";
 import { ViteImageOptimizer } from "vite-plugin-image-optimizer";
 
@@ -20,17 +21,24 @@ const preloadApp = (): Plugin => ({
     handler(html, ctx) {
       const chunks = Object.values(ctx.bundle ?? {}).filter((c) => c.type === "chunk");
       const byFile = new Map(chunks.map((c) => [c.fileName, c]));
-      const app = chunks.find((c) => Object.keys(c.modules).some((m) => m.endsWith("/src/App.tsx")));
-      if (!app) throw new Error("mb153-preload-app: App 묶음을 못 찾음");
       const files = new Set<string>();
-      const walk = (f: string) => {
-        if (files.has(f) || !byFile.has(f)) return;
-        files.add(f);
-        byFile.get(f)!.imports.forEach(walk);
+      /** 그 화면과 딸린 파일 가운데 아직 안 적은 것 */
+      const need = (src: string) => {
+        const start = chunks.find((c) => Object.keys(c.modules).some((m) => m.endsWith(src)));
+        if (!start) throw new Error(`mb153-preload-app: ${src} 묶음을 못 찾음`);
+        const out: string[] = [];
+        const walk = (f: string) => {
+          if (files.has(f) || !byFile.has(f)) return;
+          files.add(f);
+          if (!html.includes(f)) out.push(`/${f}`);
+          byFile.get(f)!.imports.forEach(walk);
+        };
+        walk(start.fileName);
+        return JSON.stringify(out);
       };
-      walk(app.fileName);
-      const list = JSON.stringify([...files].filter((f) => !html.includes(f)).map((f) => `/${f}`));
-      const code = `if(!/^\\/tv(\\/|$)/.test(location.pathname))${list}.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})`;
+      // 로그인해 둔 회원이 홈으로 켜면 홈 파일도 함께 (2026-12-30 · 문서 96 6단계 — 묶기 전에는 156개라 못 했다)
+      // 코치진이 앱 아이콘(「/」)으로 켜면 관리 화면이라 뺀다 — 그 파일은 main.tsx(firstPage)가 받는다. 153auth:last = lib/authSnapshot
+      const code = `(function(){var p=location.pathname,f;if(/^\\/tv(\\/|$)/.test(p))return;f=${need("/src/App.tsx")};try{if(/^\\/(home|myboxer)?$/.test(p)&&Object.keys(localStorage).some(function(k){return/^sb-.+-auth-token$/.test(k)})&&!(p==="/"&&/"role":"(coach|branch_manager|admin|super_admin)"/.test(localStorage.getItem("153auth:last"))))f=f.concat(${need("/src/pages/HomePage.tsx")})}catch(e){}f.forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.crossOrigin="";l.href=h;document.head.appendChild(l)})})()`;
       // (12/23 시험) 앱 CSS 를 media=print 로 늦게 받게 했더니 브라우저가 CSS 를 맨 뒤로 미뤄 앱이 1.9초에야 그려졌다 → 되돌림 · 문서 96
       return [{ tag: "script", children: code, injectTo: "head-prepend" as const }];
     },
@@ -59,6 +67,25 @@ const assetNotFound = (): Plugin => {
   };
 };
 
+/** 화면 파일 묶기 — 까닭 · 규칙은 scripts/chunk-groups.ts (2026-12-30 · 문서 96 6단계) */
+let chunkOf: Map<string, string> | null = null;
+const chunkName = (id: string, api: GraphApi): string | undefined => {
+  chunkOf ??= planChunks(api, { main: path.resolve(__dirname, "src/main.tsx").replace(/\\/g, "/"), app: path.resolve(__dirname, "src/App.tsx").replace(/\\/g, "/") });
+  return chunkOf.get(id);
+};
+const noChunkCycle = (): Plugin => ({
+  name: "mb153-no-chunk-cycle",
+  apply: "build",
+  buildStart() {
+    chunkOf = null;
+  },
+  generateBundle(_o, bundle) {
+    const graph = Object.fromEntries(Object.values(bundle).flatMap((c) => (c.type === "chunk" ? [[c.fileName, c.imports]] : [])));
+    const hit = findCycle(graph);
+    if (hit) this.error(`화면 묶음이 서로 물렸어요 — 앱이 안 켜질 수 있어 멈춥니다 (scripts/chunk-groups.ts): ${hit.join(" → ")}`);
+  },
+});
+
 /** 새 기술 영상 알림이 읽는 목록 /real-tech.json — src/data/realTech.ts 그대로 (2026-12-25 · 문서 104) */
 const realTechJson = (): Plugin => ({
   name: "mb153-real-tech-json",
@@ -83,6 +110,7 @@ export default defineConfig(({ mode }) => ({
     mode === "development" && componentTagger(),
     preloadApp(),
     assetNotFound(),
+    noChunkCycle(),
     realTechJson(),
     // Re-compress PNG/JPG/SVG at build time. Format is preserved so
     // existing imports keep working; browsers just download smaller
@@ -125,15 +153,11 @@ export default defineConfig(({ mode }) => ({
         // 이름 앞 'v2-' (2026-12-23 밤 · 문서 96): 12:12~22:10 사이 1년 보관으로 HTML 이 갇힌 폰을 풀려고 화면 파일 이름을 모두 한 번 바꿨다. 빼지 않는다.
         entryFileNames: "assets/v2-[name]-[hash].js",
         chunkFileNames: "assets/v2-[name]-[hash].js",
-        // 작은 파일 합치기(experimentalMinChunkSize)는 시험해 보고 뺐다 (2026-12-23 · 문서 96): 홈 파일은 160 → 86개로 줄지만
-        // 작은 조각이 앱 첫 묶음으로 들어가 처음 받는 양이 370 → 424KB(gz)로 늘었다. 파일 수보다 처음 받는 양이 중요하고,
-        // 두 번째부터는 서비스워커 보관함에서 파일 하나에 몇 ms 라 개수 이득이 거의 없다.
-        manualChunks(id) {
-          if (!id.includes("node_modules")) return;
-          if (id.includes("@supabase") || id.includes("@lovable.dev")) return "supabase";
-          // qr · charts 는 따로 이름 붙이지 않는다 (2026-12-22): 이름을 붙이면 Rollup 이 react · react-dom 까지 그 묶음에 넣어서
-          // 첫 화면이 차트 · QR 파일을 통째로 기다렸다. 그냥 두면 그 화면을 열 때만 받는 파일로 알아서 나뉜다.
-        },
+        // Rollup 의 작은 파일 합치기(experimentalMinChunkSize)는 시험해 보고 뺐다 (2026-12-23 · 문서 96): 작은 조각이 앱 첫 묶음으로 들어가
+        // 처음 받는 양이 370 → 424KB(gz)로 늘었다 → 첫 묶음은 그대로 두고 화면끼리만 묶는다(chunkName · 2026-12-30)
+        // 여기서 이름을 안 준 조각은 이름 있는 묶음이 끌고 가지 않게 — 12/22 에 차트 묶음이 react 까지 가져가 첫 화면이 차트를 기다렸다
+        onlyExplicitManualChunks: true,
+        manualChunks: chunkName,
       },
     },
     // 64-Q: dynamic-only chunk(qr/charts) 는 modulepreload 에서 제외 →

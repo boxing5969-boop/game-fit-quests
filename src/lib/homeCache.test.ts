@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearAuthSnapshot } from "./authSnapshot";
-import { isPlain, restoreHomeCache, saveHomeCache } from "./homeCache";
+import { TABS, isPlain, restoreHomeCache, saveHomeCache } from "./homeCache";
 
 const ref = /^https?:\/\/([^.]+)\./.exec(import.meta.env.VITE_SUPABASE_URL ?? "")?.[1];
 const login = (id: string) => localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify({ refresh_token: "r", user: { id } }));
@@ -49,6 +49,41 @@ describe.runIf(!!ref)("지난번 홈 내용", () => {
     expect(JSON.parse(localStorage.getItem("153home:last")!).at).toBe(T);
     clearAuthSnapshot();
     expect(restoreHomeCache(new QueryClient(), "a", T)).toBe(0);
+  });
+  it("아래 메뉴 화면 — 이번에 안 연 화면의 답도 남고, 못 읽어 빈 답은 남기지 않는다", () => {
+    login("a");
+    const first = new QueryClient();
+    first.setQueryData(["missions"], [{ id: "m" }], { updatedAt: T });
+    first.setQueryData(["records-153"], { members: 3 }, { updatedAt: T });
+    saveHomeCache(first, "a", T, TABS);
+    const next = new QueryClient();
+    next.setQueryData(["streak-ranking", "선릉", 10], [{ r_user_id: "a" }], { updatedAt: T + 5 });
+    next.setQueryData(["xp-logs", "a", 30], [], { updatedAt: T + 5 });
+    next.setQueryData(["received-cheers", "a"], [{ id: 1 }], { updatedAt: T + 5 });
+    saveHomeCache(next, "a", T + 5, TABS);
+    const qc = new QueryClient();
+    expect(restoreHomeCache(qc, "a", T + 60_000, TABS)).toBe(3);
+    expect(qc.getQueryData(["missions"])).toEqual([{ id: "m" }]);
+    expect(qc.getQueryData(["received-cheers", "a"])).toBeUndefined();
+  });
+  it("앱이 바뀌면 화면이 다듬은 모양은 쓰지 않는다 · 새로 받은 답은 덮지 않는다", () => {
+    login("a");
+    const items = [
+      { k: ["missions"], d: [{ id: "old" }], t: T, b: "옛 판" },
+      { k: ["records-153"], d: { members: 1 }, t: T, b: "옛 판" },
+      { k: ["badges"], d: [{ id: "old" }], t: T, b: "옛 판" },
+    ];
+    localStorage.setItem(TABS.key, JSON.stringify({ uid: "a", at: T, items }));
+    const qc = new QueryClient();
+    qc.setQueryData(["badges"], [{ id: "new" }], { updatedAt: T + 1 });
+    expect(restoreHomeCache(qc, "a", T + 60_000, TABS)).toBe(1);
+    expect(qc.getQueryData(["records-153"])).toBeUndefined();
+    expect(qc.getQueryData(["badges"])).toEqual([{ id: "new" }]);
+    // 나중에 채우는 사이 다른 사람으로 바뀌었으면 쓰지 않는다
+    login("b");
+    expect(restoreHomeCache(new QueryClient(), "a", T + 60_000, TABS)).toBe(0);
+    clearAuthSnapshot();
+    expect(localStorage.getItem(TABS.key)).toBeNull();
   });
   it("순수한 값만", () => {
     expect(isPlain({ a: [1, null, "x"], b: undefined })).toBe(true);

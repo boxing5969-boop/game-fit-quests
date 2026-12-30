@@ -86,16 +86,11 @@ const ManualTab = lazy(() => import("@/components/manual/ManualTab"));
 const OpsCrmTab = lazy(() => import("@/components/ops/OpsCrmTab"));
 
 // 나머지 탭도 탭마다 — 보는 탭 하나만 먼저 받고, 다른 탭은 화면이 뜬 뒤 한가할 때 (2026-12-29 · 문서 96)
-const loadTab = {
-  strategy: () => import("@/components/strategy/StrategyRoom"),
-  work: () => import("@/components/ops/OpsWorkTab"),
-  plan: () => import("@/components/ops/OpsPlanTab"),
-  sales: () => import("@/components/ops/OpsSalesTab"),
-};
-const StrategyRoom = lazyWithRetry(loadTab.strategy);
-const OpsWorkTab = lazyWithRetry(loadTab.work);
-const OpsPlanTab = lazyWithRetry(loadTab.plan);
-const OpsSalesTab = lazyWithRetry(loadTab.sales);
+const StrategyRoom = lazyWithRetry(() => import("@/components/strategy/StrategyRoom"));
+const OpsWorkTab = lazyWithRetry(() => import("@/components/ops/OpsWorkTab"));
+const OpsPlanTab = lazyWithRetry(() => import("@/components/ops/OpsPlanTab"));
+const OpsSalesTab = lazyWithRetry(() => import("@/components/ops/OpsSalesTab"));
+const TABS_LATER = { strategy: StrategyRoom, work: OpsWorkTab, plan: OpsPlanTab, sales: OpsSalesTab };
 const OpsPtBookDemo = lazy(() => import("@/components/ops/OpsPtBook").then((m) => ({ default: m.OpsPtBookDemo })));
 const OpsPtRecordDemo = lazy(() => import("@/components/ops/OpsPtRecord").then((m) => ({ default: m.OpsPtRecordDemo })));
 
@@ -208,7 +203,7 @@ const OfficePage = () => {
   const tabKeys = tabs.map((t) => t.v).join(",");
   useEffect(() => {
     const t = window.setTimeout(() => {
-      for (const k of tabKeys.split(",")) if (k in loadTab) void loadTab[k as keyof typeof loadTab]().catch(() => undefined);
+      for (const k of tabKeys.split(",")) if (k in TABS_LATER) void TABS_LATER[k as keyof typeof TABS_LATER].preload();
     }, 2500);
     return () => window.clearTimeout(t);
   }, [tabKeys]);

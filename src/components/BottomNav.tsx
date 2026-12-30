@@ -1,5 +1,6 @@
 import { Suspense, lazy, useState } from "react";
 import { isSignageRoute } from "@/lib/displayMode";
+import { firstPageOf } from "@/lib/firstPage";
 import { Star, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
@@ -129,6 +130,8 @@ const BottomNav = () => {
               <button
                 key={path}
                 type="button"
+                // 손가락이 닿는 순간 화면 파일부터 — 아직 미리 못 받은 때(켜자마자 누름) 로고를 덜 보게 (2026-12-30)
+                onPointerDown={() => void firstPageOf(path, null)?.preload()}
                 onClick={() => navigate(path)}
                 aria-current={active ? "page" : undefined}
                 data-tour={`bottomnav-${navSlug}`}

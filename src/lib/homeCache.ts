@@ -5,24 +5,63 @@
  *   받은 때를 그대로 넣어 두므로 오래된 답은 화면에 보이는 동안 뒤에서 새로 받는다 — 기다림을 없앤다.
  *   거의 안 바뀌는 답(레벨 표 · 규칙 · 메달 · 명예의 전당 · 설문 주소 · 마켓 켜짐 …)은 각 훅의 staleTime 을 1~12시간으로 두어 다시 열어도 묻지 않는다 (2026-12-29 · 문서 85)
  *   남기지 않는 것: 결제 · 마일리지 잔액 · 수강권 · QR · 운동 시작/끝 · 알림 · 쪽지 · 신체 정보 · 이용 동의 · 팝업을 띄우는 값.
- *   새로 넣을 땐 답이 순수한 값(JSON)인지, 어제 것이 보여도 되는지(ANY_DAY) 오늘 것만인지(SAME_DAY) 정한다.
+ *   새로 넣을 땐 답이 순수한 값(JSON)인지, 어제 것이 보여도 되는지(any) 오늘 것만인지(sameDay) 정한다.
+ *
+ *   (2026-12-30 대표님 「기다림도 없어야되」 · 문서 96 6단계) 아래 메뉴 화면(훈련 · 랭킹 · 내정보)도 같은 방식 — TABS.
+ *   홈으로 켰을 땐 홈이 뜬 뒤 한가할 때 채운다(켜는 시간에 끼지 않게). 화면이 다듬은 모양(shaped)은 앱이 바뀌면 쓰지 않는다 —
+ *   새 화면이 옛 모양을 받아 깨지지 않게. 표 · 서버 함수의 답 그대로인 것만 앱이 바뀌어도 쓴다.
  */
 import type { QueryClient } from "@tanstack/react-query";
 import { hasStoredSession, readStoredUser } from "@/lib/firstLoad";
 
-const KEY = "153home:last";
 const MAX_AGE_MS = 14 * 24 * 60 * 60_000;
-const MAX_CHARS = 300_000;
 const SAVE_WAIT_MS = 2500;
 
-const ANY_DAY = [
-  "levels", "levelup-rules", "level-videos", "character-assignment", "member-license", "153deco/me", "member-medals",
-  "is-hall-of-fame", "division-ranking", "survey-links", "153mileage/rules", "153team/me", "153guardian/state",
-  "153market/on", "ringcam/rec", "goods-campaign",
-];
-const SAME_DAY = ["153attendance/stats", "153attendance/history", "level-cycle", "my-level-status", "today-birthdays", "community-home-strip", "affirm153"];
+export interface Shelf {
+  /** 기기에 남기는 이름 */
+  key: string;
+  /** 며칠 지난 것이 먼저 보여도 되는 답 */
+  any: string[];
+  /** 오늘 받은 것만 */
+  sameDay: string[];
+  /** any 가운데 화면이 다듬은 모양 — 같은 판의 앱에서만 다시 쓴다 */
+  shaped: string[];
+  maxChars: number;
+}
 
-type Item = { k: readonly unknown[]; d: unknown; t: number };
+export const HOME: Shelf = {
+  key: "153home:last",
+  any: [
+    "levels", "levelup-rules", "level-videos", "character-assignment", "member-license", "153deco/me", "member-medals",
+    "is-hall-of-fame", "division-ranking", "survey-links", "153mileage/rules", "153team/me", "153guardian/state",
+    "153market/on", "ringcam/rec", "goods-campaign",
+  ],
+  sameDay: ["153attendance/stats", "153attendance/history", "level-cycle", "my-level-status", "today-birthdays", "community-home-strip", "affirm153"],
+  shaped: [],
+  maxChars: 300_000,
+};
+
+/** 아래 메뉴 화면 — 남의 글 · 응원 · 영상 주소(서명) · 오늘 출석 여부는 넣지 않는다 */
+export const TABS: Shelf = {
+  key: "153tabs:last",
+  any: [
+    "missions", "my-mission-submissions", "lesson-days", "training-library/cards", "training-library/layout", "153learn/programs",
+    "branches-list", "weekly-activity-ranking", "monthly-risers", "streak-ranking", "boss-conquerors", "my-ranking-positions", "records-153",
+    "xp-logs", "badges", "my-badges", "153hub/time-crew",
+  ],
+  sameDay: [],
+  shaped: ["lesson-days", "training-library/cards", "training-library/layout", "branches-list", "records-153", "153hub/time-crew"],
+  maxChars: 600_000,
+};
+const SHELVES = [HOME, TABS];
+/** 다른 화면에 있다 와도 채워 둔 답이 남아 있게 — 보통은 5분이면 지워진다 */
+const TAB_KEEP_MS = 60 * 60_000;
+
+/** 지금 앱의 판 — 배포하면 파일 이름이 바뀐다 */
+const BUILD = import.meta.url;
+
+type Item = { k: readonly unknown[]; d: unknown; t: number; /** 받은 앱의 판 */ b?: string };
+type Saved = { uid: string; at: number; items: Item[] };
 
 const matches = (list: string[], key: readonly unknown[]) => list.includes(String(key[0])) || list.includes(`${key[0]}/${key[1]}`);
 const kstDay = (ms: number) => Math.floor((ms + 9 * 3600_000) / 86_400_000);
@@ -37,62 +76,101 @@ export function isPlain(v: unknown, depth = 0): boolean {
   return (proto === Object.prototype || proto === null) && Object.values(v).every((x) => isPlain(x, depth + 1));
 }
 
+const isEmpty = (v: unknown) => v == null || (Array.isArray(v) && !v.length);
+
 export function clearHomeCache(): void {
   try {
-    window.localStorage.removeItem(KEY);
+    SHELVES.forEach((s) => window.localStorage.removeItem(s.key));
   } catch {
     /* noop */
   }
 }
 
-export function saveHomeCache(qc: QueryClient, uid: string, now = Date.now()): void {
+function read(shelf: Shelf, uid: string, now: number): Item[] {
+  try {
+    const s = JSON.parse(window.localStorage.getItem(shelf.key) ?? "null") as Saved | null;
+    if (!s || s.uid !== uid || !(now - s.at < MAX_AGE_MS)) return [];
+    return s.items.filter(
+      ({ k, t, b }) =>
+        Array.isArray(k) &&
+        (matches(shelf.any, k) || (matches(shelf.sameDay, k) && kstDay(t) === kstDay(now))) &&
+        (b === BUILD || !matches(shelf.shaped, k)) &&
+        now - t <= MAX_AGE_MS &&
+        t <= now,
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveHomeCache(qc: QueryClient, uid: string, now = Date.now(), shelf: Shelf = HOME): void {
   try {
     if (readStoredUser()?.id !== uid) return;
     const items: Item[] = [];
     let size = 0;
-    for (const q of qc.getQueryCache().getAll()) {
-      const key = q.queryKey;
-      if (q.state.status !== "success" || !(matches(ANY_DAY, key) || matches(SAME_DAY, key)) || !isPlain(q.state.data)) continue;
-      const item: Item = { k: key, d: q.state.data, t: q.state.dataUpdatedAt };
+    const add = (item: Item) => {
       const n = JSON.stringify(item).length;
-      if (size + n > MAX_CHARS) continue;
+      if (size + n > shelf.maxChars) return;
       size += n;
       items.push(item);
+    };
+    for (const q of qc.getQueryCache().getAll()) {
+      const key = q.queryKey;
+      if (q.state.status !== "success" || !(matches(shelf.any, key) || matches(shelf.sameDay, key)) || !isPlain(q.state.data)) continue;
+      if (shelf === TABS && isEmpty(q.state.data)) continue; // 못 읽어 빈 칸이 된 답은 남기지 않는다
+      add({ k: key, d: q.state.data, t: q.state.dataUpdatedAt, ...(shelf.shaped.length ? { b: BUILD } : {}) });
     }
-    if (items.length) window.localStorage.setItem(KEY, JSON.stringify({ uid, at: now, items }));
+    if (!items.length) return;
+    if (shelf === TABS) {
+      // 이번에 안 연 화면의 답은 지난번 것을 그대로 둔다 — 훈련만 열어도 랭킹 것이 지워지지 않게
+      const have = new Set(items.map((i) => JSON.stringify(i.k)));
+      read(shelf, uid, now).forEach((old) => !have.has(JSON.stringify(old.k)) && add(old));
+    }
+    window.localStorage.setItem(shelf.key, JSON.stringify({ uid, at: now, items } satisfies Saved));
   } catch {
     /* 저장 공간이 없으면 다음에도 서버를 기다린다 */
   }
 }
 
-export function restoreHomeCache(qc: QueryClient, uid: string, now = Date.now()): number {
+/** 채우는 동안에는 다시 남기지 않는다 */
+let filling = false;
+
+export function restoreHomeCache(qc: QueryClient, uid: string, now = Date.now(), shelf: Shelf = HOME): number {
   try {
-    const s = JSON.parse(window.localStorage.getItem(KEY) ?? "null") as { uid: string; at: number; items: Item[] } | null;
-    if (!s || s.uid !== uid || !(now - s.at < MAX_AGE_MS)) return 0;
+    if (shelf === TABS) {
+      // 켠 뒤 나중에 채운다 — 그사이 로그아웃 · 다른 계정으로 바뀌었으면 쓰지 않는다
+      if (readStoredUser()?.id !== uid) return 0;
+      shelf.any.forEach((k) => qc.setQueryDefaults(k.split("/"), { gcTime: TAB_KEEP_MS }));
+    }
+    filling = true;
     let n = 0;
-    for (const { k, d, t } of s.items) {
-      if (!Array.isArray(k) || !(matches(ANY_DAY, k) || (matches(SAME_DAY, k) && kstDay(t) === kstDay(now)))) continue;
-      if (now - t > MAX_AGE_MS || t > now) continue;
+    for (const { k, d, t } of read(shelf, uid, now)) {
+      if ((qc.getQueryState(k)?.dataUpdatedAt ?? 0) >= t) continue; // 벌써 새로 받았다
       qc.setQueryData(k, d, { updatedAt: t });
       n++;
     }
     return n;
   } catch {
     return 0;
+  } finally {
+    filling = false;
   }
 }
 
 /** 새로 받은 답이 잠잠해지면 한 번 남긴다 */
 export function startHomeCache(qc: QueryClient): void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timers = new Map<Shelf, ReturnType<typeof setTimeout>>();
   qc.getQueryCache().subscribe((e) => {
-    if (e.type !== "updated" || e.action.type !== "success") return;
-    if (!matches(ANY_DAY, e.query.queryKey) && !matches(SAME_DAY, e.query.queryKey)) return;
-    if (!hasStoredSession()) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const uid = readStoredUser()?.id;
-      if (uid) saveHomeCache(qc, uid);
-    }, SAVE_WAIT_MS);
+    if (filling || e.type !== "updated" || e.action.type !== "success") return;
+    const shelf = SHELVES.find((s) => matches(s.any, e.query.queryKey) || matches(s.sameDay, e.query.queryKey));
+    if (!shelf || !hasStoredSession()) return;
+    clearTimeout(timers.get(shelf));
+    timers.set(
+      shelf,
+      setTimeout(() => {
+        const uid = readStoredUser()?.id;
+        if (uid) saveHomeCache(qc, uid, Date.now(), shelf);
+      }, SAVE_WAIT_MS),
+    );
   });
 }
