@@ -110,8 +110,8 @@ test("락커 · 운동복 — 번호마다 가장 늦은 끝 · 예정 포함 ·
     TODAY,
   );
   const by = Object.fromEntries(rows.map((r) => [r.phone, r]));
-  // 끝은 예정까지 본 가장 늦은 날 · 번호는 지금 쓰는 칸(15) — 다음 달 칸(16)으로 덮지 않는다
-  assert.deepEqual(by[A], { phone: A, locker_live: "2027-04-10", locker_past: null, locker_no: "개인락카 / 15", wear_live: "2027-01-01", wear_past: null, locker_void: false, wear_void: false });
+  // 끝은 예정까지 본 가장 늦은 날 · 번호는 지금 쓰는 칸(index 15 = 화면 16번) — 다음 달 칸으로 덮지 않는다
+  assert.deepEqual(by[A], { phone: A, locker_live: "2027-04-10", locker_past: null, locker_no: "개인락카 / 16", wear_live: "2027-01-01", wear_past: null, locker_void: false, wear_void: false });
   assert.deepEqual(by[B], { phone: B, locker_live: null, locker_past: "2026-12-25", locker_no: null, wear_live: "2027-02-01", wear_past: null, locker_void: false, wear_void: false });
   // C: 락커는 환불(끝이 안 지났는데 INACTIVE) · 대여권은 운동복이 아님 → 날짜는 모두 빈칸이고 환불 표시만
   assert.deepEqual(by[C], { phone: C, locker_live: null, locker_past: null, locker_no: null, wear_live: null, wear_past: null, locker_void: true, wear_void: false });
@@ -142,8 +142,12 @@ test("옆에서 듣기 — 검색한 뒤에 나간 요청의 답만 믿는다(�
 
 test("락커 번호 — 예정만 있으면 그 번호 · 두 칸을 쓰면 늦게 끝나는 칸", () => {
   const L = (end, status, index, start = "2026-10-01") => ({ phone_number: "01011110009", end_at: utc0(end), start_at: utc0(start), rental_status: status, index, locker_room_name: "개인락카" });
-  assert.equal(rentalRows([L("2027-03-31", "SOON_ACTIVE", 9, "2027-01-01")], [], TODAY)[0].locker_no, "개인락카 / 9");
-  assert.equal(rentalRows([L("2027-01-10", "ACTIVE", 3), L("2027-05-31", "ACTIVE", 4)], [], TODAY)[0].locker_no, "개인락카 / 4");
+  assert.equal(rentalRows([L("2027-03-31", "SOON_ACTIVE", 9, "2027-01-01")], [], TODAY)[0].locker_no, "개인락카 / 10");
+  assert.equal(rentalRows([L("2027-01-10", "ACTIVE", 3), L("2027-05-31", "ACTIVE", 4)], [], TODAY)[0].locker_no, "개인락카 / 5");
+  // 브로제이 데이터의 index 는 0부터 센다 — 화면 번호는 하나 크다(12/30 밤 75명 번호가 하나씩 작게 들어갔다가 되돌림)
+  assert.equal(rentalRows([L("2027-05-31", "ACTIVE", 0)], [], TODAY)[0].locker_no, "개인락카 / 1");
+  assert.equal(rentalRows([L("2027-05-31", "ACTIVE", 157)], [], TODAY)[0].locker_no, "개인락카 / 158");
+  for (const bad of [null, undefined, "", "12", -1, 3.5]) assert.equal(rentalRows([L("2027-05-31", "ACTIVE", bad)], [], TODAY)[0].locker_no, null);
 });
 
 test("토큰이 막 끝난 날 — 401 다음에 온 답을 쓴다 · 끝까지 401 뿐이면 그것", async () => {

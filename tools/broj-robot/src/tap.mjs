@@ -8,7 +8,7 @@
 //               renewed_memberships · rental_tickets · expired_rental_tickets · lesson_tickets · expired_lesson_tickets · lockers
 //   홀딩 내역   GET  …/customers/{고객 열쇠}/holding-histories → start_at · end_at · days · ticket_type(MEMBER_TICKET …) · is_deleted
 //   매출내역    GET  …/sales/history/orders?keyword=&start_date=&end_date= → order_memo · total_payment_price · ordered_at · phone_number
-//   락커 목록   GET  …/lockers?page_index=&size=100      → phone_number · index(번호) · locker_room_name · start_at · end_at · rental_status
+//   락커 목록   GET  …/lockers?page_index=&size=100      → phone_number · index(0부터 · 화면 번호 = +1) · locker_room_name · start_at · end_at · rental_status
 //   대여권 목록 GET  …/rental-tickets?page_index=&size=100 → phone_number · name · start_at · end_at · ticket_status
 // 번호를 아직 안 정한 락커(「미배정 락커」)는 고객 목록 · 락커 목록 어느 데이터에도 없다 — 고객 창 「상품내역」에만 보인다(12/30 화면).
 //   그래서 락커가 안 보인다고 「안 샀다 · 끝났다」고 보지 않는다(앱에서 산 분은 DB broj_rental_sync 가 unassigned 로 가른다).
@@ -269,7 +269,9 @@ export function rentalRows(lockers, rentals, today = kstDate(Date.now())) {
       if (rank > (using.get(phone) ?? "")) {
         using.set(phone, rank);
         const room = squash(l?.locker_room_name);
-        const no = l?.index == null ? "" : String(l.index);
+        // 브로제이 데이터의 index 는 0부터 센다 — 화면 번호 = index + 1(12/30: 그대로 적어 75명 번호가 하나씩 작게 들어갔다.
+        //   확인: 데스크가 적어 둔 5명 모두 +1 · 6월에 내려받은 회원 명부의 번호와 +1 로 18명 일치 · 그대로는 0명)
+        const no = Number.isInteger(l?.index) && l.index >= 0 ? String(l.index + 1) : "";
         row.locker_no = no ? (room ? `${room} / ${no}` : no) : null;
       }
     }

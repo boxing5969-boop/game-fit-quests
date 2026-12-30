@@ -301,7 +301,7 @@ test("락커 · 운동복 맞추기 — 목록을 덜 읽으면 보내지 않고
   broj.readList = async (path) => (path.includes("locker") ? [{ phone_number: PHONE, end_at: Date.parse("2027-03-29T00:00:00Z"), rental_status: "ACTIVE", index: 7, locker_room_name: "개인락카" }] : []);
   assert.match(await flows.rentalStep(db, broj, { due: true }, []), /보기만\(다른 곳 3\)/);
   assert.equal(sent.length, 1);
-  assert.equal(sent[0].locker_no, "개인락카 / 7");
+  assert.equal(sent[0].locker_no, "개인락카 / 8"); // index 7 = 화면 8번
 });
 
 // ── 12/30 전수 검수에서 나온 사고 상황 ──────────────────────────────
