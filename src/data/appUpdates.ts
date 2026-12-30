@@ -34,6 +34,16 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261230-speed",
+    date: "2026-12-30",
+    title: "로고에서 기다리는 시간이 짧아졌어요",
+    lines: [
+      "앱을 켜면 홈까지 한 번에 떠요",
+      "훈련 · 랭킹 · 내정보는 누르면 지난번 내용이 바로 보여요",
+      "아이폰에서 켤 때마다 화면을 새로 받던 것을 고쳤어요",
+    ],
+  },
+  {
     id: "20261230-resting-care",
     date: "2026-12-30",
     title: "쉬고 있는 회원에게 안부 보내기",

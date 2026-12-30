@@ -47,7 +47,8 @@ export function useAvatarUpload() {
 
         const { error: uploadError } = await supabase.storage
           .from("avatars")
-          .upload(path, compressed, { upsert: true, contentType: "image/jpeg" });
+          // 주소 뒤에 올린 시각(?t=)이 붙어 사진을 바꾸면 새 주소가 된다 → 휴대폰에 오래 보관해도 된다 (예전 1시간)
+          .upload(path, compressed, { upsert: true, contentType: "image/jpeg", cacheControl: "31536000" });
         if (uploadError) throw uploadError;
 
         const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(path);

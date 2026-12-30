@@ -370,7 +370,7 @@ const AppRoutes = () => {
   }, [atLogin]);
 
   // 회원 홈이 뜬 뒤 한가할 때 아래 메뉴(훈련 · 랭킹 · 내정보) · 수강권 · 알림 화면 파일을 미리 받는다 — 눌러도 로딩 없이 (2026-12-23 대표님 「로딩이 아예없는 앱」)
-  //   받은 파일은 서비스워커가 휴대폰에 보관해 다음에 켤 때도 인터넷을 기다리지 않는다(public/sw.js). 데이터 아끼기 · 2G 면 받지 않는다.
+  //   받은 파일은 브라우저가 휴대폰에 보관해 다음에 켤 때도 인터넷을 기다리지 않는다(public/_headers · 아이폰은 public/sw.js 머리말). 데이터 아끼기 · 2G 면 받지 않는다.
   const warmTabs = !loading && !!user && memberChrome;
   useEffect(() => {
     if (!warmTabs || !canPrefetch()) return;

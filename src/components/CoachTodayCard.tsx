@@ -263,7 +263,7 @@ const CoachTodayCard = ({ league, levelNumber, levelTitle, onOpenPractice, onOpe
           {kids && (
             <span key={coachFace} className={`shrink-0 ${coachMotion}`}>
               <img
-                src={`/assets/mascot/${coachFace}.png`}
+                src={`/assets/mascot/${coachFace}_s.webp`}
                 alt=""
                 aria-hidden="true"
                 className={`object-contain ${entered && !cheer ? "animate-coach-float" : ""} ${collapsed ? "h-10 w-10" : "h-14 w-14"}`}

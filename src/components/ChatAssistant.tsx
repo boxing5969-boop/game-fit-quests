@@ -381,7 +381,7 @@ const ChatAssistant = () => {
             <div className="relative flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-red-500 to-orange-500 shadow-lg">
-                  <img src="/assets/mascot/osami_smile.png" alt="오삼 코치" className="h-10 w-10 object-contain" draggable={false} />
+                  <img src="/assets/mascot/osami_smile_s.webp" alt="오삼 코치" className="h-10 w-10 object-contain" draggable={false} />
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
@@ -423,7 +423,7 @@ const ChatAssistant = () => {
               <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
                 {m.role === "assistant" && (
                   <div className="mr-2 mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-gray-800 to-gray-900 shadow-md">
-                    <img src="/assets/mascot/osami_default.png" alt="오삼" className="h-7 w-7 object-contain" draggable={false} />
+                    <img src="/assets/mascot/osami_default_s.webp" alt="오삼" className="h-7 w-7 object-contain" draggable={false} />
                   </div>
                 )}
 
@@ -512,7 +512,7 @@ const ChatAssistant = () => {
             {isLoading && (messages[messages.length - 1]?.role !== "assistant" || messages[messages.length - 1]?.source !== "ai") && (
               <div className="flex items-start gap-2">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-gray-800 to-gray-900 shadow-md">
-                  <img src="/assets/mascot/osami_default.png" alt="오삼" className="h-7 w-7 object-contain" draggable={false} />
+                  <img src="/assets/mascot/osami_default_s.webp" alt="오삼" className="h-7 w-7 object-contain" draggable={false} />
                 </div>
                 <div className="rounded-2xl rounded-tl-md border border-gray-100 bg-white px-4 py-3 shadow-elev-1">
                   <div className="flex items-center gap-1.5">

@@ -1,7 +1,7 @@
 /**
  * 오삼 (OSAM) — 마이복서153 마스코트.
  *
- * 10가지 표정 PNG 자산 (public/assets/mascot/osami_*.png).
+ * 10가지 표정 그림 (public/assets/mascot/osami_*_s.webp · _m.webp — 원본은 같은 이름 .png).
  *
  * 자산 (10):
  *   · default     — 평소 / 살짝 입 삐죽
@@ -53,7 +53,7 @@ const SIZE_PX: Record<OsamSize, number> = {
   xl: 200,
 };
 
-/** 새 10종 + legacy alias → 실제 PNG 파일명 (확장자 제외). */
+/** 새 10종 + legacy alias → 실제 그림 파일명 (크기 꼬리 · 확장자 제외). */
 const STATE_TO_FILE: Record<OsamState, string> = {
   default: "default",
   wink: "wink",
@@ -74,6 +74,12 @@ const STATE_TO_FILE: Record<OsamState, string> = {
 
 const ASSET_BASE = "/assets/mascot";
 
+/**
+ * 보이는 크기에 맞는 그림 — 100px 까지 256점(_s · 17KB), 그보다 크면 512점(_m · 55KB).
+ * 원본 PNG(1024점 · 0.6~1.3MB)는 화면에 쓰지 않는다 — 48px 로 보이는 그림 하나가 앱 전체보다 무거웠다(2026-12-30 · 문서 96).
+ */
+const srcFor = (file: string, px: number) => `${ASSET_BASE}/osami_${file}${px <= 100 ? "_s" : "_m"}.webp`;
+
 /** 화려한 글로우/별 효과를 띄우는 state 들. */
 const CELEBRATE_STATES = new Set<OsamState>(["victory", "celebrate", "happy"]);
 
@@ -93,7 +99,7 @@ const OsamMascot = ({
 }: OsamMascotProps) => {
   const px = SIZE_PX[size];
   const file = STATE_TO_FILE[state];
-  const src = `${ASSET_BASE}/osami_${file}.png`;
+  const src = srcFor(file, px);
 
   const isCelebrating = CELEBRATE_STATES.has(state);
   const isWaving = state === "wink" || state === "wave" || state === "smile";
@@ -132,7 +138,7 @@ const OsamMascot = ({
         />
       )}
 
-      {/* PNG (3D 캐릭터) — pixelated 렌더링 제거 (3D 일러스트라 부드러운 보간이 더 좋음) */}
+      {/* 그림 (3D 캐릭터) — pixelated 렌더링 제거 (3D 일러스트라 부드러운 보간이 더 좋음) */}
       <motion.img
         src={src}
         alt="오삼이"
@@ -142,7 +148,7 @@ const OsamMascot = ({
         style={{ objectFit: "contain" }}
         animate={bodyAnim}
         transition={bodyTransition}
-        // PNG 로드 실패 시 시각적 fallback (alt 텍스트)
+        // 그림 로드 실패 시 시각적 fallback (alt 텍스트)
         onError={(e) => {
           const img = e.currentTarget;
           img.style.display = "none";
