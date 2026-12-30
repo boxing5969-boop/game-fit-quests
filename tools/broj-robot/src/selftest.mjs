@@ -107,7 +107,10 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
     // 월초에는 지난달까지 봐야 말일 결제를 두 번 넣지 않는다 — 기간 칸 옆 「‹」가 정말 한 달 앞으로 가는가
     const o = await b.ordersOf(A, { back: 1 });
     const first = `${today.slice(0, 7)}-01`;
-    return { 이번달: o.filter((x) => x.at >= first).length, 지난달: o.filter((x) => x.at < first).length };
+    // 물은 기간의 모양(값은 날짜뿐) — 「지난달을 정말 물었나」를 주소로도 보려고(12/30)
+    const q = b.tap.all("orders").pop()?.query ?? {};
+    const asked = Object.fromEntries(Object.entries(q).filter(([k]) => /date|start|end/i.test(k)));
+    return { 이번달: o.filter((x) => x.at >= first).length, 지난달: o.filter((x) => x.at < first).length, 물은기간: asked };
   });
   await step("판매 창 고객 확인", async () => {
     const f = await b.searchCustomer(A);
@@ -190,6 +193,7 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
     const got = rentalRows(lockers, rentals);
     return {
       락커: lockers.length, 락커상태: tally(lockers, "rental_status"), 대여권: rentals.length, 대여권상태: tally(rentals, "ticket_status"),
+      락커칸: Object.keys(lockers[0] ?? {}).join(","), 대여권칸: Object.keys(rentals[0] ?? {}).join(","), // 칸 이름만(값 없음)
       번호: got.length, 락커이용중: got.filter((r) => r.locker_live).length, 락커번호: got.filter((r) => r.locker_no).length, 운동복이용중: got.filter((r) => r.wear_live).length,
     };
   });
