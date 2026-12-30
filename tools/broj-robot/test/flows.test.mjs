@@ -860,3 +860,180 @@ test("뒤에 예정된 수강권과 겹쳐도 알린다", async () => {
   assert.equal(broj.pays, 1);
   assert.match(res.extra.join(" "), /01\/10부터 예정된 수강권이 있는데 12\/30~03\/29로 넣음 — 79일 겹쳐요/);
 });
+
+// ── 12/31 반박 · 사각 검수 ──────────────────────────────────────────
+
+const PT = { product: "퍼스널 트레이닝 10회권", type: "예약권", start: "2026-12-30", end: "2027-02-27", price: 700000, amount: 700000 };
+const live = (l) => ({ type: l.type, name: l.product, start: l.start, end: l.end, status: "ACTIVE" });
+const kwsaJob = (start, end, day, more = {}) => toSaleJob("kwsa", {
+  phone: PHONE, name: "이영희", gender: "여성", start, end, product: "153복싱짐 프리미엄 무제한 3개월 수강권",
+  list_price: 540000, discount: 378000, amount: 162000, memo: `생활건강체육진흥회 3개월(진흥회 결제 · 계좌이체) · 마이복서153 진흥회 명단 ${day}`, customer_note: "x", attempts: 0, ...more,
+});
+
+test("「두 번 산 것이 맞다」고 누른 뒤 로봇이 넣기 전에 데스크가 손으로 넣음(금액이 달라도) → 또 넣지 않는다", async () => {
+  for (const [line, paid] of [[PASS1, 160000], [PASS1, 152000], [PT, 700000], [PT, 665000]]) {
+    const { broj, db, res, flows } = setup();
+    broj.add(PHONE, { tickets: [live(line)] });
+    broj.orders.push({ phone: PHONE, memo: "마이복서153 앱 결제 12/30 10:01 · 승인번호 11112222 · 입력번호 ffffffff", paid: line.amount, at: "2026-12-30" });
+    const job = (more = {}) => order({ lines: [line], pay: { total: line.amount, card: "HANA", appr_num: "87654321" }, same_paid: 1, ...more });
+    await flows.saleOne(db, broj, job(), res);
+    assert.match(db.last.note, /다른 앱 결제로 이미 들어 있음/);
+    // 누른 사이 데스크가 넣음
+    broj.people.get(PHONE).tickets.push(live(line));
+    broj.orders.push({ phone: PHONE, memo: "", paid, at: "2026-12-30" });
+    await flows.saleOne(db, broj, job(pressed(db)), res);
+    assert.equal(broj.pays, 0, `${line.product} ${paid}`);
+    assert.equal(db.last.status, "skipped");
+  }
+});
+
+test("첫 건은 로봇 · 둘째는 데스크가 넣은 같은 상품 두 번 → 「매출은 1건」이라고 틀리게 묻지 않고 이미 있음", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE, { tickets: [live(PT), live(PT)] });
+  broj.orders.push({ phone: PHONE, memo: "마이복서153 앱 결제 12/30 10:01 · 승인번호 11112222 · 입력번호 ffffffff", paid: 700000, at: "2026-12-30" });
+  broj.orders.push({ phone: PHONE, memo: "", paid: 700000, at: "2026-12-30" });
+  await flows.saleOne(db, broj, order({ lines: [PT], pay: { total: 700000, card: "HANA", appr_num: "87654321" }, same_paid: 1 }), res);
+  assert.equal(broj.pays, 0);
+  assert.equal(db.last.status, "skipped");
+});
+
+test("용품만 산 결제 — 확인한 뒤 데스크가 정가로 넣어도 늘어난 것을 알아본다 · 금액이 아주 다른 매출은 묻지 않는다", async () => {
+  const goods = { lines: [{ ...mou().lines[0], price: 50000, amount: 40000 }, { ...mou().lines[1], price: 10000 }], pay: { total: 50000, card: "HANA", appr_num: "87654321" } };
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  broj.orders.push({ phone: PHONE, memo: "글러브(가족 것)", paid: 50000, at: "2026-12-29" });
+  await flows.saleOne(db, broj, order(goods), res);
+  assert.match(db.last.note, /데스크 매출 1건/);
+  broj.orders.push({ phone: PHONE, memo: "", paid: 60000, at: "2026-12-30" }); // 누른 사이 정가로 넣음
+  await flows.saleOne(db, broj, order({ ...goods, ...pressed(db) }), res);
+  assert.equal(broj.pays, 0);
+  assert.match(db.last.note, /데스크 매출 2건/);
+  // 어제 데스크에서 산 수강권 180,000 · 음료 5,000 은 락커 결제와 상관없다
+  const b = setup();
+  b.broj.add(PHONE);
+  b.broj.orders.push({ phone: PHONE, memo: "", paid: 180000, at: "2026-12-29" }, { phone: PHONE, memo: "", paid: 5000, at: "2026-12-30" });
+  await b.flows.saleOne(b.db, b.broj, order({ lines: [{ ...mou().lines[3], price: 30000 }], pay: { total: 30000, card: "HANA", appr_num: "87654321" } }), b.res);
+  assert.equal(b.broj.pays, 1);
+});
+
+test("진흥회 — 매출을 못 본 날은 기간만 보고 넣지 않는다 · 석 달을 마치고 다시 등록한 것은 새 결제", async () => {
+  const a = setup();
+  a.broj.add(PHONE);
+  a.broj.noSales = true;
+  await a.flows.saleOne(a.db, a.broj, kwsaJob("2026-12-30", "2027-03-29", "12/30"), a.res);
+  assert.equal(a.broj.pays, 0);
+  assert.equal(a.db.last.status, "failed");
+  assert.equal(a.res.noHandoff, true); // 클로드 크롬 대타에게 넘기지 않는다
+  let t = "2026-12-28";
+  const b = setup({ now: () => new Date(`${t}T01:00:00Z`) });
+  b.broj.today = t;
+  await b.flows.saleOne(b.db, b.broj, kwsaJob("2026-12-28", "2027-03-27", "12/28"), b.res);
+  t = "2027-03-20"; b.broj.today = t;
+  await b.flows.saleOne(b.db, b.broj, kwsaJob("2027-03-28", "2027-06-27", "03/20"), b.res);
+  assert.equal(b.broj.pays, 2);
+  assert.equal(b.db.last.status, "done");
+  // 진흥회는 석 달을 보되 꼭 봐야 하는 달은 따로 넘긴다(먼 달 하나가 안 열려도 이번 달 것은 본다)
+  const asked = [];
+  const c = setup({ now: () => new Date("2026-12-28T01:00:00Z") });
+  c.broj.add(PHONE);
+  c.broj.ordersOf = async (p, o) => { asked.push(o); return []; };
+  await c.flows.saleOne(c.db, c.broj, kwsaJob("2026-12-28", "2027-03-27", "12/28"), c.res);
+  assert.deepEqual(asked[0], { back: 3, need: 0 });
+});
+
+test("회차가 너무 길어졌으면(노트북이 잠들었다 깸) 결제 단추를 누르지 않는다", async () => {
+  const journal = new Journal(join(mkdtempSync(join(tmpdir(), "broj-flow-")), "journal.json"));
+  const flows = makeFlows({ log: () => {}, journal, sleep: async () => {}, waits: [0], now: () => new Date("2026-12-30T09:00:00Z"), expired: () => true });
+  const [broj, db, res] = [new FakeBroj(), new FakeDb(), newResult()];
+  broj.add(PHONE);
+  await flows.saleOne(db, broj, order(), res);
+  assert.equal(broj.pays, 0);
+  assert.equal(db.last.status, "failed");
+  assert.match(db.last.note, /누르지 않고 멈춤/);
+  assert.equal(journal.get("order:a1b2c3d4"), null);
+});
+
+test("막힌 까닭의 자세한 줄은 로그에만 — 이름 · 번호는 가린다", async () => {
+  const said = [];
+  const journal = new Journal(join(mkdtempSync(join(tmpdir(), "broj-flow-")), "journal.json"));
+  const flows = makeFlows({ log: (...x) => said.push(x.join(" ")), journal, sleep: async () => {}, waits: [0], now: () => new Date("2026-12-30T09:00:00Z") });
+  const [broj, db, res] = [new FakeBroj(), new FakeDb(), newResult()];
+  broj.add(PHONE);
+  broj.addLine = async () => { throw new Error("locator.click: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: '홍길동 (남) 010-1234-5678' })"); };
+  await flows.saleOne(db, broj, order(), res);
+  const all = said.join("\n");
+  assert.match(all, /waiting for getByRole\('button', \{ name: '홍○○ \(남\) …5678' \}\)/);
+  assert.doesNotMatch(all, /홍길동|1234-5678/);
+  assert.doesNotMatch(db.last.note, /waiting for/);
+});
+
+test("데스크 몫 — 한 줄의 기록이 거절돼도 나머지를 적고 회차가 이어진다 · DB 가 끊긴 것이면 멈춘다", async () => {
+  const { flows, res } = setup();
+  const marks = [];
+  const no = (status) => Object.assign(new Error(`DB broj_entry_mark ${status}: BAD`), { status });
+  const o = (id, why, attempts = 0) => ({ order_id: id, desk: [why], attempts, member: { name: "홍길동" } });
+  const db = { entryMark: async (id, status, why) => { if (id === "bad") throw no(400); marks.push([id, status, why]); return { ok: true }; } };
+  await flows.deskWork(db, { cancels: [], orderDesk: [o("bad", "상품 짝 없음"), o("ok", "상품 짝 없음"), o("odd", "넣을 내용을 못 만듦(x)"), o("odd3", "넣을 내용을 못 만듦(x)", 2)] }, res, []);
+  // 못 만든 계획은 실패로 적어 저절로 다시 하고, 세 번째부터 데스크로
+  assert.deepEqual(marks.map((m) => m.slice(0, 2)), [["ok", "desk"], ["odd", "failed"], ["odd3", "desk"]]);
+  assert.match(res.extra.join(" "), /앱 결제 한 건을 앱에 못 적었어요/);
+  assert.equal(res.noHandoff, true);
+  await assert.rejects(flows.deskWork({ entryMark: async () => { throw no(503); } }, { orderDesk: [o("a", "x")] }, newResult(), []), /503/);
+});
+
+test("양도 — 「양도하기」를 누른 뒤 확인이 안 되면 「끝」도 「실패」도 아니고 데스크", async () => {
+  const { flows, res } = setup();
+  const marks = [];
+  const db = { transferMark: async (id, status, note) => { marks.push([status, note]); return { ok: true }; } };
+  const broj = {
+    nameOf: (f, n) => n, searchCustomer: async () => ({ count: 1 }), openCustomer: async () => {}, resetPage: async () => {}, shot: async () => {},
+    transfer: async () => { throw Object.assign(new BrojError("양도", "「양도하기」 뒤에도 창이 남아 있음"), { maybeDone: true }); },
+  };
+  await flows.transferOne(db, broj, { request_id: "t1", member: { name: "김양도", phone: PHONE }, to: { name: "이양수", phone: "01099998888" } }, res);
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0][0], "desk");
+  assert.match(marks[0][1], /양도 단추까지 눌렀는데 들어갔는지 확인 못 함/);
+  assert.equal(res.transfers.length, 0);
+  assert.equal(res.desk.length, 1);
+});
+
+test("출입문 사진 — 올리는 사이 지웠으면 바로 지움 · 못 찾는 분은 이틀 · 열흘에 알림 · 데스크가 지운 것은 요청을 닫음", async () => {
+  const { flows, res } = setup();
+  const dir = join(mkdtempSync(join(tmpdir(), "broj-photo-")), "photos");
+  const told = new Set();
+  const once = (k) => { if (told.has(k)) return false; told.add(k); return true; };
+  const lines = [];
+  const calls = [];
+  const photo = (id, phone, sent) => ({ r_user_id: id, r_name: "홍길동", r_phone: phone, r_photo_b64: "AAAA", r_sent_at: sent });
+  const broj = {
+    resetPage: async () => {},
+    searchCustomer: async (p) => ({ count: { "01000000002": 0, "01000000003": 2 }[p] ?? 1, cust: p === "01000000005" ? { photoKnown: true, photo: null } : { photoKnown: true, photo: "x.jpg" } }),
+    uploadPhoto: async (f, p) => { calls.push(`up ${p.slice(-1)}`); },
+    removePhoto: async (f, p) => { calls.push(`rm ${p.slice(-1)}`); return p === "01000000001"; },
+  };
+  const db = {
+    photoUploaded: async (id, sent) => { calls.push(`mark ${id} ${sent.slice(0, 10)}`); return id === "gone" ? { ok: false, why: "gone" } : id === "new" ? { ok: false, why: "changed" } : { ok: true }; },
+    photoWithdrawDone: async (id) => { calls.push(`done ${id}`); return { ok: true }; },
+  };
+  const s = {
+    photos: [
+      photo("a", "01000000009", "2026-12-30T01:00:00.123456+00:00"), photo("gone", "01000000001", "2026-12-30T01:00:00+00:00"), photo("new", "01000000008", "2026-12-30T01:00:00+00:00"),
+      photo("none1", "01000000002", "2026-12-30T01:00:00+00:00"), photo("none2", "01000000002", "2026-12-27T01:00:00+00:00"), photo("two10", "01000000003", "2026-12-19T01:00:00+00:00"),
+    ],
+    withdraws: [photo("byhand", "01000000005"), photo("noBtn", "01000000006"), photo("lost", "01000000002")],
+  };
+  const opt = { dir, onceADay: once, onceEver: once };
+  assert.equal(await flows.photoWork(db, broj, s, res, lines, opt), 0);
+  assert.equal(res.photos, 1); // 지웠거나 새로 보낸 것은 「올림」으로 세지 않는다
+  assert.ok(calls.includes("rm 1") && calls.includes("done gone")); // 올리는 사이 지운 분 — 같은 회차에 바로 지움
+  assert.ok(!calls.includes("rm 8")); // 새로 찍어 보낸 분은 지우지 않는다(다음 회차에 새것을 올림)
+  assert.ok(calls.includes("done byhand") && !calls.includes("rm 5")); // 이미 사진이 없으면 요청을 닫는다
+  const text = lines.join("\n");
+  assert.match(text, /이 번호 고객이 없어서 3일째 못 올렸어요/);
+  assert.match(text, /이 번호 고객이 2명이라 11일째 못 올렸어요/);
+  assert.match(text, /지우기 요청 홍○○ — 브로제이에서 손으로 지워 주세요/);
+  assert.match(text, /지우기 요청 홍○○ — 브로제이에 이 번호 고객이 없어요/);
+  assert.equal(lines.length, 4); // 오늘 보낸 분(none1)은 아직 알리지 않는다
+  await flows.photoWork(db, broj, { photos: s.photos.slice(3), withdraws: s.withdraws.slice(1) }, newResult(), lines, opt);
+  assert.equal(lines.length, 4); // 같은 부탁을 되풀이하지 않는다
+});

@@ -62,7 +62,8 @@ export class Db {
       p_request: requestId, p_status: status, p_note: note, p_customer: customer, p_detail: detail, p_by: this.by,
     });
   }
-  photoUploaded(userId) { return this.rpc("broj_photo_mark_uploaded", { p_user: userId, p_by: this.by }); }
+  /** 사진을 올렸다 — sentAt 은 그 사진을 보낸 때(올리는 사이 새로 찍어 보냈으면 새것을 「올림」으로 적고 지우지 않게 · 12/31) */
+  photoUploaded(userId, sentAt = null) { return this.rpc("broj_photo_mark_uploaded", { p_user: userId, p_by: this.by, ...(sentAt ? { p_sent: sentAt } : {}) }); }
   /** 락커 · 운동복 날짜 맞추기(12/30) — 오늘 할 차례인가 → { due, mode } */
   rentalDue(force = false) { return this.rpc("broj_rental_due", { p_force: force }); }
   /** 번호마다 끝나는 날(tap.rentalRows)을 보낸다 — 적을지(apply) 세기만 할지(report)는 DB 설정이 정한다 */

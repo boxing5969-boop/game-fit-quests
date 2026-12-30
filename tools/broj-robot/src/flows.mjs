@@ -2,11 +2,13 @@
 // 화면(broj) · 앱 DB(db)를 밖에서 받아, 가짜 화면 · 가짜 DB 로 사고 상황을 그대로 시험할 수 있다(test/flows.test.mjs):
 //   결제 단추 뒤 화면이 멈춤 · DB 기록이 끊김 · 데스크가 먼저 넣음 · 세 번째 실패 …
 // 지키는 것: ① 결제 단추를 누른 건은 브로제이가 「없다」고 할 때만 다시 넣는다 ② 모르면 사람이 보게 데스크로 ③ 건마다 기록은 한 번.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { BrojError } from "./broj.mjs";
 import { coverage, liveMemberships, rentalRows } from "./tap.mjs";
 import {
-  ASK, carryAsk, deskTwin, doneNote, errText, existingCoverage, findOrder, followOn, holdNote, kstDay, kwsaAgain, last4, maskName, mmdd, monthsBack, nearPass,
-  otherName, otherPayment, passOverlap, scrub, transferNote, unseen, won,
+  ASK, carryAsk, deskTwin, doneNote, errMore, errText, existingCoverage, findOrder, followOn, holdNote, kstDay, kwsaAgain, last4, maskName, mmdd, monthsBack, nearPass,
+  otherName, otherPayment, passOverlap, SAFETY_STOP, sameSales, scrub, transferNote, unseen, won,
 } from "./plan.mjs";
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,10 +34,13 @@ export async function sure(fn, waits = [0, 1000, 3000, 8000]) {
 const todoChecks = (checks) => (checks ?? []).filter((c) => !String(c).startsWith("네이버 예약자"));
 
 /**
- * @param {{ log: Function, journal: { get, put, done }, dry?: boolean, sleep?: (ms: number) => Promise<void>, waits?: number[], now?: () => Date }} env
+ * expired = 회차가 너무 길어졌나(노트북이 잠들었다 깸) — 그사이 다른 로봇이 같은 결제를 넣었을 수 있어 결제 단추를 누르지 않는다(12/31)
+ * @param {{ log: Function, journal: { get, put, done }, dry?: boolean, sleep?: (ms: number) => Promise<void>, waits?: number[], now?: () => Date, expired?: () => boolean }} env
  */
-export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits, now = () => new Date() } = {}) {
+export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits, now = () => new Date(), expired = () => false } = {}) {
   const keep = (fn) => sure(fn, waits);
+  /** 실패로 적을 때 — 두 번 넣을까 봐 멈춘 것이면 클로드 크롬 대타에게 넘긴다고 말하지 않는다(DB 도 넘기지 않는다) */
+  const safety = (res, text) => { if (SAFETY_STOP.test(String(text))) res.noHandoff = true; };
   /**
    * 같은 회차에서 한 번 더 해 볼까(12/30) — 저장 단추를 누르기 전에 막힌 것만. 넣은 것이 없으니 처음부터 다시 확인하며 하면 된다.
    * 노트북이 잠깐 바쁘면 창이 늦게 떠 막힌다: 예전엔 20분 뒤에야 다시 하거나 클로드 크롬을 불렀다.
@@ -76,7 +81,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       res.holds.push(`${who} ${h.kind_label} ${h.days}일 ${h.start.slice(5).replace("-", "/")}~${h.end.slice(5).replace("-", "/")}`);
     } catch (e) {
       const msg = errText(e).slice(0, 160);
-      log(`홀딩 ${who} 막힘: ${msg}`);
+      log(`홀딩 ${who} 막힘: ${msg}`, errMore(e, [h.member?.name]));
       await broj.shot("막힘-홀딩");
       if (e.maybeDone) {
         // 「홀딩하기」를 누른 뒤에 막힘 → 수강권 끝 날짜가 늘었는지로 확인(12/30 — 예전엔 확인 없이 「넣음 · 확인 필요」로 적었다)
@@ -97,6 +102,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         await holdOne(db, broj, h, res, true);
       } else {
         await mark("failed", msg);
+        safety(res, msg);
         if (Number(h.attempts ?? 0) >= 2) res.desk.push(`홀딩 ${who} 3번 실패 — 데스크에서 넣어 주세요`); // DB 가 3번째 실패를 desk 로 바꾼다
         else res.failed.push(`홀딩 ${who}`);
       }
@@ -153,16 +159,18 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       res.transfers.push(`${who} → ${maskName(toName)} ${r.items.map((i) => `${i.days}일`).join("+")}`);
     } catch (e) {
       const msg = errText(e).slice(0, 160);
-      log(`양도 ${who} 막힘: ${msg}`);
+      log(`양도 ${who} 막힘: ${msg}`, errMore(e, [t.member?.name, t.to?.name]));
       await broj.shot("막힘-양도");
       if (e.maybeDone) {
-        await mark("done", `확인 필요: ${msg} · 프로그램`);
-        res.transfers.push(`${who} (확인 필요)`);
+        // 「양도하기」를 누른 뒤 모름 — 「끝」으로 적으면 안 된 양도가 끝난 것으로 보이고, 「실패」로 적으면 또 넘긴다 → 사람이 본다(12/31)
+        await mark("desk", `양도 단추까지 눌렀는데 들어갔는지 확인 못 함 — 브로제이 양도 표를 확인해 주세요 · ${msg}`);
+        res.desk.push(`양도 ${who} 들어갔는지 확인 필요`);
       } else if (e.desk) {
         await mark("desk", msg);
         res.desk.push(`양도 ${who} ${msg}`);
       } else {
         await mark("failed", msg);
+        safety(res, msg);
         res.failed.push(`양도 ${who}`);
       }
     } finally {
@@ -170,37 +178,120 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
     }
   }
 
+  /**
+   * 크롬 없이 하는 기록 — 취소 알림 · 데스크 몫.
+   * 한 줄의 기록이 거절돼도 나머지와 뒤의 결제까지 멈추지 않는다(12/31 — 이상한 줄 하나에 그 회차 결제가 모두 섰다). DB 가 끊긴 것이면 멈춘다.
+   */
   async function deskWork(db, s, res, notifyLines) {
-    for (const c of s.cancels) {
+    const rows = async (list, what, one) => {
+      for (const x of list ?? []) {
+        try {
+          await one(x);
+        } catch (e) {
+          if (!(e?.status >= 400 && e.status < 500)) throw e;
+          log(`${what} 기록을 DB 가 안 받음:`, scrub(e.message).slice(0, 160));
+          res.extra.push(`확인 필요: ${what} 한 건을 앱에 못 적었어요`);
+        }
+      }
+    };
+    await rows(s.cancels, "취소 알림", async (c) => {
       const r = await keep(() => db.entryMark(c.order_id, "cancel_noticed", `${maskName(c.customer)} · ${won(c.amount)}원 · ${c.paid_at}`));
       // 로봇은 환불을 넣지 않는다(환불 시험 전) — 예전 글은 「브로제이 환불 진행」을 누르라고 했는데, 눌러도 아무도 환불하지 않았다(12/30)
       if (r?.refund_mode === "confirm") notifyLines.push(`앱 결제 취소 ${maskName(c.customer)} ${won(c.amount)}원 — 데스크에서 브로제이 환불을 하고, 마이복서153 「브로제이」 칸에서 「데스크가 환불했어요」를 눌러 주세요`);
       else if (r?.refund_mode === "off") notifyLines.push(`앱 결제 취소 ${maskName(c.customer)} ${won(c.amount)}원 — 브로제이에 넣어 둔 결제면 데스크에서 환불 기록을 해 주세요`);
-    }
-    for (const o of s.orderDesk) {
-      const why = o.desk.join(" · ");
-      await keep(() => db.entryMark(o.order_id, "desk", why));
-      res.desk.push(`${maskName(o.member?.name)} ${why}`);
-    }
-    for (const r of s.naverDesk) {
+    });
+    /**
+     * 데스크 몫 한 줄. 까닭이 「넣을 내용을 못 만듦」이면 실패로 적는다 — 계획 함수가 잠깐 깨진 사이의 결제가 모두 데스크로 굳어,
+     * 함수를 고쳐도 하나도 안 돌아왔다(12/31). 세 번(한 시간쯤) 못 만들면 그때 데스크로.
+     */
+    const give = async (x, why, who, mark) => {
+      if (/못 만듦/.test(why) && Number(x.attempts ?? 0) < 2) {
+        await keep(() => mark("failed", why));
+        safety(res, why);
+        res.failed.push(`${who} ${why}`.slice(0, 80));
+        return;
+      }
+      await keep(() => mark("desk", why));
+      res.desk.push(`${who} ${why}`);
+    };
+    await rows(s.orderDesk, "앱 결제", (o) => give(o, o.desk.join(" · "), maskName(o.member?.name), (st, why) => db.entryMark(o.order_id, st, why)));
+    await rows(s.naverDesk, "네이버 결제", async (r) => {
       const why = r.desk.join(" · ");
       await keep(() => db.naverMark(r.id, "desk", why));
       res.desk.push(`네이버 ${maskName(r.member?.name)} ${why}`);
-    }
-    for (const h of s.holdDesk) {
-      const why = (h.desk ?? []).join(" · ");
-      await keep(() => db.holdMark(h.request_id, "desk", why));
-      res.desk.push(`홀딩 ${maskName(h.member?.name)} ${why}`);
-    }
-    for (const t of s.transferDesk ?? []) {
-      const why = (t.desk ?? []).join(" · ");
-      await keep(() => db.transferMark(t.request_id, "desk", why));
-      res.desk.push(`양도 ${maskName(t.member?.name)} ${why}`);
-    }
-    for (const r of s.kwsaDesk) {
+    });
+    await rows(s.holdDesk, "홀딩", (h) => give(h, (h.desk ?? []).join(" · "), `홀딩 ${maskName(h.member?.name)}`, (st, why) => db.holdMark(h.request_id, st, why)));
+    await rows(s.transferDesk, "양도", (t) => give(t, (t.desk ?? []).join(" · "), `양도 ${maskName(t.member?.name)}`, (st, why) => db.transferMark(t.request_id, st, why)));
+    await rows(s.kwsaDesk, "진흥회", async (r) => {
       await keep(() => db.kwsaMark(r.phone, "desk", "성별 없음 — 명단에서 빼고 성별을 골라 다시 넣어 주세요"));
       res.desk.push(`진흥회 ${maskName(r.name)} 성별 없음`);
+    });
+  }
+
+  /**
+   * 출입문 사진 올리기 · 지우기 요청 — 돌려줌: 못 올린 장 수(앱 실행 기록에 남긴다).
+   * 12/31: 지워 달라는데 브로제이에 남는 길을 막음 — ① 올리는 사이 회원이 지움 ② 그 번호 고객이 없거나 둘 ③ 데스크가 이미 지웠는데 요청이 안 닫힘
+   *   onceADay(key) 하루 한 번 · onceEver(key) 한 번만
+   */
+  async function photoWork(db, broj, s, res, notifyLines, { dir, onceADay = () => true, onceEver = () => true }) {
+    let bad = 0;
+    const withdraws = [...(s.withdraws ?? [])];
+    mkdirSync(dir, { recursive: true });
+    for (const p of s.photos ?? []) {
+      const who = maskName(p.r_name);
+      const file = join(dir, `${last4(p.r_phone)}.jpg`);
+      try {
+        writeFileSync(file, Buffer.from(p.r_photo_b64, "base64"));
+        await broj.resetPage(); // 앞 회원의 옆 창이 남은 채로 올리지 않게(12/30)
+        const found = await broj.searchCustomer(p.r_phone);
+        if (found.count !== 1) {
+          log("사진: 브로제이에 아직 고객이 없거나 여러 명 — 다음 회차", last4(p.r_phone));
+          // 사진은 14일이 지나면 저절로 지워진다 — 회원 화면은 그동안 「등록하고 있어요」인데 아무도 몰랐다(12/31)
+          const days = Math.floor((now().getTime() - Date.parse(p.r_sent_at ?? "")) / 86400e3);
+          const why = found.count ? `이 번호 고객이 ${found.count}명이라` : "이 번호 고객이 없어서";
+          if (days >= 10 ? onceEver(`photo-none-last:${p.r_user_id}`) : days >= 2 && onceEver(`photo-none:${p.r_user_id}`)) {
+            notifyLines.push(`출입문 사진 ${who} — 브로제이에 ${why} ${days}일째 못 올렸어요. 데스크에서 번호를 확인해 주세요(14일이 지나면 사진이 저절로 지워져요)`);
+          }
+          continue;
+        }
+        await broj.uploadPhoto(found, p.r_phone, file);
+        const ok = await keep(() => db.photoUploaded(p.r_user_id, p.r_sent_at ?? null));
+        if (ok?.ok !== false) res.photos += 1;
+        else {
+          // 올리는 사이 회원이 지웠으면(gone · withdrawn) 방금 올린 것을 바로 지운다 · 새로 찍어 보냈으면(changed) 다음 회차에 새것을 올린다
+          log("사진: 올리는 사이 바뀜 —", ok.why ?? "?");
+          if (ok.why === "gone" || ok.why === "withdrawn") withdraws.push(p);
+        }
+      } catch (e) {
+        bad += 1;
+        log("사진 막힘:", errText(e), errMore(e, [p.r_name]));
+      } finally {
+        rmSync(file, { force: true });
+      }
     }
+    const did = new Set();
+    for (const p of withdraws) {
+      if (did.has(p.r_user_id)) continue;
+      did.add(p.r_user_id);
+      const ask = (why, once = onceADay(`photo-withdraw:${p.r_user_id}`)) => { if (once) notifyLines.push(`출입문 사진 지우기 요청 ${maskName(p.r_name)} — ${why}`); };
+      try {
+        await broj.resetPage();
+        const found = await broj.searchCustomer(p.r_phone);
+        if (found.count !== 1) {
+          log(`사진 지우기: 이 번호 고객 ${found.count}명`, last4(p.r_phone));
+          const week = Math.floor(now().getTime() / (7 * 86400e3)); // 못 찾는 분은 날마다가 아니라 한 주에 한 번
+          ask(found.count ? `브로제이에 이 번호 고객이 ${found.count}명이에요. 맞는 분 사진을 손으로 지워 주세요` : "브로제이에 이 번호 고객이 없어요. 번호가 바뀐 분이면 그 고객 사진을 손으로 지워 주세요", onceEver(`photo-withdraw:${p.r_user_id}:${week}`));
+          continue;
+        }
+        const gone = found.cust?.photoKnown === true && !found.cust.photo; // 데스크가 손으로 지웠다 → 요청을 끝낸다
+        if (gone || (await broj.removePhoto(found, p.r_phone))) await keep(() => db.photoWithdrawDone(p.r_user_id));
+        else ask("브로제이에서 손으로 지워 주세요");
+      } catch (e) {
+        log("사진 지우기 막힘:", errText(e), errMore(e, [p.r_name]));
+        ask("브로제이에서 손으로 지워 주세요");
+      }
+    }
+    return bad;
   }
 
   /** 장바구니 줄마다 옵션 — 같은 상품이 앞에 몇 줄 있었는지(nth)를 같이 넘긴다(12/17: 장바구니에서 이름으로 줄을 찾음) */
@@ -225,7 +316,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
    * 돌려줌: { ok, how, found, total(마지막에 본 누적 결제) }
    * (예전엔 고객 목록 줄에서 글러브 · 붕대까지 찾다가 — 목록에 안 나오는 상품 — 용품 결제마다 「확인 필요」 헛알림이 갔다: 19건 중 7건)
    */
-  async function saleProof(broj, job, before, { tries = 3, back = 0 } = {}) {
+  async function saleProof(broj, job, before, { tries = 3, back = 0, need = back } = {}) {
     let found = null;
     let total = null;
     try {
@@ -241,7 +332,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
           if (seen.length && existingCoverage(found.rowText, seen) === "all") return { ok: true, how: "새 기간이 고객 줄에 보임", found, total };
         }
       }
-      if (findOrder(await broj.ordersOf(job.member.phone, { back }), job)) return { ok: true, how: "매출내역에서 봄", found, total };
+      if (findOrder(await broj.ordersOf(job.member.phone, { back, need }), job)) return { ok: true, how: "매출내역에서 봄", found, total };
       return { ok: false, how: "매출내역에 없음", found, total };
     } catch (e) {
       log("결제 확인 못 함:", String(e.message).slice(0, 120));
@@ -260,8 +351,10 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
     // 노트북 결제 기록 — 지난 회차에 결제 단추까지 눌렀는데 DB 기록이 안 남은 건이면 여기 남아 있다
     const jkey = `${job.kind}:${job.code}`;
     const left = DRY ? null : journal.get(jkey);
-    // 매출내역을 몇 달 앞까지 볼까 — 진흥회는 결제한 날이 없다(명단에서 빼고 다음 달에 다시 올리면 앞서 넣은 것을 못 보고 또 넣었다) → 늘 석 달
-    const back = job.kind === "kwsa" ? 3 : monthsBack([job.paidDay, Number(left?.at) > 0 ? kstDay(new Date(Number(left.at))) : null], now());
+    // 매출내역을 몇 달 앞까지 볼까 — 진흥회는 결제한 날이 없다(명단에서 빼고 다음 달에 다시 올리면 앞서 넣은 것을 못 보고 또 넣었다) → 석 달 앞까지.
+    //   need = 꼭 봐야 하는 달까지. 진흥회의 먼 달은 「‹」가 한 번 안 눌려도 본 데까지로 판단한다(12/31 — 하나 때문에 이번 달 것까지 버려 또 넣었다)
+    const need = monthsBack([job.paidDay, Number(left?.at) > 0 ? kstDay(new Date(Number(left.at))) : null], now());
+    const back = job.kind === "kwsa" ? 3 : need;
     const okd = (k) => (job.asked ?? []).includes(k); // 관리자가 그 까닭을 보고 「다시 시도」를 눌렀나
     let found = null;
     let before = null; // 결제 전 누적 결제 금액
@@ -304,10 +397,11 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       //   고객 정보만으로는 글러브 · 붕대를 못 보고, 관리자 「다시 시도」는 시도 수를 0 으로 돌려 확인을 건너뛰었다.
       let orders = null;
       try {
-        orders = await broj.ordersOf(phone, { back });
+        orders = await broj.ordersOf(phone, { back, need });
       } catch (e) {
         // 처음 보는 결제이고 기간으로 알아볼 수 있는 상품뿐이면 고객 정보만 보고 이어 간다. 아니면 두 번 넣지 않게 멈춘다
-        if (job.tried || left || job.lines.some(unseen)) throw e;
+        //   진흥회도 멈춘다 — 시작일만 바꿔 다시 올린 분은 기간이 달라 고객 정보로는 못 알아본다(12/31)
+        if (job.tried || left || job.kind === "kwsa" || job.lines.some(unseen)) throw e;
         log("매출내역을 못 봐 고객 정보만으로 확인:", scrub(e.message).slice(0, 100));
       }
       found = await broj.searchCustomer(phone);
@@ -338,17 +432,20 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         const cover = found.cust ? coverage(job.lines, found.cust.tickets) : existingCoverage(found.rowText, job.lines);
         const again = kwsaAgain(orders, job);
         if (again) { await toDesk(`진흥회 3개월이 이미 들어가 있음(${mmdd(again.at) || "?"}) — 명단에서 빼고 다시 넣은 것이면 데스크에서 날짜만 고쳐 주세요`, "진흥회가 이미 들어가 있음"); return; }
-        if (cover === "all" && !okd("twice")) { // 「두 번 산 것이 맞다」고 확인한 건은 이미 있어도 넣는다(12/30 — 확인하고 눌러도 「이미 있음」으로 끝나 빠졌다)
+        // 같은 이용권이 산 수만큼 다 보이면 이번 것도 이미 들어 있다(누가 · 얼마에 넣었든) —
+        //   「다시 시도」를 누른 뒤 로봇이 넣기 전에 데스크가 손으로 넣은 것, 첫 건은 로봇 · 둘째는 데스크가 넣은 것(12/31)
+        const copies = Math.max(1, job.samePaid ?? 0) + 1;
+        const allIn = cover === "all" && Boolean(found.cust) && coverage(Array.from({ length: copies }, () => job.lines).flat(), found.cust.tickets) === "all";
+        if (cover === "all" && (allIn || !okd("twice"))) { // 「두 번 산 것이 맞다」고 확인한 건은 이미 있어도 넣는다(12/30 — 확인하고 눌러도 「이미 있음」으로 끝나 빠졌다)
           // 같은 상품을 같은 날 또 샀거나 취소하고 다시 산 것 — 보이는 이용권은 앞 결제 것이라 「이미 있음」으로 넘기면 이번 결제가 빠진다(12/30)
           //   매출내역을 못 본 날은 누가 넣은 것인지 알 수 없다 → 넘기지 않고 다음에 다시 본다
           if (!orders) throw new BrojError("매출내역 확인", "같은 이용권이 있는데 누가 넣은 것인지 못 봄 — 다시 볼게요");
-          const other = okd("twice") ? null : otherPayment(orders, job);
+          const other = allIn ? null : otherPayment(orders, job);
           if (other) { await toDesk(`같은 상품 · 같은 기간이 ${ASK.twice}(${won(other.paid)}원 · ${mmdd(other.at) || "?"}) — 두 번 산 것인지 데스크에서 확인해 주세요`, "같은 상품을 두 번 결제"); return; }
           // 앱에서 같은 상품을 두 번 샀고 첫 건은 데스크가 넣었다 — 보이는 이용권 · 매출은 첫 건 것이라, 둘째를 「이미 있음」으로 넘기면 조용히 빠진다(12/30)
-          const twin0 = deskTwin(orders, job);
-          const hands = twin0?.why === "twin" ? twin0.n : 0;
-          if (job.samePaid > 0 && hands <= job.samePaid) {
-            await toDesk(`같은 상품 · 같은 기간이 ${ASK.twice}(앱에서 ${job.samePaid + 1}번 샀는데 브로제이에 이 금액 매출은 ${hands}건) — 두 번 산 것인지 데스크에서 확인해 주세요`, "같은 상품을 두 번 결제");
+          const sold = sameSales(orders, job); // 로봇이 넣은 것까지 센다(12/31 — 데스크 것만 세어 「1건」이라고 틀리게 물었다)
+          if (!allIn && job.samePaid > 0 && sold <= job.samePaid) {
+            await toDesk(`같은 상품 · 같은 기간이 ${ASK.twice}(앱에서 ${job.samePaid + 1}번 샀는데 브로제이에 이 금액 매출은 ${sold}건) — 두 번 산 것인지 데스크에서 확인해 주세요`, "같은 상품을 두 번 결제");
             return;
           }
           // 데스크가 먼저 넣은 것 — 금액까지 같은지 본다(12/20 · 12/22 PT 두 건은 데스크 금액이 앱과 달랐는데 아무도 몰랐다)
@@ -419,20 +516,24 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         log(`[시험] ${tag} ${who} 장바구니까지 맞음 — 결제는 안 함`);
         return;
       }
-      await broj.pay(job, { onPress: () => journal.put(jkey, "pressed", job.total) });
+      const onPress = () => {
+        if (expired()) throw new BrojError("결제", "회차가 너무 길어져(노트북이 잠들었다 깬 것 같음) 누르지 않고 멈춤");
+        return journal.put(jkey, "pressed", job.total);
+      };
+      await broj.pay(job, { onPress });
       paid = true;
       journal.put(jkey, "paid", job.total);
       await broj.resetPage();
       dirty = false; // 이 뒤로는 목록 화면만 본다
-      await record(await saleProof(broj, job, before, { back }));
+      await record(await saleProof(broj, job, before, { back, need }));
     } catch (e) {
       const where = e instanceof BrojError ? errText(e) : `오류: ${errText(e)}`;
-      log(`${tag} ${who} 막힘:`, where);
+      log(`${tag} ${who} 막힘:`, where, errMore(e, [job.member.name, found?.cust?.name]));
       await broj.shot(`막힘-${job.kind}`);
       if (!paid && e?.pressed) {
         // 결제 단추를 누른 뒤 막힘 — 「안 됐다」가 아니라 「모른다」. 브로제이에서 확인한 만큼만 말한다(12/30)
         await broj.resetPage().catch(() => {});
-        const proof = await saleProof(broj, job, before, { back });
+        const proof = await saleProof(broj, job, before, { back, need });
         log("결제 단추를 누른 뒤 확인:", proof.ok ? `들어감(${proof.how})` : proof.how ?? "모름");
         if (proof.ok) {
           paid = true;
@@ -464,6 +565,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         res.desk.push(`${who} ${where.slice(0, 40)}`);
       } else {
         await mark("failed", `${n}${carryAsk(job)}`).catch(() => {});
+        safety(res, n);
         if (job.attempts >= 2) {
           // 세 번째 실패 — 더는 다시 시도하지 않으니 「다음 회차에 다시」가 아니라 데스크로(12/30)
           await mark("desk", `3번 실패: ${n}${carryAsk(job)}`).catch(() => {});
@@ -499,5 +601,5 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
     }
   }
 
-  return { holdOne, transferOne, deskWork, setAllOptions, saleOne, saleProof, rentalStep };
+  return { holdOne, transferOne, deskWork, photoWork, setAllOptions, saleOne, saleProof, rentalStep };
 }

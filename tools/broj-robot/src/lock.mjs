@@ -7,6 +7,9 @@ import { dirname } from "node:path";
 
 const MAX_MS = 45 * 60e3;
 
+/** 그 자리에서 잠깐 쉰다(ms) */
+const rest = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+
 export function pidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
@@ -18,8 +21,9 @@ export function pidAlive(pid) {
 }
 
 export class Lock {
-  constructor(file, { pid = process.pid, alive = pidAlive, now = () => Date.now() } = {}) {
+  constructor(file, { pid = process.pid, alive = pidAlive, now = () => Date.now(), pause = rest } = {}) {
     this.file = file;
+    this.pause = pause;
     this.pid = pid;
     this.alive = alive;
     this.now = now;
@@ -31,7 +35,7 @@ export class Lock {
     try {
       const text = readFileSync(this.file, "utf8").replace(/^\uFEFF/, "").trim();
       const pid = Number.parseInt(text.split(/\s+/)[0] ?? "", 10);
-      return { pid: Number.isInteger(pid) ? pid : null, age: this.now() - statSync(this.file).mtimeMs };
+      return { pid: Number.isInteger(pid) ? pid : null, empty: text === "", age: this.now() - statSync(this.file).mtimeMs };
     } catch {
       return null;
     }
@@ -47,7 +51,8 @@ export class Lock {
       } catch (e) {
         if (e?.code !== "EEXIST") throw e;
         const h = this.holder();
-        if (h && h.age < MAX_MS && (h.pid == null || (h.pid !== this.pid && this.alive(h.pid)))) {
+        // 빈 잠금은 만들다 꺼진 것 — 10초가 지나면 죽은 것으로 본다(예전엔 45분을 쉬었다 · 12/31)
+        if (h && h.age < MAX_MS && !(h.empty && h.age > 10e3) && (h.pid == null || (h.pid !== this.pid && this.alive(h.pid)))) {
           this.why = `PID ${h.pid ?? "?"} · ${Math.round(h.age / 60e3)}분`;
           return false;
         }
@@ -56,6 +61,13 @@ export class Lock {
       }
       writeSync(fd, `${this.pid} ${this.now()} program`);
       closeSync(fd);
+      // 둘이 같은 순간에 죽은 로봇의 잠금을 보면, 늦은 쪽이 방금 만든 내 잠금을 「죽은 것」으로 알고 지우고 자기 것을 만든다 → 잠깐 뒤 다시 본다(12/31)
+      this.pause(120);
+      const h = this.holder();
+      if (h && h.pid !== this.pid) {
+        this.why = `PID ${h.pid ?? "?"} 가 같은 순간에 잡음`;
+        return false;
+      }
       this.mine = true;
       return true;
     }

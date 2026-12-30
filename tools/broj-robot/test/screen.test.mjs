@@ -192,3 +192,36 @@ test("누르기 — 이름표는 괜찮아도 화면에 보이는 글이 금지 
   assert.equal(clicked, 3);
   assert.equal(w.saved, 0);
 });
+
+test("매출내역 — 꼭 봐야 하는 달까지 봤으면 먼 달이 안 열려도 본 데까지 돌려준다 · 꼭 봐야 하는 달이면 멈춘다(12/31)", async () => {
+  const sold = (day, memo) => ({ phone_number: PHONE, order_memo: memo, total_payment_price: 162000, ordered_at: at(day), day });
+  const run = async (stopAt, opt) => {
+    const { w, b } = make();
+    w.orders = [sold("2026-12-28", "이번 달"), sold("2026-11-20", "지난달"), sold("2026-10-20", "두 달 앞"), sold("2026-09-20", "석 달 앞")];
+    let n = 0;
+    w.extra.back = (ww) => { n += 1; if (n === stopAt) { ww.range = "2026-12-01 ~ 2026-12-31"; ww.askOrders(); } else ww.askOrders(); };
+    const wait = b.tap.wait.bind(b.tap); // 안 오는 답을 12초씩 기다리지 않게
+    b.tap.wait = (k, o) => wait(k, { ...o, timeout: Math.min(o.timeout ?? 0, 60) });
+    const got = await b.ordersOf(PHONE, opt).then((o) => o.map((x) => x.memo), (e) => e.message);
+    return { got, seen: b.monthsSeen };
+  };
+  assert.deepEqual(await run(0, { back: 3, need: 0 }), { got: ["이번 달", "지난달", "두 달 앞", "석 달 앞"], seen: 3 });
+  assert.deepEqual(await run(2, { back: 3, need: 1 }), { got: ["이번 달", "지난달"], seen: 1 });
+  assert.match((await run(1, { back: 3, need: 1 })).got, /지난달 매출내역을 못 봐 두 번 넣지 않게 멈춤/);
+  assert.match((await run(1, { back: 1 })).got, /못 봐 두 번 넣지 않게 멈춤/); // need 를 안 주면 모두 꼭 봐야 하는 달
+});
+
+test("사진 지우기 — 누른 뒤 다시 찾아 사진이 없을 때만 「지웠다」(예전엔 0.8초 뒤 바로 지운 것으로 봤다)", async () => {
+  const run = async (after) => {
+    const { b } = make();
+    b.openSidePanel = async () => {};
+    b.resetPage = async () => {};
+    b.searchCustomer = async () => ({ cust: after });
+    b.page.getByRole = () => ({ first: () => ({ count: async () => 1, click: async () => {} }) });
+    return b.removePhoto({}, PHONE);
+  };
+  assert.equal(await run({ photoKnown: true, photo: null }), true);
+  assert.equal(await run({ photoKnown: true, photo: "x.jpg" }), false);
+  assert.equal(await run({ photoKnown: false, photo: null }), false); // 사진 칸 이름이 바뀐 날
+  assert.equal(await run(null), false);
+});

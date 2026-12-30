@@ -6,12 +6,15 @@ $home153 = Join-Path $env:USERPROFILE ".153broj"
 $tokenFile = Join-Path $home153 "token.txt"
 $lock = Join-Path $home153 "robot.lock"
 $log = Join-Path $home153 "watch.log"
+# 기록 한 줄 — 못 적어도 할 일은 한다(12/31: 로그 파일이 잠겨 있으면 여기서 끝나, DB 가 이미 「불렀음」으로 적은 회차가 안 돌았다)
+function Note($text) { try { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date -Format "MM-dd HH:mm:ss"), $text) -Encoding UTF8 } catch { } }
 if (-not (Test-Path $tokenFile)) { exit 0 }
 if (Test-Path $lock) {
   $age = (Get-Date) - (Get-Item $lock).LastWriteTime
   # 잠금을 건 로봇(프로그램 node · 클로드 cmd)이 아직 살아 있을 때만 쉰다
   # (12/17: 클로드 로봇은 끝나도 잠금을 지우지 않아 문지기가 45분 동안 쉬었다)
-  $lockPid = ((Get-Content $lock -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ })[0]
+  # @( ) 로 감싼다 — 잠금 파일이 비어 있으면 오류로 매분 여기서 끝났고, 낱말이 하나뿐이면 첫 글자만 읽었다(12/31)
+  $lockPid = @((Get-Content $lock -Raw -ErrorAction SilentlyContinue) -split '\s+' | Where-Object { $_ })[0]
   $alive = $false
   if ($lockPid -match '^\d+$') { $alive = [bool](Get-Process -Id ([int]$lockPid) -ErrorAction SilentlyContinue) }
   if ($alive -and $age.TotalMinutes -lt 45) { exit 0 }
@@ -25,7 +28,7 @@ try {
   $r = Invoke-RestMethod -Method Post -TimeoutSec 20 -Uri $url -Headers @{ apikey = $anon; Authorization = "Bearer $anon" } `
     -ContentType "application/json; charset=utf-8" -Body ('{"p_token":"' + $token + '"}')
 } catch {
-  Add-Content -Path $log -Value ("{0} 확인 실패(프로그램 문지기): {1}" -f (Get-Date -Format "MM-dd HH:mm:ss"), $_.Exception.Message) -Encoding UTF8
+  Note ("확인 실패(프로그램 문지기): " + $_.Exception.Message)
   exit 0
 }
 if (-not $r.due) { exit 0 }
@@ -35,7 +38,7 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $mode = if ($r.robot_mode) { [string]$r.robot_mode } else { "program" }
 if ($mode -ne "claude") {
   $what = if ($r.selftest) { "자체 점검" } elseif ($r.stuck) { "멈춘 건 {0}개 다시" -f $r.retry } elseif ($r.retry) { "실패한 건 {0}개 다시" -f $r.retry } else { "새 할 일 {0}건" -f $r.new }
-  Add-Content -Path $log -Value ("{0} {1} → 로봇(프로그램)" -f (Get-Date -Format "MM-dd HH:mm:ss"), $what) -Encoding UTF8
+  Note "$what → 로봇(프로그램)"
   & (Join-Path $here "run-robot.cmd")
 }
 # 클로드 크롬 로봇 — 「클로드 크롬만」이면 프로그램 대신, 「막히면 클로드 크롬」이면 프로그램이 실패로 남긴 건이 있을 때만(하루 4번까지).
@@ -47,10 +50,10 @@ if ($mode -ne "program") {
       -Headers @{ apikey = $anon; Authorization = "Bearer $anon" } -ContentType "application/json; charset=utf-8" -Body ('{"p_token":"' + $token + '"}')
     if ($h.start) {
       $why = if ($h.why -eq "claude") { "클로드 크롬만" } elseif ($h.why -eq "login") { "로봇 로그인 풀림 · 남은 {0}건" -f $h.failed } else { "프로그램이 막힌 {0}건" -f $h.failed }
-      Add-Content -Path $log -Value ("{0} {1} → 클로드 크롬 로봇" -f (Get-Date -Format "MM-dd HH:mm:ss"), $why) -Encoding UTF8
+      Note "$why → 클로드 크롬 로봇"
       & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $home153 "claude-robot-start.ps1")
     }
   } catch {
-    Add-Content -Path $log -Value ("{0} 클로드 넘김 확인 실패: {1}" -f (Get-Date -Format "MM-dd HH:mm:ss"), $_.Exception.Message) -Encoding UTF8
+    Note ("클로드 넘김 확인 실패: " + $_.Exception.Message)
   }
 }

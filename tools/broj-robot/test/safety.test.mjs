@@ -45,6 +45,22 @@ test("잠금 — 살아 있어도 45분이 지났으면 · 글이 깨졌으면",
   assert.equal(pidAlive(0), false);
 });
 
+test("잠금 — 둘이 같은 순간에 죽은 로봇의 잠금을 보면 하나만 잡는다 · 만들다 꺼진 빈 잠금은 10초 뒤 넘겨받는다(12/31)", () => {
+  const file = join(dir(), "robot.lock");
+  writeFileSync(file, "999 1 program"); // 죽은 로봇
+  // a 가 만든 직후, 옛 잠금을 본 b 가 「죽은 것」으로 알고 지우고 자기 것을 만든다
+  const a = new Lock(file, { pid: 100, alive: () => false, pause: () => writeFileSync(file, "200 2 program") });
+  assert.equal(a.take(), false);
+  assert.match(a.why, /PID 200/);
+  a.free();
+  assert.match(readFileSync(file, "utf8"), /^200/); // 진 쪽이 이긴 쪽 잠금을 지우지 않는다
+  writeFileSync(file, "");
+  assert.equal(new Lock(file, { pid: 300, alive: () => false }).take(), false); // 방금 만든 빈 잠금은 기다린다
+  const old = new Date(Date.now() - 11e3);
+  utimesSync(file, old, old);
+  assert.equal(new Lock(file, { pid: 300, alive: () => false }).take(), true);
+});
+
 test("결제 기록 — 누르기 전 · 끝난 뒤 · 지우기 · 깨진 파일 · 오래된 것 정리", () => {
   const file = join(dir(), "sub", "journal.json");
   let now = Date.parse("2026-12-30T00:00:00Z");

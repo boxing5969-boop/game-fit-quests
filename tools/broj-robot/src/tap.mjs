@@ -166,6 +166,7 @@ export function customerFrom(row) {
     phone: digits(row?.phone_number),
     totalPaid: num(row?.total_payment_amount),
     photo: row?.preview_image_path || null,
+    photoKnown: row != null && Object.prototype.hasOwnProperty.call(row, "preview_image_path"), // 사진 칸이 데이터에 있나 — 칸 이름이 바뀐 것을 「사진 없음」으로 보지 않게(12/31)
     holding: tickets.some((t) => t.type === "멤버십" && t.status === "HOLDING"),
     tickets,
   };

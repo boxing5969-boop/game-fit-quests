@@ -1252,19 +1252,23 @@ export class Broj {
         await this.closeTransferModal();
         return { items, dry: true };
       }
-      await this.press(m4.getByRole("button", { name: "양도하기", exact: true }), "양도하기", where);
-      await sleep(2000);
-      if (await this.transferModal().isVisible().catch(() => false)) throw new BrojError(where, "「양도하기」 뒤에도 창이 남아 있음");
-      // 저장 확인 — 양도 표에 오늘 그 양수인 줄(표가 늦게 새로 그려지면 탭을 다시 눌러 본다)
-      let ok = false;
-      for (let i = 0; i < 2 && !ok; i += 1) {
-        const rows = i === 0
-          ? (await this.page.locator("[role=row]:visible").evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, " ")))).filter((x) => /양도 일수/.test(x))
-          : await this.transferRows();
-        ok = transferAlreadyIn(rows, toName, today);
-        if (!ok) await sleep(1500);
+      // 여기서부터는 누른 뒤 — 무엇이 막혀도 「안 됐다」가 아니라 「모른다」(maybeDone). 예전엔 창이 2초 안에 안 닫히면 「실패」로 적어 또 넘길 수 있었다(12/31)
+      try {
+        await this.press(m4.getByRole("button", { name: "양도하기", exact: true }), "양도하기", where);
+        if (!(await until(async () => !(await this.transferModal().isVisible().catch(() => false)), 10000))) throw new BrojError(where, "「양도하기」 뒤에도 창이 남아 있음");
+        // 저장 확인 — 양도 표에 오늘 그 양수인 줄(표가 늦게 새로 그려지면 탭을 다시 눌러 본다)
+        let ok = false;
+        for (let i = 0; i < 2 && !ok; i += 1) {
+          const rows = i === 0
+            ? (await this.page.locator("[role=row]:visible").evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, " ")))).filter((x) => /양도 일수/.test(x))
+            : await this.transferRows();
+          ok = transferAlreadyIn(rows, toName, today);
+          if (!ok) await sleep(1500);
+        }
+        if (!ok) throw new BrojError(where, "양도 표에 새 줄이 안 보임");
+      } catch (e) {
+        throw Object.assign(e, { maybeDone: true });
       }
-      if (!ok) throw Object.assign(new BrojError(where, "양도 표에 새 줄이 안 보임"), { maybeDone: true });
       return { items };
     } finally {
       this.allowTransfer = false;
@@ -1336,8 +1340,9 @@ export class Broj {
    * 12/30: 화면에 글이 안 보이면 「없음」으로 보던 것을 — 브로제이가 그 번호로 답한 데이터를 받았을 때만 믿는다.
    *   못 받으면 오류(「없음」으로 넘겨짚고 두 번 넣지 않게).
    */
-  async ordersOf(phone, { back = 0, where = "매출내역 확인" } = {}) {
+  async ordersOf(phone, { back = 0, need = back, where = "매출내역 확인" } = {}) {
     const want = digits(phone);
+    this.monthsSeen = 0; // 몇 달 앞까지 봤나(점검이 본다)
     const opened = await this.openPage("/sales/history", where);
     const box = await this.visibleSearch(where, 15000);
     await this.tap.wait("orders", { after: opened, timeout: 8000 }); // 첫 목록이 온 뒤에 검색
@@ -1345,7 +1350,9 @@ export class Broj {
     const ask = async (act, month = null) => {
       const after = this.tap.mark();
       await act();
-      const ours = (x) => digits(x.keyword) === want && (!month || String(x.query?.start_date ?? month).slice(0, 7) === month);
+      // 물은 기간이 「2026-11-01」 모양일 때만 달을 견준다 — 모양이 바뀌면 화면의 기간 칸(isMonthBefore)만 믿는다(12/31)
+      const asked = (x) => /^\d{4}-\d{2}/.exec(String(x.query?.start_date ?? ""))?.[0] ?? null;
+      const ours = (x) => digits(x.keyword) === want && (!month || !asked(x) || asked(x) === month);
       const rows = rowsOf(await this.tap.wait("orders", { after, test: ours, timeout: 12000 }));
       return rows ? ordersFrom(rows).filter((o) => !o.phone || o.phone === want) : null;
     };
@@ -1358,10 +1365,14 @@ export class Broj {
       const was = await range.inputValue().catch(() => "");
       // 화면이 이번 달을 한 번 더 물은 답을 지난달 것으로 받지 않게 — 물은 기간(start_date=2026-11-01)까지 맞는 답만(12/30)
       const month = /^\d{4}-\d{2}/.test(was) ? addMonths(`${was.slice(0, 7)}-01`, -1).slice(0, 7) : null;
-      const more = await ask(() => range.locator("xpath=following::button[1]").click(), month);
+      const more = await ask(() => range.locator("xpath=following::button[1]").click(), month).catch((e) => { if (m > need) return null; throw e; });
       const now = await range.inputValue().catch(() => "");
-      if (!more || !isMonthBefore(was, now)) throw new BrojError(where, `지난달 매출내역을 못 봐 두 번 넣지 않게 멈춤(${was.slice(0, 7) || "?"} → ${now.slice(0, 7) || "?"})`);
+      if (!more || !isMonthBefore(was, now)) {
+        if (m > need) { this.log(`매출내역 ${m}달 앞은 못 봄 — 본 데까지로 판단`); break; } // 꼭 봐야 하는 달은 이미 봤다
+        throw new BrojError(where, `지난달 매출내역을 못 봐 두 번 넣지 않게 멈춤(${was.slice(0, 7) || "?"} → ${now.slice(0, 7) || "?"})`);
+      }
       out.push(...more);
+      this.monthsSeen = m;
     }
     return out;
   }
@@ -1578,7 +1589,7 @@ export class Broj {
     return `사진 파일 칸 ${files}개 · 「프로필 사진 변경」 단추 ${btn}개 · 지우기 단추 ${del}개(없으면 지우기 요청은 데스크 알림)`;
   }
 
-  /** 프로필 사진 지우기 — 지우는 단추가 안 보이면 false(알림으로 넘김) */
+  /** 프로필 사진 지우기 — 지우는 단추가 안 보이거나 지운 것을 못 보면 false(알림으로 넘김). 누르고 0.8초 뒤 바로 「지웠다」로 보던 것을, 다시 찾아 사진이 없을 때만으로(12/31) */
   async removePhoto(found, phone) {
     await this.openSidePanel(found, phone);
     const b = this.page.getByRole("button", { name: /프로필 사진 (삭제|지우기)/ }).first(); // 확인: 지우는 단추가 있는지
@@ -1587,7 +1598,9 @@ export class Broj {
     await b.click();
     await sleep(800);
     if (this.dialogSeen) return false;
-    return true;
+    await this.resetPage();
+    const now = await this.searchCustomer(phone);
+    return now.cust?.photoKnown === true && !now.cust.photo;
   }
 
   // ── 153OS 명부 맞추기(지시문 5-3) — 문자를 보내지 않는 요청 ─────────────

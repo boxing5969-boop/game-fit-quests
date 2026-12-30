@@ -13,7 +13,7 @@
 //   node src/run.mjs --probe-lists   락커 · 대여권 목록 읽기 시험(줄 수만 찍음 · 보내지 않음 · 12/30)
 //   node src/run.mjs --selftest [--steps=결제 창 exam,홀딩]   저장 없는 전체 점검(시험할 회원도 로봇이 고름 · 고친 뒤마다 · 12/30)
 //   node src/run.mjs --rental-sync   락커 · 운동복 날짜 맞추기를 지금 한 번(12/30 — 평소엔 밤 23:12 회차가 하루 한 번)
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { loadConfig, loadExportKey } from "./config.mjs";
 import { Db } from "./db.mjs";
@@ -26,9 +26,10 @@ import { checkupNotice, selfTest } from "./selftest.mjs";
 import { shapeToJob } from "./shapes.mjs";
 import { rentalRows } from "./tap.mjs";
 import {
-  cardName, finishCounts, isIdle, kstDay, last4, maskName, needsBrowser, newResult, packNotices, splitPending, strangeArgs, summaryParts, toSaleJob, won,
+  cardName, finishCounts, isIdle, kstDay, needsBrowser, newResult, packNotices, splitPending, strangeArgs, summaryParts, toSaleJob, won,
 } from "./plan.mjs";
 
+globalThis.brojRunStarted = true; // start.mjs 가 본다 — 받은 이 파일이 비어 있으면 아무 일도 없이 조용히 끝났다(12/31)
 const args = process.argv.slice(2);
 let cfgCache = null;
 const cfg0 = () => (cfgCache ??= loadConfig());
@@ -77,7 +78,16 @@ const onceADay = (key) => {
   if (!DRY) told.put(key, today, 0); // 시험은 적지 않는다 — 적으면 그날 진짜 부탁이 안 간다
   return true;
 };
-const { holdOne, transferOne, deskWork, setAllOptions, saleOne, rentalStep } = makeFlows({ log, journal, dry: DRY });
+/** 한 번만 — 사람이 보면 되는 부탁(45일 기억) */
+const onceEver = (key) => {
+  if (told.get(key)) return false;
+  if (!DRY) told.put(key, "한 번", 0);
+  return true;
+};
+/** 회차가 너무 길어졌나 — 노트북이 잠들었다 깨면 잠금(45분) · 회차 표시(25분)가 풀려 다른 로봇이 같은 일을 하고 있을 수 있다(가장 긴 회차는 26분 · 12/31) */
+const BEGAN = Date.now();
+const tooLong = () => Date.now() - BEGAN > 35 * 60e3;
+const { holdOne, transferOne, deskWork, photoWork, setAllOptions, saleOne, rentalStep } = makeFlows({ log, journal, dry: DRY, expired: tooLong });
 
 async function main() {
   const strange = strangeArgs(args);
@@ -133,7 +143,7 @@ async function main() {
     // 2) 할 일 보기
     //   앱 결제 · 홀딩(entryPending)을 못 읽으면 멈춘다. 나머지는 하나가 안 읽혀도 결제까지 멈추지 않는다(12/30)
     const q = await db.entryPending();
-    const soft = (name, ask) => ask.catch((e) => { log(`${name} 할 일을 못 읽음:`, e.message); notifyLines.push(`${name} 할 일을 못 읽어 이번엔 건너뛰었어요`); return null; });
+    const soft = (name, ask) => ask.catch((e) => { log(`${name} 할 일을 못 읽음:`, e.message); if (onceADay(`soft:${name}`)) notifyLines.push(`${name} 할 일을 못 읽어 건너뛰었어요 — 클로드에게 「브로제이 ${name} 할 일 오류」라고 말해 주세요`); return null; });
     const [kwsa, naver, photos] = await Promise.all([
       soft("진흥회", db.kwsaPending()), soft("네이버 결제", db.naverPending()), q?.photo_enabled ? soft("출입문 사진", db.photoPending()) : [],
     ]);
@@ -173,6 +183,7 @@ async function main() {
     const each = async (list, one) => {
       for (const x of list) {
         if (broj.dead) throw new Error("로봇 크롬이 닫혔어요 — 남은 건은 다음 회차에");
+        if (tooLong()) throw new Error("회차가 너무 길어졌어요(노트북이 잠들었다 깬 것 같아요) — 남은 건은 다음 회차에");
         await one(x);
       }
     };
@@ -207,7 +218,7 @@ async function main() {
 
     // 7) 출입문 사진
     if (want("photos") && !DRY) {
-      const bad = await photoWork(db, broj, s, res, notifyLines);
+      const bad = await photoWork(db, broj, s, res, notifyLines, { dir: cfg.photoDir, onceADay, onceEver });
       if (bad) {
         note = [note, `출입문 사진 ${bad}장을 못 올림(다음 회차에 다시)`].filter(Boolean).join(" · ");
         if (onceADay("photo-fail")) notifyLines.push(`출입문 사진 ${bad}장을 브로제이에 못 올렸어요 — 다음 회차에 다시 해요. 내일도 이 알림이 오면 데스크에서 올려 주세요`);
@@ -236,7 +247,7 @@ async function main() {
     }
     // 12/18 대표님 「크롬으로 해도 안 된 거야?」: 실패 알림만 가고 클로드 크롬 대타가 1분 뒤 끝낸 일을 몰랐다 →
     //   넘김이 있는 회차면 실패 줄을 「클로드 크롬이 이어서」로 쓴다(끝나면 broj_run_finish 가 「해결」 알림)
-    for (const text of packNotices([...summaryParts(res, { handoff }), ...notifyLines])) {
+    for (const text of packNotices([...summaryParts(res, { handoff: handoff && !res.noHandoff }), ...notifyLines])) {
       if (DRY) { log("시험 요약:", text); continue; }
       const sent = await db.notify("🥊 브로제이 자동 입력", text).catch(() => false);
       log(sent ? "알림 보냄" : "알림 못 보냄(앱 기록에만):", text);
@@ -486,41 +497,6 @@ async function probeLists() {
   } finally {
     await b.close();
   }
-}
-
-/** 출입문 사진 올리기 · 지우기 요청 — 돌려줌: 못 올린 장 수(앱 실행 기록에 남긴다) */
-async function photoWork(db, broj, s, res, notifyLines) {
-  let bad = 0;
-  mkdirSync(cfg.photoDir, { recursive: true });
-  for (const p of s.photos) {
-    const file = join(cfg.photoDir, `${last4(p.r_phone)}.jpg`);
-    try {
-      writeFileSync(file, Buffer.from(p.r_photo_b64, "base64"));
-      await broj.resetPage(); // 앞 회원의 옆 창이 남은 채로 올리지 않게(12/30)
-      const found = await broj.searchCustomer(p.r_phone);
-      if (found.count !== 1) { log("사진: 브로제이에 아직 고객이 없거나 여러 명 — 다음 회차", last4(p.r_phone)); continue; }
-      await broj.uploadPhoto(found, p.r_phone, file);
-      const ok = await db.photoUploaded(p.r_user_id);
-      if (ok?.ok !== false) res.photos += 1;
-    } catch (e) {
-      bad += 1;
-      log("사진 막힘:", e.message);
-    } finally {
-      rmSync(file, { force: true });
-    }
-  }
-  for (const p of s.withdraws) {
-    try {
-      await broj.resetPage();
-      const found = await broj.searchCustomer(p.r_phone);
-      if (found.count !== 1) continue;
-      if (await broj.removePhoto(found, p.r_phone)) await db.photoWithdrawDone(p.r_user_id);
-      else if (onceADay(`photo-withdraw:${p.r_user_id}`)) notifyLines.push(`출입문 사진 지우기 요청 ${maskName(p.r_name)} — 브로제이에서 손으로 지워 주세요`);
-    } catch (e) {
-      log("사진 지우기 막힘:", e.message);
-    }
-  }
-  return bad;
 }
 
 main().then((code) => process.exit(code ?? 0)).catch((e) => {

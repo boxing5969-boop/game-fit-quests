@@ -50,7 +50,7 @@ const fakeScreen = () => {
   const one = { ...row(6, "01000000006", [["2026-12-01", "2027-02-28", "ACTIVE"]]), total_payment_amount: 1 };
   const c = customerFrom(one);
   return {
-    saved: 0, tap: { mark: () => 0, all: () => [{ key: "6" }] }, saleHow: "번호 + 열쇠",
+    saved: 0, monthsSeen: 3, tap: { mark: () => 0, all: () => [{ key: "6" }] }, saleHow: "번호 + 열쇠",
     readList: async (path) => (path.includes("customer/customer") ? [one] : []),
     resetPage: async () => {}, closeSale: async () => {}, shot: async () => {},
     searchCustomer: async (p) => (p === "01000000006" ? { count: 1, cust: c, rowText: "x" } : { count: 0, cust: null }),
@@ -88,9 +88,9 @@ test("자체 점검 — 한 번 막힌 단계는 한 번 더 해 본다 · 두 �
   const r = await run(b, { only: ["매출내역"] });
   assert.equal(r.bad, 0);
   assert.deepEqual(r.again, ["매출내역"]);
-  assert.equal(r.out.length, 2); // 매출내역 · 매출내역 지난달
-  assert.equal(n, 3);
-  assert.equal(resets, 1 + 3); // 회원 고르기 뒤 한 번 + 해 볼 때마다 깨끗한 화면에서
+  assert.equal(r.out.length, 3); // 매출내역 · 매출내역 지난달 · 매출내역 석 달 앞
+  assert.equal(n, 4);
+  assert.equal(resets, 1 + 4); // 회원 고르기 뒤 한 번 + 해 볼 때마다 깨끗한 화면에서
   // 두 번 다 막히면 막힌 것 — 두 번 넘게는 하지 않는다
   const c = fakeScreen();
   let m = 0;
@@ -144,6 +144,29 @@ test("화면 열기 — 안 열리면 한 번 더 · 두 번 다 안 되면 오�
   dead.b.dead = true;
   await assert.rejects(dead.b.openPage("/customer/customer", "고객 목록"));
   assert.equal(dead.calls.length, 1);
+});
+
+test("자체 점검 — 끝에 시험 회원의 누적 결제 · 이용권을 견줘 저장된 것이 있으면 막힘으로 센다 · 석 달 앞을 못 보면 막힘(12/31)", async () => {
+  const said = [];
+  const good = fakeScreen();
+  const r = await run(good, { log: (...x) => said.push(x.join(" ")) });
+  assert.equal(r.out.at(-1).name, "저장한 것 없음 확인");
+  assert.equal(r.out.at(-1).ok, true);
+  assert.match(said.at(-1), /저장한 것 없음\(견줘 봄\)/);
+  const bad = fakeScreen();
+  const real = bad.searchCustomer;
+  let paid = false;
+  bad.photoProbe = async () => { paid = true; return "칸 1"; }; // 시험하는 사이 고객 정보가 바뀜
+  bad.searchCustomer = async (p) => { const f = await real(p); return paid && f.cust ? { ...f, cust: { ...f.cust, totalPaid: 99 } } : f; };
+  const r2 = await run(bad, { log: (...x) => said.push(x.join(" ")) });
+  assert.equal(r2.out.at(-1).ok, false);
+  assert.equal(r2.bad, 1);
+  assert.doesNotMatch(r2.out.at(-1).note, /01000000006/); // 번호는 뒤 4자리만
+  assert.match(said.at(-1), /저장된 것이 있을 수 있음/);
+  const near = fakeScreen();
+  near.monthsSeen = 1;
+  const r3 = await run(near, { only: ["매출내역 석 달"] });
+  assert.equal(r3.bad, 1);
 });
 
 test("자체 점검 중 새 결제가 오면 바로 멈추고 비켜 준다", async () => {

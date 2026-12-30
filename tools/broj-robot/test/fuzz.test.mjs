@@ -80,6 +80,15 @@ async function world(rnd) {
       o.pressed += 1;
       Object.assign(o, { status: "failed", attempts: 0, last_note: `${o.last_note} · 다시 시도(관리자)`, open: true });
       story.push("   사람 → 다시 시도");
+      // 누른 뒤 로봇이 넣기 전에 데스크가 손으로 넣어 버린다(12/31 반박 검수 — 예전 코드는 셋에 하나꼴로 또 넣었다)
+      if (!o.raced && chance(0.3)) {
+        o.raced = 1;
+        const list = o.lines.reduce((a, l) => a + l.price, 0);
+        const paid = chance(0.5) ? o.pay.total : Math.round((list * 0.95) / 1000) * 1000;
+        x.broj.hand(PHONE, { lines: o.lines.filter((l) => l.start), paid, number: chance(0.8) });
+        o.desk = 1;
+        story.push(`   누른 뒤 데스크가 손으로 넣음(${paid}원)`);
+      }
       tick(3);
       while (o.open) await robot(o);
     }
@@ -131,17 +140,18 @@ async function world(rnd) {
 
 test("무작위 결제 1,500 세계 — 끝난 결제는 장부에 딱 한 번 · 물음은 세 번 안에 끝난다", async () => {
   const rnd = random(153);
-  const n = { orders: 0, asked: 0 };
+  const n = { orders: 0, asked: 0, raced: 0 };
   for (let w = 0; w < 1500; w += 1) {
     const { orders, story } = await world(rnd);
     for (const o of orders) {
       n.orders += 1;
       if (o.pressed) n.asked += 1; // 사람이 「다시 시도」를 누른 결제
+      if (o.raced) n.raced += 1;
       const tale = `\n세계 ${w}\n  ${story.join("\n  ")}`;
       assert.ok(["done", "skipped"].includes(o.status), `안 끝난 결제(${o.kind} · ${o.status})${tale}`);
       assert.equal(o.times, 1, `${o.times > 1 ? "두 번 들어감" : "빠짐"}(${o.kind})${tale}`);
       assert.ok((o.pressed ?? 0) <= 3, `「다시 시도」를 ${o.pressed}번 눌러야 끝남(${o.kind})${tale}`);
     }
   }
-  assert.ok(n.orders > 2500 && n.asked > 50, `세계가 너무 단조로움 ${JSON.stringify(n)}`);
+  assert.ok(n.orders > 2500 && n.asked > 50 && n.raced > 15, `세계가 너무 단조로움 ${JSON.stringify(n)}`);
 });

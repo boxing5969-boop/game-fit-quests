@@ -133,6 +133,18 @@ export function scrub(text) {
 /** 오류 글 — 첫 줄만(Playwright 는 뒤에 화면 조각 · 찾던 글을 길게 붙인다) · 번호는 가림 */
 export const errText = (e) => scrub(String(e?.message ?? e ?? "").split("\n")[0]);
 
+/** 무엇을 기다리다 막혔나 — 로그에만(Playwright 는 둘째 줄에 적는다). 번호 · 회원 이름은 가린다. 첫 줄만 남기면 「locator.click: Timeout」뿐이라 어느 단추인지 몰랐다(12/31) */
+export function errMore(e, names = []) {
+  const line = String(e?.message ?? "").split("\n").slice(1).map((x) => x.trim()).find((x) => /waiting for|locator|getBy/i.test(x)) ?? "";
+  return names.map((n) => String(n ?? "").trim()).filter((n) => n.length >= 2).reduce((t, n) => t.split(n).join(maskName(n)), scrub(line)).slice(0, 200);
+}
+
+/**
+ * 「두 번 넣을까 봐 · 다른 분에게 넣을까 봐」 멈춘 까닭 — 이런 실패는 클로드 크롬 대타에게 넘기지 않는다(12/31 · DB broj_claude_handoff 와 같은 글).
+ * 대타의 지시문(12/14 판)에는 「데스크가 먼저 넣은 것」 확인이 없어, 넘기면 바로 그 두 번 넣기가 된다. 로봇이 20분 뒤 다시 하고 세 번이면 데스크로 간다.
+ */
+export const SAFETY_STOP = /두 번 넣지 않게|누가 넣은 것인지|단말기 연동결제|못 만듦|누르지 않고 멈춤|매출내역 확인|고객 찾기|고객 창|다른 고객/;
+
 export function last4(phone) {
   return String(phone ?? "").replace(/\D/g, "").slice(-4);
 }
@@ -267,17 +279,26 @@ const nearDays = 7;
  * 데스크가 손으로 먼저 넣은 것 같은 매출(12/30) — 로봇 메모가 없는 주문 가운데 { why: 'twin' 같은 금액 · 'goods' 용품만 산 결제인데 금액이 다름, order }.
  * 앱 결제가 들어오면 관리자에게도 「브로제이에 입력해 주세요」 알림이 가서 손으로 먼저 넣는 일이 있다(PT 두 건 — 둘 다 금액이 앱과 달랐다).
  * 글러브 · 붕대, 그리고 번호를 안 정한 락커는 고객 정보에 안 보여 이용권으로는 알아볼 수 없다 → 그런 것만 산 결제는 금액이 달라도 묻는다.
- * n = 그런 데스크 매출 수(확인한 뒤에 늘었는지 보려고)
+ * 다만 금액이 너무 다르면(수강권 180,000 · 음료 5,000) 이 결제를 손으로 넣은 것일 수 없으니 묻지 않는다 — 결제액의 절반 ~ 정가의 한 배 반까지만(12/31).
+ * n = 그런 데스크 매출 수(확인한 뒤에 늘었는지 보려고 · 용품은 금액이 다른 것까지 센다 — 확인한 뒤 데스크가 정가로 넣으면 같은 금액은 안 늘어 또 넣었다)
  */
 export function deskTwin(orders, job) {
   const total = Number(job.total);
   if (!(total > 0)) return null;
   const from = job.paidDay ? addDays(job.paidDay, -HAND_DAYS) : "";
-  const hand = (orders ?? []).filter((o) => o.paid > 0 && !ROBOT_MEMO.test(String(o.memo)) && (!from || !o.at || o.at >= from));
-  const same = hand.filter((o) => o.paid === total);
-  if (same.length) return { why: "twin", order: same[0], n: same.length };
-  if (hand.length && (job.lines ?? []).every(unseen)) return { why: "goods", order: hand[0], n: hand.length };
-  return null;
+  const blind = (job.lines ?? []).every(unseen);
+  const most = Math.max(total, (job.lines ?? []).reduce((n, l) => n + Number(l.price ?? l.amount ?? 0), 0)) * 1.5;
+  const like = (orders ?? []).filter((o) => o.paid > 0 && !ROBOT_MEMO.test(String(o.memo)) && (!from || !o.at || o.at >= from)
+    && (o.paid === total || (blind && o.paid >= total / 2 && o.paid <= most)));
+  if (!like.length) return null;
+  const same = like.find((o) => o.paid === total);
+  return { why: same ? "twin" : "goods", order: same ?? like[0], n: like.length };
+}
+
+/** 이 금액 매출이 몇 건인가(로봇 · 데스크 모두 · 결제한 날 사흘 전부터) — 같은 상품을 여러 번 산 결제가 다 들어갔는지 세려고 */
+export function sameSales(orders, job) {
+  const from = job.paidDay ? addDays(job.paidDay, -HAND_DAYS) : "";
+  return (orders ?? []).filter((o) => o.paid === Number(job.total) && (!from || !o.at || o.at >= from)).length;
 }
 
 /**
@@ -311,9 +332,12 @@ export function otherPayment(orders, job) {
   return (orders ?? []).find((o) => ROBOT_MEMO.test(String(o.memo)) && !mine(o) && (o.paid === Number(job.total) || !from || !o.at || o.at >= from)) ?? null;
 }
 
-/** 진흥회 3개월은 한 사람에 한 번 — 이미 넣은 것이 있으면(명단에서 빼고 시작일을 바꿔 다시 넣은 경우) 다시 넣지 않는다 */
+/** 진흥회 3개월은 석 달에 한 번 — 이미 넣은 것이 있으면(명단에서 빼고 시작일을 바꿔 다시 넣은 경우) 다시 넣지 않는다.
+ *  석 달을 마치고 다시 등록한 것(앞 매출에서 80일 넘게 뒤에 시작)은 새 결제다 — 예전엔 「날짜만 고쳐 주세요」로 넘겨 162,000원이 빠질 뻔했다(12/31) */
 export function kwsaAgain(orders, job) {
-  return job.kind === "kwsa" ? (orders ?? []).find((o) => o.paid === Number(job.total) && /진흥회/.test(String(o.memo))) ?? null : null;
+  if (job.kind !== "kwsa") return null;
+  const start = job.lines?.[0]?.start;
+  return (orders ?? []).find((o) => o.paid === Number(job.total) && /진흥회/.test(String(o.memo)) && !(o.at && start && daysBetween(o.at, start) >= 80)) ?? null;
 }
 
 /** 장바구니 글이 계획과 다른 점 하나 — 없으면 null: 상품 이름 · 기간 · 줄 수 · 결제하기 금액 */
@@ -565,7 +589,7 @@ export function summaryParts(r, { handoff = false, now = new Date() } = {}) {
 }
 
 export function newResult() {
-  return { done: [], naver: [], kwsa: [], holds: [], transfers: [], desk: [], failed: [], skipped: 0, photos: 0, refunds: 0, extra: [], locker: false, osSync: false };
+  return { done: [], naver: [], kwsa: [], holds: [], transfers: [], desk: [], failed: [], skipped: 0, photos: 0, refunds: 0, extra: [], locker: false, osSync: false, noHandoff: false };
 }
 
 /** run_finish 결과 칸 — 0 은 뺀다 */

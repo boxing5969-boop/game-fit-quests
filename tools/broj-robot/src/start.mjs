@@ -69,6 +69,7 @@ async function pull() {
 if (!ARGS.includes("--no-pull")) await pull();
 try {
   await import("./run.mjs");
+  if (!globalThis.brojRunStarted) throw new Error("run.mjs 가 비어 있음"); // 빈 파일은 오류 없이 읽혀 회차 · 알림 · 로그가 하나도 없이 끝났다(12/31)
 } catch (e) {
   const why = String(e?.message ?? e).split("\n")[0].slice(0, 120);
   if (!ARGS.includes("--again")) {

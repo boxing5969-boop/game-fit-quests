@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BrojError } from "./broj.mjs";
-import { kstDay } from "./plan.mjs";
+import { kstDay, last4 } from "./plan.mjs";
 import { addDays, shapeToJob } from "./shapes.mjs";
 import { coverage, customerFrom, digits, liveMemberships, rentalRows, rowsOf } from "./tap.mjs";
 
@@ -83,6 +83,9 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
   await b.resetPage();
   if (!who.one) throw new BrojError("자체 점검", "시험할 회원을 못 고름(이용 중 수강권 하나인 고객이 없음)");
   const A = who.one.phone;
+  // 「저장한 것 없음」을 말로만 하지 않게 — 시험에 쓴 회원들의 누적 결제 · 이용권 · 락커를 처음과 끝에 견준다(12/31)
+  const people = [who.one, who.two, who.held].filter(Boolean);
+  const face = (c) => JSON.stringify([c?.totalPaid ?? null, c?.tickets ?? null]);
 
   if (homeDir) await step("클로드 대타", async () => fallbackState(homeDir));
 
@@ -113,6 +116,12 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
     const q = b.tap.all("orders").pop()?.query ?? {};
     const asked = Object.fromEntries(Object.entries(q).filter(([k]) => /date|start|end/i.test(k)));
     return { 이번달: o.filter((x) => x.at >= first).length, 지난달: o.filter((x) => x.at < first).length, 물은기간: asked };
+  });
+  // 진흥회는 석 달 앞까지 본다(명단에서 빼고 다음 달에 다시 올리는 일) — 「‹」를 세 번 눌러 정말 석 달 앞까지 가는가(12/31)
+  await step("매출내역 석 달 앞", async () => {
+    const o = await b.ordersOf(A, { back: 3, need: 1 });
+    if (!(b.monthsSeen >= 3)) throw new Error(`${b.monthsSeen ?? 0}달 앞까지만 봄`);
+    return { 석달치: o.length };
   });
   await step("판매 창 고객 확인", async () => {
     const f = await b.searchCustomer(A);
@@ -211,7 +220,7 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
     return {
       락커: lockers.length, 락커상태: tally(lockers, "rental_status"), 대여권: rentals.length, 대여권상태: tally(rentals, "ticket_status"),
       락커칸: Object.keys(lockers[0] ?? {}).join(","), 대여권칸: Object.keys(rentals[0] ?? {}).join(","), // 칸 이름만(값 없음)
-      번호: got.length, 락커이용중: got.filter((r) => r.locker_live).length, 락커번호: got.filter((r) => r.locker_no).length, 운동복이용중: got.filter((r) => r.wear_live).length,
+      번호: got.length, 같은번호고객둘: got.filter((r) => r.dup).length, 락커이용중: got.filter((r) => r.locker_live).length, 락커번호: got.filter((r) => r.locker_no).length, 운동복이용중: got.filter((r) => r.wear_live).length,
     };
   });
 
@@ -224,8 +233,22 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
     return c;
   });
 
+  // 7) 시험이 정말 아무것도 저장하지 않았나(새 결제가 와서 비켜 줄 때는 건너뛴다)
+  let clean = null;
+  if (!only.length && !stopped) {
+    try {
+      const diff = [];
+      for (const c of people) { const f = await b.searchCustomer(c.phone); if (face(f.cust) !== face(c)) diff.push(last4(c.phone)); }
+      clean = diff.length === 0;
+      out.push({ name: "저장한 것 없음 확인", ok: clean, again: false, note: clean ? `${people.length}명 그대로` : `처음과 달라진 회원 ${diff.length}명(뒤 4자리 ${diff.join(" · ")}) — 브로제이에서 확인 필요`, sec: 0 });
+      log(`${clean ? "✓" : "✗"} 저장한 것 없음 확인 — ${out.at(-1).note}`);
+    } catch (e) {
+      log("저장한 것 없음 확인을 못 함:", String(e.message).slice(0, 120));
+    }
+  }
+
   const bad = out.filter((r) => !r.ok);
   const again = out.filter((r) => r.ok && r.again).map((r) => r.name);
-  log(`자체 점검 끝: ${out.length - bad.length}/${out.length} 통과 · 저장한 것 없음${bad.length ? ` · 막힌 것: ${bad.map((r) => r.name).join(" · ")}` : ""}${again.length ? ` · 두 번째에 된 것: ${again.join(" · ")}` : ""}${stopped ? " · 도중에 비켜 줌" : ""}`);
+  log(`자체 점검 끝: ${out.length - bad.length}/${out.length} 통과 · ${clean ? "저장한 것 없음(견줘 봄)" : clean === false ? "저장된 것이 있을 수 있음" : "저장 여부 못 견줌"}${bad.length ? ` · 막힌 것: ${bad.map((r) => r.name).join(" · ")}` : ""}${again.length ? ` · 두 번째에 된 것: ${again.join(" · ")}` : ""}${stopped ? " · 도중에 비켜 줌" : ""}`);
   return { out, bad: bad.length, again, stopped };
 }
