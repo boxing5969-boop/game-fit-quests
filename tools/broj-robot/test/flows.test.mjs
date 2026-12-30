@@ -568,3 +568,100 @@ test("밤에 승인한 홀딩 — 앱 끝이 명부 맞추기로 홀딩 전 날�
   assert.equal(db.last.status, "done");
   assert.deepEqual(res.extra, []);
 });
+
+// ── 같은 회차에서 한 번 더(12/30 · 노트북이 바쁘면 창이 늦게 떠 막힌다) ──────────────
+
+/** 앞의 n 번은 그 동작에서 막힌다 */
+const failFirst = (broj, name, n, make = () => new BrojError("옵션 변경", "옵션 변경 창이 안 열림")) => {
+  const real = broj[name].bind(broj);
+  let left = n;
+  broj.tries = 0;
+  broj[name] = async (...a) => { broj.tries += 1; if (left > 0) { left -= 1; throw make(); } return real(...a); };
+};
+
+test("창이 늦게 떠 한 번 막힘 → 같은 회차에서 다시 해서 넣음(실패 기록 없음 · 한 번만)", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  failFirst(broj, "openSale", 1);
+  await flows.saleOne(db, broj, order(), res);
+  assert.equal(broj.tries, 2);
+  assert.equal(broj.pays, 1);
+  assert.deepEqual(db.marks.map((m) => m.status), ["done"]);
+  assert.deepEqual([res.done.length, res.failed.length, res.desk.length], [1, 0, 0]);
+});
+
+test("두 번 다 막힘 → 실패 기록은 한 번 · 넣은 것 없음(20분 뒤 다시)", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  failFirst(broj, "openSale", 9);
+  await flows.saleOne(db, broj, order(), res);
+  assert.equal(broj.tries, 2);
+  assert.equal(broj.pays, 0);
+  assert.deepEqual(db.marks.map((m) => m.status), ["failed"]);
+  assert.equal(res.failed.length, 1);
+});
+
+test("한 번 더 하기 전에 데스크가 먼저 넣었으면 → 다시 볼 때 알아보고 안 넣음", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  failFirst(broj, "openSale", 1, () => { broj.orders.push({ phone: PHONE, memo: "현장 결제", paid: 100000, at: "2026-12-30" }); return new BrojError("판매 창 열기", "늦음"); });
+  await flows.saleOne(db, broj, order(), res);
+  assert.equal(broj.pays, 0);
+  assert.deepEqual(db.marks.map((m) => m.status), ["desk"]);
+});
+
+test("새 고객 등록을 누른 뒤 막힘 → 바로 다시 하지 않음(같은 고객을 두 번 만들지 않게)", async () => {
+  const { broj, db, res, flows } = setup();
+  let made = 0;
+  broj.registerCustomer = async () => { made += 1; throw Object.assign(new BrojError("새 고객 등록", "등록 뒤 검색 수 0"), { later: true }); };
+  await flows.saleOne(db, broj, order(), res);
+  assert.equal(made, 1);
+  assert.deepEqual(db.marks.map((m) => m.status), ["failed"]);
+});
+
+test("결제 단추를 누른 뒤 막혔고 브로제이에 없음 → 바로 다시 누르지 않음", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  broj.pay_ = "hang"; // 누른 뒤 막힘 · 장부에는 없음
+  let presses = 0;
+  const pay = broj.pay.bind(broj);
+  broj.pay = async (...a) => { presses += 1; return pay(...a); };
+  await flows.saleOne(db, broj, order(), res);
+  assert.equal(presses, 1);
+  assert.deepEqual(db.marks.map((m) => m.status), ["failed"]);
+});
+
+test("크롬이 닫혔으면 다시 하지 않음", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE);
+  failFirst(broj, "openSale", 9, () => { broj.dead = true; return new Error("Target page, context or browser has been closed"); });
+  await flows.saleOne(db, broj, order(), res);
+  assert.equal(broj.tries, 1);
+});
+
+test("홀딩도 저장 전에 막히면 같은 회차에서 한 번 더", async () => {
+  const { broj, db, res, flows } = setup();
+  broj.add(PHONE, { tickets: [{ type: "멤버십", name: "M", start: "2026-12-01", end: "2027-02-28", status: "ACTIVE" }] });
+  broj.openCustomer = async () => {};
+  let n = 0;
+  broj.hold = async () => {
+    n += 1;
+    if (n === 1) throw new BrojError("홀딩", "홀딩 창이 안 열림");
+    return { items: ["membership"], mem: { end: "2027-02-28", newEnd: "2027-03-14" }, ends: {} };
+  };
+  const h = { request_id: "h1", kind_label: "일반 홀딩", days: 14, start: "2026-12-30", end: "2027-01-12", member: { name: "홍길동", phone: PHONE }, memo: "m", attempts: 0 };
+  await flows.holdOne(db, broj, h, res);
+  assert.equal(n, 2);
+  assert.deepEqual(db.marks.map((m) => m.status), ["done"]);
+  assert.equal(res.holds.length, 1);
+  assert.equal(res.failed.length, 0);
+});
+
+test("시험(dry)은 막힌 것을 숨기지 않게 한 번만", async () => {
+  const flows = makeFlows({ log: () => {}, journal: { get: () => null, put: () => true, done: () => true }, dry: true, sleep: async () => {}, waits: [0] });
+  const broj = new FakeBroj();
+  broj.add(PHONE);
+  failFirst(broj, "openSale", 9);
+  await flows.saleOne(null, broj, order(), newResult());
+  assert.equal(broj.tries, 1);
+});

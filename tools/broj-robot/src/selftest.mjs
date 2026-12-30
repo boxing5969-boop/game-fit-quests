@@ -37,11 +37,18 @@ export function fallbackState(homeDir) {
   return { 시작파일: "있음", 지시문: `${statSync(prompt).mtime.toISOString().slice(0, 10)} · ${text.length}자`, 홀딩: has("5-5)"), 네이버: has("5-4)"), PT: has("퍼스널 트레이닝"), 검색확인: has("검색이 안 먹은 경우"), 먼저확인: has("데스크가 손으로 먼저") };
 }
 
-export async function selfTest(b, { log, shapes, setAllOptions, only = [], now = new Date(), homeDir = null }) {
+/** stop = 단계마다 물어보는 「그만할까」(진짜 회차에 붙여 돌 때 새 결제가 오면 비켜 준다 — 점검이 10분 걸리는 날도 있다) */
+export async function selfTest(b, { log, shapes, setAllOptions, only = [], now = new Date(), homeDir = null, stop = null }) {
   const today = kstDay(now);
   const out = [];
+  let stopped = false;
   const step = async (name, fn) => {
-    if (only.length && !only.some((k) => name.startsWith(k))) return null;
+    if (stopped || (only.length && !only.some((k) => name.startsWith(k)))) return null;
+    if (stop && (await stop())) {
+      stopped = true;
+      log("새 할 일이 와서 점검을 여기서 멈춤");
+      return null;
+    }
     const t0 = Date.now();
     let r = null;
     try {
@@ -187,6 +194,6 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
   });
 
   const bad = out.filter((r) => !r.ok);
-  log(`자체 점검 끝: ${out.length - bad.length}/${out.length} 통과 · 저장한 것 없음${bad.length ? ` · 막힌 것: ${bad.map((r) => r.name).join(" · ")}` : ""}`);
-  return { out, bad: bad.length };
+  log(`자체 점검 끝: ${out.length - bad.length}/${out.length} 통과 · 저장한 것 없음${bad.length ? ` · 막힌 것: ${bad.map((r) => r.name).join(" · ")}` : ""}${stopped ? " · 도중에 비켜 줌" : ""}`);
+  return { out, bad: bad.length, stopped };
 }

@@ -207,7 +207,7 @@ async function main() {
     if (rentalDue) note = [note, await rentalStep(db, broj, rental, notifyLines)].filter(Boolean).join(" · ") || null;
 
     // 9) 자체 점검(저장 없음) — 고친 뒤 원격으로(DB selftest_at) · 일요일 밤마다. 브로제이 화면이 바뀐 것을 결제가 오기 전에 안다
-    if (checkupDue) note = [note, await checkup(broj, notifyLines)].filter(Boolean).join(" · ");
+    if (checkupDue) note = [note, await checkup(db, broj, notifyLines)].filter(Boolean).join(" · ");
     return 0;
   } catch (e) {
     note = `멈춤: ${String(e.message).slice(0, 200)}`;
@@ -239,12 +239,16 @@ async function main() {
 const readShapes = () => JSON.parse(readFileSync(new URL("../test/probe-shapes.json", import.meta.url), "utf8")).shapes;
 
 /** 회차 끝의 자체 점검 → 실행 기록에 남길 한 줄. 막힌 곳이 있으면 휴대폰으로 알린다 */
-async function checkup(broj, notifyLines) {
+async function checkup(db, broj, notifyLines) {
+  // 점검하는 사이 새 결제 · 홀딩이 오면 멈추고 끝낸다 → 1분 안에 문지기가 새 회차를 부른다
+  const ids = async () => { const q = await db.entryPending().catch(() => null); return [...(q?.orders ?? []).map((o) => o.order_id), ...(q?.holds ?? []).map((h) => h.request_id)]; };
+  const had = new Set(await ids());
+  const stop = async () => (await ids()).some((x) => !had.has(x));
   try {
-    const r = await selfTest(broj, { log, shapes: readShapes(), setAllOptions, homeDir: cfg.homeDir });
+    const r = await selfTest(broj, { log, shapes: readShapes(), setAllOptions, homeDir: cfg.homeDir, stop });
     const names = r.out.filter((x) => !x.ok).map((x) => x.name);
     if (names.length) notifyLines.push(`브로제이 화면 점검에서 ${names.length}곳이 막혔어요(${names.slice(0, 3).join(" · ")}) — 클로드에게 「브로제이 로봇 점검 결과 봐 줘」라고 말해 주세요`);
-    return `자체 점검 ${r.out.length - r.bad}/${r.out.length} 통과${names.length ? `(막힘: ${names.join(" · ")})` : ""}`;
+    return `자체 점검 ${r.out.length - r.bad}/${r.out.length} 통과${names.length ? `(막힘: ${names.join(" · ")})` : ""}${r.stopped ? " · 새 할 일이 와서 도중에 멈춤" : ""}`;
   } catch (e) {
     log("자체 점검 못 함:", e.message);
     notifyLines.push(`브로제이 화면 점검을 못 했어요 — ${String(e.message).slice(0, 80)}`);

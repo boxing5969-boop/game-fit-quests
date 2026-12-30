@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { until } from "../src/broj.mjs";
 import { Journal } from "../src/journal.mjs";
 import { Lock, pidAlive } from "../src/lock.mjs";
 
@@ -63,4 +64,15 @@ test("결제 기록 — 누르기 전 · 끝난 뒤 · 지우기 · 깨진 파�
   writeFileSync(file, "{깨짐");
   assert.equal(j.get("order:new"), null);
   assert.equal(j.put("order:new", "pressed", 1), true);
+});
+
+test("될 때까지 보기(until) — 늦게 바뀌면 기다리고 · 되면 바로 · 끝까지 아니면 마지막 값 · 오류는 「아직」으로", async () => {
+  let n = 0;
+  assert.equal(await until(async () => { n += 1; if (n === 2) throw new Error("화면이 다시 그려지는 중"); return n >= 4 ? "됨" : null; }, 2000, 5), "됨");
+  assert.equal(n, 4);
+  const t0 = Date.now();
+  assert.equal(await until(async () => true, 5000), true);
+  assert.ok(Date.now() - t0 < 100);
+  assert.equal(await until(async () => false, 60, 10), false);
+  assert.equal(await until(() => { throw new Error("바로 막힘"); }, 40, 10), null);
 });

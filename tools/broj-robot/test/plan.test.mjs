@@ -4,7 +4,7 @@ import {
   amountAfter, amountBefore, BROJ_CARD_LIST, cardName, datesIn, doneNote, existingCoverage, finishCounts, isForbiddenButton, isIdle,
   isThisMonthKst, keypadKeys, maskName, needsBrowser, newResult, payDayFor, phoneDashed, phoneDigits11, phoneTail8, periodFrom, searchCount, searchSettled, splitPending,
   summaryText, toSaleJob, wonNumber, daysBetween, findOrder, phoneRegex,
-  addMonths, followOn, monthsBetween, nextTry, packNotices, passOverlap, scrub, summaryParts,
+  addMonths, cartProblem, followOn, monthsBetween, nextTry, packNotices, passOverlap, scrub, summaryParts,
 } from "../src/plan.mjs";
 
 const NOW = new Date("2026-12-12T11:00:00Z"); // 한국 12/12 20:00
@@ -410,4 +410,16 @@ test("홀딩 창 — PT 칸 날짜를 수강권 · 운동복으로 읽지 않고
   assert.deepEqual(r.ends, { sportswear: "2027-03-15" });
   const m = (start, end, newStart, newEnd) => ({ kind: "membership", start, end, newStart, newEnd });
   assert.equal(holdPreview([m("2026-12-01", "2027-02-28", "2026-12-01", "2027-03-15"), m("2027-02-20", "2027-05-19", "2027-02-20", "2027-06-03")], 15, 2).mem.newEnd, "2027-06-03");
+});
+
+test("장바구니 확인 — 다른 점 하나를 말하고 · 다 맞으면 null", () => {
+  const job = { total: 100000, lines: [{ product: "복싱 붕대", start: null }, { product: "운동복 3개월", start: "2026-12-30", end: "2027-03-29" }] };
+  const ok = "장바구니 2\n복싱 붕대\n운동복  3개월\n2026-12-30 ~ 2027-03-29\n₩100,000 결제하기";
+  assert.equal(cartProblem(ok, job), null);
+  assert.match(cartProblem(ok.replace("복싱 붕대", "글러브"), job), /없는 줄: 복싱 붕대/);
+  assert.match(cartProblem(ok.replace("2027-03-29", "2027-03-30"), job), /끝 2027-03-29 가 장바구니에 없음/);
+  assert.match(cartProblem(ok.replace("2026-12-30", "2026-12-31"), job), /시작 2026-12-30 가 장바구니에 없음/);
+  assert.match(cartProblem(ok.replace("장바구니 2", "장바구니 3"), job), /장바구니 3줄 ≠ 계획 2줄/);
+  assert.match(cartProblem(ok.replace("100,000", "110,000"), job), /결제하기 110000 ≠ 100000/);
+  assert.match(cartProblem("", job), /없는 줄/);
 });

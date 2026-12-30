@@ -36,9 +36,15 @@ const todoChecks = (checks) => (checks ?? []).filter((c) => !String(c).startsWit
  */
 export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits, now = () => new Date() } = {}) {
   const keep = (fn) => sure(fn, waits);
+  /**
+   * 같은 회차에서 한 번 더 해 볼까(12/30) — 저장 단추를 누르기 전에 막힌 것만. 넣은 것이 없으니 처음부터 다시 확인하며 하면 된다.
+   * 노트북이 잠깐 바쁘면 창이 늦게 떠 막힌다: 예전엔 20분 뒤에야 다시 하거나 클로드 크롬을 불렀다.
+   * 안 하는 것: 시험 · 두 번째 · 데스크 몫 · 단추를 누른 뒤(pressed) · 새 고객 등록을 누른 뒤(later) · 크롬이 닫힘
+   */
+  const once = (e, again, broj) => !DRY && !again && !e?.desk && !e?.pressed && !e?.later && !broj.dead;
 
   /** 홀딩 한 건(문서 82 5-5) — 고객 찾기 → 고객 창 → 홀딩 표에 이미 있나 → 홀딩 창 → 기록 */
-  async function holdOne(db, broj, h, res) {
+  async function holdOne(db, broj, h, res, again = false) {
     const who = maskName(h.member?.name);
     const mark = (status, note, customer = null, detail = null) =>
       DRY ? Promise.resolve(log(`[시험] 기록 안 함: hold ${status} ${note}`)) : keep(() => db.holdMark(h.request_id, status, note, customer, detail));
@@ -83,6 +89,10 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
       } else if (e.desk) {
         await mark("desk", msg);
         res.desk.push(`홀딩 ${who} ${msg}`);
+      } else if (once(e, again, broj)) {
+        log(`홀딩 ${who} 한 번 더 해 봄`);
+        await broj.resetPage().catch(() => {});
+        await holdOne(db, broj, h, res, true);
       } else {
         await mark("failed", msg);
         if (Number(h.attempts ?? 0) >= 2) res.desk.push(`홀딩 ${who} 3번 실패 — 데스크에서 넣어 주세요`); // DB 가 3번째 실패를 desk 로 바꾼다
@@ -237,7 +247,8 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
   }
 
   /** 판매 한 건(앱 결제 · 네이버 · 진흥회) — 지시문 5) · 5-2) · 5-4) */
-  async function saleOne(db, broj, job, res) {
+  async function saleOne(db, broj, job, res, again = false) {
+    const first = job; // 한 번 더 할 때는 처음 받은 그대로(이어 넣기로 바뀐 날짜가 아니라)
     const phone = job.member.phone;
     const who = `${maskName(job.member.name)}(${last4(phone)})`;
     const tag = job.kind === "kwsa" ? "진흥회" : job.kind === "naver" ? "네이버" : "앱 결제";
@@ -354,7 +365,7 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         }
         found = await broj.registerCustomer(job.member, job.customerNote);
         // 「0명」이라 등록했는데 예전 이용권 · 결제가 있는 고객이 나왔다 = 원래 있던 고객 → 확인 없이 넣지 않고 처음부터 다시 본다(12/30)
-        if (found.cust && (found.cust.tickets.length > 0 || (found.cust.totalPaid ?? 0) > 0)) throw new BrojError("고객 찾기", "없는 번호라 등록했는데 예전 기록이 있는 고객이 나옴 — 처음부터 다시 봐요");
+        if (found.cust && (found.cust.tickets.length > 0 || (found.cust.totalPaid ?? 0) > 0)) throw Object.assign(new BrojError("고객 찾기", "없는 번호라 등록했는데 예전 기록이 있는 고객이 나옴 — 처음부터 다시 봐요"), { later: true });
         before = found.cust ? found.cust.totalPaid ?? 0 : null;
         isNew = true;
       }
@@ -407,6 +418,12 @@ export function makeFlows({ log, journal, dry: DRY = false, sleep = wait, waits,
         return;
       }
       await broj.closeSale().catch(() => {});
+      if (once(e, again, broj)) {
+        log(`${tag} ${who} 한 번 더 해 봄`);
+        await broj.resetPage().catch(() => {});
+        await saleOne(db, broj, first, res, true);
+        return;
+      }
       const n = where.slice(0, 200);
       // 12/30: 글에 「칸이 없음」이 들면 바로 데스크로 넘기던 것을 뺐다 — 화면이 늦게 뜬 날도 그렇게 보인다. 세 번째도 막히면 데스크로
       if (e?.desk) {

@@ -4,12 +4,23 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
-  addDays, amountAfter, amountBefore, holdAlreadyIn, isForbiddenButton, isThisMonthKst, keypadKeys, kstDay, last4, holdPreview, isMonthBefore, parseHoldProducts, periodFrom, phoneDashed,
+  addDays, amountAfter, cartProblem, holdAlreadyIn, isForbiddenButton, isThisMonthKst, keypadKeys, kstDay, last4, holdPreview, isMonthBefore, parseHoldProducts, periodFrom, phoneDashed,
   phoneDigits11, phoneRegex, searchCount, searchSettled, transferAlreadyIn, wonNumber,
 } from "./plan.mjs";
 import { countOf, customerFrom, digits, holdConflict, holdingsFrom, ordersFrom, rowsOf, Tap } from "./tap.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * 그렇게 될 때까지 되풀이해 본다(최대 ms) → 마지막으로 본 값.
+ * 12/30 자체 점검: 노트북이 바쁠 때는 창이 뜨고 글이 바뀌는 데 두 배가 걸렸다 — 정해 둔 시간 뒤 한 번만 보면 멀쩡한 결제를 「막힘」으로 적는다.
+ */
+export async function until(look, ms = 8000, every = 150) {
+  for (const end = Date.now() + ms; ; await sleep(every)) {
+    const v = await Promise.resolve().then(look).catch(() => null);
+    if (v || Date.now() >= end) return v;
+  }
+}
 
 export class BrojError extends Error {
   constructor(where, what) {
@@ -108,7 +119,7 @@ export class Broj {
   /**
    * 로그인 상태 — 로그인 화면이면 false (아이디 · 비밀번호는 넣지 않는다).
    * 12/30: 2.5초만 보고 판단하면 느린 날 로그인 풀림을 못 알아보고 할 일마다 실패(3번)를 쌓는다 →
-   *   고객 목록 데이터가 오거나(로그인됨) 로그인 칸이 보일 때까지 기다린다. 25초 안에 둘 다 아니면 오류(할 일은 그대로 남는다).
+   *   고객 목록 데이터가 오거나(로그인됨) 로그인 칸이 보일 때까지 기다린다. 40초 안에 둘 다 아니면 오류(할 일은 그대로 남는다).
    */
   async isLoggedIn() {
     const after = this.tap.mark();
@@ -116,7 +127,7 @@ export class Broj {
     const pw = this.page.locator("input[type=password]:visible");
     let boxAt = null;
     let deniedAt = null;
-    for (const end = Date.now() + 25000; Date.now() < end; await sleep(150)) {
+    for (const end = Date.now() + 40000; Date.now() < end; await sleep(150)) {
       if (/login|signin|auth/i.test(this.page.url()) || (await pw.count().catch(() => 0)) > 0) return false;
       if (this.tap.find("customers", { after, test: (x) => rowsOf(x) != null })) return true;
       // 토큰이 막 끝났으면 401 다음에 새 토큰으로 다시 부른다 → 8초는 기다려 보고 풀렸다고 한다
@@ -131,7 +142,7 @@ export class Broj {
         if (Date.now() - boxAt > 6000) return true;
       } else boxAt = null;
     }
-    throw new BrojError("로그인 확인", "브로제이 화면이 25초 안에 안 열림");
+    throw new BrojError("로그인 확인", "브로제이 화면이 40초 안에 안 열림");
   }
 
   // ── 고객 찾기 · 등록 ─────────────────────────────────────────────
@@ -324,8 +335,7 @@ export class Broj {
     // 성별(남성이 기본이라 여성만 바뀌지만 둘 다 눌러 둔다)
     const radio = form.getByRole("radio", { name: m.gender, exact: true });
     await radio.click();
-    const checked = await radio.getAttribute("aria-checked").catch(() => null);
-    if (checked === "false") throw new BrojError(where, `성별 ${m.gender} 이 안 골라짐`);
+    if (!(await until(async () => (await radio.getAttribute("aria-checked")) !== "false", 3000))) throw new BrojError(where, `성별 ${m.gender} 이 안 골라짐`);
     // 전화번호 — 칸 글(「010-」)을 다 골라 11자리를 친다
     const tel = form.locator('input[type=tel][placeholder="010-"]');
     await tel.click();
@@ -347,14 +357,14 @@ export class Broj {
       .last();
     await list.getByText("기타", { exact: true }).click();
     await sleep(300);
-    if (!(await form.getByText("기타", { exact: true }).count())) throw new BrojError(where, "방문경로 「기타」가 안 골라짐");
+    if (!(await until(() => form.getByText("기타", { exact: true }).count(), 3000))) throw new BrojError(where, "방문경로 「기타」가 안 골라짐");
     // 특이사항
     await form.getByPlaceholder("특이사항을 입력해 주세요").fill(note);
     // 가입약관은 [필수] 두 줄만(전체동의 · [선택] 광고성 수신은 누르지 않는다 — 대표님 12/07 방식)
     for (const t of ["[필수] 개인정보 수집 및 이용에 동의합니다.", "[필수] 서비스 이용약관에 동의합니다."]) {
       const cb = form.getByLabel(t, { exact: true });
       if (!(await cb.isChecked().catch(() => false))) await form.getByText(t, { exact: true }).click();
-      if (!(await cb.isChecked().catch(() => false))) throw new BrojError(where, `약관이 안 골라짐: ${t}`);
+      if (!(await until(() => cb.isChecked(), 3000))) throw new BrojError(where, `약관이 안 골라짐: ${t}`);
     }
     if (dryRun) {
       await this.shot("시험-신규등록-채움");
@@ -370,15 +380,19 @@ export class Broj {
     await form.waitFor({ state: "hidden", timeout: 8000 }).catch(() => {});
     if (await form.isVisible().catch(() => false)) this.log("「등록하기」 뒤에도 등록 창이 보임 — 검색 수로 저장 여부 확인");
     await sleep(1000);
-    let again = null;
-    for (let i = 0; i < 3; i += 1) {
-      if (i) await sleep(2000); // 방금 등록한 고객이 목록에 늦게 올라올 수 있다(12/30)
-      await this.resetPage();
-      again = await this.searchCustomer(m.phone);
-      if (again.count >= 1) break;
+    try {
+      let again = null;
+      for (let i = 0; i < 3; i += 1) {
+        if (i) await sleep(2000); // 방금 등록한 고객이 목록에 늦게 올라올 수 있다(12/30)
+        await this.resetPage();
+        again = await this.searchCustomer(m.phone);
+        if (again.count >= 1) break;
+      }
+      if (again.count !== 1) throw new BrojError(where, `등록 뒤 검색 수 ${again.count}`);
+      return again;
+    } catch (e) {
+      throw Object.assign(e, { later: true }); // 등록은 눌렀다 — 바로 다시 하면 같은 고객을 또 만들 수 있어 다음 회차에(flows 가 본다)
     }
-    if (again.count !== 1) throw new BrojError(where, `등록 뒤 검색 수 ${again.count}`);
-    return again;
   }
 
   // ── 판매 ─────────────────────────────────────────────────────────
@@ -407,8 +421,7 @@ export class Broj {
     if (left && Number(left[1]) > 0) {
       this.log(`장바구니에 남은 ${left[1]}줄 비움`);
       await this.clearCart();
-      const again = /장바구니\s*(\d+)/.exec(await this.bodyText());
-      if (again && Number(again[1]) > 0) throw new BrojError(where, `장바구니가 안 비워짐(${again[1]}줄)`);
+      if (!(await until(async () => (await this.cartCount()) === 0, 5000))) throw new BrojError(where, `장바구니가 안 비워짐(${await this.cartCount()}줄)`);
     }
   }
 
@@ -421,7 +434,7 @@ export class Broj {
     const key = found?.cust?.key ?? null;
     const card = this.page.getByText(new RegExp(`01\\d-\\*{3,4}-${last4(phone)}(?!\\d)`)).filter({ visible: true }).first();
     let asked = null;
-    for (const end = Date.now() + 6000; ; await sleep(150)) {
+    for (const end = Date.now() + 12000; ; await sleep(150)) {
       asked = this.tap.all("member", { after }).pop()?.key ?? null;
       if (key && asked && asked !== key) throw new BrojError(where, "판매 창이 다른 고객 것으로 열림");
       if (await card.isVisible().catch(() => false)) { this.saleHow = asked ? "번호 + 열쇠" : "번호"; return; }
@@ -464,8 +477,8 @@ export class Broj {
     let wide = false;
     let n = 0;
     let clicked = false;
-    // 12/30: 카드가 늦게 뜨는 날 「상품 카드 없음」으로 막히지 않게 8초까지 찾는다(뜨면 바로 누른다)
-    for (const end = Date.now() + 8000; !clicked && Date.now() < end; await sleep(200)) {
+    // 12/30: 카드가 늦게 뜨는 날 「상품 카드 없음」으로 막히지 않게 14초까지 찾는다(뜨면 바로 누른다)
+    for (const end = Date.now() + 14000; !clicked && Date.now() < end; await sleep(200)) {
       n = await hits.count();
       for (let i = n - 1; i >= 0 && !clicked; i -= 1) {
         const h = hits.nth(i);
@@ -480,8 +493,8 @@ export class Broj {
       }
     }
     if (!clicked) throw new BrojError("상품 담기", `상품 카드${n ? "를 누를 수 없음" : " 없음"}: ${line.product}`);
-    // 장바구니 줄이 늘어난 것까지(최대 3초 — 안 늘면 checkCart 가 줄 수로 잡는다)
-    for (const end = Date.now() + 3000; Date.now() < end && (await this.cartCount()) <= before; await sleep(150));
+    // 장바구니 줄이 늘어난 것까지(최대 5초 — 안 늘면 checkCart 가 줄 수로 잡는다)
+    await until(async () => (await this.cartCount()) > before, 5000);
     if (await search.isVisible().catch(() => false)) await search.fill("").catch(() => {});
     await sleep(200);
   }
@@ -555,17 +568,18 @@ export class Broj {
     const at = pick.use ?? idx;
     if (pick.use == null) this.log(`옵션 변경: 「${line.product}」 줄을 이름으로 못 찾아 순서(${idx + 1}번째)로 엶`);
     await this.press(all.nth(at), "옵션 변경", where);
-    await sleep(600);
     const box = this.optionBox();
-    try {
-      await box.waitFor({ state: "visible", timeout: 5000 });
-    } catch {
-      throw new BrojError(where, "옵션 변경 창이 안 열림");
+    const shown = (ms) => box.waitFor({ state: "visible", timeout: ms }).then(() => true, () => false);
+    if (!(await shown(8000))) {
+      // 12/30 자체 점검: 노트북이 바쁠 때 5초 안에 안 떠 막혔다 → 누른 것이 묻혔으면 한 번 더(창이 이미 떠 있으면 단추가 가려져 안 눌린다)
+      this.log("옵션 변경 창이 늦음 — 한 번 더 누름");
+      await all.nth(at).click({ timeout: 3000 }).catch(() => {});
+      if (!(await shown(12000))) throw new BrojError(where, "옵션 변경 창이 안 열림");
     }
-    const head = await box.innerText();
-    if (!String(head).replace(/\s+/g, " ").includes(String(line.product).replace(/\s+/g, " "))) {
-      throw new BrojError(where, `다른 상품의 옵션 창이 열림(${String(head).split("\n").slice(0, 3).join(" ").slice(0, 40)})`);
-    }
+    await sleep(300);
+    let head = "";
+    const mine = async () => { head = await box.innerText(); return head.replace(/\s+/g, " ").includes(String(line.product).replace(/\s+/g, " ")); };
+    if (!(await until(mine, 3000))) throw new BrojError(where, `다른 상품의 옵션 창이 열림(${String(head).split("\n").slice(0, 3).join(" ").slice(0, 40)})`);
     return box;
   }
 
@@ -587,13 +601,12 @@ export class Broj {
     await q.click();
     await q.fill(String(n));
     await q.press("Tab");
-    await sleep(500);
-    const v = Number(String(await q.inputValue()).replace(/\D/g, ""));
-    if (v !== n) throw new BrojError(where, `수량이 ${n} 로 안 바뀜(${v})`);
+    let v = null;
+    if (!(await until(async () => { v = Number(String(await q.inputValue()).replace(/\D/g, "")); return v === n; }, 5000))) throw new BrojError(where, `수량이 ${n} 로 안 바뀜(${v})`);
     const priceIn = box.locator('input[aria-label="정가"]').first();
     if (Number(line.price) > 0 && (await priceIn.count())) {
-      const p = wonNumber(await priceIn.inputValue());
-      if (p !== Number(line.price)) throw new BrojError(where, `수량 ${n} 뒤 정가 ${p} ≠ ${line.price}`);
+      let p = null;
+      if (!(await until(async () => { p = wonNumber(await priceIn.inputValue()); return p === Number(line.price); }, 5000))) throw new BrojError(where, `수량 ${n} 뒤 정가 ${p} ≠ ${line.price}`);
     }
   }
 
@@ -610,22 +623,19 @@ export class Broj {
     //   이용일이 오늘부터로 돌아오며 칸이 풀린다(12/18 실제 화면 확인). 시작일을 바꿔야 할 때만 해제 — 번호는 데스크가 정한다.
     const curStart = periodFrom(await box.innerText())?.start ?? null;
     if (curStart !== start && (await ins.nth(0).isDisabled().catch(() => false))) await this.releaseAutoLocker(box, ins, where);
-    const typeDate = async (inp, ymd) => {
+    let p = periodFrom(await box.innerText());
+    const typeDate = async (inp, ymd, side) => {
       await inp.click();
       await inp.fill(ymd);
       await inp.press("Enter");
-      await sleep(600);
+      await sleep(400);
       await this.closeCalendar(box, line);
+      await until(async () => { p = periodFrom(await box.innerText()); return p?.[side] === ymd; }, 5000); // 머리글이 바뀔 때까지
     };
-    let p = periodFrom(await box.innerText());
-    if (!p || p.start !== start) {
-      await typeDate(ins.nth(0), start);
-      p = periodFrom(await box.innerText());
-    }
+    if (!p || p.start !== start) await typeDate(ins.nth(0), start, "start");
     if (!p || p.start !== start) throw new BrojError(where, `시작이 ${start} 로 안 바뀜(${p?.start ?? "?"})`);
     if (end && p.end !== end) {
-      await typeDate(ins.nth(1), end);
-      p = periodFrom(await box.innerText());
+      await typeDate(ins.nth(1), end, "end");
       if (!p || p.end !== end) throw new BrojError(where, `끝나는 날이 ${end} 로 안 바뀜(${p?.end ?? "?"})`);
     }
     return p;
@@ -636,8 +646,8 @@ export class Broj {
     const rel = box.getByRole("button", { name: "해제", exact: true });
     if (!(await rel.count())) throw new BrojError(where, "이용일 시작 칸이 잠겨 있는데 락커 「해제」 단추가 없음");
     await this.press(rel.first(), "해제", where);
-    await sleep(800);
-    if (await ins.nth(0).isDisabled().catch(() => false)) throw new BrojError(where, "락커 「해제」 뒤에도 이용일 시작 칸이 잠겨 있음");
+    await sleep(500);
+    if (!(await until(async () => !(await ins.nth(0).isDisabled()), 5000))) throw new BrojError(where, "락커 「해제」 뒤에도 이용일 시작 칸이 잠겨 있음");
     this.lockerReleased = true;
     this.log("옵션 창: 회원이 쓰던 락커 번호가 저절로 붙어 「해제」함(번호는 데스크가 정함)");
   }
@@ -659,7 +669,7 @@ export class Broj {
       await this.press(this.button(box, "변경 완료"), "변경 완료", where);
       await sleep(500);
       await this.confirmPriceChange(Number(line.price), where);
-      if (await this.optionBox().isVisible().catch(() => false)) throw new BrojError(where, "정가 변경 뒤에도 옵션 창이 열려 있음");
+      if (!(await this.gone(this.optionBox()))) throw new BrojError(where, "정가 변경 뒤에도 옵션 창이 열려 있음");
       if (!(Number(line.discount) > 0)) return;
       box = await this.openOptionFor(idx, line, nth, where);
     }
@@ -670,6 +680,7 @@ export class Broj {
       await sleep(600);
       const padDlg = this.page.getByRole("dialog").last();
       const padBox = this.page.locator("div").filter({ hasText: "할인 적용" }).filter({ hasText: "최종 결제금액" }).filter({ hasText: "적용하기" }).last();
+      await padBox.waitFor({ state: "visible", timeout: 8000 }).catch(() => {});
       const pad = (await padDlg.count()) ? padDlg : padBox;
       for (const k of keypadKeys(line.discount)) {
         // 12/30: 단추를 먼저 찾는다 — 글로 찾으면 방금 친 「2」가 보이는 표시 칸을 누를 수 있다(할인 22,000)
@@ -677,15 +688,20 @@ export class Broj {
         await ((await key.count()) ? key : pad.getByText(k, { exact: true })).last().click();
         await sleep(120);
       }
-      const finalAmt = amountAfter(await pad.innerText(), "최종 결제금액");
-      if (finalAmt !== Number(line.amount)) throw new BrojError(where, `최종 결제금액 ${finalAmt} ≠ ${line.amount}`);
+      let finalAmt = null;
+      if (!(await until(async () => { finalAmt = amountAfter(await pad.innerText(), "최종 결제금액"); return finalAmt === Number(line.amount); }, 4000))) throw new BrojError(where, `최종 결제금액 ${finalAmt} ≠ ${line.amount}`);
       await this.press(this.button(pad, "적용하기"), "적용하기", where);
       await sleep(400);
     }
     // 락커 줄: 락커 선택은 하지 않는다(비밀번호 · 번호 비움 — 데스크가 정함)
     await this.press(this.button(scope, "변경 완료"), "변경 완료", where);
-    await sleep(500);
-    if (await this.optionBox().isVisible().catch(() => false)) throw new BrojError(where, "「변경 완료」 뒤에도 옵션 창이 열려 있음");
+    if (!(await this.gone(this.optionBox()))) throw new BrojError(where, "「변경 완료」 뒤에도 옵션 창이 열려 있음");
+    await sleep(200);
+  }
+
+  /** 창이 닫힐 때까지(최대 ms) — 닫혔으면 true */
+  async gone(box, ms = 8000) {
+    return Boolean(await until(async () => !(await box.isVisible()), ms));
   }
 
   /**
@@ -702,9 +718,7 @@ export class Broj {
     await input.click();
     await input.selectText().catch(() => {});
     await input.pressSequentially(String(price), { delay: 30 });
-    await sleep(300);
-    const now = await digits();
-    if (now !== price) throw new BrojError(where, `정가 칸이 ${now} — ${price} 로 안 바뀜`);
+    if (!(await until(async () => (await digits()) === price, 4000))) throw new BrojError(where, `정가 칸이 ${await digits()} — ${price} 로 안 바뀜`);
     this.log(`옵션 창: 정가 ${before.toLocaleString("ko-KR")} → ${price.toLocaleString("ko-KR")}(이 주문만 · 상품 가격은 그대로)`);
     return true;
   }
@@ -717,13 +731,13 @@ export class Broj {
       .filter({ has: p.getByText("상품의 정가가 변경되었습니다", { exact: true }) })
       .filter({ has: p.getByRole("button", { name: "변경 완료", exact: true }) })
       .last();
-    await dlg.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+    await dlg.waitFor({ state: "visible", timeout: 10000 }).catch(() => {});
     if (!(await dlg.isVisible().catch(() => false))) throw new BrojError(where, "정가를 바꿨는데 「상품의 정가가 변경되었습니다」 창이 안 뜸");
-    const shown = amountAfter(await dlg.innerText(), "변경 정가");
-    if (shown !== price) throw new BrojError(where, `정가 변경 창의 변경 정가 ${shown} ≠ ${price}`);
+    let shown = null;
+    if (!(await until(async () => { shown = amountAfter(await dlg.innerText(), "변경 정가"); return shown === price; }, 3000))) throw new BrojError(where, `정가 변경 창의 변경 정가 ${shown} ≠ ${price}`);
     await this.press(dlg.getByRole("button", { name: "변경 완료", exact: true }).last(), "변경 완료", where);
-    await sleep(600);
-    if (await dlg.isVisible().catch(() => false)) throw new BrojError(where, "정가 변경 창이 안 닫힘");
+    if (!(await this.gone(dlg))) throw new BrojError(where, "정가 변경 창이 안 닫힘");
+    await sleep(300);
   }
 
   async cartText() {
@@ -763,40 +777,28 @@ export class Broj {
 
   /** 장바구니가 계획과 같은가 — 상품 이름 · 금액 · 결제하기 금액 */
   async checkCart(job) {
-    const where = "장바구니 확인";
-    const t = await this.cartText();
-    const flat = t.replace(/\s+/g, " ");
-    for (const l of job.lines) {
-      if (!flat.includes(String(l.product).replace(/\s+/g, " "))) throw new BrojError(where, `없는 줄: ${l.product}`);
-      // 기간이 있는 줄은 장바구니에도 그 시작 · 끝이 보여야 한다(12/17 — 옵션 창에서 바꾼 날짜가 실제로 들어갔는지)
-      if (l.start && !flat.includes(String(l.start).slice(0, 10))) throw new BrojError(where, `${l.product} 시작 ${l.start} 가 장바구니에 없음`);
-      if (l.end && !flat.includes(String(l.end).slice(0, 10))) throw new BrojError(where, `${l.product} 끝 ${l.end} 가 장바구니에 없음`);
-    }
-    // 장바구니 줄 수 = 계획 줄 수(멤버십은 한 장바구니에 하나만 담긴다 — 두 번째를 담으면 앞의 것이 바뀐다 · 12/17 화면)
-    const n = /장바구니\s*(\d+)/.exec(t);
-    if (!n) throw new BrojError(where, "장바구니 줄 수를 못 읽음");
-    if (Number(n[1]) !== job.lines.length) throw new BrojError(where, `장바구니 ${n[1]}줄 ≠ 계획 ${job.lines.length}줄`);
-    const pay = amountBefore(t, "결제하기");
-    if (pay !== Number(job.total)) throw new BrojError(where, pay == null ? "결제하기 금액을 못 읽음" : `결제하기 ${pay} ≠ ${job.total}`);
+    let t = "";
+    let wrong = "장바구니를 못 읽음";
+    await until(async () => { t = await this.cartText(); wrong = cartProblem(t, job); return !wrong; }, 6000); // 옵션을 바꾼 뒤 금액이 늦게 바뀌는 날이 있다
+    if (wrong) throw new BrojError("장바구니 확인", wrong);
     return t;
   }
 
   /** 결제 창의 펼침 목록 — 이름표(결제채널 · 카드사 · 할부개월) 다음 칸을 눌러 열고 value 를 누른다. 이미 그 값이면 그대로 */
   async pickFromList(scope, label, value, where) {
     const tag = scope.getByText(label, { exact: true }).first();
-    if (!(await tag.count())) throw new BrojError(where, `결제 창에 ${label} 칸이 없음`);
+    if (!(await until(() => tag.count(), 5000))) throw new BrojError(where, `결제 창에 ${label} 칸이 없음`);
     // 결제채널 이름표 바로 뒤에는 「단일 · 다중」 단추가 있다 — 건너뛴다(12/15 시험)
     const opener = tag.locator("xpath=following::*[normalize-space(text())!='' and normalize-space(text())!='단일' and normalize-space(text())!='다중'][1]");
     const now = ((await opener.first().innerText().catch(() => "")) || "").trim();
     if (now === value) return;
     await opener.first().click();
-    await sleep(500);
-    const opt = this.page.getByText(value, { exact: true }).last();
-    if (!(await opt.isVisible().catch(() => false))) throw new BrojError(where, `${label} 목록에 ${value} 가 없음`);
-    await opt.click();
     await sleep(400);
-    const after = ((await opener.first().innerText().catch(() => "")) || "").trim();
-    if (after !== value) throw new BrojError(where, `${label} 이 ${value} 로 안 바뀜(${after})`);
+    const opt = this.page.getByText(value, { exact: true }).last();
+    if (!(await until(() => opt.isVisible(), 5000))) throw new BrojError(where, `${label} 목록에 ${value} 가 없음`);
+    await opt.click();
+    let after = "";
+    if (!(await until(async () => { after = (await opener.first().innerText()).trim(); return after === value; }, 4000))) throw new BrojError(where, `${label} 이 ${value} 로 안 바뀜(${after})`);
   }
 
   /** 지금 열린 달력 — 「2026년 12월」 머리글과 요일 「토」가 함께 든 가장 안쪽 칸(12/17 결제일 달력 화면으로 확인) */
@@ -822,17 +824,14 @@ export class Broj {
     const [y, mo, d] = ymd.split("-").map(Number);
     const cal = this.calendar();
     try {
-      await cal.waitFor({ state: "visible", timeout: 5000 });
+      await cal.waitFor({ state: "visible", timeout: 10000 });
     } catch {
       throw new BrojError(where, "달력이 안 열림");
     }
     let head = await this.calendarMonth(cal);
     if (head && (head[0] - y) * 12 + (head[1] - mo) === 1) {
       await cal.getByRole("button", { name: "오늘", exact: true }).locator("xpath=following::button[1]").click();
-      for (const end = Date.now() + 3000; Date.now() < end; await sleep(150)) {
-        head = await this.calendarMonth(cal);
-        if (head && head[0] === y && head[1] === mo) break;
-      }
+      await until(async () => { head = await this.calendarMonth(cal); return head && head[0] === y && head[1] === mo; }, 5000);
     }
     if (!head || head[0] !== y || head[1] !== mo) {
       throw Object.assign(new BrojError(where, `달력이 ${head ? `${head[0]}년 ${head[1]}월` : "?"}이라 ${ymd} 는 데스크에서`), { desk: true });
@@ -859,12 +858,14 @@ export class Broj {
     const [y, mo, d] = ymd.split("-").map(Number);
     const box = label.locator("xpath=ancestor::*[contains(normalize-space(.), '결제채널')][1]");
     // 날짜는 입력칸 값(value)이라 화면 글(innerText)에 안 나온다(12/17 시험) — 칸 값까지 같이 본다
-    const vals = await box.locator("input").evaluateAll((els) => els.map((e) => e.value || "")).catch(() => []);
-    const t = `${((await box.innerText().catch(() => "")) || "").replace(/\s+/g, " ")} ${vals.join(" ")}`;
-    const digits = t.replace(/\D/g, "");
     const ymd8 = `${y}${String(mo).padStart(2, "0")}${String(d).padStart(2, "0")}`;
-    const stillNow = await this.page.locator(':text-is("현재 시간"):visible').count();
-    const ok = !stillNow && (digits.includes(ymd8) || new RegExp(`${mo}\\s*[월./-]\\s*0?${d}(?!\\d)`).test(t));
+    let t = "";
+    const ok = await until(async () => {
+      const vals = await box.locator("input").evaluateAll((els) => els.map((e) => e.value || "")).catch(() => []);
+      t = `${((await box.innerText().catch(() => "")) || "").replace(/\s+/g, " ")} ${vals.join(" ")}`;
+      if (await this.page.locator(':text-is("현재 시간"):visible').count()) return false;
+      return t.replace(/\D/g, "").includes(ymd8) || new RegExp(`${mo}\\s*[월./-]\\s*0?${d}(?!\\d)`).test(t);
+    }, 5000);
     if (!ok) throw new BrojError(where, `결제일이 ${ymd} 로 안 바뀜(${t.slice(0, 40)})`);
   }
 
@@ -951,7 +952,7 @@ export class Broj {
     const after = this.tap.mark();
     this.custAt = { mark: after, key: found?.cust?.key ?? null }; // 홀딩 내역은 고객 창이 열릴 때 이미 온다(12/30 실제 화면) — holdRows 가 여기부터 본다
     const open = this.page.getByText("열기", { exact: true }).first();
-    for (let i = 0; i < 3; i += 1) { // 마우스를 올려야 「열기」가 뜬다 — 줄이 다시 그려지면 한 번 더 올린다
+    for (let i = 0; i < 5; i += 1) { // 마우스를 올려야 「열기」가 뜬다 — 줄이 다시 그려지면 한 번 더 올린다
       await found.row.hover();
       if (await open.waitFor({ state: "visible", timeout: 1500 }).then(() => true, () => false)) break;
     }
@@ -972,18 +973,27 @@ export class Broj {
     const { mark: after = this.tap.mark(), key = null } = this.custAt ?? {};
     await this.page.getByText(/^홀딩.연장.양도$/).first().click();
     const mine = (x) => !key || x.key === key;
-    await this.tap.wait("holdings", { after, test: mine, timeout: 5000 });
+    await this.tap.wait("holdings", { after, test: mine, timeout: 10000 });
     await sleep(300);
     const rows = rowsOf(this.tap.all("holdings", { after, test: mine }).pop());
     if (rows) return { list: holdingsFrom(rows) };
     return { texts: await this.holdRowTexts() };
   }
 
-  /** 홀딩 표 줄 글들(머리줄 · 빈 표 글 빼고) */
+  /**
+   * 홀딩 표 줄 글들(머리줄 · 빈 표 글 빼고) — 데이터를 못 받을 때만.
+   * 12/30: 표가 아직 안 뜬 것을 「홀딩 없음」으로 읽으면 두 번 넣는다 → 줄이나 「검색 결과가 없습니다」가 보일 때까지 기다리고, 둘 다 안 보이면 멈춘다
+   */
   async holdRowTexts() {
     await sleep(1200);
-    const rows = await this.page.locator("[role=row]").evaluateAll((els) => els.map((e) => e.innerText));
-    return rows.filter((t) => !/홀딩 상품/.test(t) && /\d{4}-\d{2}-\d{2}/.test(t) && !/검색 결과가 없습니다/.test(t));
+    let rows = [];
+    const ready = await until(async () => {
+      rows = await this.page.locator("[role=row]").evaluateAll((els) => els.map((e) => e.innerText));
+      rows = rows.filter((t) => !/홀딩 상품/.test(t) && /\d{4}-\d{2}-\d{2}/.test(t) && !/검색 결과가 없습니다/.test(t));
+      return rows.length > 0 || this.page.getByText("검색 결과가 없습니다", { exact: false }).filter({ visible: true }).first().isVisible();
+    }, 8000);
+    if (!ready) throw new BrojError("홀딩", "홀딩 내역이 안 떠 두 번 넣지 않게 멈춤");
+    return rows;
   }
 
   /** 저장한 홀딩이 내역에 보이나 — 저장하면 브로제이가 내역을 다시 부른다. 안 부르면 표 글로 본다 */
@@ -1009,19 +1019,20 @@ export class Broj {
     this.allowHold = true;
     try {
       await this.press(this.page.getByRole("button", { name: "홀딩하기", exact: true }).first(), "홀딩하기", where);
-      await sleep(1000);
       // 1단계 — 시작(오늘이 기본) · 일간 · 끝 확인
       const startIn = this.page.getByPlaceholder("시작일").last();
       const endIn = this.page.getByPlaceholder("만료일").last();
-      if (!(await endIn.isVisible().catch(() => false))) throw new BrojError(where, "홀딩 창이 안 열림");
+      if (!(await until(() => endIn.isVisible(), 10000))) throw new BrojError(where, "홀딩 창이 안 열림");
+      await sleep(500);
+      await until(async () => /\d{4}-\d{2}-\d{2}/.test(await startIn.inputValue()), 3000); // 오늘 날짜가 채워질 때까지
       if ((await startIn.inputValue()) !== h.start) await this.pickDate(this.page, startIn, h.start, where);
       const daysIn = endIn.locator("xpath=following::input[1]");
       await daysIn.click();
       await daysIn.fill(String(h.days));
       await daysIn.press("Tab");
-      await sleep(800);
-      const endNow = await endIn.inputValue();
-      if (endNow !== h.end) throw new BrojError(where, `끝 날짜 ${endNow} ≠ ${h.end}`);
+      await sleep(500);
+      let endNow = "";
+      if (!(await until(async () => { endNow = await endIn.inputValue(); return endNow === h.end; }, 5000))) throw new BrojError(where, `끝 날짜 ${endNow} ≠ ${h.end}`);
       // 홀딩 제한 무시 켜기
       const tog = endIn.locator("xpath=following::input[@type='checkbox'][1]");
       if (!(await tog.isChecked().catch(() => false))) await tog.check({ force: true });
@@ -1044,10 +1055,9 @@ export class Broj {
       if (see.wait || see.desk) throw desk(see.desk ?? see.why);
       const { mem, items, ends } = see;
       await this.press(this.page.getByRole("button", { name: "다음", exact: true }).last(), "다음", where);
-      await sleep(900);
       // 2단계 — 사유 · 담당자 그대로
       const reason = this.page.getByPlaceholder("사유를 입력해 주세요.").last();
-      if (!(await reason.isVisible().catch(() => false))) throw new BrojError(where, "사유 칸이 안 보임");
+      if (!(await until(() => reason.isVisible(), 8000))) throw new BrojError(where, "사유 칸이 안 보임");
       await reason.fill(String(h.memo ?? "").slice(0, 2000));
       if (dryRun) {
         await this.shot("홀딩-사유");

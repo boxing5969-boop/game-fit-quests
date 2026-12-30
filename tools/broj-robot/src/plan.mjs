@@ -301,6 +301,24 @@ export function kwsaAgain(orders, job) {
   return job.kind === "kwsa" ? (orders ?? []).find((o) => o.paid === Number(job.total) && /진흥회/.test(String(o.memo))) ?? null : null;
 }
 
+/** 장바구니 글이 계획과 다른 점 하나 — 없으면 null: 상품 이름 · 기간 · 줄 수 · 결제하기 금액 */
+export function cartProblem(text, job) {
+  const flat = String(text ?? "").replace(/\s+/g, " ");
+  for (const l of job.lines) {
+    if (!flat.includes(String(l.product).replace(/\s+/g, " "))) return `없는 줄: ${l.product}`;
+    // 기간이 있는 줄은 장바구니에도 그 시작 · 끝이 보여야 한다(12/17 — 옵션 창에서 바꾼 날짜가 실제로 들어갔는지)
+    if (l.start && !flat.includes(String(l.start).slice(0, 10))) return `${l.product} 시작 ${l.start} 가 장바구니에 없음`;
+    if (l.end && !flat.includes(String(l.end).slice(0, 10))) return `${l.product} 끝 ${l.end} 가 장바구니에 없음`;
+  }
+  // 장바구니 줄 수 = 계획 줄 수(멤버십은 한 장바구니에 하나만 담긴다 — 두 번째를 담으면 앞의 것이 바뀐다 · 12/17 화면)
+  const n = /장바구니\s*(\d+)/.exec(String(text ?? ""));
+  if (!n) return "장바구니 줄 수를 못 읽음";
+  if (Number(n[1]) !== job.lines.length) return `장바구니 ${n[1]}줄 ≠ 계획 ${job.lines.length}줄`;
+  const pay = amountBefore(text, "결제하기");
+  if (pay !== Number(job.total)) return pay == null ? "결제하기 금액을 못 읽음" : `결제하기 ${pay} ≠ ${job.total}`;
+  return null;
+}
+
 /**
  * 매출내역을 몇 달 앞까지 볼까(12/30) — 매출내역 화면은 이번 달만 보여서, 1일이 되면 말일에 넣은 결제를 못 보고 또 넣을 수 있었다.
  * 결제한 달 · 지난번에 누른 달까지, 월초(7일까지)에는 늘 지난달까지. 최대 3달.
