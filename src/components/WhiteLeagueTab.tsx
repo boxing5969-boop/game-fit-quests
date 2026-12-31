@@ -170,11 +170,11 @@ const WhiteLeagueTab = ({ onOpenMissionVideos, warmups, onOpenWarmup }: WhiteLea
           <>
             <LessonTodayCard />
             <LessonClassActions />
-            {/* 운동할 때 쓰는 것 — 한 카드 세 줄: 훈련 영상 · 복싱 타이머 · 붕대 감기 (2026-12-24 · 문서 102) */}
+            {/* 운동할 때 쓰는 것 — 한 카드 네 줄: 훈련 영상 · 복싱 타이머 · 콤보 구령 · 붕대 감기 (2026-12-24 · 문서 102 · 콤보 구령 12-31 문서 110) */}
             <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card shadow-elev-1">
             {/* 🎥 훈련 영상 (2026-11-25 · 레벨 상관없이 · 11-26 회원이 직접 올리기 — 늘 한 줄 · ?sparvid= 로 열린다) */}
             <SparringVideoEntry />
-            {/* 🥊 복싱 타이머 — 자율 운동용 라운드 타이머 (2026-11-22 · ?timer=1 로도 열린다) */}
+            {/* 🥊 복싱 타이머 · 🎙 콤보 구령 두 줄 (2026-11-22 · 2026-12-31 · ?timer=1 · ?timer=combo 로도 열린다) */}
             <BoxingTimerEntry />
               <button type="button" onClick={() => navigate("/handwrap")} className="flex min-h-[64px] w-full items-center gap-3 px-5 py-3 text-left active:bg-muted/50">
                 <Hand className="h-6 w-6 shrink-0 text-foreground" strokeWidth={1.75} aria-hidden />

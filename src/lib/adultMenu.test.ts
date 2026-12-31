@@ -21,6 +21,6 @@ describe("게임 요소는 153키즈에만 (2026-12-22 대표님)", () => {
   });
   it("훈련에 쓰는 칸은 성인에게 그대로", () => {
     const v = paths({ adult: true });
-    for (const p of ["/missions?timer=1", "/rank-up", "/handwrap"]) expect(v).toContain(p);
+    for (const p of ["/missions?timer=1", "/missions?timer=combo", "/rank-up", "/handwrap"]) expect(v).toContain(p);
   });
 });

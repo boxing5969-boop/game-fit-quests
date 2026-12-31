@@ -1,0 +1,58 @@
+/**
+ * 🎙 콤보 구령 — 복싱 타이머 화면의 두 번째 칸 (2026-12-31 · 문서 110). 이 칸을 여는 사람만 받는다(BoxingTimerSheet 에서 따로 받기).
+ *   고른 것 · 내 콤보 · 라운드(타이머 설정과 따로) · 기록은 이 기기에만 둔다(lib/comboStore).
+ */
+import { useCallback, useEffect, useState } from "react";
+import { settingsLine, type TimerSettings } from "@/lib/boxingTimer";
+import { comboLine, type Combo, type ComboOptions } from "@/lib/comboCall";
+import type { ComboLog } from "@/lib/comboSession";
+import { addLog, loadCombo, loadComboTimer, loadLog, loadMine, saveCombo, saveComboTimer, saveMine } from "@/lib/comboStore";
+import ComboCallRunner from "./ComboCallRunner";
+import ComboCallSetup from "./ComboCallSetup";
+
+const ComboCallPanel = ({
+  runKey,
+  onStart,
+  onEdit,
+  onLine,
+}: {
+  /** 달리는 중이면 시작한 때 — 콤보 차례의 씨앗으로도 쓴다 */
+  runKey: number | null;
+  onStart: () => void;
+  onEdit: () => void;
+  /** 맨 위 제목 밑에 보일 한 줄 */
+  onLine: (text: string) => void;
+}) => {
+  const [o, setO] = useState<ComboOptions>(loadCombo);
+  const [mine, setMine] = useState<Combo[]>(loadMine);
+  const [s, setS] = useState<TimerSettings>(loadComboTimer);
+  const [log, setLog] = useState<ComboLog[]>(loadLog);
+  const onLog = useCallback((x: ComboLog) => setLog(addLog(x)), []);
+  const line = `${comboLine(o)} · ${settingsLine(s)}`;
+  useEffect(() => onLine(line), [line, onLine]);
+
+  if (runKey != null) return <ComboCallRunner key={runKey} o={o} mine={mine} s={s} seed={runKey} onEdit={onEdit} onLog={onLog} />;
+  return (
+    <ComboCallSetup
+      o={o}
+      setO={(v) => {
+        setO(v);
+        saveCombo(v);
+      }}
+      mine={mine}
+      setMine={(v) => {
+        setMine(v);
+        saveMine(v);
+      }}
+      s={s}
+      setS={(v) => {
+        setS(v);
+        saveComboTimer(v);
+      }}
+      log={log}
+      onStart={onStart}
+    />
+  );
+};
+
+export default ComboCallPanel;

@@ -6,16 +6,16 @@
  *     고른 값은 이 기기에 기억(`153timer:settings`).
  *   · 달리는 화면: 아주 큰 남은 시간 · 지금 구간(준비 · n라운드 · 마지막 라운드 · 쉬는 시간) · 라운드 점 · 멈춤/계속 · 처음부터 · 건너뛰기
  *     라운드 마지막 10초는 빨간 숫자 · 쉬는 시간은 주황.
- *   · 소리는 lib/loudBell(압축 + 키우기 — 최대한 크게) · 진동(안드로이드) · 화면 꺼짐 막기 · 시계로 세서 화면을 껐다 켜도 맞음.
+ *   · 소리는 lib/loudBell(압축 + 키우기 — 최대한 크게) · 진동(안드로이드) · 화면 꺼짐 막기 · 시계로 세서 화면을 껐다 켜도 맞음(useRoundClock).
+ *   · 「콤보 구령」 칸 (2026-12-31 · 문서 110) — 라운드 동안 코치 목소리가 콤보를 부른다. 화면은 ComboCallPanel(여는 사람만 받는다). 주소 `?timer=combo`
  *   흰 바탕 · 글씨 6단계 이름만(큰 시계 숫자만 예외).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Bell, Minus, Pause, Play, Plus, RotateCcw, SkipForward, Volume2, X } from "lucide-react";
+import { Bell, Play, RotateCcw, Volume2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useModalDismiss } from "@/hooks/useModalDismiss";
-import { buzz, keepScreenOn } from "@/features/myboxer-visualization/mindAudio";
-import { loudBeep, loudBell, loudClapper, releaseLoud, resumeLoud, unlockLoud } from "@/lib/loudBell";
+import { loudBell, releaseLoud, unlockLoud } from "@/lib/loudBell";
 import {
   DEFAULT_TIMER,
   PREP_CHOICES,
@@ -29,17 +29,12 @@ import {
   TIMER_PRESETS,
   WARN_AT_SEC,
   clockText,
-  cuesToPlay,
   durationText,
-  nextPhaseStart,
   normalizeTimer,
-  phaseAt,
   phaseLabel,
   presetOf,
   roundsText,
   settingsLine,
-  totalMs,
-  type Cue,
   type TimerSettings,
 } from "@/lib/boxingTimer";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,6 +45,15 @@ import { isStaffProfile } from "@/lib/staffDisplay";
 import { SPARRING_CAMERA_ON, seqLabel } from "@/lib/sparringVideo";
 import { SPARVID_KEY, endMatch, type MatchStarted } from "@/services/sparringVideoService";
 import SparringRecorderPanel, { COACH_MATCH_MAX_MIN } from "@/components/sparring/SparringRecorderPanel";
+import { lazyWithRetry } from "@/lib/lazyWithRetry";
+import RoundControls from "./RoundControls";
+import TimerStepper from "./TimerStepper";
+import { useRoundClock } from "./useRoundClock";
+
+const ComboCallPanel = lazyWithRetry(() => import("./ComboCallPanel"));
+
+/** 타이머 화면의 칸 — 타이머 · 콤보 구령 · 스파링 기록(코치) */
+export type TimerMode = "timer" | "combo" | "spar";
 
 const STORE_KEY = "153timer:settings";
 
@@ -69,69 +73,9 @@ function saveSettings(s: TimerSettings): void {
   }
 }
 
-function playCue(c: Cue): void {
-  if (c.kind === "roundStart") {
-    loudBell(1);
-    buzz(500);
-  } else if (c.kind === "roundEnd") {
-    loudBell(3);
-    buzz([300, 120, 300, 120, 300]);
-  } else if (c.kind === "finish") {
-    loudBell(3, true);
-    buzz([400, 150, 400, 150, 600]);
-  } else if (c.kind === "warn") {
-    loudClapper();
-    buzz([90, 70, 90, 70, 90]);
-  } else {
-    loudBeep();
-    buzz(120);
-  }
-}
-
 // ─────────────────────────────────────────────────────────────
 // 고르기 화면
 // ─────────────────────────────────────────────────────────────
-
-const Stepper = ({
-  label,
-  value,
-  onMinus,
-  onPlus,
-  minusOff,
-  plusOff,
-}: {
-  label: string;
-  value: string;
-  onMinus: () => void;
-  onPlus: () => void;
-  minusOff: boolean;
-  plusOff: boolean;
-}) => (
-  <div className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
-    <span className="text-body font-bold text-foreground">{label}</span>
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={onMinus}
-        disabled={minusOff}
-        aria-label={`${label} 줄이기`}
-        className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-foreground transition-all active:scale-95 disabled:opacity-30"
-      >
-        <Minus className="h-5 w-5" />
-      </button>
-      <span className="number-font min-w-[5.5rem] text-center text-heading text-foreground">{value}</span>
-      <button
-        type="button"
-        onClick={onPlus}
-        disabled={plusOff}
-        aria-label={`${label} 늘리기`}
-        className="flex h-11 w-11 items-center justify-center rounded-full bg-secondary text-foreground transition-all active:scale-95 disabled:opacity-30"
-      >
-        <Plus className="h-5 w-5" />
-      </button>
-    </div>
-  </div>
-);
 
 const Setup = ({ s, set, onStart }: { s: TimerSettings; set: (s: TimerSettings) => void; onStart: () => void }) => {
   const active = presetOf(s);
@@ -158,7 +102,7 @@ const Setup = ({ s, set, onStart }: { s: TimerSettings; set: (s: TimerSettings) 
         </div>
 
         <div className="space-y-2">
-          <Stepper
+          <TimerStepper
             label="라운드 시간"
             value={durationText(s.roundSec)}
             onMinus={() => patch({ roundSec: s.roundSec - ROUND_STEP })}
@@ -166,7 +110,7 @@ const Setup = ({ s, set, onStart }: { s: TimerSettings; set: (s: TimerSettings) 
             minusOff={s.roundSec <= ROUND_MIN}
             plusOff={s.roundSec >= ROUND_MAX}
           />
-          <Stepper
+          <TimerStepper
             label="쉬는 시간"
             value={durationText(s.restSec)}
             onMinus={() => patch({ restSec: s.restSec - REST_STEP })}
@@ -174,7 +118,7 @@ const Setup = ({ s, set, onStart }: { s: TimerSettings; set: (s: TimerSettings) 
             minusOff={s.restSec <= REST_MIN}
             plusOff={s.restSec >= REST_MAX}
           />
-          <Stepper
+          <TimerStepper
             label="라운드 수"
             value={roundsText(s.rounds)}
             onMinus={() => patch({ rounds: s.rounds <= 0 ? ROUNDS_MAX : s.rounds - 1 })}
@@ -263,8 +207,6 @@ const Setup = ({ s, set, onStart }: { s: TimerSettings; set: (s: TimerSettings) 
 // 달리는 화면
 // ─────────────────────────────────────────────────────────────
 
-const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
-
 const Runner = ({
   s,
   onEdit,
@@ -278,96 +220,8 @@ const Runner = ({
   /** 맨 위 띠 (스파링 기록 — 경기 번호 · 두 사람 · 끝/취소) */
   banner?: ReactNode;
 }) => {
-  const [elapsed, setElapsed] = useState(0);
-  const [running, setRunning] = useState(true);
-  const accRef = useRef(0);
-  const startRef = useRef(now());
-  const lastRef = useRef(-1);
-
-  const read = useCallback(() => accRef.current + (running ? now() - startRef.current : 0), [running]);
-
-  const fire = useCallback(
-    (to: number) => {
-      const cues = cuesToPlay(s, lastRef.current, to);
-      lastRef.current = to;
-      cues.forEach(playCue);
-    },
-    [s],
-  );
-
-  // 시계 — 0.1초마다
-  useEffect(() => {
-    if (!running) return;
-    const tick = () => {
-      const t = read();
-      fire(t);
-      setElapsed(t);
-      const total = totalMs(s);
-      if (total != null && t >= total) {
-        accRef.current = total;
-        setRunning(false);
-      }
-    };
-    tick();
-    const iv = window.setInterval(tick, 100);
-    return () => window.clearInterval(iv);
-  }, [running, read, fire, s]);
-
-  // 화면 꺼짐 막기 · 다른 앱에 다녀오면 소리 다시 깨우기
-  useEffect(() => {
-    void keepScreenOn(true);
-    const onVis = () => {
-      if (document.visibilityState === "visible") {
-        resumeLoud();
-        void keepScreenOn(true);
-      }
-    };
-    document.addEventListener("visibilitychange", onVis);
-    return () => {
-      document.removeEventListener("visibilitychange", onVis);
-      void keepScreenOn(false);
-    };
-  }, []);
-
-  const phase = phaseAt(s, elapsed);
-  const done = phase.kind === "done";
-
-  const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
-  useEffect(() => {
-    if (done) onDoneRef.current?.();
-  }, [done]);
-
-  const toggle = () => {
-    unlockLoud();
-    if (done) return;
-    if (running) {
-      accRef.current = read();
-      setRunning(false);
-    } else {
-      startRef.current = now();
-      setRunning(true);
-    }
-  };
-  const restart = () => {
-    unlockLoud();
-    accRef.current = 0;
-    lastRef.current = -1;
-    startRef.current = now();
-    setElapsed(0);
-    setRunning(true);
-  };
-  const skip = () => {
-    unlockLoud();
-    if (done) return;
-    const to = nextPhaseStart(s, read());
-    accRef.current = to;
-    startRef.current = now();
-    // 건너뛴 구간의 신호는 울리지 않고, 새 구간의 시작 신호만
-    lastRef.current = to - 1;
-    fire(to);
-    setElapsed(to);
-  };
+  const clock = useRoundClock(s, { onDone });
+  const { running, phase, done, restart } = clock;
 
   const last10 = phase.kind === "round" && phase.remainingMs <= WARN_AT_SEC * 1000;
   const tone =
@@ -464,32 +318,7 @@ const Runner = ({
             </button>
           </div>
         ) : (
-          <div className="flex items-center justify-center gap-6">
-            <button
-              type="button"
-              onClick={restart}
-              aria-label="처음부터"
-              className="flex h-16 w-16 flex-col items-center justify-center rounded-full bg-secondary text-foreground active:scale-95"
-            >
-              <RotateCcw className="h-6 w-6" />
-            </button>
-            <button
-              type="button"
-              onClick={toggle}
-              aria-label={running ? "멈추기" : "계속"}
-              className="flex h-24 w-24 items-center justify-center rounded-full bg-foreground text-background shadow-lg active:scale-95"
-            >
-              {running ? <Pause className="h-10 w-10 fill-current" /> : <Play className="ml-1 h-10 w-10 fill-current" />}
-            </button>
-            <button
-              type="button"
-              onClick={skip}
-              aria-label="다음 구간으로 건너뛰기"
-              className="flex h-16 w-16 items-center justify-center rounded-full bg-secondary text-foreground active:scale-95"
-            >
-              <SkipForward className="h-6 w-6" />
-            </button>
-          </div>
+          <RoundControls clock={clock} />
         )}
       </div>
     </div>
@@ -498,7 +327,7 @@ const Runner = ({
 
 // ─────────────────────────────────────────────────────────────
 
-const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" | "spar" }) => {
+const Body = ({ onClose, startMode }: { onClose: () => void; startMode: TimerMode }) => {
   const [s, setS] = useState<TimerSettings>(() => loadSettings());
   const [runKey, setRunKey] = useState<number | null>(null);
   // 🥊 스파링 기록 (2026-11-25 스파링 영상 1차) — 코치 · 지점장만 칸이 보인다(권한은 서버가 다시 본다)
@@ -506,12 +335,15 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
   const isStaff = isManagerRole(role) || (!!profile && isStaffProfile(profile));
   // 노트북 · 카메라가 준비될 때까지 칸을 숨긴다 (2026-11-26 대표님 「노트북 카메라 등등 준비되면 시작하자」 · SPARRING_CAMERA_ON)
   const sparOn = SPARRING_CAMERA_ON && isStaff;
-  const [mode, setMode] = useState<"timer" | "spar">(startMode === "spar" && sparOn ? "spar" : "timer");
+  const [mode, setMode] = useState<TimerMode>(startMode === "spar" && !sparOn ? "timer" : startMode);
   // 알림으로 바로 열면 역할을 읽기 전일 수 있다 — 코치로 확인되면 그때 스파링 칸으로
   useEffect(() => {
     if (startMode === "spar" && sparOn) setMode("spar");
   }, [startMode, sparOn]);
   const [match, setMatch] = useState<MatchStarted | null>(null);
+  // 🎙 콤보 구령 — 고른 것은 ComboCallPanel 이 들고, 여기서는 제목 밑 한 줄만 받는다
+  const isCombo = mode === "combo" && !match;
+  const [comboLine, setComboLine] = useState("");
   const qc = useQueryClient();
   const set = (v: TimerSettings) => {
     setS(v);
@@ -598,12 +430,12 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
   ) : null;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="복싱 타이머" className="fixed inset-0 z-[115] flex flex-col bg-background">
+    <div role="dialog" aria-modal="true" aria-label={isCombo ? "콤보 구령" : "복싱 타이머"} className="fixed inset-0 z-[115] flex flex-col bg-background">
       <div className="flex items-center gap-2 px-4 pb-2 pt-[calc(env(safe-area-inset-top)+12px)]">
         <Bell className="h-5 w-5 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0 flex-1">
-          <p className="text-heading text-foreground">{mode === "spar" ? "스파링 기록" : "복싱 타이머"}</p>
-          {runKey != null && <p className="truncate text-label text-muted-foreground">{line}</p>}
+          <p className="text-heading text-foreground">{mode === "spar" ? "스파링 기록" : isCombo ? "콤보 구령" : "복싱 타이머"}</p>
+          {runKey != null && <p className="truncate text-label text-muted-foreground">{isCombo ? comboLine : line}</p>}
         </div>
         {runKey != null && !match && (
           <button
@@ -623,12 +455,13 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
           <X className="h-5 w-5" />
         </button>
       </div>
-      {sparOn && runKey == null && (
-        <div className="mx-5 mb-3 grid grid-cols-2 gap-1 rounded-full bg-secondary p-1" role="tablist" aria-label="타이머 · 스파링 기록">
+      {runKey == null && (
+        <div className={cn("mx-5 mb-3 grid gap-1 rounded-full bg-secondary p-1", sparOn ? "grid-cols-3" : "grid-cols-2")} role="tablist" aria-label="타이머 고르기">
           {(
             [
               ["timer", "타이머"],
-              ["spar", "🥊 스파링 기록"],
+              ["combo", "콤보 구령"],
+              ...(sparOn ? [["spar", "스파링 기록"] as const] : []),
             ] as const
           ).map(([k, label]) => (
             <button
@@ -647,7 +480,11 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: "timer" 
           ))}
         </div>
       )}
-      {runKey != null ? (
+      {isCombo ? (
+        <Suspense fallback={<div className="flex-1" aria-busy="true" />}>
+          <ComboCallPanel runKey={runKey} onStart={start} onEdit={() => setRunKey(null)} onLine={setComboLine} />
+        </Suspense>
+      ) : runKey != null ? (
         <Runner
           key={runKey}
           s={match ? { ...s, rounds: 0 } : s}
@@ -676,8 +513,8 @@ const BoxingTimerSheet = ({
 }: {
   open: boolean;
   onClose: () => void;
-  /** "spar" = 코치 스파링 기록 칸으로 열기 (밤 11시 「오늘의 스파링」 알림 `/missions?timer=spar`) */
-  startMode?: "timer" | "spar";
+  /** "combo" = 콤보 구령 칸 · "spar" = 코치 스파링 기록 칸으로 열기 (밤 11시 「오늘의 스파링」 알림 `/missions?timer=spar`) */
+  startMode?: TimerMode;
 }) => {
   if (!open || typeof document === "undefined") return null;
   return createPortal(<Body onClose={onClose} startMode={startMode} />, document.body);
