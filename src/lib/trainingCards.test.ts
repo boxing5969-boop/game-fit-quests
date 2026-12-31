@@ -153,7 +153,7 @@ describe("영상 · 설명 듣기 · 검색", () => {
     expect(s[0]).toBe("일오삼 샌드백 구령.");
     expect(s[1]).toContain("그다음 양훅");
     expect(s).toContain("포인트예요.");
-    expect(s.at(-1)).toBe("둘, 턱으로");
+    expect(s.slice(-1)[0]).toBe("둘, 턱으로");
     expect(s.join(" ")).not.toMatch(/153|→|·/);
   });
 

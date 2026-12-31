@@ -198,7 +198,7 @@ export const computeDay = (
   const mineEntries = ctx.entries.filter((e) => e.work_date === date && e.staff_id === staff.id);
   const approved = mineEntries.filter((e) => e.status === "approved");
   const off = approved.find((e) => e.kind === "off") ?? null;
-  const adjust = approved.filter((e) => e.kind === "adjust").at(-1) ?? null;
+  const adjust = approved.filter((e) => e.kind === "adjust").slice(-1)[0] ?? null;
   const givenAway = approved.filter((e) => e.kind === "cover");
   const overtimeMin = approved.filter((e) => e.kind === "overtime").reduce((s, e) => s + (e.minutes ?? 0), 0);
   const pending = ctx.entries.filter(
@@ -294,7 +294,7 @@ export const computeStaffMonth = (
   else if (staff.pay_type === "monthly" && staff.monthly_salary != null) basePay = staff.monthly_salary;
   else if (staff.pay_type === "none") basePay = 0;
 
-  const ref = ctx.today >= month && ctx.today <= monthDates(month).at(-1)! ? ctx.today : month;
+  const ref = ctx.today >= month && ctx.today <= monthDates(month).slice(-1)[0]! ? ctx.today : month;
   return {
     days,
     workDays,

@@ -450,6 +450,6 @@ const plus2 = (hm: string) => {
   const t = Math.min(toMin(hm) + 120, 23 * 60 + 50);
   return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
 };
-const lastEnd = (list: SegDraft[], wd: number) => list.filter((s) => s.weekday === wd).map((s) => s.end).sort().at(-1);
+const lastEnd = (list: SegDraft[], wd: number) => list.filter((s) => s.weekday === wd).map((s) => s.end).sort().slice(-1)[0];
 
 export default OpsStaffSheet;

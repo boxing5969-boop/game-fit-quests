@@ -24,7 +24,7 @@ describe("확인할 차감 — 빼기는 까닭부터", () => {
     fireEvent.click(screen.getByRole("button", { name: "빼기" }));
     expect(mutate).not.toHaveBeenCalled();
     expect(screen.getByText(/로그기록에서 차감한 날짜와 시각을 확인/)).toBeTruthy();
-    const save = screen.getAllByRole("button", { name: "빼기" }).at(-1) as HTMLButtonElement;
+    const save = screen.getAllByRole("button", { name: "빼기" }).slice(-1)[0] as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("빼는 까닭"), { target: { value: "x" } });
     expect(save.disabled).toBe(true);
@@ -34,7 +34,7 @@ describe("확인할 차감 — 빼기는 까닭부터", () => {
     render(<PtCheckItem e={e} />);
     fireEvent.click(screen.getByRole("button", { name: "빼기" }));
     fireEvent.click(screen.getByRole("button", { name: "브로제이에서 되돌린 차감" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "빼기" }).at(-1) as HTMLButtonElement);
+    fireEvent.click(screen.getAllByRole("button", { name: "빼기" }).slice(-1)[0] as HTMLButtonElement);
     expect(mutate).toHaveBeenCalledWith({ id: "e1", status: "excluded", reason: "브로제이에서 되돌린 차감" }, expect.anything());
 
     mutate.mockClear();

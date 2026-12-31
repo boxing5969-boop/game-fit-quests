@@ -64,11 +64,11 @@ describe("영상 고치기 칸", () => {
   it("다시 고쳐 주세요는 한 줄이 있어야 보낸다", async () => {
     renderPanel();
     fireEvent.click(screen.getByText("다시 고쳐 주세요"));
-    const send = screen.getAllByText("다시 고쳐 주세요").at(-1)!;
+    const send = screen.getAllByText("다시 고쳐 주세요").slice(-1)[0]!;
     fireEvent.click(send);
     expect(actions.decide).not.toHaveBeenCalled();
     fireEvent.change(screen.getByPlaceholderText(/처음 2초는 빼 주세요/), { target: { value: "처음 2초는 빼 주세요" } });
-    fireEvent.click(screen.getAllByText("다시 고쳐 주세요").at(-1)!);
+    fireEvent.click(screen.getAllByText("다시 고쳐 주세요").slice(-1)[0]!);
     await waitFor(() => expect(actions.decide).toHaveBeenCalledWith("v1", false, "처음 2초는 빼 주세요"));
   });
 

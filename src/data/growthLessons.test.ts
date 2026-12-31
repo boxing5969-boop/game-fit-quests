@@ -34,7 +34,7 @@ const daysFrom = (start: string, n: number): string[] => Array.from({ length: n 
 const MONTHS = await Promise.all(GROWTH_MONTHS.map(async (m) => [m, await loadGrowthMonth(m)] as const));
 const DAILY = MONTHS.flatMap(([, list]) => [...list]);
 const ALL: readonly GrowthLesson[] = [...DAILY, ...LEGACY_LESSONS];
-const LAST_DAY = DAILY.map((l) => l.from).sort().at(-1)!;
+const LAST_DAY = DAILY.map((l) => l.from).sort().slice(-1)[0]!;
 
 const textOf = (l: GrowthLesson): string =>
   [
@@ -107,11 +107,11 @@ describe("달마다 파일 — 필요한 달만 받는다", () => {
       for (let k = 1; k < days.length; k++) expect(days[k]).toBe(addDays(days[k - 1], 1));
       const [y, m] = month.split("-").map(Number);
       const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-      expect(days.at(-1)).toBe(`${month}-${String(lastDay).padStart(2, "0")}`);
+      expect(days.slice(-1)[0]).toBe(`${month}-${String(lastDay).padStart(2, "0")}`);
       // 첫 달(11월 16일 시작)이 아니면 1일부터 — 앞 달 마지막 글 바로 다음 날
       if (i > 0) {
         expect(days[0]).toBe(`${month}-01`);
-        expect(days[0]).toBe(addDays(MONTHS[i - 1][1].at(-1)!.from, 1));
+        expect(days[0]).toBe(addDays(MONTHS[i - 1][1].slice(-1)[0]!.from, 1));
       }
     });
   });

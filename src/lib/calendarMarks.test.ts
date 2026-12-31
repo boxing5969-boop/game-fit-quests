@@ -54,7 +54,7 @@ describe("그날 한 일 — 서버 값 · 글", () => {
 
   it("잘못된 줄은 빼고 · 레벨은 1~40만", () => {
     expect(acts).toHaveLength(9);
-    expect(acts.at(-1)).toMatchObject({ kind: "level", level: null });
+    expect(acts.slice(-1)[0]).toMatchObject({ kind: "level", level: null });
   });
 
   it("그날 아이콘 하나 = 타이틀매치 > 레벨업 > 153 PB > PT", () => {

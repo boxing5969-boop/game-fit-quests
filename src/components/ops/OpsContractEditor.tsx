@@ -279,7 +279,7 @@ const LaborForm = ({
                   onClick={() =>
                     setDays((days) => {
                       const cur = days.find((d) => d.weekday === wd);
-                      const lastEnd = cur?.segs.map((s) => s.end).sort().at(-1) ?? "18:00";
+                      const lastEnd = cur?.segs.map((s) => s.end).sort().slice(-1)[0] ?? "18:00";
                       const seg = { start: lastEnd, end: plus(lastEnd, 120) };
                       if (!cur) return [...days, { weekday: wd, segs: [seg], breakMin: autoBreakMin([seg]) }];
                       return days.map((d) => (d.weekday === wd ? daySetSegs(d, [...d.segs, seg]) : d));

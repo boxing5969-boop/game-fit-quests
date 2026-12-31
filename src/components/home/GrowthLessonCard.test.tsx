@@ -333,7 +333,7 @@ describe("GrowthLessonCard — (2단계) 읽은 날 · 누적 도장 · 주소�
     expect(growthEnabled.every((e) => e === false)).toBe(true);
     expect(screen.queryByText(/읽었어요/)).toBeNull();
     openCard();
-    expect(growthEnabled.at(-1)).toBe(true);
+    expect(growthEnabled.slice(-1)[0]).toBe(true);
     expect(drawer().getByText("지금까지 9일 읽었어요 · 10일째에 축하 편지가 와요")).toBeInTheDocument();
   });
 

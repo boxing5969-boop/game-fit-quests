@@ -243,7 +243,7 @@ describe("요청 한 번에 받기 — app_batch", () => {
     expect(got).toEqual(["내 정보", "운동", "누른 화면"]);
     // 답이 영영 없으면 그 자리는 비워 준다
     await vi.advanceTimersByTimeAsync(FLYING_HOLD_MS);
-    expect(names(s).at(-1)).toEqual(["market_on"]);
+    expect(names(s).slice(-1)[0]).toEqual(["market_on"]);
   });
 
   it("로그인 표가 다르면(계정을 바꾸는 순간) 섞어 묶지 않는다", async () => {

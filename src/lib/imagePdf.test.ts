@@ -48,7 +48,7 @@ describe("그림 PDF (계약서 사본)", () => {
     ];
     const cuts = pageCuts(blocks, 1400, 1000);
     expect(cuts[0][0]).toBe(0);
-    expect(cuts.at(-1)?.[1]).toBe(1400);
+    expect(cuts.slice(-1)[0]?.[1]).toBe(1400);
     for (let i = 1; i < cuts.length; i++) expect(cuts[i][0]).toBe(cuts[i - 1][1]);
     for (const [, y] of cuts.slice(0, -1)) expect(blocks.some((b) => b.top < y - 0.5 && b.bottom > y + 0.5)).toBe(false);
     // 블록 아랫변(1000)이 아니라 다음 블록 윗변(720)에서 — 글자 꼬리가 넘어가지 않게
