@@ -5,6 +5,7 @@
  *   · settings — 설정 화면 카드. 켜짐/꺼짐/막힘/지원 안 함을 모두 보여 주고, 켜진 기기는 테스트 알림 · 끄기.
  *   · manager  — 지점장·본사 관리 화면 맨 위. inbox 와 같게 동작하고 문구만 '결제 알림' (2026-10-01 앱 결제 알림).
  *   · team     — 대표선수단 「모임 공지」 맨 위(대회 신청 회원). inbox 와 같게 동작하고 문구만 '모임 공지' · '나중에'는 3일 (2026-12-30 · 문서 86).
+ *   · hold     — 수강권 화면, 홀딩 승인을 기다리는 동안만. inbox 와 같게 동작하고 문구만 '홀딩 승인 소식' (2026-12-31 · 문서 21).
  * 아이폰 사파리 탭에서는 켤 수 없다 → '홈 화면에 추가' 안내. 카카오톡 안 화면 → 다른 브라우저로 열기 안내.
  * 🔔 알림 켜기 보상 (2026-10-15) — 받을 수 있는 회원(시범 지점)에게만 '챔피언 머니 500' 문구를 보인다. 금액은 서버가 준 숫자.
  */
@@ -18,6 +19,7 @@ import type { PushBlock } from "@/lib/pushClient";
 const HIDE_KEY = "153push:card-hidden-until";
 const HIDE_KEY_MANAGER = "153push:card-hidden-until:manager";
 const HIDE_KEY_TEAM = "153push:card-hidden-until:team";
+const HIDE_KEY_HOLD = "153push:card-hidden-until:hold";
 const HIDE_DAYS = 14;
 /** 대회까지 몇 주뿐이라 짧게 접는다 */
 const HIDE_DAYS_TEAM = 3;
@@ -56,7 +58,7 @@ const BLOCK_TEXT: Record<PushBlock, { title: string; body: string }> = {
 };
 
 interface Props {
-  variant: "inbox" | "settings" | "manager" | "team";
+  variant: "inbox" | "settings" | "manager" | "team" | "hold";
   className?: string;
 }
 
@@ -64,13 +66,14 @@ const PushOptInCard = ({ variant, className }: Props) => {
   const showGems = useShowGems();
   const { state, busy, enable, disable, test, signedIn, reward, rewardClaimable } = usePushNotifications();
   const team = variant === "team";
-  const hideKey = variant === "manager" ? HIDE_KEY_MANAGER : team ? HIDE_KEY_TEAM : HIDE_KEY;
+  const hold = variant === "hold";
+  const hideKey = variant === "manager" ? HIDE_KEY_MANAGER : team ? HIDE_KEY_TEAM : hold ? HIDE_KEY_HOLD : HIDE_KEY;
   const [hidden, setHidden] = useState(() => readHidden(hideKey));
 
   if (!signedIn || !state) return null;
 
-  // 관리 화면 · 대표선수단 카드는 알림함 카드와 똑같이 동작한다 (켜졌거나 PC 미지원이면 숨김 · 나중에)
-  const inbox = variant === "inbox" || variant === "manager" || team;
+  // 관리 화면 · 대표선수단 · 홀딩 카드는 알림함 카드와 똑같이 동작한다 (켜졌거나 PC 미지원이면 숨김 · 나중에)
+  const inbox = variant === "inbox" || variant === "manager" || team || hold;
   const manager = variant === "manager";
   if (inbox) {
     if (hidden) return null;
@@ -182,6 +185,8 @@ const PushOptInCard = ({ variant, className }: Props) => {
               ? "💳 결제 알림을 휴대폰으로 받기"
               : team
               ? "모임 공지를 휴대폰으로 받기"
+              : hold
+              ? "홀딩 승인 소식을 휴대폰으로 받기"
               : showReward
               ? `알림 켜고 ${rewardText} 받기`
               : "휴대폰으로도 알림 받기"}
@@ -192,6 +197,8 @@ const PushOptInCard = ({ variant, className }: Props) => {
               ? "앱에서 결제·취소되면 1분 안에 이 기기가 울려요. 공지 소식도 함께 와요."
               : team
               ? `합동훈련이 올라오거나 바뀌면 바로 알려 드려요${showReward ? ` · 켜면 ${rewardText}` : ""}`
+              : hold
+              ? `승인되면 쉬는 기간과 새 만료일을 알려 드려요${showReward ? ` · 켜면 ${rewardText}` : ""}`
               : showReward
               ? `새 기술 영상이 올라오면 바로 알려 드려요 · 출석마다 XP +${reward?.dailyXp || 3}`
               : "앱을 열지 않아도 공지 · 출석 소식을 바로 알려 드려요"}

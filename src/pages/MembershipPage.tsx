@@ -33,6 +33,7 @@ import { useMyNaverClaim } from "@/services/naverPayService";
 import { hasRecentPayment } from "@/services/myPayHistoryService";
 import { clearPostLoginPath } from "@/lib/postLoginRedirect";
 import KwsaAddOnCard from "@/components/membership/KwsaAddOnCard";
+import PushOptInCard from "@/components/notifications/PushOptInCard";
 
 interface MReq {
   id: string;
@@ -140,9 +141,11 @@ const MembershipPage = () => {
     setRequests((data as MReq[]) || []);
   }, [user]);
 
+  // 「홀딩이 승인됐어요」 알림을 누르고 들어옴(?mine=1) — 이미 열려 있던 화면이면 다시 읽고, 아래에서 「내 신청 내역」으로 내려 준다 (2026-12-31)
+  const mineAsk = searchParams.get("mine") === "1";
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, mineAsk]);
 
   useEffect(() => clearPostLoginPath(), []); // 로그인하고 이 화면으로 돌아왔으면 적어 둔 주소를 지운다
   useEffect(() => {
@@ -154,6 +157,26 @@ const MembershipPage = () => {
   //   결제했는데 옛 만료일과 「연장하기」가 그대로 보였다 (2026-12-31 검수).
   const refreshRef = useRef(refreshProfile);
   refreshRef.current = refreshProfile;
+  useEffect(() => {
+    if (mineAsk) void refreshRef.current?.(); // 승인하면서 늘어난 만료일
+  }, [mineAsk]);
+  const mineRef = useRef<HTMLDivElement>(null);
+  const hasRequests = requests.length > 0;
+  useEffect(() => {
+    if (!mineAsk || !hasRequests) return;
+    // 위의 상품 목록이 늦게 뜨면 자리가 밀린다 → 두 번 더 맞춘다. 회원이 손을 대면 그만둔다
+    const timers = [300, 1000, 2000].map((ms) =>
+      window.setTimeout(() => mineRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), ms),
+    );
+    const stop = () => timers.forEach((t) => window.clearTimeout(t));
+    window.addEventListener("touchstart", stop, { once: true, passive: true });
+    window.addEventListener("wheel", stop, { once: true, passive: true });
+    return () => {
+      stop();
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("wheel", stop);
+    };
+  }, [mineAsk, hasRequests]);
   const uid = user?.id;
   useEffect(() => {
     if (!paidReturn || !uid) return;
@@ -466,9 +489,12 @@ const MembershipPage = () => {
                 )}
               </div>
 
+              {/* 승인을 기다리는 동안 — 휴대폰 알림을 안 켠 회원에게만 (2026-12-31) */}
+              {pendingHold && <PushOptInCard variant="hold" />}
+
               {/* 내 신청 내역 */}
               {requests.length > 0 && (
-                <div className="rounded-2xl border border-border bg-card">
+                <div ref={mineRef} className={`scroll-mt-20 rounded-2xl border bg-card ${mineAsk ? "border-primary shadow-elev-2" : "border-border"}`}>
                   <div className="border-b border-border px-4 py-2.5 text-label font-bold text-foreground">내 신청 내역</div>
                   <div className="divide-y divide-border">
                     {requests.map((r) => {

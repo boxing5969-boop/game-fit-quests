@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261231-hold-notice",
+    date: "2026-12-31",
+    title: "홀딩이 승인되면 알려 드려요",
+    lines: [
+      "승인되면 쉬는 기간과 새 만료일이 알림으로 와요",
+      "신청하고 「알림 켜기」를 누르면 휴대폰으로도 받아요",
+      "밤늦게 승인되면 휴대폰은 다음 날 아침에 울려요",
+    ],
+    link: { to: "/membership", label: "수강권 보기" },
+  },
+  {
     id: "20261231-hold-dates",
     date: "2026-12-31",
     title: "홀딩할 날짜를 직접 골라요",
