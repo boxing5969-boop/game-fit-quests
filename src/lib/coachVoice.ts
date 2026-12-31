@@ -2,7 +2,7 @@
  * 🎙 콤보 구령 목소리 — 받아서 풀고, 정한 때에 튼다 (2026-12-31 · 문서 110)
  *
  *   · 파일 하나(mp3)에 모든 말이 들어 있다. 표 = data/coachCalls.ts, 만드는 법 = scripts/make-coach-calls.py.
- *   · 콤보 구령을 여는 사람만 받는다(약 0.9MB). 한 번 받으면 앱을 닫을 때까지 다시 받지 않는다.
+ *   · 콤보 구령을 여는 사람만 받는다(약 1MB). 푼 목소리는 21MB쯤이라, 화면을 닫고 1분 반이 지나면 내려놓는다.
  *   · 때는 기기의 소리 시계로 미리 잡는다 — 화면이 잠깐 버벅여도 박자가 밀리지 않는다.
  *   · 공 소리와 같은 길(loudBell — 압축 · 키우기)로 나가서 샌드백 소리 위로 들린다. 목소리는 늘 하나 — 새 말이 시작하면 앞말은 줄어든다.
  */
@@ -28,6 +28,7 @@ let buf: AudioBuffer | null = null;
 /** 기기마다 mp3 를 푸는 시작 자리가 조금 다르다 — 파일 맨 앞 표시음으로 잰 어긋난 만큼(초) */
 let shift = 0;
 let wait: Promise<boolean> | null = null;
+let idle: ReturnType<typeof setTimeout> | undefined;
 
 const MARK = 0.03;
 /** 앞 0.11초에서 가장 큰 자리 = 표시음 */
@@ -65,6 +66,7 @@ async function decode(b: ArrayBuffer): Promise<AudioBuffer> {
 
 /** 목소리 받기 — 여러 번 불러도 한 번만 받는다. 못 받으면 false(다음에 부르면 다시 받는다) */
 export function loadCoach(): Promise<boolean> {
+  clearTimeout(idle);
   if (buf) return Promise.resolve(true);
   wait ??= (async () => {
     try {
@@ -82,6 +84,15 @@ export function loadCoach(): Promise<boolean> {
   return wait;
 }
 export const coachReady = (): boolean => !!buf;
+
+/** 콤보 구령 화면을 닫을 때 — 1분 반 안에 다시 열면 그대로 쓰고, 지나면 내려놓는다(다시 열면 담아 둔 파일에서 푼다) */
+export function restCoach(): void {
+  clearTimeout(idle);
+  idle = setTimeout(() => {
+    buf = null;
+    wait = null;
+  }, 90_000);
+}
 
 interface Live {
   s: AudioBufferSourceNode;

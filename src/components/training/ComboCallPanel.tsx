@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { settingsLine, type TimerSettings } from "@/lib/boxingTimer";
 import { comboLine, type Combo, type ComboOptions } from "@/lib/comboCall";
 import type { ComboLog } from "@/lib/comboSession";
+import { restCoach } from "@/lib/coachVoice";
 import { addLog, loadCombo, loadComboTimer, loadLog, loadMine, saveCombo, saveComboTimer, saveMine } from "@/lib/comboStore";
 import ComboCallRunner from "./ComboCallRunner";
 import ComboCallSetup from "./ComboCallSetup";
@@ -30,6 +31,7 @@ const ComboCallPanel = ({
   const onLog = useCallback((x: ComboLog) => setLog(addLog(x)), []);
   const line = `${comboLine(o)} · ${settingsLine(s)}`;
   useEffect(() => onLine(line), [line, onLine]);
+  useEffect(() => () => restCoach(), []);
 
   if (runKey != null) return <ComboCallRunner key={runKey} o={o} mine={mine} s={s} seed={runKey} onEdit={onEdit} onLog={onLog} />;
   return (
