@@ -34,6 +34,17 @@ export const APP_UPDATES: readonly AppUpdate[] = [
     branches: SEOLLEUNG,
   },
   {
+    id: "20261231-combo-call",
+    date: "2026-12-31",
+    title: "코치 목소리가 콤보를 불러 줘요",
+    lines: [
+      "훈련 탭 「콤보 구령」에서 연타 · 샌드백 · 섀도를 골라요",
+      "이어폰을 끼고 듣는 대로 쳐요 · 콤보 글자도 크게 보여요",
+      "코치님이 알려 준 콤보를 직접 넣어 연습할 수 있어요",
+    ],
+    link: { to: "/missions?timer=combo", label: "콤보 구령 열기" },
+  },
+  {
     id: "20261231-hold-notice",
     date: "2026-12-31",
     title: "홀딩이 승인되면 알려 드려요",

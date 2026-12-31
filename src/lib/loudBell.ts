@@ -106,6 +106,11 @@ function ready(): { c: Ctx; out: GainNode } | null {
   return { c, out: input };
 }
 
+/** 같은 길(압축 → 키우기)로 다른 소리를 내보낼 때 — 콤보 구령 목소리(lib/coachVoice) */
+export function loudOut(): { c: AudioContext; out: AudioNode } | null {
+  return ready();
+}
+
 let noise: AudioBuffer | null = null;
 function noiseBuf(c: Ctx): AudioBuffer {
   if (noise && noise.sampleRate === c.sampleRate) return noise;
