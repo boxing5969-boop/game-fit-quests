@@ -90,7 +90,8 @@ const WorldPage = () => {
         ref={frame}
         src={`${WORLD_ORIGIN}/`}
         title="153 웰니스 월드"
-        allow="autoplay; fullscreen"
+        // 운동하는 동안 화면이 안 꺼지게 · 결과를 베낄 수 있게. 위치는 회원에게 묻는 일이라 대표님 확인 뒤에 더한다
+        allow="autoplay; fullscreen; screen-wake-lock; clipboard-write"
         className="absolute inset-0 h-full w-full border-0"
       />
       {!open && (
