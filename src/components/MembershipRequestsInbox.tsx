@@ -206,7 +206,8 @@ const MembershipRequestsInbox = ({ onDone }: { onDone?: () => void } = {}) => {
     if (isExam(r)) {
       toast.success((approve ? "수험표를 확인했습니다" : "반려했습니다 · 회원님이 다시 올리면 할인 결제가 열려요") + note);
     } else {
-      toast.success((approve ? "승인 처리했습니다" : "반려했습니다") + note);
+      // 홀딩은 승인하면 서버가 회원님께 쉬는 기간 · 새 만료일을 알린다(process_membership_request · 2026-12-31)
+      toast.success((approve ? (r.type === "hold" ? "승인했습니다 · 회원님께 알림을 보냈습니다" : "승인 처리했습니다") : "반려했습니다") + note);
     }
     if (approve && r.type === "hold") {
       toast.info(

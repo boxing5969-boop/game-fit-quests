@@ -8,7 +8,7 @@ import { newSession, saysBetween } from "@/lib/comboSession";
 
 // 콤보 구령 — 고르기 · 내 콤보 · 달리는 동안 잡는 말이 표와 같은지 (2026-12-31 · 문서 110)
 
-const v = vi.hoisted(() => ({ said: [] as { v: string; at: number }[], hush: 0, ready: true }));
+const v = vi.hoisted(() => ({ said: [] as { v: string; at: number }[], hush: 0, rest: 0, ready: true }));
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: "member", profile: null, user: { id: "u1" } }) }));
 vi.mock("@/services/sparringVideoService", () => ({ SPARVID_KEY: ["sparvid"], endMatch: vi.fn() }));
@@ -20,6 +20,9 @@ vi.mock("@/lib/coachVoice", async (orig) => {
     coachLen: real.coachLen,
     coachReady: () => v.ready,
     loadCoach: async () => v.ready,
+    restCoach: () => {
+      v.rest += 1;
+    },
     coachNow: () => performance.now() / 1000,
     coachLag: () => 0,
     sayAt: (name: string, when: number) => {
@@ -52,10 +55,20 @@ beforeEach(() => {
   localStorage.clear();
   v.said = [];
   v.hush = 0;
+  v.rest = 0;
   v.ready = true;
 });
 
 describe("콤보 구령 고르기", () => {
+  it("화면을 닫으면 풀어 둔 목소리를 내려놓을 차비를 한다", async () => {
+    const { unmount } = open();
+    await screen.findByRole("dialog", { name: "콤보 구령" });
+    await screen.findByRole("button", { name: "시작" });
+    expect(v.rest).toBe(0);
+    unmount();
+    expect(v.rest).toBe(1);
+  });
+
   it("?timer=combo 로 열면 콤보 구령 칸이고, 주소에서 지운다", async () => {
     open();
     const d = await screen.findByRole("dialog", { name: "콤보 구령" });
