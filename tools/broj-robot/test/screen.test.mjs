@@ -1,6 +1,7 @@
 // 화면 조작(broj.mjs)을 가짜 화면으로 — 12/30 두 번째 검수에서 찾은 길들이 다시 열리지 않게
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { turnOrder } from "../src/broj.mjs";
 import { clock, make, makeFlows, memJournal, plan, virtual } from "../testkit/fake-screen.mjs";
 
 virtual();
@@ -62,24 +63,41 @@ test("홀딩 — 마지막에 온 답이 401 이거나 답이 두 쪽이어도 �
   assert.match(pages.marks[0], /^desk: .*날짜가 겹침/);
 });
 
-/** 열린 달력 흉내 — 「2026년 12월」 「오늘」 ‹ › · 넘기면 달이 바뀐다. turn = 한 번에 가는 달 수(0 이면 안 넘어감) */
-const fakeCalendar = (month, onPick = () => {}, turn = 1) => {
+/**
+ * 열린 달력 흉내 — steps = 넘기는 단추(왼쪽부터)를 한 번 누르면 가는 달 수 · sides = 머리글의 왼쪽(-1) · 오른쪽(1).
+ * 단추를 화면에서 찾는 일(turners)은 진짜 브라우저가 있어야 해서 여기서는 목록을 그대로 준다.
+ */
+const fakeCalendar = (w, b, month, { steps = [-1, 1], sides = [-1, 1], more = [], dayOff = false, onPick = () => {} } = {}) => {
   let at0 = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1;
-  const cal = { turns: 0 };
-  const pick = (d, side) => ({ click: async () => { cal.picked = `${Math.floor(at0 / 12)}-${String((at0 % 12) + 1).padStart(2, "0")}-${d.padStart(2, "0")}`; cal.side = side; onPick(cal.picked); } });
-  return Object.assign(cal, {
-    waitFor: async () => {},
-    innerText: async () => `${Math.floor(at0 / 12)}년 ${(at0 % 12) + 1}월\n오늘\n일 월 화 수 목 금 토`,
-    getByRole: () => ({ locator: (x) => ({ click: async () => { cal.turns += 1; at0 += /button\[1\]/.test(x) ? -turn : turn; } }) }),
-    getByText: (d) => ({ count: async () => 1, first: () => pick(d, "첫째"), last: () => pick(d, "마지막") }),
+  const cal = { turns: 0, open: true };
+  const cell = (d, side) => ({
+    evaluate: async () => dayOff,
+    click: async () => { cal.picked = `${Math.floor(at0 / 12)}-${String((at0 % 12) + 1).padStart(2, "0")}-${d.padStart(2, "0")}`; cal.side = side; cal.open = false; onPick(cal.picked); },
   });
-};
-const pickDay = async (month, ymd, opt, turn) => {
-  const { b } = make();
-  const cal = fakeCalendar(month, undefined, turn);
+  Object.assign(cal, {
+    waitFor: async () => {},
+    isVisible: async () => cal.open,
+    innerText: async () => `${Math.floor(at0 / 12)}년 ${(at0 % 12) + 1}월\n일 월 화 수 목 금 토`,
+    getByText: (d) => ({ count: async () => 1, first: () => cell(d, "첫째"), last: () => cell(d, "마지막") }),
+  });
   b.calendar = () => cal;
+  b.turners = async () => steps.map((_, n) => ({ n, after: 0, side: sides[n], hint: 0, off: false, look: "button", ...more[n] }));
+  const op = w.extra.op;
+  w.extra.op = (d, m, a, ww) => {
+    if (d.startsWith("ph=시작일") && m === "click") { cal.open = true; return null; } // 칸을 누르면 (다시) 열린다
+    const n = /data-r153-turn="(\d+)"/.exec(d)?.[1];
+    if (n === undefined || m !== "click") return op?.(d, m, a, ww);
+    cal.turns += 1;
+    at0 += steps[n];
+    return null;
+  };
+  return cal;
+};
+const pickDay = async (month, ymd, opt, shape) => {
+  const { w, b, said } = make();
+  const cal = fakeCalendar(w, b, month, shape);
   const err = await b.clickCalendarDay(ymd, "달력", opt).then(() => null, (e) => e);
-  return { cal, err };
+  return { cal, err, said };
 };
 
 test("달력 — 홀딩 시작일은 다음 달 · 해를 넘겨서도 고른다 · 14일까지는 첫째 칸, 15일부터는 마지막 칸", async () => {
@@ -93,31 +111,73 @@ test("달력 — 홀딩 시작일은 다음 달 · 해를 넘겨서도 고른다
 });
 
 test("달력 — 결제일은 바로 앞 달까지만 · 앞날로는 넘기지 않고 데스크로", async () => {
-  const back = await pickDay("2027-01", "2026-12-31");
+  // 결제일 달력 모양: 「2026년 12월」 「오늘」 ‹ › (12/30 화면)
+  const pay = { sides: [1, 1], more: [{ after: 1 }, { after: 2 }] };
+  const back = await pickDay("2027-01", "2026-12-31", undefined, pay);
   assert.deepEqual([back.err, back.cal.picked, back.cal.turns], [null, "2026-12-31", 1]);
   for (const [month, ymd, opt] of [["2027-01", "2026-11-30"], ["2026-12", "2027-01-01"], ["2026-12", "2029-02-01", { ahead: 24 }]]) {
-    const r = await pickDay(month, ymd, opt);
+    const r = await pickDay(month, ymd, opt, pay);
     assert.equal(r.err?.desk, true, `${month} → ${ymd}`);
     assert.deepEqual([r.cal.picked, r.cal.turns], [undefined, 0]);
   }
 });
 
-test("달력 — 눌러도 한 달씩 안 가면(단추 순서가 바뀜 · 안 눌림) 날을 누르지 않고 데스크로", async () => {
-  for (const turn of [0, -1, 2]) {
-    const r = await pickDay("2026-12", "2027-03-05", { ahead: 24 }, turn);
-    assert.equal(r.err?.desk, true, `한 번에 ${turn}달`);
-    assert.deepEqual([r.cal.picked, r.cal.turns], [undefined, 1]);
+test("달력 — 단추 모양이 달라도 몇 달 움직였는지 재서 맞는 단추를 찾는다(12/31 홀딩 창에서 막힌 것)", async () => {
+  const shapes = {
+    "한 해씩 가는 단추까지 넷": { steps: [-12, -1, 1, 12], sides: [-1, -1, 1, 1] },
+    "오른쪽에 거꾸로 놓임": { steps: [1, -1], sides: [1, 1] },
+    "안 움직이는 단추가 섞임": { steps: [-1, 1, 0], sides: [1, 1, 1] },
+    "이름이 거꾸로 붙음": { steps: [-1, 1], sides: [-1, 1], more: [{ hint: 1 }, { hint: -1 }] },
+  };
+  for (const [name, shape] of Object.entries(shapes)) {
+    const r = await pickDay("2026-12", "2027-03-05", { ahead: 24 }, shape);
+    assert.equal(r.err, null, name);
+    assert.equal(r.cal.picked, "2027-03-05", name);
+    assert.ok(r.cal.turns <= 8, `${name} ${r.cal.turns}번`);
   }
 });
 
-test("홀딩 — 회원이 고른 다음 달 시작일로 넣는다 · 엉뚱한 날이 골라지면 저장하지 않는다", async () => {
+test("달력 — 넘길 단추가 없거나 꺼졌거나 안 움직이면, 또 그날이 꺼져 있으면 날을 누르지 않고 데스크로", async () => {
+  const shapes = {
+    "단추 없음": { steps: [], sides: [] },
+    "둘 다 꺼짐": { more: [{ off: true }, { off: true }] },
+    "안 움직임": { steps: [0, 0] },
+    "두 달씩만 감": { steps: [-2, 2] },
+    "그날이 꺼짐": { dayOff: true },
+  };
+  for (const [name, shape] of Object.entries(shapes)) {
+    const r = await pickDay("2026-12", "2027-01-05", { ahead: 24 }, shape);
+    assert.equal(r.err?.desk, true, name);
+    assert.equal(r.cal.picked, undefined, name);
+    assert.ok(r.cal.turns <= 6, `${name} ${r.cal.turns}번`);
+    if (!shape.dayOff) assert.match(r.said.join("\n"), /2027년 1월로 못 넘김 — 단추/, name); // 무엇을 눌러 봤는지 로그에 남는다
+  }
+});
+
+test("달력 — 넘길 만한 순서: 「오늘」 뒤 자리 → 이름 → 머리글과의 자리", () => {
+  const t = (n, side, more = {}) => ({ n, side, after: 0, hint: 0, ...more });
+  const order = (list, dir) => turnOrder(list, dir).map((x) => x.n);
+  assert.deepEqual(order([t(0, -1), t(1, -1), t(2, 1), t(3, 1)], 1), [2, 3, 0, 1]); // « ‹ 달 › »
+  assert.deepEqual(order([t(0, -1), t(1, -1), t(2, 1), t(3, 1)], -1), [1, 0, 3, 2]);
+  assert.deepEqual(order([t(0, 1), t(1, 1)], 1), [1, 0]); // 달 ‹ ›
+  assert.deepEqual(order([t(0, 1), t(1, 1)], -1), [0, 1]);
+  assert.deepEqual(order([t(0, 1, { hint: 1 }), t(1, 1, { hint: -1 })], 1), [0, 1]); // 이름이 말해 주면 이름대로
+  assert.deepEqual(order([t(0, 1, { after: 1 }), t(1, 1, { after: 2 }), t(2, 1)], -1), [0, 2, 1]);
+});
+
+test("홀딩 — 회원이 고른 다음 달 시작일로 넣는다 · 엉뚱한 날이 골라지면 저장하지 않는다 · 막히면 창을 닫기 전에 사진", async () => {
   const later = { ...hold, start: "2027-01-05", end: "2027-01-19" };
-  const ok = await holding((w, b) => { b.calendar = () => fakeCalendar("2026-12", (d) => { w.holdStart = d; }); }, later);
+  const ok = await holding((w, b) => fakeCalendar(w, b, "2026-12", { onPick: (d) => { w.holdStart = d; } }), later);
   assert.equal(ok.w.saved, 1, ok.marks.join(" / "));
   assert.match(ok.marks[0], /^done: 일반 홀딩 15일 · 2027-01-05~2027-01-19/);
-  const wrong = await holding((w, b) => { b.calendar = () => fakeCalendar("2026-12", () => { w.holdStart = "2027-01-06"; }); }, later);
+  const shots = [];
+  const wrong = await holding((w, b) => { fakeCalendar(w, b, "2026-12", { onPick: () => { w.holdStart = "2027-01-06"; } }); b.shot = async (n) => { shots.push(`${n} ${w.holdWin}`); }; }, later);
   assert.equal(wrong.w.saved, 0);
   assert.match(wrong.marks[0], /^failed: .*끝 날짜 2027-01-20 ≠ 2027-01-19/);
+  assert.equal(shots[0], "홀딩-막힘 1");
+  const closed = await holding((w, b) => fakeCalendar(w, b, "2026-12", { dayOff: true }), later);
+  assert.equal(closed.w.saved, 0);
+  assert.match(closed.marks[0], /^desk: .*2027-01-05 이 꺼져 있어 고를 수 없음/);
 });
 
 // ── 결제 ────────────────────────────────────────────────────────

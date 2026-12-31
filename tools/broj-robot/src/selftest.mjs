@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BrojError } from "./broj.mjs";
-import { kstDay, last4 } from "./plan.mjs";
+import { errMore, errText, kstDay, last4 } from "./plan.mjs";
 import { addDays, shapeToJob } from "./shapes.mjs";
 import { coverage, customerFrom, digits, liveMemberships, rentalRows, rowsOf } from "./tap.mjs";
 
@@ -47,6 +47,7 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
   const today = kstDay(now);
   const out = [];
   let stopped = false;
+  let names = []; // 시험 회원 이름 — 오류 글에서 가릴 때만 쓴다
   const step = async (name, fn) => {
     if (stopped || (only.length && !only.some((k) => name.startsWith(k)))) return null;
     if (stop && (await stop())) {
@@ -65,7 +66,8 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
         r = { name, ok: true, again: i > 0, note: typeof note === "string" ? note : note == null ? "" : JSON.stringify(note) };
       } catch (e) {
         await b.shot(`점검-${name.replace(/[^\p{L}\p{N}]+/gu, "_")}`).catch(() => {});
-        r = { name, ok: false, again: i > 0, note: String(e.message).split("\n")[0].slice(0, 200) };
+        // 첫 줄은 「locator.click: Timeout …」뿐일 때가 있다 → 무엇을 기다렸는지도(번호 · 시험 회원 이름은 가림 · 12/31)
+        r = { name, ok: false, again: i > 0, note: [errText(e).slice(0, 200), errMore(e, names)].filter(Boolean).join(" · ") };
       }
       r.sec = Math.round((Date.now() - t0) / 100) / 10;
       log(`${r.ok ? "✓" : i ? "✗" : "…"} ${r.name} (${r.sec}초)${r.again ? " · 두 번째" : ""}${r.note ? ` — ${r.note}` : ""}${r.ok || i ? "" : " → 한 번 더"}`);
@@ -85,6 +87,7 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
   const A = who.one.phone;
   // 「저장한 것 없음」을 말로만 하지 않게 — 시험에 쓴 회원들의 누적 결제 · 이용권 · 락커를 처음과 끝에 견준다(12/31)
   const people = [who.one, who.two, who.held].filter(Boolean);
+  names = people.map((c) => c.name);
   const face = (c) => JSON.stringify([c?.totalPaid ?? null, c?.tickets ?? null]);
 
   if (homeDir) await step("클로드 대타", async () => fallbackState(homeDir));
@@ -190,7 +193,7 @@ export async function selfTest(b, { log, shapes, setAllOptions, only = [], now =
     const next = addDays(`${today.slice(0, 7)}-01`, 32).slice(0, 7) + "-03";
     const start = next < liveMemberships(who.one, today)[0].end ? next : addDays(today, 1);
     const r = await b.hold(holdOf(7, start), { dryRun: true, passes: 1 }).catch((e) => { if (e.desk && /겹침/.test(e.message)) return { already: true }; throw e; });
-    return r.already ? `${start} · 다른 홀딩과 겹쳐 막음` : `${start} · ${r.mem.end}→${r.mem.newEnd}`;
+    return [start, r.already ? "다른 홀딩과 겹쳐 막음" : `${r.mem.end}→${r.mem.newEnd}`, b.turnNote].filter(Boolean).join(" · ");
   });
   if (who.two) {
     // 이용 중 + 예정 수강권 — 브로제이가 뒤 수강권도 같이 미는지

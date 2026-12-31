@@ -22,6 +22,17 @@ export async function until(look, ms = 8000, every = 150) {
   }
 }
 
+/**
+ * 아직 안 눌러 본 단추 가운데 그쪽(dir: 1 앞날 · -1 지난날)으로 넘길 만한 순서 — 「오늘」 뒤 자리 → 이름 → 머리글과의 자리.
+ * 머리글 양쪽에 있으면(‹ 2026년 12월 ›) 그쪽에서 가까운 것(먼 것은 한 해씩 가는 «»), 한쪽에 몰려 있으면(2026년 12월 ‹ ›) 앞날은 오른쪽 끝부터.
+ */
+export function turnOrder(list, dir) {
+  const both = list.some((t) => t.side < 0) && list.some((t) => t.side > 0);
+  const rank = (t) => (t.after ? (t.after === (dir > 0 ? 2 : 1) ? 0 : 5) : t.hint ? (t.hint === dir ? 1 : 6) : both && t.side !== dir ? 4 : 2);
+  const far = both ? dir : -dir;
+  return [...list].sort((p, q) => rank(p) - rank(q) || (p.n - q.n) * far);
+}
+
 export class BrojError extends Error {
   constructor(where, what) {
     super(`${where}: ${what}`);
@@ -524,9 +535,8 @@ export class Broj {
     await sleep(200);
   }
 
-  /** 달력에서 날짜 고르기 — 칸에 바로 쓸 수 있으면 쓰고, 아니면 ‹ › 로 달을 옮겨 날을 누른다(확인: 달력 모양) */
+  /** 달력에서 날짜 고르기 — 칸에 바로 쓸 수 있으면 쓰고, 아니면 ‹ › 로 달을 옮겨 날을 누른다 */
   async pickDate(scope, input, ymd, where) {
-    const [y, mo, d] = ymd.split("-").map(Number);
     await input.click();
     await sleep(300);
     if (await input.isEditable().catch(() => false)) {
@@ -536,25 +546,10 @@ export class Broj {
       const v = await input.inputValue().catch(() => "");
       if (v.replace(/\D/g, "").includes(ymd.replace(/\D/g, ""))) return;
     }
-    const cal = this.page.locator("[class*=calendar], [class*=Calendar], [class*=picker], [class*=Picker]").last();
-    // 12/17: 클래스 이름으로 못 찾으면 글자(「2026년 12월」 머리글 · 요일 「토」)로 찾은 달력에서 누른다
-    if (!(await cal.count()) || !/(\d{4})\s*[년.\-/]\s*(\d{1,2})/.test(await cal.innerText().catch(() => ""))) {
-      await this.clickCalendarDay(ymd, where, { ahead: 24 }); // 홀딩은 회원이 앞날 시작일을 고른다(12/31)
-      return;
-    }
-    for (let i = 0; i < 30; i += 1) {
-      const head = await cal.innerText().catch(() => "");
-      const m = /(\d{4})\s*[년.\-/]\s*(\d{1,2})/.exec(head);
-      if (!m) throw new BrojError(where, "달력 머리글을 못 읽음");
-      const diff = (y - Number(m[1])) * 12 + (mo - Number(m[2]));
-      if (diff === 0) break;
-      const nav = diff > 0 ? cal.getByText("›").or(cal.getByRole("button", { name: /다음|next/i })) : cal.getByText("‹").or(cal.getByRole("button", { name: /이전|prev/i }));
-      await nav.first().click();
-      await sleep(250);
-    }
-    const day = cal.getByText(String(d), { exact: true }).filter({ hasNot: this.page.locator("[class*=disabled], [class*=outside], [class*=other]") }).first();
-    await day.click();
-    await sleep(300);
+    // 글자(「2026년 12월」 머리글 · 요일 「토」)로 찾은 달력을 먼저 쓰고, 안 보일 때만 클래스 이름으로 찾는다
+    const byText = this.calendar();
+    const cal = (await until(() => byText.isVisible(), 3000)) ? byText : this.page.locator("[class*=calendar], [class*=Calendar], [class*=picker], [class*=Picker]").last();
+    await this.clickCalendarDay(ymd, where, { ahead: 24, cal }); // 홀딩은 회원이 앞날 시작일을 고른다(12/31)
   }
 
   /**
@@ -840,41 +835,116 @@ export class Broj {
 
   /** 열린 달력의 머리글 → [해, 달] · 못 읽으면 null */
   async calendarMonth(cal) {
-    const m = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(await cal.innerText().catch(() => ""));
+    const t = await cal.innerText().catch(() => "");
+    const m = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(t) ?? /(\d{4})\s*[.\-/]\s*(\d{1,2})/.exec(t);
     return m ? [Number(m[1]), Number(m[2])] : null;
+  }
+
+  /**
+   * 달력을 넘길 만한 단추들(왼쪽부터) → [{ n, after, side, hint, off, look }] — 화면마다 모양이 달라 이름이 아니라 보이는 자리로 찾는다.
+   * after = 「오늘」 바로 뒤 몇 번째(결제일 달력: 1 = ‹, 2 = › · 12/30 화면) · side = 머리글의 왼쪽(-1) · 오른쪽(1) · hint = 이름이나 그림 이름이 말하는 쪽.
+   * 12/31 자체 점검: 홀딩 창 달력에서 「오늘」 뒤 둘째 단추를 15초 기다리다 막혔다 → 머리글과 같은 줄에 맨 위로 보이는 그림 단추도 본다.
+   */
+  async turners(cal) {
+    return cal.evaluate((root) => {
+      const text = (e) => String(e.textContent ?? "").replace(/\s+/g, "");
+      const icon = (e) => /^[‹›<>«»〈〉←→]?$/.test(text(e));
+      const mid = (e) => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; };
+      const month = /\d{4}(년\d{1,2}월|[.\-/]\d{1,2})/;
+      const title = [...root.querySelectorAll("*")].filter((e) => month.test(text(e)) && mid(e).w > 0).pop() ?? root;
+      // 머리글 칸이 단추까지 감싸는 모양도 있다 → 자리는 글자가 있는 데로 잰다
+      const words = document.createRange();
+      words.selectNodeContents([...title.childNodes].find((c) => /\d{4}/.test(c.textContent)) ?? title);
+      const head = words.getBoundingClientRect();
+      const area = root.getBoundingClientRect();
+      const press = 'button, [role="button"], a';
+      const all = [...document.querySelectorAll(press)];
+      const today = [...root.querySelectorAll(press)].find((e) => text(e) === "오늘");
+      const after = today ? all.slice(all.indexOf(today) + 1, all.indexOf(today) + 3) : [];
+      const found = new Set(after.filter((e) => icon(e) && mid(e).w > 0));
+      // 넘기는 단추가 달력 칸 바깥에 있는 모양도 있다 → 감싼 칸까지. 달력 뒤에 깔린 것 · 옆 칸 것은 빼려고 맨 위에 보이는지와 자리를 본다
+      let box = root;
+      for (let i = 0; i < 4 && box.parentElement && box.parentElement !== document.body; i += 1) box = box.parentElement;
+      for (const e of box.querySelectorAll(`${press}, svg, i, img, span, div`)) {
+        const m = mid(e);
+        if (m.w < 6 || m.h < 6 || m.w > 64 || m.h > 64) continue;
+        if (Math.abs(m.y - (head.top + head.height / 2)) > head.height / 2 + 10 || m.x < area.left - 48 || m.x > area.right + 48) continue;
+        const hit = e.closest(press) ?? (getComputedStyle(e).cursor === "pointer" ? e : null);
+        if (!hit || hit.contains(title) || !icon(hit)) continue;
+        const top = document.elementFromPoint(m.x, m.y);
+        if (top && (hit.contains(top) || top.contains(hit))) found.add(hit);
+      }
+      document.querySelectorAll("[data-r153-turn]").forEach((e) => e.removeAttribute("data-r153-turn"));
+      return [...found].filter((e) => ![...found].some((o) => o !== e && o.contains(e))).sort((p, q) => mid(p).x - mid(q).x).map((e, n) => {
+        e.setAttribute("data-r153-turn", String(n));
+        const name = [e.getAttribute("aria-label"), e.getAttribute("title"), text(e)].filter(Boolean).join(" ");
+        const word = `${name} ${e.getAttribute("class") ?? ""} ${e.querySelector("svg")?.getAttribute("class") ?? ""}`;
+        return {
+          n, after: after.indexOf(e) + 1, side: mid(e).x < head.left ? -1 : mid(e).x > head.right ? 1 : 0,
+          hint: /다음|next|(chevron|arrow)-?right|[›>»〉→]/i.test(word) ? 1 : /이전|prev|(chevron|arrow)-?left|[‹<«〈←]/i.test(word) ? -1 : 0,
+          off: e.disabled === true || e.getAttribute("aria-disabled") === "true",
+          look: `${e.tagName.toLowerCase()}${name ? `「${name.slice(0, 12)}」` : ""}`,
+        };
+      });
+    }).catch(() => []);
+  }
+
+  /**
+   * 열린 달력을 그달까지 넘긴다 → 마지막에 보인 [해, 달](못 읽으면 null). 누를 때마다 몇 달 움직였는지 머리글로 재서 맞는 단추만 계속 쓴다 —
+   * 잘못 눌러도 달력만 움직일 뿐 저장되는 것은 없다. 무엇을 눌러 봤는지는 turnNote 에(로그 · 점검용 · 회원 정보 없음).
+   */
+  async turnTo(cal, y, mo) {
+    const goal = y * 12 + mo;
+    const read = async () => { const h = await this.calendarMonth(cal); return h ? h[0] * 12 + h[1] : null; };
+    const moved = new Map(); // 단추 자리 → 한 번에 가는 달 수
+    let list = [];
+    let now = await read();
+    for (let i = 0, stuck = 0; i < 60 && stuck < 3 && now !== null && now !== goal; i += 1) {
+      const gap = goal - now;
+      list = await this.turners(cal);
+      const on = list.filter((t) => !t.off);
+      const step = (t) => moved.get(`${t.n}/${list.length}`);
+      const known = on.filter((t) => step(t) * gap > 0 && Math.abs(step(t)) <= Math.abs(gap)).sort((p, q) => Math.abs(step(q)) - Math.abs(step(p)))[0];
+      const pick = known ?? turnOrder(on.filter((t) => step(t) === undefined), Math.sign(gap))[0];
+      if (!pick) break;
+      const was = now;
+      const ok = await this.page.locator(`[data-r153-turn="${pick.n}"]`).click({ timeout: 3000 }).then(() => true, () => false);
+      if (ok) await until(async () => { now = await read(); return now !== was; }, 3000);
+      if (now === was && known) { stuck += 1; continue; } // 되던 단추가 한 번 안 먹은 것 — 노트북이 바쁜 날
+      moved.set(`${pick.n}/${list.length}`, now === null ? 0 : now - was);
+    }
+    this.turnNote = `단추 ${list.length}개 ${list.map((t) => `${t.look}${t.after ? `(오늘 뒤 ${t.after})` : ""}${t.off ? "(꺼짐)" : ""}=${moved.get(`${t.n}/${list.length}`) ?? "?"}`).join(" ")}`;
+    if (now !== goal) this.log(`달력을 ${y}년 ${mo}월로 못 넘김 —`, this.turnNote);
+    return now === null ? null : [Math.floor((now - 1) / 12), ((now - 1) % 12) + 1];
   }
 
   /**
    * 열린 달력에서 그날 누르기. 지난 쪽은 바로 앞 달까지만 넘긴다(12/30: 말일 밤 결제를 1일에 넣을 때) ·
    * 앞날 쪽은 부르는 쪽이 허락한 달 수(ahead)까지 — 그보다 멀면 데스크로(err.desk).
-   * 넘기는 단추는 글 없는 그림 단추: 「2026년 12월」 · 「오늘」 · ‹ · › 순서라 「오늘」 다음이 ‹, 그다음이 ›(12/30 화면).
    * 앞뒤 달 날짜도 같이 보여서(앞 달 29 · 30 / 다음 달 1 · 2) 14일까지는 첫째 칸, 15일부터는 마지막 칸이 이번 달이다.
    */
-  async clickCalendarDay(ymd, where, { ahead = 0 } = {}) {
+  async clickCalendarDay(ymd, where, { ahead = 0, cal = this.calendar() } = {}) {
     const [y, mo, d] = ymd.split("-").map(Number);
-    const cal = this.calendar();
+    const desk = (msg) => Object.assign(new BrojError(where, msg), { desk: true });
+    this.turnNote = null;
     try {
       await cal.waitFor({ state: "visible", timeout: 10000 });
     } catch {
       throw new BrojError(where, "달력이 안 열림");
     }
     let head = await this.calendarMonth(cal);
-    const gap = () => (head ? (y - head[0]) * 12 + (mo - head[1]) : null); // 보이는 달에서 몇 달 뒤인가(앞 달이면 음수)
-    const far = gap();
-    if (far !== null && far !== 0 && far >= -1 && far <= ahead) {
-      const arrow = cal.getByRole("button", { name: "오늘", exact: true }).locator(`xpath=following::button[${far < 0 ? 1 : 2}]`);
-      for (let left = Math.abs(far) - 1; left >= 0; left -= 1) {
-        await arrow.click();
-        // 한 번 누를 때마다 정말 한 달 가까워졌는지 — 아니면 그만 누르고 아래에서 데스크로
-        if (!(await until(async () => { head = await this.calendarMonth(cal); return head && Math.abs(gap()) === left; }, 5000))) break;
-      }
-    }
-    if (!head || head[0] !== y || head[1] !== mo) {
-      throw Object.assign(new BrojError(where, `달력이 ${head ? `${head[0]}년 ${head[1]}월` : "?"}이라 ${ymd} 는 데스크에서`), { desk: true });
-    }
+    const far = head ? (y - head[0]) * 12 + (mo - head[1]) : null; // 보이는 달에서 몇 달 뒤인가(앞 달이면 음수)
+    if (far && far >= -1 && far <= ahead) head = await this.turnTo(cal, y, mo);
+    if (!head || head[0] !== y || head[1] !== mo) throw desk(`달력이 ${head ? `${head[0]}년 ${head[1]}월` : "?"}이라 ${ymd} 는 데스크에서`);
     const cells = cal.getByText(String(d), { exact: true });
     if (!(await cells.count())) throw new BrojError(where, `달력에 ${d}일이 없음`);
-    await (d <= 14 ? cells.first() : cells.last()).click();
+    const cell = d <= 14 ? cells.first() : cells.last();
+    const off = await cell.evaluate((e) => {
+      const b = e.closest('button, [role="button"], [role="gridcell"], td') ?? e;
+      return b.disabled === true || b.getAttribute("aria-disabled") === "true" || getComputedStyle(e).pointerEvents === "none";
+    }).catch(() => false);
+    if (off) throw desk(`브로제이 달력에서 ${ymd} 이 꺼져 있어 고를 수 없음`);
+    await cell.click();
     await sleep(700);
   }
 
@@ -1079,7 +1149,11 @@ export class Broj {
       if (!(await until(() => endIn.isVisible(), 10000))) throw new BrojError(where, "홀딩 창이 안 열림");
       await sleep(500);
       await until(async () => /\d{4}-\d{2}-\d{2}/.test(await startIn.inputValue()), 3000); // 오늘 날짜가 채워질 때까지
-      if ((await startIn.inputValue()) !== h.start) await this.pickDate(this.page, startIn, h.start, where);
+      if ((await startIn.inputValue()) !== h.start) {
+        await this.pickDate(this.page, startIn, h.start, where);
+        // 날을 눌러도 달력이 열린 채면 아래 「일간」 칸을 가린다 → 창 제목을 눌러 닫는다
+        if (!(await until(async () => !(await this.calendar().isVisible()), 1500))) await this.page.getByText("홀딩 기간 설정").last().click({ timeout: 3000 }).catch(() => {});
+      }
       const daysIn = endIn.locator("xpath=following::input[1]");
       await daysIn.click();
       await daysIn.fill(String(h.days));
@@ -1125,6 +1199,9 @@ export class Broj {
         throw Object.assign(e, { maybeDone: true, items, mem, ends }); // 누른 뒤 — 부르는 쪽이 수강권 끝 날짜로 확인한다
       }
       return { items, mem, ends };
+    } catch (e) {
+      await this.shot("홀딩-막힘"); // 창을 닫기 전에 — 닫은 뒤 사진에는 무엇에 막혔는지 안 보인다(12/31)
+      throw e;
     } finally {
       this.allowHold = false;
       // 창이 남아 있으면 닫기(저장 안 된 창)
