@@ -1,6 +1,6 @@
 /** 내 콤보 만들기 — 단추를 눌러 이어 붙이고 넣는다 (콤보 구령 · 문서 110) */
 import { useState } from "react";
-import { Delete, Trash2, Volume2 } from "lucide-react";
+import { Check, Delete, Trash2, Volume2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MINE_MAX, MOVES, MOVES_MAX, mineCombo, nameOf, type Combo, type MoveKey } from "@/lib/comboCall";
 import { HAND_CLS } from "./comboHand";
@@ -13,7 +13,7 @@ const ROWS: readonly [string, readonly MoveKey[]][] = [
   ["발", ["Q", "F", "L", "M", "P"]],
 ];
 
-const ComboMaker = ({ mine, setMine, onHear }: { mine: readonly Combo[]; setMine: (m: Combo[]) => void; onHear: (x: Combo) => void }) => {
+const ComboMaker = ({ mine, setMine, onHear, selected, onToggle }: { mine: readonly Combo[]; setMine: (m: Combo[]) => void; onHear: (x: Combo) => void; selected: readonly string[]; onToggle: (id: string) => void }) => {
   const [draft, setDraft] = useState<MoveKey[]>([]);
   const code = draft.join("");
   const have = mine.some((x) => x.moves.join("") === code);
@@ -85,7 +85,12 @@ const ComboMaker = ({ mine, setMine, onHear }: { mine: readonly Combo[]; setMine
         <div className="divide-y divide-border rounded-2xl border border-border bg-card" role="list" aria-label="내 콤보">
           {mine.map((x) => (
             <div key={x.id} role="listitem" className="flex items-center pl-4 pr-1">
-              <ComboWords moves={x.moves} className="min-w-0 flex-1 py-3 text-body font-bold" />
+              <button type="button" onClick={() => onToggle(x.id)} aria-label={`${nameOf(x.moves)} 연습에 포함`} aria-pressed={selected.includes(x.id)} className="flex min-h-[48px] min-w-0 flex-1 items-center gap-2 py-3 text-left">
+                <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded border", selected.includes(x.id) ? "border-primary bg-primary text-primary-foreground" : "border-border")}>
+                  {selected.includes(x.id) && <Check className="h-4 w-4" />}
+                </span>
+                <ComboWords moves={x.moves} className={cn("min-w-0 text-body font-bold", !selected.includes(x.id) && "opacity-40")} />
+              </button>
               <button
                 type="button"
                 onClick={() => onHear(x)}

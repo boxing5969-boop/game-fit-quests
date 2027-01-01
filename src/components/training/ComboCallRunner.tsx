@@ -45,7 +45,7 @@ function useBox() {
   return [ref, box] as const;
 }
 
-const BigWords = ({ b, t, wait }: { b: Block; t: number; /** 번호만 부르는 바퀴 — 첫 동작 전까지 번호를 띄운다 */ wait?: string }) => {
+const BigWords = ({ b, t, wait, paused }: { b: Block; t: number; /** 번호만 부르는 바퀴 — 첫 동작 전까지 번호를 띄운다 */ wait?: string; paused?: boolean }) => {
   const [ref, box] = useBox();
   const dash = b.kind === "dash";
   const lit = litAt(b, t);
@@ -70,8 +70,8 @@ const BigWords = ({ b, t, wait }: { b: Block; t: number; /** 번호만 부르는
                 className={cn(
                   "whitespace-nowrap transition-[transform,opacity] duration-100",
                   one || b.plain ? "text-foreground" : HAND_CLS[b.words[i].hand],
-                  on ? "opacity-100" : b.quiet && !one ? "opacity-0" : "opacity-20",
-                  hit && "scale-110",
+                  on || (paused && !b.quiet) ? "opacity-100" : b.quiet && !one ? "opacity-0" : "opacity-20",
+                  hit && !paused && "scale-110",
                 )}
               >
                 {texts[i]}
@@ -94,6 +94,7 @@ function topLine(b: Block): string {
 }
 
 const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions; mine: readonly Combo[]; s: TimerSettings; seed: number; onEdit: () => void; onLog: (x: ComboLog) => void }) => {
+  const [focus, setFocus] = useState(false);
   const [x] = useState(() => newSession(o, mine, s, coachLen, seed));
   const [voice, setVoice] = useState<"wait" | "ok" | "fail">(coachReady() ? "ok" : "wait");
   const load = useCallback(() => {
@@ -179,6 +180,8 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
   const doneRounds = done ? s.rounds : phase.kind === "prep" ? 0 : phase.round - 1;
   const song = o.menu === "yeonta" ? songOf(o.song) : null;
   const upNext = phase.kind === "prep" || phase.kind === "rest" ? planOf(x, phase.round)[0] : null;
+  const nextCombo = round && b && !song && o.order === "each" ? round.blocks.find((q) => q.at > b!.at && q.moves.join("") !== b!.moves.join("")) : null;
+  const tapLabel = running ? "운동 화면 눌러 멈추기" : "운동 화면 눌러 계속하기";
 
   if (done) {
     return (
@@ -203,6 +206,7 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
               ))}
             </div>
           )}
+          <p className="mt-4 text-label text-muted-foreground">코치가 안내한 횟수예요. 실제 타격 수를 측정하지 않아요.</p>
         </div>
         <div className="grid grid-cols-2 gap-2 px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-2">
           <button type="button" onClick={onEdit} className="h-14 rounded-2xl border border-border bg-card text-body font-bold text-foreground active:scale-[0.99]">
@@ -226,10 +230,11 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] [@media(max-height:500px)]:grid-cols-[minmax(0,1fr)_200px] [@media(max-height:500px)]:grid-rows-[minmax(0,1fr)_auto]">
       <div className="px-5 [@media(max-height:500px)]:col-start-2 [@media(max-height:500px)]:pl-0">
-        <div className="flex flex-wrap items-end justify-between gap-x-3">
-          <p className={cn("text-title", tone)} aria-live="polite">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className={cn("text-heading", tone)} aria-live="polite">
             {phaseLabel(phase, s)}
           </p>
+          <button type="button" aria-pressed={focus} onClick={() => setFocus((v) => !v)} className="min-h-[44px] rounded-full border border-border bg-card px-3 text-label font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">{focus ? "전체 보기" : "집중 보기"}</button>
           {round && (
             <p className={cn("number-font text-display font-black leading-none tabular-nums", tone, !running && "opacity-50")} role="timer" aria-label={`남은 시간 ${clockText(phase.remainingMs)}`}>
               {clockText(phase.remainingMs)}
@@ -239,7 +244,7 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
         <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-foreground/10">
           <div className={cn("h-full rounded-full transition-[width] duration-100", bar)} style={{ width: `${Math.min(100, progress * 100)}%` }} />
         </div>
-        {s.rounds > 1 && s.rounds <= ROUNDS_MAX && (
+        {!focus && s.rounds > 1 && s.rounds <= ROUNDS_MAX && (
           <div className="mt-2 flex flex-wrap gap-1.5" aria-label={`${s.rounds}라운드 중 ${doneRounds}라운드 끝`}>
             {Array.from({ length: s.rounds }, (_, i) => (
               <span
@@ -250,8 +255,8 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
           </div>
         )}
         {voice === "fail" && (
-          <div className="mt-3 flex items-center gap-2 rounded-2xl bg-amber-50 px-4 py-2">
-            <p className="min-w-0 flex-1 text-label text-amber-900">목소리를 받지 못했어요. 글자를 보고 쳐 주세요.</p>
+          <div className="mt-3 flex items-center gap-2 rounded-2xl border border-border bg-secondary px-4 py-2" role="status">
+            <p className="min-w-0 flex-1 text-label text-foreground">목소리를 받지 못했어요. 글자를 보고 쳐 주세요.</p>
             <button type="button" onClick={load} className="h-10 shrink-0 rounded-full bg-card px-4 text-label font-bold text-foreground active:scale-95">
               다시 받기
             </button>
@@ -260,10 +265,11 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
       </div>
 
       {round && b ? (
-        <div className={cn("flex min-h-0 min-w-0 flex-col px-4 py-3", LEFT)}>
-          <p className={cn("text-center text-heading", b.kind === "dash" ? "text-destructive" : "text-muted-foreground")}>{running ? topLine(b) : "멈춤. 아래 단추를 누르면 이어서 불러요"}</p>
-          <BigWords b={b} t={round.t} wait={song?.name} />
-          <p className="min-h-[28px] text-center text-body text-muted-foreground">
+        <div className={cn("relative mx-3 my-2 flex min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-card px-4 py-3", LEFT)}>
+          <button type="button" onClick={clock.toggle} aria-label={tapLabel} className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+          <p className={cn("text-center text-heading", b.kind === "dash" ? "text-destructive" : "text-muted-foreground")}>{running ? topLine(b) : "잠깐 쉬어요 · 화면을 누르면 계속"}</p>
+          <BigWords b={b} t={round.t} wait={song?.name} paused={!running} />
+          {!focus && <p className="min-h-[28px] text-center text-body text-muted-foreground">
             {b.title ? (
               <ComboWords moves={b.moves} className="font-bold" />
             ) : song && b.lap && !b.quiet ? (
@@ -273,30 +279,34 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
                 </span>
               ))
             ) : null}
-          </p>
+          </p>}
+          {!focus && nextCombo && <p className="mt-1 truncate text-center text-label text-muted-foreground">다음 콤보 · {nameOf(nextCombo.moves)}</p>}
+          <p className="mt-2 text-center text-label text-muted-foreground">{running ? "화면을 누르면 잠깐 멈춰요" : "준비되면 화면을 눌러 주세요"}</p>
         </div>
       ) : (
-        <div className={cn("flex min-h-0 min-w-0 flex-col items-center justify-center px-5 text-center", LEFT)}>
+        <div className={cn("relative mx-3 my-2 flex min-h-0 min-w-0 flex-col items-center justify-center rounded-2xl border border-border bg-card px-5 text-center", LEFT)}>
+          <button type="button" onClick={clock.toggle} aria-label={tapLabel} className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
           <p className={cn("number-font font-black leading-none tabular-nums", tone, !running && "opacity-50")} style={{ fontSize: "min(34vw, 26vh)" }} /* 글씨예외 — 멀리서도 보이는 큰 시계 */ role="timer" aria-label={`남은 시간 ${clockText(phase.remainingMs)}`}>
             {phase.kind === "prep" ? Math.ceil(phase.remainingMs / 1000) : clockText(phase.remainingMs)}
           </p>
           {running ? (
             <>
               <p className="mt-4 text-label text-muted-foreground">{phase.kind === "prep" ? "첫 콤보" : `다음 · ${s.rounds > 0 && phase.round === s.rounds ? "마지막 라운드" : `${phase.round}라운드`}`}</p>
-              {upNext && !(song && o.guide === "number") && (
+              {!focus && upNext && !(song && o.guide === "number") && (
                 <p className="mt-1 text-title">
                   <ComboWords moves={upNext.moves} plain={upNext.plain} />
                 </p>
               )}
-              {phase.kind === "prep" && !upNext?.plain && (
+              {!focus && phase.kind === "prep" && !upNext?.plain && (
                 <p className="mt-5 text-label [@media(max-height:500px)]:mt-2 text-muted-foreground">
                   <span className="font-bold text-primary">앞손</span> · <span className="font-bold text-red-600">뒷손</span> · <span className="font-bold text-foreground">피하기와 발</span>
                 </p>
               )}
             </>
           ) : (
-            <p className="mt-4 text-body font-bold text-muted-foreground">멈춤. 아래 단추를 누르면 이어서 불러요</p>
+            <p className="mt-4 text-body font-bold text-muted-foreground">잠깐 쉬어요 · 화면을 누르면 계속</p>
           )}
+          {running && <p className="mt-3 text-label text-muted-foreground">화면을 누르면 잠깐 멈춰요</p>}
         </div>
       )}
 

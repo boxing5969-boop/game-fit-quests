@@ -4,10 +4,11 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { settingsLine, type TimerSettings } from "@/lib/boxingTimer";
-import { comboLine, type Combo, type ComboOptions } from "@/lib/comboCall";
+import { MINE_MAX, comboLine, normalizeMine, type Combo, type ComboOptions } from "@/lib/comboCall";
+import { toast } from "sonner";
 import type { ComboLog } from "@/lib/comboSession";
 import { restCoach } from "@/lib/coachVoice";
-import { addLog, loadCombo, loadComboTimer, loadLog, loadMine, saveCombo, saveComboTimer, saveMine } from "@/lib/comboStore";
+import { addLog, loadCombo, loadComboTimer, loadLog, loadMine, saveCombo, saveComboTimer, saveMine, type ComboRoutine } from "@/lib/comboStore";
 import ComboCallRunner from "./ComboCallRunner";
 import ComboCallSetup from "./ComboCallSetup";
 
@@ -33,6 +34,27 @@ const ComboCallPanel = ({
   useEffect(() => onLine(line), [line, onLine]);
   useEffect(() => () => restCoach(), []);
 
+  const applyRoutine = (routine: ComboRoutine) => {
+    let options = { ...routine.o, off: [...routine.o.off] };
+    if (options.menu === "mine") {
+      const codes = [...new Set([...mine, ...routine.mine].map((c) => c.moves.join("")))];
+      if (codes.length > MINE_MAX) {
+        toast.error("내 콤보 보관함이 가득 찼어요. 안 쓰는 콤보를 뺀 뒤 불러 주세요");
+        return;
+      }
+      const merged = normalizeMine(codes);
+      const selected = new Set(routine.mine.map((c) => c.id));
+      options = { ...options, off: merged.filter((c) => !selected.has(c.id)).map((c) => c.id) };
+      setMine(merged);
+      saveMine(merged);
+    }
+    const timer = { ...routine.s };
+    setO(options);
+    saveCombo(options);
+    setS(timer);
+    saveComboTimer(timer);
+  };
+
   if (runKey != null) return <ComboCallRunner key={runKey} o={o} mine={mine} s={s} seed={runKey} onEdit={onEdit} onLog={onLog} />;
   return (
     <ComboCallSetup
@@ -52,6 +74,7 @@ const ComboCallPanel = ({
         saveComboTimer(v);
       }}
       log={log}
+      onRoutine={applyRoutine}
       onStart={onStart}
     />
   );

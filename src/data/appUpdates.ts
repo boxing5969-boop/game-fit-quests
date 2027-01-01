@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20270101-combo-routines",
+    date: "2027-01-01",
+    title: "콤보 구령을 더 편하게 연습해요",
+    lines: [
+      "기초 · 샌드백 · 섀도 루틴을 골라 바로 준비해요",
+      "내 콤보와 라운드 설정을 이름 붙여 저장해요",
+      "운동 중 큰 화면을 누르면 멈추고 이어 할 수 있어요",
+    ],
+    link: { to: "/missions?timer=combo", label: "콤보 구령 열기" },
+  },
+  {
     // 예약 칸 — 2027-01-01 부터 보인다(코치 레벨 · 목표 공개 날 · 문서 94)
     id: "20270101-coach-level",
     date: "2027-01-01",

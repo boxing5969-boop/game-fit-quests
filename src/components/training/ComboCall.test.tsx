@@ -8,7 +8,7 @@ import { newSession, saysBetween } from "@/lib/comboSession";
 
 // 콤보 구령 — 고르기 · 내 콤보 · 달리는 동안 잡는 말이 표와 같은지 (2026-12-31 · 문서 110)
 
-const v = vi.hoisted(() => ({ said: [] as { v: string; at: number }[], hush: 0, rest: 0, ready: true }));
+const v = vi.hoisted(() => ({ said: [] as { v: string; at: number }[], hush: 0, rest: 0, ready: true, pending: null as Promise<boolean> | null }));
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: () => ({ role: "member", profile: null, user: { id: "u1" } }) }));
 vi.mock("@/services/sparringVideoService", () => ({ SPARVID_KEY: ["sparvid"], endMatch: vi.fn() }));
@@ -19,7 +19,7 @@ vi.mock("@/lib/coachVoice", async (orig) => {
   return {
     coachLen: real.coachLen,
     coachReady: () => v.ready,
-    loadCoach: async () => v.ready,
+    loadCoach: () => v.pending ?? Promise.resolve(v.ready),
     restCoach: () => {
       v.rest += 1;
     },
@@ -57,13 +57,14 @@ beforeEach(() => {
   v.hush = 0;
   v.rest = 0;
   v.ready = true;
+  v.pending = null;
 });
 
 describe("콤보 구령 고르기", () => {
   it("화면을 닫으면 풀어 둔 목소리를 내려놓을 차비를 한다", async () => {
     const { unmount } = open();
     await screen.findByRole("dialog", { name: "콤보 구령" });
-    await screen.findByRole("button", { name: "시작" });
+    await screen.findByRole("button", { name: "시작" }, { timeout: 10_000 });
     expect(v.rest).toBe(0);
     unmount();
     expect(v.rest).toBe(1);
@@ -88,7 +89,7 @@ describe("콤보 구령 고르기", () => {
 
   it("안 배운 콤보는 빼 두고, 마지막 하나는 남긴다", async () => {
     open();
-    fireEvent.click(await screen.findByRole("button", { name: /샌드백/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "샌드백 듣고 치기" }));
     expect(screen.getByText(/부를 콤보 6개/)).toBeInTheDocument();
     for (const n of ["잽 잽", "원투", "잽 잽 투", "원투쓰리", "원투 원투", "원투 쓱빡"]) {
       const row = screen.getByRole("button", { name: `${n} 들어 보기` }).previousElementSibling as HTMLElement;
@@ -114,6 +115,63 @@ describe("콤보 구령 고르기", () => {
     open(); /* 고른 칸도 기억한다 */
     expect(await screen.findByRole("button", { name: "원투 훅 빼기" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "시작" })).toBeEnabled();
+  });
+});
+
+describe("콤보 구령 업그레이드", () => {
+  it("빠른 루틴은 속도·시간을 함께 고르고 사용자가 시작할 때까지 기다린다", async () => {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /가볍게 섀도/ }));
+    expect(saved("153combo:settings")).toMatchObject({ menu: "shadow", pace: "slow", dash: false });
+    expect(saved("153combo:timer")).toMatchObject({ roundSec: 120, rounds: 2, restSec: 30 });
+    expect(screen.getByRole("button", { name: "시작" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "멈추기" })).toBeNull();
+  });
+
+  it("이름을 붙여 저장한 루틴은 다시 열어 불러오고 중복 저장을 막는다", async () => {
+    const { unmount } = open();
+    fireEvent.click(await screen.findByText("내 루틴"));
+    fireEvent.change(screen.getByRole("textbox", { name: "루틴 이름" }), { target: { value: "아침 연습" } });
+    fireEvent.click(screen.getByRole("button", { name: "지금 설정 저장" }));
+    expect(saved("153combo:routines")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "이미 저장한 설정이에요" })).toBeDisabled();
+    unmount();
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /가볍게 섀도/ }));
+    fireEvent.click(screen.getByText("내 루틴"));
+    fireEvent.click(screen.getByRole("button", { name: "아침 연습 불러오기" }));
+    expect(saved("153combo:settings").menu).toBe("yeonta");
+    expect(saved("153combo:timer").roundSec).toBe(180);
+  });
+
+  it("내 콤보 루틴을 불러와도 나중에 만든 콤보를 지우지 않는다", async () => {
+    localStorage.setItem("153combo:settings", JSON.stringify({ ...DEFAULT_COMBO, menu: "mine" }));
+    localStorage.setItem("153combo:mine", JSON.stringify(["JTH"]));
+    const { unmount } = open();
+    fireEvent.click(await screen.findByText("내 루틴"));
+    fireEvent.change(screen.getByRole("textbox", { name: "루틴 이름" }), { target: { value: "내 미트" } });
+    fireEvent.click(screen.getByRole("button", { name: "지금 설정 저장" }));
+    unmount();
+    localStorage.setItem("153combo:mine", JSON.stringify(["TT"]));
+    open();
+    fireEvent.click(await screen.findByText("내 루틴"));
+    fireEvent.click(screen.getByRole("button", { name: "내 미트 불러오기" }));
+    expect(saved("153combo:mine")).toEqual(["TT", "JTH"]);
+    expect(saved("153combo:settings").off).toEqual(["m-TT"]);
+    expect(screen.getByRole("button", { name: "투 투 연습에 포함" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "투 투 연습에 포함" }));
+    expect(saved("153combo:settings").off).toEqual([]);
+  });
+
+  it("미리듣기 다운로드 중 화면을 닫으면 뒤늦게 소리를 재생하지 않는다", async () => {
+    v.ready = false;
+    let finish!: (ok: boolean) => void;
+    v.pending = new Promise((resolve) => { finish = resolve; });
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "1번 들어 보기" }));
+    fireEvent.click(screen.getByRole("button", { name: "타이머 닫기" }));
+    await act(async () => { v.ready = true; finish(true); await v.pending; });
+    expect(v.said).toEqual([]);
   });
 });
 
@@ -186,5 +244,19 @@ describe("콤보 구령 달리기", () => {
     fireEvent.click(screen.getByRole("button", { name: "다시 받기" }));
     await go(100);
     expect(screen.queryByText(/목소리를 받지 못했어요/)).toBeNull();
+  });
+
+  it("큰 운동 화면 터치로 멈추고 이어가며 집중 보기를 전환한다", async () => {
+    await start();
+    await go(15000);
+    fireEvent.click(screen.getByRole("button", { name: "집중 보기" }));
+    expect(screen.getByRole("button", { name: "전체 보기" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "운동 화면 눌러 멈추기" }));
+    const count = v.said.length;
+    await go(5000);
+    expect(v.said).toHaveLength(count);
+    fireEvent.click(screen.getByRole("button", { name: "운동 화면 눌러 계속하기" }));
+    await go(5000);
+    expect(v.said.length).toBeGreaterThan(count);
   });
 });
