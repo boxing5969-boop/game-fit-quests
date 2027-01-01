@@ -25,11 +25,9 @@ import { isManagerRole, toGlobalLevel } from "@/lib/rankLabels";
 import { getLevelById } from "@/data/allLevelsData";
 import { RANK_LABELS } from "@/data/sharedConstants";
 
-import CharacterSprite from "@/components/CharacterSprite";
 import RankBadge from "@/components/RankBadge";
 //   회원이 QR 체크인 버튼 누를 때만 다운로드. 평소 홈 진입엔 불필요.
 // QR 체크인은 폐지 — 출석은 입구 얼굴 인식으로 자동 기록된다 (2026-09-02).
-import HomeSeasonCard from "@/components/home/HomeSeasonCard";
 import HomeGoalCard from "@/components/home/HomeGoalCard";
 import HomeTeam153Card from "@/components/home/HomeTeam153Card";
 import { useTeam153Me } from "@/services/team153Service";
@@ -114,6 +112,9 @@ import {
 // 아이 홈 · 지도자 홈은 그 사람만 받는다 — 회원 홈이 먼저 뜨게 (2026-12-22 · 문서 96)
 // 누를 때만 뜨는 창 · 도전 화면은 열 때 받는다 — 홈 첫 파일을 가볍게 (2026-12-23 대표님 「로딩이 아예없는 앱」 · 문서 96).
 // 한 번 열면 계속 두어 닫힐 때 움직임이 그대로다(useOpenedOnce).
+// 일반 회원의 첫 화면에서는 캐릭터 꾸미기 자료와 키즈 시즌 코드를 받지 않는다.
+const CharacterSprite = lazyOptional(() => import("@/components/CharacterSprite"));
+const HomeSeasonCard = lazyOptional(() => import("@/components/home/HomeSeasonCard"));
 const SelfChallengeFlow = lazyWithRetry(() => import("@/components/SelfChallengeFlow"));
 const LevelUpModal = lazyOptional(() => import("@/components/LevelUpModal"));
 const HomeCustomizeSheet = lazyWithRetry(() => import("@/components/home/HomeCustomizeSheet"));
@@ -153,7 +154,8 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   // member_badges 조회가 나감. 복구 시 useQuestData 의 훅을 다시 호출하면 됨.
   // 챔피언 머니는 MY복서 머리글에만 보인다 — 첫 화면에서는 읽지 않는다 (2026-12-23 · 문서 96)
   const { data: walletData } = useWallet(view === "myboxer");
-  const { data: myCharacter } = useMemberCharacterAssignment();
+  const { mode: displayMode, setMode: setDisplayMode, resolveSlot: resolveDisplaySlot } = useDisplayMode();
+  const { data: myCharacter } = useMemberCharacterAssignment(undefined, displayMode === "character");
   const attendance = useRecordAttendance();
   const { markFirstVisit } = useOnboardingState();
   const { totalXp, metrics } = useLocalProgress();
@@ -211,7 +213,6 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
   const [likeListOpen, setLikeListOpen] = useState(false);
   const [nickEditOpen, setNickEditOpen] = useState(false);
   const activitySession = useActivitySession(user?.id, profile?.branch_name);
-  const { mode: displayMode, setMode: setDisplayMode, resolveSlot: resolveDisplaySlot } = useDisplayMode();
   // 내 카드 사진을 누르면 프로필 사진 올리기·바꾸기 (2026-10-14 대표님) — 내정보와 같은 함수
   const { upload: uploadAvatar, uploading: avatarUploading } = useAvatarUpload();
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -522,17 +523,19 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
               className="h-full w-full object-cover"
             />
           ) : slot === "character" && myCharacter?.character_presets ? (
-            <CharacterSprite
-              style={(myCharacter.character_presets.parts_json as any)?.style}
-              userId={user?.id}
-              partsJson={myCharacter.character_presets.parts_json as any}
-              size="md"
-              animate
-              league={rank}
-              level={progress.current_level}
-              auraMode="compact"
-              priority
-            />
+            <Suspense fallback={<span aria-busy="true">{(profile?.nickname || profile?.name)?.charAt(0) || "🥊"}</span>}>
+              <CharacterSprite
+                style={(myCharacter.character_presets.parts_json as any)?.style}
+                userId={user?.id}
+                partsJson={myCharacter.character_presets.parts_json as any}
+                size="md"
+                animate
+                league={rank}
+                level={progress.current_level}
+                auraMode="compact"
+                priority
+              />
+            </Suspense>
           ) : (
             <div
               className="flex h-full w-full items-center justify-center text-display font-black text-white"
@@ -801,7 +804,7 @@ const HomePage = ({ view = "menu" }: { view?: "menu" | "myboxer" }) => {
           {stages.below && (
             <>
               {/* 시즌 · 승리 포즈는 키즈만 (2026-12-22) */}
-              {kids.on && <HomeSeasonCard />}
+              {kids.on && <Suspense fallback={null}><HomeSeasonCard /></Suspense>}
               {kids.on && <VictoryPoseHost />}
             </>
           )}

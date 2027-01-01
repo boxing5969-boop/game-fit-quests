@@ -138,3 +138,10 @@ describe("나중 줄 (2026-12-23)", () => {
     expect(activeLimitFor("/tvguide")).toBe(MAX_ACTIVE);
   });
 });
+
+it("회원이 등록한 댓글과 운영진 답변을 배경 조회보다 먼저 보낸다", () => {
+  for (const fn of ["add_survey_comment", "reply_survey_response"]) {
+    expect(laneOf(U + "rpc/" + fn, "POST")).toBe("first");
+  }
+  expect(laneOf(U + "rpc/get_survey_comments", "POST")).toBe("normal");
+});

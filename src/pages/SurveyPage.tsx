@@ -189,23 +189,25 @@ const SurveyPage = () => {
     replyable?: boolean;
   } | null>(null);
 
-  const links = useQuery({ queryKey: ["survey-links", branch], queryFn: () => getBranchSurveyLinks(branch), enabled: !!branch });
-  const rewards = useQuery({ queryKey: ["survey-rewards"], queryFn: getMySurveyRewards });
+  const inInbox = view === "inbox" && isHq;
+  const showMine = !inInbox && (view === "hub" || view === "inbox") && !!user;
+  const links = useQuery({ queryKey: ["survey-links", branch], queryFn: () => getBranchSurveyLinks(branch), enabled: !inInbox && !!branch, staleTime: 5 * 60_000 });
+  const rewards = useQuery({ queryKey: ["survey-rewards", user?.id], queryFn: getMySurveyRewards, enabled: !inInbox && !!user, staleTime: 5 * 60_000 });
   const survey = useQuery({
     queryKey: ["public-survey", links.data?.survey_slug],
     queryFn: () => getPublicSurvey(links.data!.survey_slug!),
-    enabled: !!links.data?.survey_slug,
+    enabled: view === "satisfaction" && !!links.data?.survey_slug,
     retry: 1,
   });
-  const mine = useQuery({ queryKey: ["my-voice-receipts", user?.id], queryFn: getMyVoiceReceipts, retry: 1 });
-  const thread = useSurveyComments((mine.data ?? []).filter((r) => r.reply).map((r) => r.response_id), false);
+  const mine = useQuery({ queryKey: ["my-voice-receipts", user?.id], queryFn: getMyVoiceReceipts, enabled: showMine, retry: 1 });
+  const thread = useSurveyComments((showMine ? mine.data ?? [] : []).filter((r) => r.reply).map((r) => r.response_id), false);
   const unreadReplies = (mine.data ?? []).filter((r) => r.reply && !r.read_at).length;
   // 내가 보낸 고객의 소리 원문 — 153OS 에만 있다(앱 DB 에 안 남김). 못 읽어도 목록은 그대로
-  const hasMyFeedback = (mine.data ?? []).some((r) => r.kind === "feedback");
+  const feedbackIds = (mine.data ?? []).filter((r) => r.kind === "feedback").map((r) => r.response_id);
   const myTexts = useQuery({
-    queryKey: ["my-feedback-texts", (mine.data ?? []).filter((r) => r.kind === "feedback").length],
+    queryKey: ["my-feedback-texts", user?.id, feedbackIds],
     queryFn: getMyFeedbackTexts,
-    enabled: hasMyFeedback,
+    enabled: showMine && feedbackIds.length > 0,
     retry: 1,
     staleTime: 5 * 60 * 1000,
   });
@@ -222,7 +224,7 @@ const SurveyPage = () => {
   const channel = useQuery({
     queryKey: ["feedback-channel", links.data?.feedback_slug],
     queryFn: () => getFeedbackChannel(links.data!.feedback_slug!),
-    enabled: !!links.data?.feedback_slug,
+    enabled: !inInbox && !!links.data?.feedback_slug,
     retry: 1,
   });
 
@@ -317,7 +319,7 @@ const SurveyPage = () => {
   );
 
   // ── 본사: 받은 설문·고객의 소리 ──
-  if (view === "inbox" && isHq) {
+  if (inInbox) {
     return (
       <AppPage header={header("받은 설문·고객의 소리", "회원님이 보낸 응답 · 전체관리자만 봐요", () => setView("hub"))}>
         <MemberVoiceInbox
@@ -370,14 +372,17 @@ const SurveyPage = () => {
   if (view === "satisfaction") {
     return (
       <AppPage header={header(survey.data?.template.title ?? "만족도 조사", survey.data?.template.description ?? "1분이면 끝나요", () => setView("hub"))}>
-        {survey.isLoading ? (
+        {survey.isPending && !!links.data?.survey_slug ? (
           <p className="mt-10 text-center text-body text-muted-foreground">불러오는 중…</p>
-        ) : survey.error ? (
-          <p className="mt-10 text-center text-body text-muted-foreground">{(survey.error as Error).message}</p>
+        ) : !survey.data ? (
+          <div className="mt-10 text-center text-body text-muted-foreground">
+            <p>설문을 불러오지 못했어요</p>
+            {links.data?.survey_slug && <button type="button" className="p-3 text-primary" onClick={() => void survey.refetch()}>다시 시도</button>}
+          </div>
         ) : (
           <div className="space-y-3 pb-6">
             <p className="px-1 text-label text-muted-foreground">🔒 익명으로 전달돼요 · 운영진 답변은 나만 볼 수 있어요</p>
-            {survey.data!.questions.map((q, i) => (
+            {survey.data.questions.map((q, i) => (
               <QuestionBlock
                 key={q.id}
                 q={q}
@@ -556,6 +561,10 @@ const SurveyPage = () => {
       )}
       {links.isLoading ? (
         <p className="mt-10 text-center text-body text-muted-foreground">불러오는 중…</p>
+      ) : links.isError && !links.data ? (
+        <button type="button" className="w-full py-4 text-label text-primary" onClick={() => void links.refetch()}>
+          설문을 불러오지 못했어요 · 다시 시도
+        </button>
       ) : !hasAny ? (
         <div className="mt-12 flex flex-col items-center gap-2 text-center">
           <span className="text-display">📋</span>
@@ -611,6 +620,11 @@ const SurveyPage = () => {
       )}
 
       {/* 내가 보낸 의견 — 만족도 조사 + 고객의 소리 + 운영진 답변 (2026-10-30 · 2026-11-03 한 목록) — 앱에서 보낸 것만, 나만 본다 */}
+      {mine.isError && (
+        <button type="button" className="w-full py-4 text-label text-primary" onClick={() => void mine.refetch()}>
+          내가 보낸 의견을 불러오지 못했어요 · 다시 시도
+        </button>
+      )}
       {(mine.data?.length ?? 0) > 0 && (
         <section id="my-surveys" aria-labelledby="my-surveys-h" className="mt-7 scroll-mt-20">
           <h2 id="my-surveys-h" className="px-1 text-heading text-foreground">

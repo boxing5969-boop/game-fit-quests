@@ -12,7 +12,7 @@ import { SURVEY_REWARD, getBranchSurveyLinks, getMySurveyRewards } from "@/servi
 
 const SurveyNudgeCard = () => {
   const navigate = useNavigate();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const child = useKidsMode().eligible;
   const branch = profile?.branch_name ?? null;
   const staff = (profile as { is_staff?: boolean } | null)?.is_staff === true;
@@ -23,9 +23,9 @@ const SurveyNudgeCard = () => {
     staleTime: 12 * 60 * 60_000,
   });
   const rewards = useQuery({
-    queryKey: ["survey-rewards"],
+    queryKey: ["survey-rewards", user?.id],
     queryFn: getMySurveyRewards,
-    enabled: !!links.data?.survey_slug,
+    enabled: !!user && !staff && !!links.data?.survey_slug,
     staleTime: 5 * 60 * 1000,
   });
   if (staff || !links.data?.survey_slug || !rewards.data || rewards.data.satisfaction) return null;

@@ -151,13 +151,16 @@ const ReplyBox = ({ id, kind, info, thread }: { thread: ReturnType<typeof useSur
       toast.success(r.deleted ? "답변을 지웠어요" : r.delivered ? "답변을 보냈어요 — 회원에게 알림이 갔어요" : "답변을 저장했어요");
       setEditing(false);
       void qc.invalidateQueries({ queryKey: ["survey-replies"] });
-      void qc.invalidateQueries({ queryKey: ["survey-comments"] });
+      if (r.deleted) void qc.invalidateQueries({ queryKey: ["survey-comments"], refetchType: "none" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "답변을 저장하지 못했어요");
     } finally {
       setBusy(false);
     }
   };
+
+  // 조회가 끝나기 전에 새 답변으로 기존 답변을 덮어쓰지 않는다.
+  if (!info) return null;
 
   const what = kind === "voice" ? "의견" : "설문";
   const who = fromApp ? `앱에서 보낸 ${what} · 답변은 보낸 회원만 봐요` : `QR · 예전 ${what} · 보낸 사람을 몰라 저장만 돼요`;
@@ -286,7 +289,11 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
     staleTime: 30_000,
     queryFn: () => getSurveyReplies(allIds),
   });
-  const thread = useSurveyComments(allIds.filter((id) => replies.data?.[id]?.from_app && replies.data[id].reply), true);
+  const commentIds = useMemo(
+    () => allIds.filter((id) => replies.data?.[id]?.from_app && replies.data[id].reply),
+    [allIds, replies.data],
+  );
+  const thread = useSurveyComments(filter === "workout" || filter === "wait" ? [] : commentIds, true);
   const items = useMemo(() => mergeInbox(surveys, voices), [surveys, voices]);
   const waitCount = useMemo(() => items.filter((it) => isWaiting(replies.data?.[it.id])).length, [items, replies.data]);
   const shown = useMemo(
@@ -343,6 +350,11 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
 
   return (
     <div className="space-y-3">
+      {replies.isError ? (
+        <button type="button" className="w-full py-2 text-label text-primary" onClick={() => void replies.refetch()}>
+          운영진 답변을 불러오지 못했어요 · 다시 시도
+        </button>
+      ) : replies.isLoading && <p role="status" className="text-label text-muted-foreground">답변을 불러오는 중…</p>}
       <div className="grid grid-cols-4 gap-1 rounded-2xl bg-secondary p-1" role="tablist" aria-label="받은 응답 거르기">
         {FILTERS.map(([key, label, n]) => (
           <button
@@ -448,7 +460,7 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
             if (it.kind === "survey") {
               const s = it.s;
               return (
-                <li key={s.id} className={cardCls}>
+                <li key={s.id} className={cardCls} style={{ contentVisibility: "auto", containIntrinsicSize: "auto 360px" }}>
                   <div className="flex items-center gap-2">
                     <KindChip />
                     <span className="ml-auto shrink-0 text-label tabular-nums text-muted-foreground">{whenText(s.at)}</span>
@@ -485,7 +497,7 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
             const v = it.v;
             const status = v.status && v.status !== "new" ? VOICE_STATUS[v.status] ?? v.status : null;
             return (
-              <li key={v.id} className={cardCls}>
+              <li key={v.id} className={cardCls} style={{ contentVisibility: "auto", containIntrinsicSize: "auto 360px" }}>
                 <div className="flex items-center gap-2">
                   <KindChip category={v.category} />
                   <span className="ml-auto shrink-0 text-label tabular-nums text-muted-foreground">{whenText(v.at)}</span>

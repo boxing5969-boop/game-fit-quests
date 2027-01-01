@@ -33,8 +33,8 @@ const TrainingCardSheet = ({ open, onOpenChange, minutes }: TrainingCardSheetPro
   const { user, profile, progress } = useAuth();
   const lessonQ = useLessonToday(open);
   const historyQ = useAttendanceHistory(null, open);
-  const { data: assignment } = useMemberCharacterAssignment();
-  const waiting = open && (lessonQ.isLoading || historyQ.isLoading);
+  const { data: assignment, isLoading: loadingCharacter } = useMemberCharacterAssignment(undefined, open && !plain);
+  const waiting = open && (lessonQ.isLoading || historyQ.isLoading || (!plain && loadingCharacter));
 
   const style = (assignment?.character_presets as { parts_json?: { style?: string } } | null | undefined)?.parts_json?.style;
   // 캐릭터를 아직 안 고른 회원 — 무료 복서 가운데 하나(회원마다 같은 복서)
