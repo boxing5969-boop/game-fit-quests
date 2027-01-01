@@ -293,3 +293,22 @@ export async function claimSurveyReward(kind: SurveyRewardKind): Promise<{ grant
   if (error) return { granted: false };
   return { granted: !!data?.granted, amount: data?.amount, currency: data?.currency === "mileage" ? "mileage" : "gems" };
 }
+
+export interface SurveyComment {
+  id: string;
+  staff: boolean;
+  body: string;
+  created_at: string;
+}
+
+export async function getSurveyComments(ids: string[], staff: boolean): Promise<Record<string, SurveyComment[]>> {
+  const { data, error } = await rpc("get_survey_comments", { p_ids: ids, p_staff: staff });
+  if (error) throw error;
+  const rows = (data ?? []) as { response_id: string; comments: SurveyComment[] }[];
+  return Object.fromEntries(rows.map((row) => [row.response_id, row.comments]));
+}
+
+export async function addSurveyComment(id: string, staff: boolean, body: string) {
+  const { error } = await rpc("add_survey_comment", { p_response_id: id, p_staff: staff, p_body: body });
+  if (error) throw new Error(error.message);
+}

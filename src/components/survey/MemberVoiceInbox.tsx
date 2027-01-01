@@ -13,6 +13,7 @@
  *     거르기 아래 요약 카드(건수 · 추천 점수 평균 · 0~6점 건수)를 눌러 따로 본다(&tab=workout). 전체 목록에는 섞지 않는다
  *     (하루 수십 건). 이름 없는 설문이라 답변 달기는 없다.
  */
+import { SurveyComments, useSurveyComments } from "@/components/survey/SurveyComments";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Gift, Loader2, MessageCircleReply, RotateCcw, Star } from "lucide-react";
@@ -135,7 +136,7 @@ const AnswerValue = ({ a }: { a: SurveyInboxAnswer }) => {
 };
 
 /** 만족도 조사 · 고객의 소리 한 건의 답변 — 쓰기 · 고치기 · 지우기(빈 칸으로 저장) */
-const ReplyBox = ({ id, kind, info }: { id: string; kind: "survey" | "voice"; info: SurveyReplyInfo | undefined }) => {
+const ReplyBox = ({ id, kind, info, thread }: { thread: ReturnType<typeof useSurveyComments>; id: string; kind: "survey" | "voice"; info: SurveyReplyInfo | undefined }) => {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState(info?.reply ?? "");
@@ -143,12 +144,14 @@ const ReplyBox = ({ id, kind, info }: { id: string; kind: "survey" | "voice"; in
   const fromApp = !!info?.from_app;
 
   const save = async () => {
+    if (fromApp && !text.trim() && !window.confirm("답변과 달린 댓글을 모두 지울까요?")) return;
     setBusy(true);
     try {
       const r = await replySurveyResponse(id, text);
       toast.success(r.deleted ? "답변을 지웠어요" : r.delivered ? "답변을 보냈어요 — 회원에게 알림이 갔어요" : "답변을 저장했어요");
       setEditing(false);
       void qc.invalidateQueries({ queryKey: ["survey-replies"] });
+      void qc.invalidateQueries({ queryKey: ["survey-comments"] });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "답변을 저장하지 못했어요");
     } finally {
@@ -207,6 +210,7 @@ const ReplyBox = ({ id, kind, info }: { id: string; kind: "survey" | "voice"; in
             )}
           </p>
           <p className="mt-1 whitespace-pre-line break-words text-label leading-relaxed text-foreground">{info.reply}</p>
+          {fromApp && <SurveyComments id={id} thread={thread} />}
         </div>
         <button
           type="button"
@@ -282,6 +286,7 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
     staleTime: 30_000,
     queryFn: () => getSurveyReplies(allIds),
   });
+  const thread = useSurveyComments(allIds.filter((id) => replies.data?.[id]?.from_app && replies.data[id].reply), true);
   const items = useMemo(() => mergeInbox(surveys, voices), [surveys, voices]);
   const waitCount = useMemo(() => items.filter((it) => isWaiting(replies.data?.[it.id])).length, [items, replies.data]);
   const shown = useMemo(
@@ -473,7 +478,7 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
                       </li>
                     ))}
                   </ol>
-                  <ReplyBox key={`${s.id}:${info?.replied_at ?? ""}`} id={s.id} kind="survey" info={info} />
+                  <ReplyBox thread={thread} key={`${s.id}:${info?.replied_at ?? ""}`} id={s.id} kind="survey" info={info} />
                 </li>
               );
             }
@@ -500,7 +505,7 @@ const MemberVoiceInbox = ({ initialFilter = "all" }: { initialFilter?: InboxFilt
                     </span>
                   )}
                 </p>
-                <ReplyBox key={`${v.id}:${info?.replied_at ?? ""}`} id={v.id} kind="voice" info={info} />
+                <ReplyBox thread={thread} key={`${v.id}:${info?.replied_at ?? ""}`} id={v.id} kind="voice" info={info} />
               </li>
             );
           })}

@@ -1,3 +1,4 @@
+import { SurveyComments, useSurveyComments } from "@/components/survey/SurveyComments";
 import { MILEAGE_KEY } from "@/hooks/useMileage";
 import { useKidsMode } from "@/hooks/useKidsMode";
 import { useEffect, useMemo, useState } from "react";
@@ -166,7 +167,7 @@ function QuestionBlock({ q, idx, value, onChange }: { q: SurveyQuestion; idx: nu
 const SurveyPage = () => {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const { profile, role } = useAuth();
+  const { user, profile, role } = useAuth();
   // 서버(_is_kids_member)와 같은 기준 — 만 5~13세는 챔피언 머니, 그 밖은 마일리지
   const child = useKidsMode().eligible;
   const isHq = role === "super_admin" || role === "admin";
@@ -196,7 +197,8 @@ const SurveyPage = () => {
     enabled: !!links.data?.survey_slug,
     retry: 1,
   });
-  const mine = useQuery({ queryKey: ["my-voice-receipts"], queryFn: getMyVoiceReceipts, retry: 1 });
+  const mine = useQuery({ queryKey: ["my-voice-receipts", user?.id], queryFn: getMyVoiceReceipts, retry: 1 });
+  const thread = useSurveyComments((mine.data ?? []).filter((r) => r.reply).map((r) => r.response_id), false);
   const unreadReplies = (mine.data ?? []).filter((r) => r.reply && !r.read_at).length;
   // 내가 보낸 고객의 소리 원문 — 153OS 에만 있다(앱 DB 에 안 남김). 못 읽어도 목록은 그대로
   const hasMyFeedback = (mine.data ?? []).some((r) => r.kind === "feedback");
@@ -649,6 +651,7 @@ const SurveyPage = () => {
                     </p>
                     <p className="mt-1 whitespace-pre-line break-words text-label leading-relaxed text-foreground">{r.reply}</p>
                     {r.replied_at && <p className="mt-1 text-micro text-muted-foreground">{shortDate(r.replied_at)}</p>}
+                    <SurveyComments id={r.response_id} thread={thread} />
                   </div>
                 ) : (
                   <p className="mt-1.5 text-label text-muted-foreground">답변을 기다리는 중이에요</p>
