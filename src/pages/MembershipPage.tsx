@@ -4,7 +4,7 @@
 // 홀딩 표는 회원 이용계약서 제3조와 같은 data/gymPolicies.holdPolicy (153OS 셀프 홀딩 app_hold_policy 와도 동일).
 // 서류 홀딩(부상·질병 = 진단서 등 병원 서류 · 회사 출장 = 출장 서류, lib/holdDocs → 비공개 버킷): 일반 홀딩 횟수·일수와 별도 ·
 //   횟수 제한 없음 · 한 번에 7~30일 · 관장 확인 후 승인 (2026-11-30 대표님 — 옛 부상·질병은 1~90일).
-import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MILEAGE_KEY } from "@/hooks/useMileage";
@@ -52,6 +52,7 @@ interface MReq {
 }
 
 const DAY = 86400000;
+const NO_REQUESTS: MReq[] = [];
 
 // 환불 사유 빠른 고르기 — 사유는 선택(안 적어도 신청된다 · 2026-11-30).
 // 해지 전에 설문·사유를 꼭 받게 하면 공정위 소비자보호지침 개정안(2026-11)의 '취소·탈퇴 방해' 예시에 든다.
@@ -98,12 +99,12 @@ const MembershipPage = () => {
   const regDate = (profile as { gym_reg_date?: string } | null)?.gym_reg_date ?? null;
   // 지도진(profiles.is_staff)은 역할이 member 여도 무제한 이용권 (2026-09-23).
   // 홀딩·양도·환불 "본사 테스트 모드" 는 관리 역할(관장·본사)에게만 — 코치님 화면엔 안 보인다.
-  const isManager = isManagerRole(role);
-  const isStaff = isManager || isStaffProfile(profile);
+  const isManager = role === "branch_manager" || role === "admin" || role === "super_admin";
+  const isStaff = isManagerRole(role) || isStaffProfile(profile);
+  const canRequest = !!memEnd || isManager;
   // PT 수업권만 있는 회원도 카드(남은 횟수·락카·운동복)를 본다 (2026-10-19 · 운동복 2026-10-27)
   const hasMembership = isStaff || !!memEnd || !!ptTicketView(profile) || rentalUseRows(profile).length > 0;
 
-  const [requests, setRequests] = useState<MReq[]>([]);
   // 결제 페이지에서 돌아옴(?paid=1) — 얼굴 출석 카드를 「결제 완료! 얼굴 출석도 등록할까요?」로 · 아래에서 반영될 때까지 다시 읽는다
   const [paidReturn] = useState(() => searchParams.get("paid") === "1");
   // 생활건강체육진흥회 전용 링크로 가입하고 막 들어옴(?kwsa=1) — 얼굴 출석 · MOU 용품 칸을 강조 (2026-12-07)
@@ -131,21 +132,36 @@ const MembershipPage = () => {
   // 양도 · 환불 · 부상 홀딩 규정 — 접어 두고 필요할 때 (2026-10-28 리디자인 — 설명은 접기)
   const [rulesOpen, setRulesOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!user) return;
-    const { data } = await (supabase as any)
-      .from("membership_requests")
-      .select("id, type, status, hold_days, hold_start, hold_end, hold_kind, reason, created_at, processed_at, transferee_name, est_refund")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-    setRequests((data as MReq[]) || []);
-  }, [user]);
-
   // 「홀딩이 승인됐어요」 알림을 누르고 들어옴(?mine=1) — 이미 열려 있던 화면이면 다시 읽고, 아래에서 「내 신청 내역」으로 내려 준다 (2026-12-31)
   const mineAsk = searchParams.get("mine") === "1";
+  const uid = user?.id;
+  const requestsQ = useQuery({
+    queryKey: ["membership", "requests", uid, mineAsk],
+    enabled: !!uid && canRequest,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+    networkMode: "always",
+    queryFn: async (): Promise<MReq[]> => {
+      const { data, error } = await (supabase as any)
+        .from("membership_requests")
+        .select("id, type, status, hold_days, hold_start, hold_end, hold_kind, reason, created_at, processed_at, transferee_name, est_refund")
+        .eq("user_id", uid)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      if (!Array.isArray(data)) throw new Error("신청 내역을 확인하지 못했어요");
+      return data;
+    },
+  });
+  const requestsReady = !!uid && canRequest && requestsQ.isSuccess && !requestsQ.isFetching;
+  const requests = requestsQ.isSuccess ? requestsQ.data : NO_REQUESTS;
+  const activeUid = useRef(uid);
   useEffect(() => {
-    load();
-  }, [load, mineAsk]);
+    activeUid.current = uid;
+    setModal(null);
+    setDocFile(null);
+    return () => { activeUid.current = undefined; };
+  }, [uid, canRequest, isManager]);
 
   useEffect(() => clearPostLoginPath(), []); // 로그인하고 이 화면으로 돌아왔으면 적어 둔 주소를 지운다
   useEffect(() => {
@@ -177,7 +193,6 @@ const MembershipPage = () => {
       window.removeEventListener("wheel", stop);
     };
   }, [mineAsk, hasRequests]);
-  const uid = user?.id;
   useEffect(() => {
     if (!paidReturn || !uid) return;
     let left = 12; // 2.5초마다 30초까지
@@ -284,7 +299,11 @@ const MembershipPage = () => {
   // 환불 대신 고를 수 있는 길 — 홀딩(대기 중 신청이 없을 때 · 일반이 안 되면 부상·질병) · 양도(1회)
   const refundHasAlt = holdEligible || !transferUsed;
 
+  const canApply = (t: "hold" | "transfer" | "refund") =>
+    requestsReady && !submitting && (t === "hold" ? holdEligible : t === "transfer" ? !transferUsed : !pendingRefund);
+
   const openModal = (t: "hold" | "transfer" | "refund") => {
+    if (!canApply(t)) return;
     setReason("");
     setTName("");
     setTPhone("");
@@ -300,7 +319,7 @@ const MembershipPage = () => {
   };
 
   const submit = async () => {
-    if (!user || !modal) return;
+    if (!user || !modal || !canApply(modal)) return;
     if (modal === "transfer" && (!tName.trim() || !tPhone.trim())) {
       toast.error("양수인 이름과 연락처를 입력해주세요");
       return;
@@ -326,6 +345,22 @@ const MembershipPage = () => {
     setSubmitting(true);
     let uploadedPath: string | null = null;
     try {
+      // 다른 기기에서 먼저 신청·승인한 경우 서류를 올리기 전에 멈춘다.
+      const latest = await requestsQ.refetch();
+      if (activeUid.current !== user.id) return;
+      if (!latest.isSuccess) {
+        setModal(null);
+        toast.error("신청 내역을 확인하지 못해 전송하지 않았어요. 다시 확인해 주세요.");
+        return;
+      }
+      const changed = latest.data.length !== requests.length || latest.data.some((row, i) =>
+        row.id !== requests[i].id || row.status !== requests[i].status || row.hold_days !== requests[i].hold_days
+      );
+      if (changed) {
+        setModal(null);
+        toast("신청 내역이 바뀌었어요. 최신 내역을 확인해 주세요.");
+        return;
+      }
       const payload: Record<string, unknown> = {
         user_id: user.id,
         branch_name: profile?.branch_name ?? null,
@@ -366,16 +401,18 @@ const MembershipPage = () => {
       setTPhone("");
       setDocFile(null);
       setMedConsent(false);
-      load();
+      await requestsQ.refetch();
     } catch (e) {
       // 신청이 들어가지 않았으면 방금 올린 서류도 지운다(건강정보를 남기지 않게)
       if (uploadedPath) void removeHoldDoc(uploadedPath);
       const err = e as { code?: string; message?: string };
-      toast.error(
-        err?.code === "23505"
-          ? "이미 처리를 기다리는 홀딩 신청이 있어요"
-          : (holdServerMessage(err?.message) ?? "신청 실패: " + (err?.message || "")),
-      );
+      if (err?.code === "23505") {
+        setModal(null);
+        toast.error("이미 접수된 신청이 있어요. 신청 내역을 확인해 주세요.");
+        await requestsQ.refetch();
+      } else {
+        toast.error(holdServerMessage(err?.message) ?? "신청 실패: " + (err?.message || ""));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -429,7 +466,7 @@ const MembershipPage = () => {
           <MembershipProducts />
 
           {/* 홀딩/양도/환불 신청 — 회원은 본인 수강권 기준, 본사는 테스트 모드 */}
-          {(memEnd || isManager) && (
+          {canRequest && (
             <>
               {isManager && (
                 <div className="rounded-xl border border-primary/30 bg-primary/5 px-3 py-2.5 text-micro leading-relaxed text-muted-foreground">
@@ -440,7 +477,7 @@ const MembershipPage = () => {
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   onClick={() => openModal("hold")}
-                  disabled={!holdEligible}
+                  disabled={!canApply("hold")}
                   className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-card py-4 text-body font-bold text-foreground transition-all active:scale-95 disabled:opacity-50"
                 >
                   <Pause className="h-5 w-5 text-status-pending" />
@@ -448,7 +485,7 @@ const MembershipPage = () => {
                 </button>
                 <button
                   onClick={() => openModal("transfer")}
-                  disabled={transferUsed}
+                  disabled={!canApply("transfer")}
                   className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-card py-4 text-body font-bold text-foreground transition-all active:scale-95 disabled:opacity-50"
                 >
                   <ArrowLeftRight className="h-5 w-5 text-primary" />
@@ -458,15 +495,26 @@ const MembershipPage = () => {
 
               {/* 자격 안내 (약관 기준) */}
               <div className="rounded-xl bg-muted/40 px-4 py-3">
-                <p className="text-label leading-relaxed text-foreground">
-                  {expired && !isManager
-                    ? "이용권이 만료되어 일반 홀딩은 신청할 수 없어요."
-                    : holdTier && holdTier.maxCount > 0
-                      ? `홀딩 남은 ${remainCount}회 · ${remainDays}일 · 한 번에 최대 ${holdTier.perHold}일${isManager ? " (관리자 테스트)" : ` (약정 ${Math.round(contractMonths ?? 0)}개월 기준)`}`
-                      : holdTier
-                        ? "1~2개월 이용권은 일반 홀딩이 없어요."
-                        : "일반 홀딩 가능 여부는 데스크에서 확인해 드려요."}
-                </p>
+                {requestsQ.isFetching || requestsQ.isPending ? (
+                  <p role="status" className="text-label text-muted-foreground">신청 내역을 확인하고 있어요.</p>
+                ) : requestsQ.isError ? (
+                  <div role="alert" className="space-y-1 text-label">
+                    <p>신청 내역을 불러오지 못했어요. 신청이나 환불 문의는 데스크에서도 가능해요.</p>
+                    <button type="button" onClick={() => void requestsQ.refetch()} className="min-h-10 font-bold text-foreground underline underline-offset-2">
+                      다시 확인
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-label leading-relaxed text-foreground">
+                    {expired && !isManager
+                      ? "이용권이 만료되어 일반 홀딩은 신청할 수 없어요."
+                      : holdTier && holdTier.maxCount > 0
+                        ? `홀딩 남은 ${remainCount}회 · ${remainDays}일 · 한 번에 최대 ${holdTier.perHold}일${isManager ? " (관리자 테스트)" : ` (약정 ${Math.round(contractMonths ?? 0)}개월 기준)`}`
+                        : holdTier
+                          ? "1~2개월 이용권은 일반 홀딩이 없어요."
+                          : "일반 홀딩 가능 여부는 데스크에서 확인해 드려요."}
+                  </p>
+                )}
                 <button
                   type="button"
                   onClick={() => setRulesOpen((v) => !v)}
@@ -537,7 +585,7 @@ const MembershipPage = () => {
               <button
                 type="button"
                 onClick={() => openModal("refund")}
-                disabled={pendingRefund}
+                disabled={!canApply("refund")}
                 className="flex w-full items-center justify-between rounded-xl px-4 py-3 text-label text-muted-foreground transition-colors active:bg-muted/40 disabled:opacity-60"
               >
                 <span>{pendingRefund ? "환불 신청 처리 중" : "환불 신청"}</span>
@@ -548,7 +596,7 @@ const MembershipPage = () => {
         </div>
 
       {/* 신청 모달 */}
-      {modal && (
+      {modal && canRequest && !requestsQ.isError && (
         // z-[70] + 높이 한도 + 안쪽 스크롤 (2026-11-30 회원 제보 「밑에 신청이 안 돼요」 — 서류 홀딩 안내가 붙어 창이 화면보다 길어지자
         // 신청 단추가 화면 밖 · 아래 메뉴 바(z-50) 뒤로 숨었다. 같은 화면 결제 창 MembershipProducts 와 같은 방식)
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 px-4" onClick={() => setModal(null)}>
@@ -778,7 +826,7 @@ const MembershipPage = () => {
                   </p>
                 )}
                 <p className="pt-1 text-label font-bold text-foreground">이런 방법도 있어요</p>
-                {holdEligible && (
+                {canApply("hold") && (
                   <button
                     type="button"
                     onClick={() => openModal("hold")}
@@ -802,7 +850,7 @@ const MembershipPage = () => {
                     </span>
                   </button>
                 )}
-                {!transferUsed && (
+                {canApply("transfer") && (
                   <button
                     type="button"
                     onClick={() => openModal("transfer")}
@@ -930,7 +978,7 @@ const MembershipPage = () => {
             <button
               onClick={submit}
               disabled={
-                submitting ||
+                !canApply(modal) ||
                 (modal === "transfer" && (!tName.trim() || !tPhone.trim())) ||
                 (modal === "hold" && holdKind === "regular" && !regularEligible) ||
                 (modal === "hold" && holdKind === "medical" && (!docFile || !medConsent)) ||
