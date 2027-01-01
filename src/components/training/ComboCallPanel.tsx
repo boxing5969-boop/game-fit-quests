@@ -29,6 +29,7 @@ const ComboCallPanel = ({
   const [mine, setMine] = useState<Combo[]>(loadMine);
   const [s, setS] = useState<TimerSettings>(loadComboTimer);
   const [log, setLog] = useState<ComboLog[]>(loadLog);
+  const [setupTab, setSetupTab] = useState<"quick" | "custom" | "saved">("quick");
   const onLog = useCallback((x: ComboLog) => setLog(addLog(x)), []);
   const line = `${comboLine(o)} · ${settingsLine(s)}`;
   useEffect(() => onLine(line), [line, onLine]);
@@ -55,13 +56,14 @@ const ComboCallPanel = ({
     saveComboTimer(timer);
   };
 
-  if (runKey != null) return <ComboCallRunner key={runKey} o={o} mine={mine} s={s} seed={runKey} onEdit={onEdit} onLog={onLog} />;
+  if (runKey != null) return <ComboCallRunner key={runKey} o={o} mine={mine} s={s} seed={runKey} onEdit={onEdit} onSave={() => { setSetupTab("saved"); onEdit(); }} onLog={onLog} />;
   return (
     <ComboCallSetup
       o={o}
       setO={(v) => {
         setO(v);
         saveCombo(v);
+        saveComboTimer(s);
       }}
       mine={mine}
       setMine={(v) => {
@@ -74,8 +76,9 @@ const ComboCallPanel = ({
         saveComboTimer(v);
       }}
       log={log}
+      initialTab={setupTab}
       onRoutine={applyRoutine}
-      onStart={onStart}
+      onStart={() => { saveCombo(o); saveComboTimer(s); setSetupTab("quick"); onStart(); }}
     />
   );
 };

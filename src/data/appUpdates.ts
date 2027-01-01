@@ -20,6 +20,17 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20270101-combo-simple",
+    date: "2027-01-01",
+    title: "콤보 구령, 1분부터 가볍게 시작해요",
+    lines: [
+      "바로 시작 · 맞춤 연습 · 내 루틴으로 메뉴를 나눴어요",
+      "운동을 고르고 소리를 확인하면 바로 시작할 수 있어요",
+      "다른 화면으로 이동하면 멈추고, 돌아와서 이어 해요",
+    ],
+    link: { to: "/missions?timer=combo", label: "콤보 구령 열기" },
+  },
+  {
     id: "20270101-combo-routines",
     date: "2027-01-01",
     title: "콤보 구령을 더 편하게 연습해요",

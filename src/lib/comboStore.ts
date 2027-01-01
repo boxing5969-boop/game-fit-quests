@@ -5,7 +5,7 @@ import { LOG_MAX, normalizeLog, type ComboLog } from "@/lib/comboSession";
 
 const K = { o: "153combo:settings", mine: "153combo:mine", timer: "153combo:timer", log: "153combo:log", routines: "153combo:routines" } as const;
 
-/** 콤보는 3라운드부터 — 타이머 설정과 따로 기억한다 */
+/** 기존 사용자의 기본 시간. 신규 사용자는 아래 1분 맛보기부터 — 일반 타이머와 따로 기억한다 */
 export const COMBO_TIMER: TimerSettings = { roundSec: 180, restSec: 30, rounds: 3, prepSec: 10, warn10: true };
 
 function read(k: string): unknown {
@@ -24,7 +24,7 @@ function write(k: string, v: unknown): void {
   }
 }
 
-export const loadCombo = (): ComboOptions => normalizeCombo(read(K.o));
+export const loadCombo = (): ComboOptions => normalizeCombo(read(K.o) ?? QUICK_ROUTINES[0].o);
 export const saveCombo = (o: ComboOptions): void => write(K.o, o);
 
 export const loadMine = (): Combo[] => normalizeMine(read(K.mine));
@@ -32,7 +32,7 @@ export const saveMine = (m: readonly Combo[]): void => write(K.mine, m.map((x) =
 
 export function loadComboTimer(): TimerSettings {
   const v = read(K.timer);
-  return v ? normalizeTimer(v) : COMBO_TIMER;
+  return v ? normalizeTimer(v) : read(K.o) ? { ...COMBO_TIMER } : { ...QUICK_ROUTINES[0].s };
 }
 export const saveComboTimer = (s: TimerSettings): void => write(K.timer, s);
 
@@ -55,7 +55,7 @@ export interface ComboRoutine {
 
 /** 기존 153 동작만 쓰는 시작 설정. 누른 뒤 자유롭게 바꾸고 시작한다. */
 export const QUICK_ROUTINES: readonly ComboRoutine[] = [
-  { id: "learn", name: "기초 익히기", o: { ...DEFAULT_COMBO, pace: "slow", dash: false }, s: { ...COMBO_TIMER, roundSec: 120 }, mine: [] },
+  { id: "learn", name: "1분 맛보기", o: { ...DEFAULT_COMBO, pace: "slow", dash: false }, s: { ...COMBO_TIMER, roundSec: 60, rounds: 1 }, mine: [] },
   { id: "bag", name: "샌드백 집중", o: { ...DEFAULT_COMBO, menu: "bag", bagStep: "basic", order: "mix" }, s: { ...COMBO_TIMER }, mine: [] },
   { id: "shadow", name: "가볍게 섀도", o: { ...DEFAULT_COMBO, menu: "shadow", pace: "slow", dash: false }, s: { ...COMBO_TIMER, roundSec: 120, rounds: 2 }, mine: [] },
 ];

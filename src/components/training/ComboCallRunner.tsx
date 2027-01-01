@@ -93,15 +93,29 @@ function topLine(b: Block): string {
   return b.rep?.of ? `${b.rep.n} / ${b.rep.of}번` : "듣고 바로 쳐요";
 }
 
-const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions; mine: readonly Combo[]; s: TimerSettings; seed: number; onEdit: () => void; onLog: (x: ComboLog) => void }) => {
+const ComboCallRunner = ({ o, mine, s, seed, onEdit, onSave, onLog }: { o: ComboOptions; mine: readonly Combo[]; s: TimerSettings; seed: number; onEdit: () => void; onSave: () => void; onLog: (x: ComboLog) => void }) => {
   const [focus, setFocus] = useState(false);
+  const [interrupted, setInterrupted] = useState(false);
+  const [restartAsk, setRestartAsk] = useState<{ resume: boolean } | null>(null);
   const [x] = useState(() => newSession(o, mine, s, coachLen, seed));
   const [voice, setVoice] = useState<"wait" | "ok" | "fail">(coachReady() ? "ok" : "wait");
+  const voiceRequest = useRef(0);
+  const voiceTimer = useRef<number | undefined>(undefined);
   const load = useCallback(() => {
+    const request = ++voiceRequest.current;
+    window.clearTimeout(voiceTimer.current);
     setVoice(coachReady() ? "ok" : "wait");
-    void loadCoach().then((ok) => setVoice(ok ? "ok" : "fail"));
+    voiceTimer.current = window.setTimeout(() => { if (request === voiceRequest.current) setVoice("fail"); }, 8000);
+    void loadCoach().then((ok) => {
+      if (request !== voiceRequest.current) return;
+      window.clearTimeout(voiceTimer.current);
+      setVoice(ok ? "ok" : "fail");
+    });
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => {
+    load();
+    return () => { voiceRequest.current += 1; window.clearTimeout(voiceTimer.current); };
+  }, [load]);
 
   /** 어디까지 말을 잡아 두었나 · 어디까지 세었나 · 소리가 귀에 닿기까지 */
   const said = useRef(-1);
@@ -164,6 +178,26 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
   );
 
   const { phase, running, done } = clock;
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
+  // 웹의 잠금/백그라운드 음성을 보장할 수 없으므로, 놓친 구령이 쌓이지 않게 멈춘다.
+  useEffect(() => {
+    const pauseAway = () => {
+      const c = clockRef.current;
+      if (c.running && !c.done) {
+        // visibilitychange와 pagehide가 같은 프레임에 와도 한 번만 멈춘다.
+        clockRef.current = { ...c, running: false };
+        c.toggle();
+        setInterrupted(true);
+      }
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") pauseAway(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", pauseAway);
+    return () => { document.removeEventListener("visibilitychange", onVisibility); window.removeEventListener("pagehide", pauseAway); };
+  }, []);
+  const toggle = () => { setInterrupted(false); clock.toggle(); };
+  const pauseText = interrupted ? "다른 화면을 열어 잠깐 멈췄어요" : "잠깐 쉬어요 · 화면을 누르면 계속";
   // 블루투스 이어폰은 소리가 늦게 나온다 → 글자도 그만큼 늦춘다
   const r = roundAt(x, Math.max(0, clock.elapsed - (running ? lag.current : 0)));
   const round = phase.kind === "round" ? r ?? { round: phase.round, t: 0, blocks: planOf(x, phase.round) } : null;
@@ -207,6 +241,7 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
             </div>
           )}
           <p className="mt-4 text-label text-muted-foreground">코치가 안내한 횟수예요. 실제 타격 수를 측정하지 않아요.</p>
+          <button type="button" onClick={onSave} className="mt-3 min-h-[44px] rounded-full border border-border px-5 text-label font-bold text-foreground">이 설정을 내 루틴에 저장</button>
         </div>
         <div className="grid grid-cols-2 gap-2 px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-2">
           <button type="button" onClick={onEdit} className="h-14 rounded-2xl border border-border bg-card text-body font-bold text-foreground active:scale-[0.99]">
@@ -254,20 +289,20 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
             ))}
           </div>
         )}
-        {voice === "fail" && (
+        {voice !== "ok" && (
           <div className="mt-3 flex items-center gap-2 rounded-2xl border border-border bg-secondary px-4 py-2" role="status">
-            <p className="min-w-0 flex-1 text-label text-foreground">목소리를 받지 못했어요. 글자를 보고 쳐 주세요.</p>
-            <button type="button" onClick={load} className="h-10 shrink-0 rounded-full bg-card px-4 text-label font-bold text-foreground active:scale-95">
+            <p className="min-w-0 flex-1 text-label text-foreground">{voice === "wait" ? "목소리 연결 중이에요. 먼저 글자를 보고 쳐 주세요." : "목소리를 받지 못했어요. 글자를 보고 쳐 주세요."}</p>
+            {voice === "fail" && <button type="button" onClick={load} className="h-10 shrink-0 rounded-full bg-card px-4 text-label font-bold text-foreground active:scale-95">
               다시 받기
-            </button>
+            </button>}
           </div>
         )}
       </div>
 
       {round && b ? (
         <div className={cn("relative mx-3 my-2 flex min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-card px-4 py-3", LEFT)}>
-          <button type="button" onClick={clock.toggle} aria-label={tapLabel} className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
-          <p className={cn("text-center text-heading", b.kind === "dash" ? "text-destructive" : "text-muted-foreground")}>{running ? topLine(b) : "잠깐 쉬어요 · 화면을 누르면 계속"}</p>
+          <button type="button" onClick={toggle} disabled={!!restartAsk} aria-label={tapLabel} className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+          <p className={cn("text-center text-heading", b.kind === "dash" ? "text-destructive" : "text-muted-foreground")}>{running ? topLine(b) : pauseText}</p>
           <BigWords b={b} t={round.t} wait={song?.name} paused={!running} />
           {!focus && <p className="min-h-[28px] text-center text-body text-muted-foreground">
             {b.title ? (
@@ -285,7 +320,7 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
         </div>
       ) : (
         <div className={cn("relative mx-3 my-2 flex min-h-0 min-w-0 flex-col items-center justify-center rounded-2xl border border-border bg-card px-5 text-center", LEFT)}>
-          <button type="button" onClick={clock.toggle} aria-label={tapLabel} className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
+          <button type="button" onClick={toggle} disabled={!!restartAsk} aria-label={tapLabel} className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" />
           <p className={cn("number-font font-black leading-none tabular-nums", tone, !running && "opacity-50")} style={{ fontSize: "min(34vw, 26vh)" }} /* 글씨예외 — 멀리서도 보이는 큰 시계 */ role="timer" aria-label={`남은 시간 ${clockText(phase.remainingMs)}`}>
             {phase.kind === "prep" ? Math.ceil(phase.remainingMs / 1000) : clockText(phase.remainingMs)}
           </p>
@@ -304,14 +339,20 @@ const ComboCallRunner = ({ o, mine, s, seed, onEdit, onLog }: { o: ComboOptions;
               )}
             </>
           ) : (
-            <p className="mt-4 text-body font-bold text-muted-foreground">잠깐 쉬어요 · 화면을 누르면 계속</p>
+            <p className="mt-4 text-body font-bold text-muted-foreground">{pauseText}</p>
           )}
           {running && <p className="mt-3 text-label text-muted-foreground">화면을 누르면 잠깐 멈춰요</p>}
         </div>
       )}
 
       <div className="px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-2 [@media(max-height:500px)]:col-start-2 [@media(max-height:500px)]:pl-0">
-        <RoundControls clock={clock} />
+        {restartAsk ? <div role="group" aria-label="처음부터 다시 시작 확인" className="rounded-2xl border border-border bg-card p-3">
+          <p className="mb-2 text-center text-label font-bold text-foreground">처음부터 다시 할까요?</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => { const resume = restartAsk.resume; setRestartAsk(null); if (resume) toggle(); }} className="min-h-[44px] rounded-xl bg-secondary px-2 text-label font-bold text-foreground">돌아가기</button>
+            <button type="button" onClick={() => { setRestartAsk(null); setInterrupted(false); clock.restart(); }} className="min-h-[44px] rounded-xl bg-foreground px-2 text-label font-bold text-background">처음부터 다시</button>
+          </div>
+        </div> : <RoundControls labels clock={{ ...clock, toggle, restart: () => { setRestartAsk({ resume: running }); if (running) clock.toggle(); } }} />}
       </div>
     </div>
   );

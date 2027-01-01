@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Activity, Bookmark, Check, ChevronDown, Headphones, Play, Square, Target, Timer, Trash2, Volume2, Zap } from "lucide-react";
 import { toast } from "sonner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { unlockLoud } from "@/lib/loudBell";
 import { coachLen, coachNow, coachReady, hushCoach, loadCoach, sayAt } from "@/lib/coachVoice";
@@ -45,6 +46,11 @@ const MENUS: readonly [Menu, string, string][] = [
   ["mine", "내 콤보", "직접 짜기"],
 ];
 const MENU_ICONS = { yeonta: Zap, bag: Target, shadow: Activity, mine: Bookmark };
+const ROUTINE_HELP: Record<string, string> = {
+  learn: "처음이라면 · 장비 없이 제자리에서",
+  bag: "체육관에서 · 샌드백과 글러브 준비",
+  shadow: "장비 없이 · 움직일 공간이 있을 때",
+};
 const GUIDES: readonly [Guide, string][] = [
   ["all", "전부"],
   ["fade", "갈수록 줄이기"],
@@ -141,6 +147,7 @@ const ComboCallSetup = ({
   s,
   setS,
   log,
+  initialTab = "quick",
   onRoutine,
   onStart,
 }: {
@@ -151,22 +158,34 @@ const ComboCallSetup = ({
   s: TimerSettings;
   setS: (s: TimerSettings) => void;
   log: readonly ComboLog[];
+  initialTab?: "quick" | "custom" | "saved";
   onRoutine: (routine: ComboRoutine) => void;
   onStart: () => void;
 }) => {
   const patch = (p: Partial<ComboOptions>) => setO({ ...o, ...p });
   const time = (p: Partial<TimerSettings>) => setS(normalizeTimer({ ...s, ...p }));
   const [more, setMore] = useState(false);
+  const [tab, setTab] = useState<string>(initialTab);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [routines, setRoutines] = useState(loadRoutines);
   const [routineName, setRoutineName] = useState("");
   const [voice, setVoice] = useState<"wait" | "ok" | "fail">(coachReady() ? "ok" : "wait");
   const mounted = useRef(false);
   const voiceRequest = useRef(0);
+  const voiceTimer = useRef<number | undefined>(undefined);
   const refreshVoice = useCallback(async () => {
     const request = ++voiceRequest.current;
+    window.clearTimeout(voiceTimer.current);
     setVoice(coachReady() ? "ok" : "wait");
+    // 연결이 끝없이 기다려져도 회원이 다음 행동을 고를 수 있게 한다.
+    voiceTimer.current = window.setTimeout(() => {
+      if (mounted.current && request === voiceRequest.current) setVoice("fail");
+    }, 8000);
     const ok = await loadCoach();
-    if (mounted.current && request === voiceRequest.current) setVoice(ok ? "ok" : "fail");
+    if (mounted.current && request === voiceRequest.current) {
+      window.clearTimeout(voiceTimer.current);
+      setVoice(ok ? "ok" : "fail");
+    }
     return ok;
   }, []);
 
@@ -174,7 +193,7 @@ const ComboCallSetup = ({
   useEffect(() => {
     mounted.current = true;
     void refreshVoice();
-    return () => { mounted.current = false; voiceRequest.current += 1; };
+    return () => { mounted.current = false; voiceRequest.current += 1; window.clearTimeout(voiceTimer.current); };
   }, [refreshVoice]);
 
   // 들어 보기 — 누른 콤보 하나만
@@ -193,6 +212,12 @@ const ComboCallSetup = ({
     hushCoach();
   }, []);
   useEffect(() => { stop(); }, [o, s, mine, stop]);
+  useEffect(() => { if (voice === "fail") stop(); }, [voice, stop]);
+  const pickTab = (value: string) => {
+    stop();
+    setTab(value);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  };
   const play = async (id: string, says: () => Say[]) => {
     if (playing === id) return stop();
     unlockLoud();
@@ -236,6 +261,8 @@ const ComboCallSetup = ({
   const week = weekSum(log);
   const total = totalMs(s);
   const selectedKey = routineKey(o, s, mine);
+  const selectedRoutine = [...QUICK_ROUTINES, ...routines].find((r) => routineKey(r.o, r.s, r.mine) === selectedKey);
+  const selectionName = selectedRoutine?.name ?? comboLine(o);
   const savedAlready = routines.some((r) => routineKey(r.o, r.s, r.mine) === selectedKey);
   const storeRoutines = (next: ComboRoutine[]) => {
     if (!saveRoutines(next)) {
@@ -268,36 +295,51 @@ const ComboCallSetup = ({
   const meanings = useMemo(() => (o.menu === "yeonta" ? song.groups.map((x) => x.moves) : (step?.combos ?? []).map((x) => x.moves)), [o.menu, song, step]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 w-full max-w-3xl flex-1 self-center space-y-5 overflow-y-auto px-5 pb-5">
-        <div className="rounded-2xl bg-foreground p-5 text-background">
-          <div className="flex items-center justify-between gap-3">
-            <p className="flex items-center gap-2 text-label font-bold"><Headphones className="h-4 w-4" /> 나만의 코치, 지금 여기</p>
-            <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-hidden />
+    <Tabs value={tab} onValueChange={pickTab} className="flex min-h-0 flex-1 flex-col">
+      <div className="w-full max-w-3xl self-center px-5 pb-3">
+        <TabsList aria-label="콤보 연습 메뉴" className="grid h-12 w-full grid-cols-3 rounded-none border-b border-border bg-transparent p-0">
+          {[["quick", "바로 시작"], ["custom", "맞춤 연습"], ["saved", "내 루틴"]].map(([value, label]) => (
+            <TabsTrigger key={value} value={value} className="h-12 rounded-none border-b-2 border-transparent px-1 text-label font-bold data-[state=active]:border-foreground data-[state=active]:bg-transparent data-[state=active]:shadow-none">{label}</TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
+      <div ref={scrollRef} className="min-h-0 w-full max-w-3xl flex-1 self-center overflow-y-auto px-5 pb-5">
+        <TabsContent value="quick" className="mt-0 space-y-4">
+          <div>
+            <h2 className="text-title text-foreground">오늘도 한 라운드.</h2>
+            <p className="mt-1 text-label text-muted-foreground">운동을 고르고, 소리를 확인한 뒤 시작해요.</p>
           </div>
-          <p className="mt-3 text-title">듣고, 치고, 한 라운드 더.</p>
-          <p className="mt-1 text-label opacity-70">코치 목소리에 맞춰 나만의 속도로 연습해요.</p>
-          <div className="mt-4 flex items-end justify-between gap-3 border-t border-background/20 pt-3">
-            <div>
-              <p className="text-micro opacity-70">준비와 휴식까지</p>
-              <p className="number-font text-heading tabular-nums">{total == null ? "멈출 때까지" : durationText(total / 1000)}</p>
+          <div className="space-y-2">
+            {QUICK_ROUTINES.map((r) => {
+              const selected = selectedKey === routineKey(r.o, r.s, []);
+              const Icon = MENU_ICONS[r.o.menu];
+              return (
+                <button key={r.id} type="button" onClick={() => { stop(); onRoutine(r); }} aria-pressed={selected} className={cn("flex min-h-[84px] w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", selected ? "border-foreground bg-foreground text-background" : "border-border bg-card text-foreground hover:bg-secondary")}>
+                  <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full", selected ? "bg-background/10 text-primary" : "bg-secondary")}><Icon className="h-5 w-5" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2 text-body font-bold">{r.name}{selected && <Check className="h-4 w-4 shrink-0" />}</span>
+                    <span className={cn("mt-1 block text-micro", selected ? "opacity-80" : "text-muted-foreground")}>{ROUTINE_HELP[r.id]}</span>
+                    <span className={cn("mt-1 block text-label tabular-nums", selected ? "opacity-80" : "text-muted-foreground")}>총 {durationText(totalMs(r.s)! / 1000)} · {r.s.rounds}라운드</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-secondary px-4 py-3">
+            <p className="min-w-0 text-label text-muted-foreground">{empty ? "내 콤보가 비어 있어요. 추천 운동을 골라 보세요." : <>지금 설정 · {comboLine(o)}<br />{settingsLine(s)}</>}</p>
+            <button type="button" onClick={() => pickTab("custom")} className="min-h-[44px] shrink-0 px-1 text-label font-bold text-foreground">설정 바꾸기</button>
+          </div>
+          <details className="group border-t border-border pt-1">
+            <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between text-label font-bold text-foreground [&::-webkit-details-marker]:hidden">처음 사용하시나요?<ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary>
+            <div className="space-y-2 pb-2 text-label text-muted-foreground">
+              <p>코치에게 배운 동작을 혼자 복습하는 도구예요. 처음엔 1분 맛보기로 구령을 익혀 보세요.</p>
+              <p>휴대폰은 잘 보이는 곳에 두세요. 운동 화면을 누르면 멈추고, 다시 누르면 이어 가요.</p>
+              <p>화면을 켜 두고 사용해요. 다른 앱으로 이동하면 자동으로 멈춰요.</p>
+              <p>소리가 안 들리면 미디어 음량과 블루투스 연결을 확인해 주세요.</p>
             </div>
-            <p className="text-right text-label opacity-80">{durationText(s.roundSec)}씩<br />{roundsText(s.rounds)}</p>
-          </div>
-        </div>
-
-        <div>
-          <p className="mb-2 text-body font-bold text-foreground">빠르게 골라 보기</p>
-          <div className="grid grid-cols-3 gap-2">
-            {QUICK_ROUTINES.map((r) => (
-              <button key={r.id} type="button" onClick={() => { stop(); onRoutine(r); }} aria-pressed={selectedKey === routineKey(r.o, r.s, [])} className="min-h-[64px] rounded-xl border border-border bg-card px-2 py-3 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                <span className="block text-label font-bold text-foreground">{r.name}</span>
-                <span className="mt-1 block text-micro text-muted-foreground">{durationText(r.s.roundSec)} × {r.s.rounds}R</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
+          </details>
+        </TabsContent>
+        <TabsContent value="custom" className="mt-0 space-y-5">
         <div>
           <p className="mb-2 text-body font-bold text-foreground">오늘은 어떤 연습을 할까요?</p>
           <div className="grid grid-cols-4 gap-2">
@@ -350,7 +392,6 @@ const ComboCallSetup = ({
                 </button>
               </div>
             </div>
-            <Segment label="부르는 법" value={o.guide} list={GUIDES} help={GUIDE_HELP[o.guide]} onPick={(guide) => patch({ guide })} />
           </>
         )}
 
@@ -405,7 +446,6 @@ const ComboCallSetup = ({
               </div>
               <p className="mt-1.5 text-label text-muted-foreground">안 배운 콤보는 눌러서 빼 두세요. 하나만 남기면 그 콤보만 불러요.</p>
             </div>
-            {!dodge && <Segment label="순서" value={o.order} list={ORDERS} help={ORDER_HELP[o.order]} onPick={(order) => patch({ order })} />}
           </>
         )}
 
@@ -415,15 +455,19 @@ const ComboCallSetup = ({
               <p className="mb-2 text-body font-bold text-foreground">
                 콤보 만들기 <span className="text-label font-normal text-muted-foreground">{mine.length ? `${mine.length}/${MINE_MAX}개` : "코치님이 알려 준 콤보를 넣어요"}</span>
               </p>
+            {empty && <button type="button" onClick={() => setMine([mineCombo("JT")])} className="mb-3 min-h-[48px] w-full rounded-xl bg-secondary px-3 text-label font-bold text-foreground">원투부터 넣기</button>}
             <ComboMaker mine={mine} setMine={setMine} onHear={hear} selected={on.map((c) => c.id)} onToggle={flip} />
             {mine.length > 0 && <p className="text-label text-muted-foreground">부를 콤보 {on.length}개 · 체크한 콤보만 연습해요</p>}
             </div>
-            {mine.length > 1 && <Segment label="순서" value={o.order} list={ORDERS} help={ORDER_HELP[o.order]} onPick={(order) => patch({ order })} />}
           </>
         )}
 
         <Segment label="빠르기" value={o.pace} list={PACE_LIST} help={paceHelp(o)} onPick={(pace) => patch({ pace })} />
 
+        <details className="group rounded-2xl border border-border px-4">
+          <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between text-body font-bold text-foreground [&::-webkit-details-marker]:hidden">구령 세부 설정<ChevronDown className="h-4 w-4 group-open:rotate-180" /></summary>
+          <div className="space-y-4 pb-4">
+            {o.menu === "yeonta" ? <Segment label="부르는 법" value={o.guide} list={GUIDES} help={GUIDE_HELP[o.guide]} onPick={(guide) => patch({ guide })} /> : !dodge && <Segment label="순서" value={o.order} list={ORDERS} help={ORDER_HELP[o.order]} onPick={(order) => patch({ order })} />}
         {(o.menu === "bag" || o.menu === "mine") && dash > 0 && (
           <button
             type="button"
@@ -440,6 +484,8 @@ const ComboCallSetup = ({
             </span>
           </button>
         )}
+          </div>
+        </details>
 
         <div className="space-y-2">
           <button
@@ -491,12 +537,15 @@ const ComboCallSetup = ({
         </div>
 
         {!empty && o.menu !== "mine" && <Meanings lists={meanings} />}
+        <button type="button" onClick={() => pickTab("saved")} className="min-h-[48px] w-full rounded-xl bg-secondary px-3 text-label font-bold text-foreground">이 설정을 내 루틴에 저장</button>
+        </TabsContent>
 
-        <details className="group rounded-2xl border border-border bg-card px-4">
-          <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-2 text-body font-bold text-foreground [&::-webkit-details-marker]:hidden">
-            <Bookmark className="h-4 w-4" /> 내 루틴 <span className="ml-auto text-label font-normal text-muted-foreground">{routines.length}/{ROUTINE_MAX}</span><ChevronDown className="h-4 w-4 group-open:rotate-180" />
-          </summary>
-          <div className="space-y-3 pb-4">
+        <TabsContent value="saved" className="mt-0 space-y-4">
+          <div>
+            <h2 className="text-title text-foreground">다시 하고 싶은 연습</h2>
+            <p className="mt-1 text-label text-muted-foreground">{routines.length ? `저장한 루틴 ${routines.length}/${ROUTINE_MAX}개 · 불러온 뒤 시작을 눌러요.` : "아직 저장한 루틴이 없어요. 마음에 든 설정을 저장하면 다음에 바로 찾을 수 있어요."}</p>
+          </div>
+          <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
             <p className="text-label text-muted-foreground">콤보·속도·라운드를 이 기기에 저장해요. 이름을 비우면 지금 연습 이름으로 저장해요.</p>
             <label className="block text-label font-bold text-foreground">루틴 이름
               <input value={routineName} onChange={(e) => setRoutineName(e.target.value)} maxLength={24} placeholder={comboLine(o)} className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 font-normal focus:outline-none focus:ring-2 focus:ring-primary" />
@@ -508,7 +557,7 @@ const ComboCallSetup = ({
               <div key={r.id} className="flex items-center gap-2 border-t border-border pt-2">
                 <button type="button" aria-label={`${r.name} 불러오기`} onClick={() => { stop(); onRoutine(r); }} className="min-h-[48px] min-w-0 flex-1 text-left">
                   <span className="block truncate text-body font-bold text-foreground">{r.name}</span>
-                  <span className="block text-label text-muted-foreground">{settingsLine(r.s)}</span>
+                  <span className="block text-label text-muted-foreground">{routineKey(r.o, r.s, r.mine) === selectedKey ? "선택됨 · " : ""}{settingsLine(r.s)}</span>
                 </button>
                 <button type="button" aria-label={`${r.name} 루틴 삭제`} onClick={() => {
                   if (storeRoutines(routines.filter((x) => x.id !== r.id))) toast.message("루틴을 지웠어요", { action: { label: "되돌리기", onClick: () => {
@@ -521,7 +570,6 @@ const ComboCallSetup = ({
               </div>
             ))}
           </div>
-        </details>
 
         {week.times > 0 && (
           <div className="rounded-2xl bg-secondary px-4 py-3">
@@ -530,36 +578,38 @@ const ComboCallSetup = ({
           </div>
         )}
 
-        <p className="text-label text-muted-foreground">
-          목소리를 먼저 들어 보고 잘 들리는 볼륨으로 맞춰 주세요. 화면은 켜 둔 채로 써요. 듣던 음악은 잠깐 멈출 수 있어요.
-          {o.menu === "bag" && " 붕대를 감고 글러브를 끼고 쳐요."}
-        </p>
+        </TabsContent>
       </div>
 
       <div className="w-full max-w-3xl self-center border-t border-border bg-background px-5 pb-[calc(env(safe-area-inset-bottom)+16px)] pt-3">
-        <div className="mb-2 flex min-h-[32px] items-center justify-between gap-2 text-label">
-          <p className="flex min-w-0 items-center gap-1.5 text-muted-foreground" role="status"><Volume2 className="h-4 w-4 shrink-0" />{voice === "ok" ? "코치 목소리 준비 완료" : voice === "wait" ? "코치 목소리 받는 중…" : "목소리 연결을 확인해 주세요"}</p>
-          {voice === "fail" ? <button type="button" onClick={() => void refreshVoice()} className="min-h-[44px] shrink-0 px-2 font-bold text-foreground">다시 받기</button> : <span className="flex shrink-0 items-center gap-1 text-muted-foreground"><Timer className="h-4 w-4" />{total == null ? "무제한" : durationText(total / 1000)}</span>}
+        <div className="flex items-center justify-between gap-2 text-label">
+          <p className="min-w-0 truncate font-bold text-foreground">{selectionName}</p>
+          <span className="flex shrink-0 items-center gap-1 text-muted-foreground"><Timer className="h-4 w-4" />{total == null ? "멈출 때까지" : `총 ${durationText(total / 1000)}`}</span>
         </div>
+        <div className="mb-1 flex min-h-[44px] items-center justify-between gap-2 text-label">
+          <p className="min-w-0 text-muted-foreground" role="status">{voice === "ok" ? "준비·휴식 포함 시간이에요" : voice === "wait" ? "코치 목소리 준비 중…" : "목소리 연결이 늦어져요"}</p>
+          {voice === "fail" ? <button type="button" onClick={() => void refreshVoice()} className="min-h-[44px] shrink-0 px-2 font-bold text-foreground">다시 받기</button> : <button type="button" disabled={empty} onClick={() => playing ? stop() : o.menu === "yeonta" ? hearSong() : on[0] && hear(on[0])} className="flex min-h-[44px] shrink-0 items-center gap-1.5 px-1 font-bold text-foreground disabled:opacity-40">{playing ? <Square className="h-4 w-4" /> : <Headphones className="h-4 w-4" />}{playing ? "그만 듣기" : "소리 확인"}</button>}
+        </div>
+        {voice === "fail" && <p className="mb-2 text-label text-muted-foreground">인터넷·미디어 음량을 확인해 주세요. 먼저 시작하면 글자로 안내하고, 목소리는 연결되면 나와요.</p>}
         <button
           type="button"
           onClick={() => {
             stop();
             onStart();
           }}
-          disabled={empty}
+          disabled={empty || voice === "wait"}
           className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-foreground text-heading text-background transition-all active:scale-[0.99] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           {empty ? (
             "콤보를 먼저 만들어 주세요"
           ) : (
             <>
-              <Play className="h-5 w-5 fill-current" /> 시작
+              <Play className="h-5 w-5 fill-current" /> {voice === "wait" ? "목소리 준비 중" : voice === "fail" ? "기다리지 않고 시작" : "시작"}
             </>
           )}
         </button>
       </div>
-    </div>
+    </Tabs>
   );
 };
 

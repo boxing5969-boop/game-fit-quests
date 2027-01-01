@@ -443,7 +443,7 @@ const Body = ({ onClose, startMode }: { onClose: () => void; startMode: TimerMod
             onClick={() => setRunKey(null)}
             className="h-10 rounded-full bg-secondary px-4 text-label font-bold text-foreground active:scale-95"
           >
-            설정
+            {isCombo ? "운동 끝내기" : "설정"}
           </button>
         )}
         <button
