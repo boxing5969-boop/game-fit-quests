@@ -13,6 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { compressImage } from "@/lib/imageCompression";
 import { translateError } from "@/lib/errorMessages";
+import { isNoServerThing } from "@/lib/noServerThing";
 import { BROJ_PHOTO_MAX, BROJ_PHOTO_QUALITY } from "@/lib/brojPhoto";
 import { submitBrojPhotoFor } from "@/services/brojPhotoService";
 import {
@@ -43,7 +44,8 @@ export function useLeaderHome(branch: string | null, enabled = true) {
     retry: false,
     queryFn: async () => {
       const { data, error } = await rpc("leader_home", { p_branch: branch ?? null });
-      if (error) return LEADER_OFF;
+      if (isNoServerThing(error)) return LEADER_OFF;
+      if (error) throw error;
       return normalizeLeaderHome(data);
     },
   });

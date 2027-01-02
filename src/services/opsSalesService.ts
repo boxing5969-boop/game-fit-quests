@@ -4,6 +4,8 @@
  *   Edge Function ops-sales — 고른 지점 · 달의 매출(일반 수강권 · PT · 그 밖) · 최근 6달 흐름 · 내역.
  */
 import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
+import { isNoServerThing } from "@/lib/noServerThing";
 import { supabase } from "@/integrations/supabase/client";
 import { SALES_ERROR, type SalesReport } from "@/lib/opsSales";
 import { OPS_KEY } from "./opsService";
@@ -16,22 +18,29 @@ interface SalesScope {
   viewOnly: string[];
 }
 const strs = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).map(String) : []);
-const scopeQuery = (enabled: boolean) => ({
-  queryKey: [...KEY, "scope"],
-  enabled,
+const scopeQuery = (userId?: string) => ({
+  queryKey: [...KEY, "scope", userId],
+  enabled: !!userId,
   staleTime: 300_000,
   retry: false,
   queryFn: async (): Promise<SalesScope> => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data, error } = await (supabase.rpc as any)("ops_sales_scope");
-    if (error) return { branches: [], viewOnly: [] }; // 함수가 아직 없거나 권한이 없으면 탭을 숨긴다
+    if (isNoServerThing(error)) return { branches: [], viewOnly: [] };
+    if (error) throw error;
     const d = (data as { branches?: unknown; view_only?: unknown } | null) ?? {};
     return { branches: strs(d.branches), viewOnly: strs(d.view_only) };
   },
 });
 
-export const useOpsSalesScope = (enabled = true) => useQuery({ ...scopeQuery(enabled), select: (d: SalesScope) => d.branches });
-export const useOpsSalesViewOnly = () => useQuery({ ...scopeQuery(true), select: (d: SalesScope) => d.viewOnly });
+export const useOpsSalesScope = (enabled = true) => {
+  const { user } = useAuth();
+  return useQuery({ ...scopeQuery(enabled ? user?.id : undefined), select: (d: SalesScope) => d.branches });
+};
+export const useOpsSalesViewOnly = () => {
+  const { user } = useAuth();
+  return useQuery({ ...scopeQuery(user?.id), select: (d: SalesScope) => d.viewOnly });
+};
 
 export const fetchOpsSales = async (branch: string | null, month: string, months: number): Promise<SalesReport> => {
   const { data, error } = await supabase.functions.invoke("ops-sales", { body: { branch, month, months } });
@@ -41,11 +50,13 @@ export const fetchOpsSales = async (branch: string | null, month: string, months
   return { ...d, rows: d.rows ?? [], trend: d.trend ?? [] };
 };
 
-export const useOpsSales = (branch: string | null, month: string, months = 6) =>
-  useQuery({
-    queryKey: [...KEY, "report", branch, month, months],
-    enabled: !!branch,
+export const useOpsSales = (branch: string | null, month: string, months = 6) => {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: [...KEY, "report", branch, month, months, user?.id],
+    enabled: !!branch && !!user?.id,
     staleTime: 60_000,
     retry: 1,
     queryFn: () => fetchOpsSales(branch, month, months),
   });
+};

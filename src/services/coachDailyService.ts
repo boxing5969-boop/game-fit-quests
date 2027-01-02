@@ -6,6 +6,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import { isNoServerThing } from "@/lib/noServerThing";
 import { supabase } from "@/integrations/supabase/client";
 import { DAILY_OFF, normalizeCoachDaily, type CoachDailyData } from "@/lib/coachDaily";
 import { LEADER_KEY } from "@/services/leaderHomeService";
@@ -23,7 +24,8 @@ export function useCoachDaily(branch: string | null, enabled = true) {
     retry: false,
     queryFn: async () => {
       const { data, error } = await rpc("coach_daily_me", { p_branch: branch ?? null });
-      if (error) return DAILY_OFF;
+      if (isNoServerThing(error)) return DAILY_OFF;
+      if (error) throw error;
       return normalizeCoachDaily(data);
     },
   });

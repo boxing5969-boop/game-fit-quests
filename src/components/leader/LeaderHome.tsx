@@ -583,7 +583,17 @@ const LeaderHome = ({ className }: { className?: string }) => {
   const [noteFor, setNoteFor] = useState<StarterRow | null>(null);
   const [giftOpen, setGiftOpen] = useState(false);
 
-  if (!maybeStaff || !data?.on) return null;
+  if (!maybeStaff) return null;
+  const failed = !demo && (q.isError ? q : data?.on && dq.isError ? dq : null);
+  const retry = failed && (
+    <div role="status" className="flex items-center justify-between gap-2 py-2 text-body text-muted-foreground">
+      {q.isError ? "지도자 홈을 불러오지 못했어요." : "오늘 리포트를 불러오지 못했어요."}
+      <button type="button" disabled={failed.isFetching} onClick={() => void failed.refetch()} className="shrink-0 py-2 font-bold text-primary">
+        {failed.isFetching ? "확인 중" : "다시 확인"}
+      </button>
+    </div>
+  );
+  if (!data?.on || (!demo && q.isError)) return retry || null;
 
   const onContact = async (row: LeaderRow, kind: ContactKind, topic: LeaderTopic, rx?: RxKey) => {
     if (demo) {
@@ -634,11 +644,11 @@ const LeaderHome = ({ className }: { className?: string }) => {
         onBranch={(b) => setBranch(b)}
         onGift={() => setGiftOpen(true)}
         top={
-          daily?.on ? (
+          retry || (daily?.on ? (
             <CoachDailyCard data={daily} xp={xp} goal={goal} demo={demo} photoUrls={urls.data} busyMember={busyId} onAction={onMission} />
-          ) : undefined
+          ) : undefined)
         }
-        dailyCount={daily?.on && daily.missions.length > 0 ? { done: daily.missions.filter((m) => m.done).length, total: daily.missions.length } : null}
+        dailyCount={!failed && daily?.on && daily.missions.length > 0 ? { done: daily.missions.filter((m) => m.done).length, total: daily.missions.length } : null}
         owner={
           ownerData?.on ? (openExpiring) => (
             <OwnerKpiCard

@@ -127,7 +127,7 @@ const OfficePage = () => {
   // 매출 탭 — 돈을 보는 분(대표님 · 회계매니저)이 볼 수 있는 지점이 있을 때 (서버 ops_sales_scope, 관리하는 지점이 있는 분만 묻는다)
   const askSales = !!opsMe && opsMe.manage.length > 0;
   const salesQ = useOpsSalesScope(askSales);
-  const salesBranches = salesQ.data ?? [];
+  const salesBranches = salesQ.isSuccess ? salesQ.data : [];
   const hasSales = askSales && salesBranches.length > 0;
   const salesKnown = opsKnown && (!askSales || salesQ.isSuccess || salesQ.isError);
   // CRM 탭 — 관장(지점장) · 본사이고 CRM 켠 지점일 때 (서버 crm_scope · 2026-11-27). 앱 권한이 지점장 이상인 분만 묻는다
@@ -303,6 +303,14 @@ const OfficePage = () => {
         </div>
       ) : (
       <div className="space-y-4">
+        {askSales && salesQ.isError && (
+          <div role="status" className="flex items-center justify-between gap-2 text-label text-muted-foreground">
+            매출 조회 권한을 확인하지 못했어요.
+            <button type="button" disabled={salesQ.isFetching} onClick={() => void salesQ.refetch()} className="shrink-0 py-2 font-bold text-primary">
+              다시 확인
+            </button>
+          </div>
+        )}
         {/* 탭 — 사무실 · 전략 회의 · 근무 · 일정 · 매출 (보이는 것만) */}
         {tabs.length > 1 && (
           <div
