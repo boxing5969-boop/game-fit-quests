@@ -4,6 +4,7 @@
  *   · submissions — 오늘 들어온 미션 제출 (대기·승인·보완 상태 함께)
  *   이름을 누르면 회원 상세(/manager/member/:id).
  */
+import { reportStartIso } from "@/hooks/useDailyOpsReport";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -11,10 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 
 type Kind = "new" | "submissions";
 
-const kstTodayStartIso = (): string => {
-  const kstMs = Date.now() + 9 * 3600 * 1000;
-  return new Date(Math.floor(kstMs / 86400000) * 86400000 - 9 * 3600 * 1000).toISOString();
-};
+const LIST_LIMIT = 200;
 
 const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -38,6 +36,7 @@ interface Row {
 }
 
 interface Props {
+  day: string;
   kind: Kind;
   branchName: string;
   isSuperAdmin: boolean;
@@ -45,27 +44,30 @@ interface Props {
   onOpenApprovals?: () => void;
 }
 
-const TodayListPanel = ({ kind, branchName, isSuperAdmin, onBack, onOpenApprovals }: Props) => {
+const TodayListPanel = ({ day, kind, branchName, isSuperAdmin, onBack, onOpenApprovals }: Props) => {
   const navigate = useNavigate();
-  const { data, isLoading } = useQuery({
-    queryKey: ["manager-today-list", kind, branchName, isSuperAdmin],
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ["manager-today-list", kind, branchName, isSuperAdmin, day],
+    enabled: isSuperAdmin || !!branchName,
     queryFn: async (): Promise<Row[]> => {
-      const since = kstTodayStartIso();
+      const since = reportStartIso(day);
       if (kind === "new") {
         // 생성된 타입에 is_staff 가 아직 없다 — DB 에는 있음
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         let q = (supabase as any)
           .from("profiles")
-          .select("user_id, name, nickname, branch_name, created_at, is_approved, is_staff")
+          .select("user_id, name, nickname, branch_name, created_at, is_approved")
+          .not("is_staff", "is", true)
+          .is("merged_into", null)
+          .is("account_kind", null)
           .gte("created_at", since)
           .order("created_at", { ascending: false })
-          .limit(200);
+          .limit(LIST_LIMIT + 1);
         if (!isSuperAdmin) q = q.eq("branch_name", branchName);
         const { data: rows, error } = await q;
         if (error) throw error;
-        type P = { user_id: string; name: string | null; nickname: string | null; branch_name: string | null; created_at: string; is_approved: boolean | null; is_staff: boolean | null };
+        type P = { user_id: string; name: string | null; nickname: string | null; branch_name: string | null; created_at: string; is_approved: boolean | null };
         return ((rows || []) as P[])
-          .filter((p) => !p.is_staff)
           .map((p) => ({
             key: p.user_id,
             userId: p.user_id,
@@ -82,12 +84,13 @@ const TodayListPanel = ({ kind, branchName, isSuperAdmin, onBack, onOpenApproval
         .select("id, user_id, status, requested_at, missions(title)")
         .gte("requested_at", since)
         .order("requested_at", { ascending: false })
-        .limit(200);
+        .limit(LIST_LIMIT + 1);
       if (error) throw error;
       const ids = Array.from(new Set((subs || []).map((s) => s.user_id)));
       const names = new Map<string, { name: string; branch: string | null }>();
       if (ids.length > 0) {
-        const { data: ps } = await supabase.from("profiles").select("user_id, name, nickname, branch_name").in("user_id", ids);
+        const { data: ps, error: profileError } = await supabase.from("profiles").select("user_id, name, nickname, branch_name").in("user_id", ids);
+        if (profileError) throw profileError;
         (ps || []).forEach((p) => names.set(p.user_id, { name: p.name || p.nickname || "회원", branch: p.branch_name }));
       }
       return (subs || [])
@@ -108,7 +111,8 @@ const TodayListPanel = ({ kind, branchName, isSuperAdmin, onBack, onOpenApproval
   });
 
   const title = kind === "new" ? "오늘 신규 회원" : "오늘 제출";
-  const rows = data ?? [];
+  const rows = isError ? [] : (data ?? []).slice(0, LIST_LIMIT);
+  const limited = (data?.length ?? 0) > LIST_LIMIT;
   const pendingCount = rows.filter((r) => r.status === "pending").length;
 
   return (
@@ -123,7 +127,7 @@ const TodayListPanel = ({ kind, branchName, isSuperAdmin, onBack, onOpenApproval
           <ChevronLeft className="h-4 w-4 text-secondary-foreground" />
         </button>
         <h3 className="flex-1 text-base font-bold text-foreground">
-          {title} <span className="text-muted-foreground">{isLoading ? "" : `${rows.length}명`}</span>
+          {title} <span className="text-muted-foreground">{!isError && data && `${limited ? "최근 " : ""}${rows.length}${kind === "new" ? "명" : "건"}`}</span>
         </h3>
         {pendingCount > 0 && onOpenApprovals && (
           <button
@@ -141,6 +145,13 @@ const TodayListPanel = ({ kind, branchName, isSuperAdmin, onBack, onOpenApproval
           {[1, 2, 3].map((i) => (
             <div key={i} className="h-14 animate-pulse rounded-xl border border-border bg-card" />
           ))}
+        </div>
+      ) : isError ? (
+        <div role="status" className="py-5 text-center text-body text-muted-foreground">
+          명단을 불러오지 못했어요.
+          <button type="button" disabled={isFetching} onClick={() => void refetch()} className="ml-2 py-2 font-bold text-primary">
+            {isFetching ? "확인 중" : "다시 확인"}
+          </button>
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">

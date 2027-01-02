@@ -15,6 +15,8 @@ interface DailyReportCardProps {
   branchName: string;
   isSuperAdmin: boolean;
   enabled: boolean;
+  day: string;
+  retryStats?: () => void;
   /** BranchManagerHome 가 이미 들고 있는 stats 재사용 (추가 쿼리 회피) */
   pendingCount?: number;
   todaySubmissions?: number;
@@ -28,8 +30,8 @@ interface DailyReportCardProps {
   onOpenSubmissionsToday?: () => void;
 }
 
-const todayLabel = () =>
-  new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
+const todayLabel = (day: string) =>
+  new Date(day).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" });
 
 /** "22:40" (KST) */
 const kstTime = (iso: string): string => {
@@ -53,6 +55,8 @@ const brojGapLine = (c: BrojCounts): string => {
 };
 
 const DailyReportCard = ({
+  day,
+  retryStats,
   branchName,
   isSuperAdmin,
   enabled,
@@ -66,32 +70,49 @@ const DailyReportCard = ({
   onOpenMembers,
   onOpenSubmissionsToday,
 }: DailyReportCardProps) => {
-  const { data, isLoading } = useDailyOpsReport({ branchName, isSuperAdmin, enabled });
+  const { data, isLoading, isFetching, isError, refetch } = useDailyOpsReport({ day, branchName, isSuperAdmin, enabled });
   const [brojOpen, setBrojOpen] = useState(false);
 
-  const unique = data?.uniqueVisitors ?? 0;
-  const newSignups = data?.newSignups ?? 0;
+  const unique = data?.uniqueVisitors;
+  const newSignups = data?.newSignups;
   const pending = pendingCount ?? 0;
   const submissions = todaySubmissions ?? 0;
   const levelups = weeklyLevelups ?? 0;
   const broj = data?.broj ?? null;
   const brojOk = !!broj && broj.total.unlinkedPeople === 0;
-  const dash = (n: number | undefined) => (isLoading || n === undefined ? "–" : n.toLocaleString("ko-KR"));
+  const dash = (n: number | null | undefined) => (isLoading || n == null ? "–" : n.toLocaleString("ko-KR"));
   const showChips = !isLoading && (submissions > 0 || levelups > 0 || !!broj);
 
   return (
     <section aria-label="오늘" className="mb-4 rounded-2xl border border-border bg-card p-4 shadow-elev-1">
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className="text-body font-black text-foreground">오늘 · {todayLabel()}</h2>
+        <h2 className="text-body font-black text-foreground">오늘 · {todayLabel(day)}</h2>
         <span className="truncate text-label text-muted-foreground">{isSuperAdmin ? "전체 지점" : shortBranch(branchName)}</span>
       </div>
 
       <div className="grid grid-cols-4 gap-2">
         <NumberTile label="출석" value={dash(unique)} onClick={onOpenAttendance} />
-        <NumberTile label="신규" value={dash(newSignups)} gold={!isLoading && newSignups > 0} onClick={onOpenNewToday} />
+        <NumberTile label="신규" value={dash(newSignups)} gold={!isLoading && (newSignups ?? 0) > 0} onClick={onOpenNewToday} />
         <NumberTile label="대기" value={dash(pendingCount === undefined ? undefined : pending)} alert={!isLoading && pending > 0} onClick={onOpenApprovals} />
         <NumberTile label="회원" value={totalMembers === undefined ? "–" : totalMembers.toLocaleString("ko-KR")} onClick={onOpenMembers} />
       </div>
+
+      {(isError || data?.incomplete || retryStats) && (
+        <div role="status" className="mt-2 flex items-center justify-between gap-2 text-label text-muted-foreground">
+          <span>일부 수치를 확인하지 못했어요.</span>
+          <button
+            type="button"
+            className="shrink-0 py-2 font-bold text-primary"
+            disabled={isFetching}
+            onClick={() => {
+              if (isError || data?.incomplete) void refetch();
+              retryStats?.();
+            }}
+          >
+            {isFetching ? "확인 중" : "다시 확인"}
+          </button>
+        </div>
+      )}
 
       {showChips && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5">

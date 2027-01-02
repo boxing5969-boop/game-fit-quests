@@ -11,6 +11,7 @@ import ReviewMissionAdminCard from "@/components/reviewMission/ReviewMissionAdmi
 import KwsaRosterCard from "@/components/admin/KwsaRosterCard";
 import NaverPayClaimsCard from "@/components/admin/NaverPayClaimsCard";
 import WinbackCard from "@/components/admin/WinbackCard";
+import { reportStartIso, useReportDate } from "@/hooks/useDailyOpsReport";
 import DailyReportCard from "@/components/DailyReportCard";
 import TodayListPanel from "@/components/manager/TodayListPanel";
 import Test153MeasurePanel from "@/components/test153/Test153MeasurePanel";
@@ -47,10 +48,6 @@ const kstMonthDay = (iso: string) => {
 
 /** KST 오늘 0시 / 이번 주 월요일 0시 (ISO) — 기기 시간대와 무관 */
 const KST_MS = 9 * 3600 * 1000;
-const kstTodayStartIso = () => {
-  const k = new Date(Date.now() + KST_MS);
-  return new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - KST_MS).toISOString();
-};
 const kstWeekStartIso = () => {
   const k = new Date(Date.now() + KST_MS);
   const sinceMonday = (k.getUTCDay() + 6) % 7;
@@ -133,9 +130,10 @@ const BranchManagerHome = () => {
   const canBroadcast = isSuperAdmin || role === "branch_manager";
 
   // Branch stats
-  const { data: stats } = useQuery({
-    queryKey: ["branch-stats", branchName, isSuperAdmin],
-    enabled: !!branchName && isManagerRole(role),
+  const day = useReportDate();
+  const statsQuery = useQuery({
+    queryKey: ["branch-stats", branchName, isSuperAdmin, day],
+    enabled: (isSuperAdmin || !!branchName) && isManagerRole(role),
     queryFn: async () => {
       if (isSuperAdmin) {
         // Super admin: aggregate stats from all branches
@@ -151,13 +149,15 @@ const BranchManagerHome = () => {
           supabase.from("quest_submissions").select("id", { count: "exact", head: true }).eq("status", "pending"),
           // 이번 주(KST 월요일 0시부터) 레벨업 — 지점 통계(get_branch_stats)와 같은 기준
           supabase.from("xp_logs").select("id", { count: "exact", head: true }).like("reason", "%레벨업%").gte("created_at", kstWeekStartIso()),
-          supabase.from("mission_submissions").select("id", { count: "exact", head: true }).gte("requested_at", kstTodayStartIso()),
+          supabase.from("mission_submissions").select("id", { count: "exact", head: true }).gte("requested_at", reportStartIso(day)),
         ]);
+        const count = (r: { error: unknown; count: number | null }) => r.error ? undefined : r.count ?? undefined;
+        const pending = [unapprovedRes, pendingMissionsRes, pendingQuestsRes].map(count);
         return {
-          total_members: profilesRes.count || 0,
-          pending_count: (unapprovedRes.count || 0) + (pendingMissionsRes.count || 0) + (pendingQuestsRes.count || 0),
-          weekly_levelups: xpRes.count || 0,
-          today_submissions: submissionsRes.count || 0,
+          total_members: count(profilesRes),
+          pending_count: pending.includes(undefined) ? undefined : pending.reduce<number>((sum, n) => sum + (n ?? 0), 0),
+          weekly_levelups: count(xpRes),
+          today_submissions: count(submissionsRes),
         };
       }
       const { data, error } = await supabase.rpc("get_branch_stats", { _branch_name: branchName });
@@ -165,6 +165,11 @@ const BranchManagerHome = () => {
       return data as { total_members: number; pending_count: number; weekly_levelups: number; today_submissions: number };
     },
   });
+
+  const stats = statsQuery.data;
+  const retryStats = statsQuery.isError || (stats && Object.values(stats).some((v) => v == null))
+    ? () => { void statsQuery.refetch(); }
+    : undefined;
 
   // Members list — 고른 지점 · 보이는 10명만 (2026-12-22 대표님 「선릉은 선릉만 역삼은 역삼만」 · 문서 96)
   //   거르기 · 검색 · 정렬 · 쪽 나누기는 서버(admin_member_page)가 한다. 지점장은 자기 지점만(서버 행 보안).
@@ -562,7 +567,7 @@ const BranchManagerHome = () => {
       {isSuperAdmin && <QuickTile icon="chart" label="대시보드" onClick={() => navigate("/admin")} />}
       <QuickTile icon="inbox" label="엑셀 등록" onClick={() => setShowImport(true)} />
       <QuickTile icon="arrow_down" label="CSV 받기" onClick={handleExportCsv} />
-      <QuickTile icon="phone" label="회원 앱" onClick={() => navigate("/home")} />
+      <QuickTile icon="phone" label="지도자 홈" onClick={() => navigate("/home")} />
     </QuickTileGrid>
   );
 
@@ -686,6 +691,8 @@ const BranchManagerHome = () => {
 
         {/* 오늘 — 숫자 4칸 (출석 · 신규 · 대기 · 회원). 예전 '전체 회원 · 승인대기' 숫자 칸과 합쳤다 (2026-12-03) */}
         <DailyReportCard
+          day={day}
+          retryStats={retryStats}
           branchName={branchName}
           isSuperAdmin={isSuperAdmin}
           enabled={isManagerRole(role)}
@@ -774,6 +781,7 @@ const BranchManagerHome = () => {
         {mainTab === "market" && <MarketOrdersPanel />}
         {(mainTab === "today_new" || mainTab === "today_submissions") && (
           <TodayListPanel
+            day={day}
             kind={mainTab === "today_new" ? "new" : "submissions"}
             branchName={branchName}
             isSuperAdmin={isSuperAdmin}
@@ -807,6 +815,8 @@ const BranchManagerHome = () => {
 
           {/* 오늘 — 숫자 4칸 (PC 판엔 운영 탭이 없어 출석 칸은 누르지 않는다) */}
           <DailyReportCard
+            day={day}
+            retryStats={retryStats}
             branchName={branchName}
             isSuperAdmin={isSuperAdmin}
             enabled={isManagerRole(role)}
@@ -875,6 +885,7 @@ const BranchManagerHome = () => {
           {mainTab === "market" && <MarketOrdersPanel />}
           {(mainTab === "today_new" || mainTab === "today_submissions") && (
             <TodayListPanel
+              day={day}
               kind={mainTab === "today_new" ? "new" : "submissions"}
               branchName={branchName}
               isSuperAdmin={isSuperAdmin}
