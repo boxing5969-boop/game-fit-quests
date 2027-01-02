@@ -271,7 +271,8 @@ const MembershipPage = () => {
   const holdEligible = !pendingHold;
 
   // 제15조 양도 — 1회만
-  const transferUsed = requests.some((r) => r.type === "transfer" && (r.status === "approved" || r.status === "pending"));
+  const transferApproved = requests.some((r) => r.type === "transfer" && r.status === "approved");
+  const transferUsed = transferApproved || requests.some((r) => r.type === "transfer" && r.status === "pending");
 
   // 환불 예상액 — 이번 수강권(앱 결제)의 결제 금액 − 1개월 정상가 ÷ 30 × 이용일수 − 위약금 10% (lib/passRefund · 2026-12-31).
   // 최종은 관장이 153경영앱에서 확정. 환불 창을 열 때만 읽고, 못 읽어도 신청은 막지 않는다.
@@ -489,7 +490,7 @@ const MembershipPage = () => {
                   className="flex flex-col items-center gap-1.5 rounded-2xl border border-border bg-card py-4 text-body font-bold text-foreground transition-all active:scale-95 disabled:opacity-50"
                 >
                   <ArrowLeftRight className="h-5 w-5 text-primary" />
-                  {transferUsed ? "신청 중" : "양도"}
+                  {transferApproved ? "양도 승인됨" : transferUsed ? "양도 신청 중" : "양도"}
                 </button>
               </div>
 

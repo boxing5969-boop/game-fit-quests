@@ -20,6 +20,28 @@ const PLAN = { to: "/office?tab=plan", label: "일정 탭 열기" } as const;
 
 export const APP_UPDATES: readonly AppUpdate[] = [
   {
+    id: "20270102-membership-check",
+    date: "2027-01-02",
+    title: "수강권 신청 상태를 더 분명하게 확인해요",
+    lines: [
+      "홀딩 · 양도 · 환불 신청 전에 내역을 먼저 확인해요",
+      "연결이 끊겨도 다시 확인할 수 있어요",
+      "양도 신청 중과 승인됨을 구분해 보여 드려요",
+    ],
+    link: { to: "/membership", label: "내 수강권 보기" },
+  },
+  {
+    id: "20270102-regular-duty",
+    date: "2027-01-02",
+    audience: "staff",
+    title: "주말과 공휴일에는 정기 출근을 묻지 않아요",
+    lines: [
+      "근무일이 주말이나 공휴일이면 출근 확인 알림을 쉬어요",
+      "PT 수업 확인과 실제 출근 기록은 그대로예요",
+    ],
+    link: { to: "/office?tab=work", label: "근무 보기" },
+  },
+  {
     id: "20270101-combo-simple",
     date: "2027-01-01",
     title: "콤보 구령, 1분부터 가볍게 시작해요",

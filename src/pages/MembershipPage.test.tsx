@@ -59,6 +59,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("수강권 신청 내역", () => {
+  it.each([["pending", "양도 신청 중"], ["approved", "양도 승인됨"]])("양도 %s 상태를 구분하고 다시 신청하지 않는다", async (status, name) => {
+    mock.read.mockResolvedValue({ data: [{ ...pending, type: "transfer", status }] });
+    show();
+    expect(await screen.findByRole("button", { name })).toBeDisabled();
+  });
   it("확인 전과 조회 실패 때는 신청·잔여량을 막고, 재시도하면 실제 대기 내역을 반영한다", async () => {
     mock.read.mockResolvedValueOnce(failed).mockResolvedValueOnce({ data: [pending] });
     show();
@@ -106,7 +111,7 @@ describe("수강권 신청 내역", () => {
     ] });
     show();
     await screen.findByText("내 신청 내역");
-    expect(button("신청 중")).toBeDisabled();
+    expect(button("양도 신청 중")).toBeDisabled();
     expect(button("환불 신청 처리 중")).toBeDisabled();
     expect(button("홀딩")).toBeEnabled();
   });

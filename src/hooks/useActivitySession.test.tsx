@@ -21,6 +21,29 @@ beforeEach(() => void (reads.length = 0));
 afterEach(() => vi.useRealTimers());
 
 describe("오늘 운동 시작/끝", () => {
+  it("연달아 시작해도 같은 요청을 기다리고 다음에는 그 운동을 이어 간다", async () => {
+    const { result } = renderHook(() => useActivitySession("a", "선릉"));
+    await answer(0, { data: [] });
+    await act(async () => {
+      const one = result.current.startChallenge();
+      expect(result.current.startChallenge()).toBe(one);
+      await one;
+    });
+    expect(await result.current.startChallenge()).toBe(result.current.activeSession);
+  });
+
+  it("화면을 닫으면 재시도와 분 시계를 정리한다", async () => {
+    vi.useFakeTimers();
+    const { result, unmount } = renderHook(() => useActivitySession("a", "선릉"));
+    await answer(0, { data: [running("s1")] });
+    act(() => void result.current.refreshSession());
+    await answer(1, { error: { message: "offline" } });
+    unmount();
+    await act(() => vi.advanceTimersByTimeAsync(3100));
+    expect(reads).toHaveLength(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("누르기 전에 떠난 읽기의 빈 답이 늦게 와도 방금 시작한 운동을 지우지 않는다", async () => {
     const { result } = renderHook(() => useActivitySession("a", "선릉"));
     await act(async () => void (await result.current.startChallenge()));
