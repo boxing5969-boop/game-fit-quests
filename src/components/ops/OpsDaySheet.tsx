@@ -10,7 +10,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 
-import { fmtDuration, hmToMin, type OpsDay, type OpsEntry, type OpsStaff } from "@/lib/opsWork";
+import { dutyDisplayStatus, fmtDuration, hmToMin, isRegularDutyDay, type OpsDay, type OpsEntry, type OpsStaff } from "@/lib/opsWork";
 import { DUTY_BACK_DAYS, dutyDayDiff, dutyGapText, dutyHasGap, type DutyData, type DutyKind } from "@/lib/opsDuty";
 import { useOpsEntryCancel, useOpsEntrySave } from "@/services/opsService";
 import type { DutyActions } from "@/services/opsDutyService";
@@ -75,6 +75,7 @@ const OpsDaySheet = ({ open, onClose, staff, day, hq, manage, colleagues, staffB
     setReason("");
     const dutyFirst =
       canDuty &&
+      isRegularDutyDay(day.date) &&
       (!!initialDutyKind || day.status === "missing" || dutyHasGap(day) || (day.status === "today" && !day.checkin && day.segs.length > 0));
     setMode(manage ? "hours" : dutyFirst ? "duty" : day.segs.some((s) => !s.coverFor) ? "cover" : "overtime");
     setCoverTo("");
@@ -117,10 +118,12 @@ const OpsDaySheet = ({ open, onClose, staff, day, hq, manage, colleagues, staffB
           <p className="text-title font-black tabular-nums text-foreground">{fmtDuration(day.creditedMin)}</p>
         </div>
         <div className="text-right">
-          <StatusPill status={day.status} gap={dutyHasGap(day)} />
+          <StatusPill status={dutyDisplayStatus(day)} gap={dutyHasGap(day)} />
           <p className="mt-1 text-label text-muted-foreground">
             {day.checkin
               ? `얼굴 출근 ${day.checkin}`
+              : !isRegularDutyDay(day.date)
+                ? "정기근무 없음"
               : day.status === "future"
                 ? "앞으로 할 근무"
                 : staff.checkin_required

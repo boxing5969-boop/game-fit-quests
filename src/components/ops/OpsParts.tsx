@@ -7,7 +7,7 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 
 import { useModalDismiss } from "@/hooks/useModalDismiss";
 import { cn } from "@/lib/utils";
-import { OPS_WEEKDAY, fmtDuration, weekdayOf, type OpsDay, type OpsDayStatus } from "@/lib/opsWork";
+import { OPS_WEEKDAY, dutyDisplayStatus, fmtDuration, weekdayOf, type OpsDay, type OpsDayStatus } from "@/lib/opsWork";
 
 export const opsInput =
   "w-full rounded-xl border border-border bg-background px-3 py-2.5 text-body text-foreground outline-none focus:border-primary/60";
@@ -230,7 +230,7 @@ export const DayRow = ({ day, onClick }: { day: OpsDay; onClick: () => void }) =
           {day.overtimeMin > 0 ? ` · 연장 ${fmtDuration(day.overtimeMin)}` : ""}
         </p>
       </div>
-      {day.status !== "ok" && <StatusPill status={day.status} gap={(day.gapSegs?.length ?? 0) > 0} />}
+      {day.status !== "ok" && <StatusPill status={dutyDisplayStatus(day)} gap={(day.gapSegs?.length ?? 0) > 0} />}
       <span className="w-16 shrink-0 text-right text-body font-black tabular-nums text-foreground">
         {day.creditedMin > 0 ? fmtDuration(day.creditedMin) : "—"}
       </span>

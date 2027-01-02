@@ -121,6 +121,12 @@ describe("보내기 검사 — 서버와 같은 말", () => {
 describe("코치 화면 — 오늘 · 지난 날", () => {
   const today = day("2026-11-12", [["18:00", "21:00"]], { status: "today" });
   const base = { nowHm: "18:20", afterMin: 15, reports: [] as DutyReport[], staffId: "s1" };
+  it("신정 · 토요일 · 일요일 · 대체공휴일에는 출근을 묻지 않는다", () => {
+    for (const date of ["2027-01-01", "2027-01-02", "2027-01-03", "2027-02-09"]) {
+      expect(dutyTodayNudge({ ...today, date }, base)).toBeNull();
+    }
+    expect(dutyTodayNudge({ ...today, date: "2027-01-04" }, base)).toEqual({ start: "18:00" });
+  });
   it("시작 15분이 지나야", () => {
     expect(dutyTodayNudge(today, { ...base, nowHm: "18:14" })).toBeNull();
     expect(dutyTodayNudge(today, base)).toEqual({ start: "18:00" });
@@ -143,22 +149,22 @@ describe("코치 화면 — 오늘 · 지난 날", () => {
       today,
     ];
     const got = dutyMissingDays(days, { today: "2026-11-12", reports: [rep({ work_date: "2026-11-05" })], staffId: "s1" });
-    expect(got.map((d) => d.date)).toEqual(["2026-11-11", "2026-11-01"]);
+    expect(got.map((d) => d.date)).toEqual(["2026-11-11"]);
   });
   it("앞 근무 기록이 빈 날도 — 오늘 포함 · 신고하면 빠짐 (12/10)", () => {
     const gap = (date: string, extra: Partial<OpsDay> = {}) =>
       day(date, [["11:00", "14:00"], ["17:00", "20:00"]], { status: "late", checkin: "18:54", gapSegs: [{ start: "11:00", end: "14:00" }], ...extra });
-    const days = [gap("2026-11-08"), gap("2026-11-10", { status: "late", gapSegs: [] }), gap("2026-11-12", { status: "today" })];
-    expect(dutyMissingDays(days, { today: "2026-11-12", reports: [], staffId: "s1" }).map((d) => d.date)).toEqual(["2026-11-12", "2026-11-08"]);
-    expect(dutyMissingDays(days, { today: "2026-11-12", reports: [rep({ work_date: "2026-11-08" })], staffId: "s1" }).map((d) => d.date)).toEqual(["2026-11-12"]);
-    const g = gap("2026-11-08");
+    const days = [gap("2026-11-08"), gap("2026-11-09"), gap("2026-11-10", { status: "late", gapSegs: [] }), gap("2026-11-12", { status: "today" })];
+    expect(dutyMissingDays(days, { today: "2026-11-12", reports: [], staffId: "s1" }).map((d) => d.date)).toEqual(["2026-11-12", "2026-11-09"]);
+    expect(dutyMissingDays(days, { today: "2026-11-12", reports: [rep({ work_date: "2026-11-09" })], staffId: "s1" }).map((d) => d.date)).toEqual(["2026-11-12"]);
+    const g = gap("2026-11-09");
     expect(dutyGapText(g)).toBe("앞 근무 11:00~14:00 출근 기록 없음");
     expect(dutyGapRange(g)).toBe("11:00~14:00");
     expect(dutyGapText(day("2026-11-08", [["11:00", "14:00"]]))).toBe("");
     expect(dutyCanHere(g)).toBe(true);
     expect(dutyCanHere({ ...g, gapSegs: [] })).toBe(false);
     expect(dutyCanHere({ ...g, checkin: null, gapSegs: [] })).toBe(true);
-    expect(dutyDefaultAt("here", g, "2026-11-08", "19:30")).toBe("11:00"); // 기록이 있는 날은 지금이 아니라 시작
+    expect(dutyDefaultAt("here", g, "2026-11-09", "19:30")).toBe("11:00"); // 기록이 있는 날은 지금이 아니라 시작
   });
   it("처음 시각", () => {
     const d = day("2026-11-12", [["18:00", "21:00"]]);
@@ -209,6 +215,8 @@ describe("관리자 '확인할 것' — 출근 기록 없음 · 시간표 밖", 
     ["gone", month([day("2026-12-03", [["18:00", "20:00"]]), day("2026-12-02", [], { status: "extra", checkin: "20:00" })])],
   ]);
   it("근무자에서 뺀 사람(지금 근무 안 함)은 넣지 않는다 — 12/4 대표님", () => {
+    const rest = month([day("2027-01-01", [["07:00", "10:00"]]), day("2027-01-02", [], { status: "extra", checkin: "10:00" })]);
+    expect(dutyCheckFlags(staff, new Map([["on", rest]]), null).map((f) => f.day.date)).toEqual(["2027-01-02"]);
     const got = dutyCheckFlags(staff, months, null);
     expect(got.map((f) => `${f.staff.id} ${f.day.date} ${f.day.status}`)).toEqual(["on 2026-12-02 extra", "on 2026-12-01 missing"]);
   });

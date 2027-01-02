@@ -9,6 +9,8 @@
  * 서버(ops_month)는 자료만 준다 — 계산은 이 파일 한 곳. 2단계 월 마감 때 이 결과를 확정값으로 저장한다.
  */
 
+import { isHoliday } from "./krHolidays";
+
 export type OpsKind = "parttime" | "freelancer" | "employee" | "intern" | "volunteer";
 export type OpsPayType = "hourly" | "monthly" | "none";
 
@@ -174,6 +176,17 @@ export const weekdayOf = (date: string): number => {
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 };
 
+/** 정기 출근 확인용. 시간표 · 실제 출근 · 급여 계산은 그대로 둔다. */
+export const isRegularDutyDay = (date: string): boolean => {
+  const wd = weekdayOf(date);
+  return wd >= 1 && wd <= 5 && !isHoliday(date);
+};
+
+export const dutyDisplayStatus = (day: OpsDay): OpsDayStatus =>
+  !isRegularDutyDay(day.date) && !day.checkin && ["missing", "today", "future"].includes(day.status)
+    ? "off"
+    : day.status;
+
 /** 그날 적용되는 시간표 구간 (근무 기간 밖이면 없음) */
 export const rulesOn = (staff: OpsStaff, rules: OpsRule[], date: string): OpsSeg[] => {
   if (staff.start_date && date < staff.start_date) return [];
@@ -249,7 +262,7 @@ export const computeDay = (
   }
 
   creditedMin += overtimeMin;
-  const gapSegs = checkin && !adjust && !off ? segs.filter((s) => hmToMin(s.end) <= hmToMin(checkin)) : [];
+  const gapSegs = checkin && !adjust && !off && isRegularDutyDay(date) ? segs.filter((s) => hmToMin(s.end) <= hmToMin(checkin)) : [];
   return {
     date,
     weekday: weekdayOf(date),
@@ -285,7 +298,7 @@ export const computeStaffMonth = (
   const creditedMin = days.reduce((s, d) => s + d.creditedMin, 0);
   const overtimeMin = days.reduce((s, d) => s + d.overtimeMin, 0);
   const workDays = days.filter((d) => d.creditedMin > 0).length;
-  const missing = days.filter((d) => d.status === "missing").length;
+  const missing = days.filter((d) => d.status === "missing" && isRegularDutyDay(d.date)).length;
   const late = days.filter((d) => d.status === "late").length;
   const pending = ctx.entries.filter((e) => e.status === "pending" && e.staff_id === staff.id).length;
 

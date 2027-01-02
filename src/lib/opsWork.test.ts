@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeDay,
   computeStaffMonth,
+  dutyDisplayStatus,
   laborNotices,
   minWageOn,
   scheduleSummary,
@@ -38,6 +39,18 @@ const rules: OpsRule[] = [1, 3, 5].map((wd) => ({
   valid_from: "2026-10-01",
   valid_to: null,
 }));
+
+it("신정은 누락으로 표시하지 않고 실제 출근하면 그대로 인정한다", () => {
+  const today = "2027-01-05";
+  const date = "2027-01-01";
+  const month = computeStaffMonth(staff(), date, ctx({ today }));
+  expect(month.missing).toBe(1); // 월요일 4일만
+  expect(dutyDisplayStatus(month.days[0])).toBe("off");
+  expect(month.days[0].creditedMin).toBe(0);
+  const logged = computeDay(staff(), date, ctx({ today, checkins: [{ staff_id: "a", work_date: date, at_hm: "06:00" }] }));
+  expect(dutyDisplayStatus(logged)).toBe("ok");
+  expect(logged.creditedMin).toBe(120);
+});
 
 const entry = (over: Partial<OpsEntry>): OpsEntry => ({
   id: Math.random().toString(36).slice(2),

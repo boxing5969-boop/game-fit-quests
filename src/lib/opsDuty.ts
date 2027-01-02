@@ -10,7 +10,7 @@
  *   글 · 검사는 서버와 같은 말(ops_duty_report_send · _ops_duty_kind_text). 인정 시간 제안(dutyProposedMinutes)은
  *   computeDay 와 같은 기준 — 늦게 온 것이 10분(OPS_LATE_GRACE_MIN) 안이면 시간표대로.
  */
-import { OPS_LATE_GRACE_MIN, fmtDuration, hmToMin, type OpsDay, type OpsMonthSummary, type OpsStaff } from "./opsWork";
+import { OPS_LATE_GRACE_MIN, fmtDuration, hmToMin, isRegularDutyDay, type OpsDay, type OpsMonthSummary, type OpsStaff } from "./opsWork";
 
 export type DutyKind = "here" | "early" | "off";
 export type DutyStatus = "open" | "approved" | "rejected" | "canceled";
@@ -179,7 +179,7 @@ export const dutyTodayNudge = (
   day: OpsDay | null,
   ctx: { nowHm: string; afterMin: number; reports: DutyReport[]; staffId: string },
 ): { start: string } | null => {
-  if (!day || day.checkin || day.segs.length === 0 || day.adjust || day.status === "off") return null;
+  if (!day || !isRegularDutyDay(day.date) || day.checkin || day.segs.length === 0 || day.adjust || day.status === "off") return null;
   if (!isHm(ctx.nowHm) || hmToMin(ctx.nowHm) < hmToMin(day.segs[0].start) + ctx.afterMin) return null;
   if (dutyLiveFor(ctx.reports, ctx.staffId, day.date).length > 0) return null;
   return { start: day.segs[0].start };
@@ -193,6 +193,7 @@ export const dutyMissingDays = (days: OpsDay[], ctx: { today: string; reports: D
   days
     .filter(
       (d) =>
+        isRegularDutyDay(d.date) &&
         ((d.status === "missing" && d.date < ctx.today) || (dutyHasGap(d) && d.date <= ctx.today)) &&
         dutyDayDiff(d.date, ctx.today) <= DUTY_BACK_DAYS &&
         dutyLiveFor(ctx.reports, ctx.staffId, d.date).length === 0,
@@ -216,6 +217,7 @@ export const dutyCheckFlags = (
     if (!s.active) continue;
     for (const d of months.get(s.id)?.days ?? []) {
       if (d.status !== "missing" && d.status !== "extra" && !(d.status === "late" && dutyHasGap(d))) continue;
+      if (d.status !== "extra" && !isRegularDutyDay(d.date)) continue;
       if (reports && dutyLiveFor(reports, s.id, d.date).length > 0) continue;
       out.push({ staff: s, day: d });
     }
